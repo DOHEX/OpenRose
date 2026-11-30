@@ -1,0 +1,15 @@
+[package]
+name = "nsh-linux-ble-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+nsh-core = "0.7.2"
+btleplug = "0.13"
+futures-util = "0.3.34"
+uuid = "1.29.3"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }
+rose-proto = { version = "0.1.0", path = "../../../../crates/rose-proto" }

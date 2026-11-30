@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "nsh-linux-ble-native",
+      "version": "0.1.0",
+      "path": "ext/nsh-linux-ble-native",
+      "module": "nsh-linux-ble-native"
+    }
+  ]
+}

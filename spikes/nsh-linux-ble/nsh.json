@@ -1,0 +1,11 @@
+{
+  "name": "NSH Linux BLE",
+  "id": "com.example.nshlinuxble",
+  "version": "1.0.0",
+  "build": 1,
+  "dependencies": {
+    "nsh-linux-ble-native": {
+      "path": "ext/nsh-linux-ble-native"
+    }
+  }
+}
