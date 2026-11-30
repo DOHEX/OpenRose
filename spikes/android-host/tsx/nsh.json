@@ -1,0 +1,9 @@
+{
+  "name": "OpenRose Android Host Spike",
+  "id": "org.openrose.spike",
+  "version": "0.0.1",
+  "build": 1,
+  "capabilities": {
+    "host": ["ping", "service.*"]
+  }
+}
