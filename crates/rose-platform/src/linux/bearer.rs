@@ -7,11 +7,11 @@
 //! Control only needs GATT, so the LE bearer is connected and disconnected on
 //! its own and the user's audio link is left alone.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dbus::arg::{PropMap, prop_cast};
 use dbus::blocking::Connection;
-use dbus::blocking::stdintf::org_freedesktop_dbus::ObjectManager;
+use dbus::blocking::stdintf::org_freedesktop_dbus::{ObjectManager, Properties};
 use dbus::Path;
 
 const BLUEZ: &str = "org.bluez";
@@ -72,8 +72,42 @@ async fn run(address: &str, method: &'static str) -> Result<Le, String> {
         .map_err(|e| format!("{LE_BEARER}.{method}: {e}"))?
 }
 
+/// Connects the LE bearer and returns once BlueZ has attached its GATT client
+/// (`Device1.ServicesResolved`). `Connect` returns as soon as the link is up;
+/// with a cached GATT database the characteristics are visible at once, but a
+/// write before `ServicesResolved` fails with `Not connected` (seen on the i5
+/// whenever the LE link was not already up).
 pub(super) async fn connect(address: &str) -> Result<Le, String> {
-    run(address, "Connect").await
+    match run(address, "Connect").await? {
+        Le::Done => {}
+        Le::Unsupported => return Ok(Le::Unsupported),
+    }
+    let address = address.to_owned();
+    tokio::task::spawn_blocking(move || wait_resolved(&address))
+        .await
+        .map_err(|e| format!("ServicesResolved: {e}"))??;
+    Ok(Le::Done)
+}
+
+const RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
+
+fn wait_resolved(address: &str) -> Result<(), String> {
+    let conn = Connection::new_system().map_err(|e| format!("system bus: {e}"))?;
+    let Some((path, _)) = device(&conn, address)? else {
+        return Err(format!("BlueZ has no device {address}"));
+    };
+    let proxy = conn.with_proxy(BLUEZ, path, CALL_TIMEOUT);
+    let deadline = Instant::now() + RESOLVE_TIMEOUT;
+    loop {
+        let resolved: bool = proxy.get(DEVICE, "ServicesResolved").map_err(|e| e.to_string())?;
+        if resolved {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(format!("GATT services not resolved within {RESOLVE_TIMEOUT:?}"));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 pub(super) async fn disconnect(address: &str) -> Result<Le, String> {

@@ -102,7 +102,9 @@ pub(crate) fn apply_event(
         Event::TapActions(items) => merge_slots(&mut values.tap_actions, items, at),
         Event::IndependentMicActive(v) => values.independent_mic_active = rep(*v, at),
         Event::IndependentMicMode(v) => values.independent_mic_mode = rep(*v, at),
-        Event::Unknown { .. } | Event::Malformed { .. } => return false,
+        Event::Acknowledged { .. } | Event::Unknown { .. } | Event::Malformed { .. } => {
+            return false;
+        }
     }
     true
 }

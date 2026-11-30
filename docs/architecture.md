@@ -381,8 +381,9 @@ NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编�
 实机情况（2026-11-30，i5 固件 125）：
 
 - 读取：`openrose read auto` 2.3 s 内完成 13 条初始化查询，进入 `Loaded`，无未解码回包。
-- 写入：降噪 → ANC、EQ → ROCK、游戏模式 → 开，回读均与请求一致；用户确认 ANC 实际生效。随后恢复为抗风、HIFI、游戏模式关，三条均为 `confirmed`。i5 收到设置后先回一帧写入应答（`0281`、`0683`，与命令同 group/op），切换降噪后还会多发一帧 10 字节的 `0602`；编解码器目前把它们记为 `Unknown` / `Malformed`，待补。
-- 连接方式：最初用 `Device1.Connect`，会把经典音频链路一起连上，耳机每次都播报"connected"，经典与 LE 链路互相干扰，BlueZ 订阅通知卡在 `In Progress`。现改为通过 `org.bluez.Bearer.LE1` 只连 BLE（BlueZ 5.81+，本机 5.87；没有该接口时退回 `Device1.Connect`），断开前先取消订阅，断开也只断 LE。改后在经典音频保持连接的情况下读取和写入都成功，但仍偶尔出现"链路在加载完成前关闭"（4 次连接中 1 次），原因待查。
+- 写入：降噪 → ANC、EQ → ROCK、游戏模式 → 开，回读均与请求一致；用户确认 ANC 实际生效。随后恢复为抗风、HIFI、游戏模式关，三条均为 `confirmed`。i5 收到设置后先回一帧 10 字节的写入应答（`0281`、`0683`，与命令同 group/op，无数据），切换降噪后还会多发一帧 10 字节的空 `0602`（长度字段写 14，与实际不符）。ZT 编解码器现在把 10 字节、校验和正确的空帧中 op 最高位为 1 的解码为 `Event::Acknowledged`，其余保留为 `Unknown`；会话层不把应答当作状态。
+- 连接方式：最初用 `Device1.Connect`，会把经典音频链路一起连上，耳机每次都播报"connected"，经典与 LE 链路互相干扰，BlueZ 订阅通知卡在 `In Progress`。现改为通过 `org.bluez.Bearer.LE1` 只连 BLE（BlueZ 5.81+，本机 5.87；没有该接口时退回 `Device1.Connect`），断开前先取消订阅，断开也只断 LE；用户确认耳机不再播报。
+- 连续连接失败：`LE1.Connect` 在链路刚建立时就返回，有 GATT 缓存时特征立即可见，但在 `Device1.ServicesResolved` 变为 true 之前写入会报 `Not connected`。只在 LE 链路原本未连接时出现，所以表现为间隔很短的连续连接失败。现在连接后等待 `ServicesResolved`（最多 10 s）再绑定；修复后连续 5 次读取全部 `Loaded`，未再触发首帧重绑。
 
 待处理的接口改进：
 

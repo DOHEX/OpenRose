@@ -442,6 +442,28 @@ fn unknown_one(raw: &[u8]) -> Vec<Event> {
     vec![unknown(raw)]
 }
 
+/// A complete 10-byte report with no payload: 10 bytes with a valid sum8 at
+/// byte 9. Seen on the i5 (fw 125): after a setter the device answers with the
+/// setter's own group/op (`02 81`, `06 83`; length field 10), and after a
+/// noise-mode change it also sends an empty `06 02` next to the full one (its
+/// length field says 14, so the field is not trusted here). Setter keys (op
+/// bit 7 set) are acknowledgements; other empty reports are kept as unknown
+/// rather than flagged as truncated.
+fn header_only(raw: &[u8]) -> Option<Event> {
+    if raw.len() != 10 {
+        return None;
+    }
+    let sum = raw[..9].iter().fold(0u8, |a, b| a.wrapping_add(*b));
+    if sum != raw[9] {
+        return None;
+    }
+    Some(if raw[6] & 0x80 != 0 {
+        Event::Acknowledged { key: raw[5..7].to_vec() }
+    } else {
+        unknown(raw)
+    })
+}
+
 fn percent(raw: u8) -> Option<u8> {
     (1..=100).contains(&raw).then_some(raw)
 }
@@ -741,6 +763,9 @@ impl Codec for ZtCodec {
         }
         if chunk.len() < 7 {
             return vec![Event::Malformed { raw: chunk.to_vec(), reason: "shorter than the command key at bytes 5/6" }];
+        }
+        if let Some(event) = header_only(chunk) {
+            return vec![event];
         }
         match route(self.variant, chunk[5], chunk[6]) {
             None => unknown_one(chunk),
@@ -1661,6 +1686,22 @@ mod tests {
             c.feed(&live[..15]),
             [Event::Malformed { raw: live[..15].to_vec(), reason: "shorter than the fields this tag reads" }]
         );
+    }
+
+    /// Captured from an i5 (fw 125) on 2026-11-30 during live writes.
+    #[test]
+    fn setter_acknowledgements_and_empty_reports_from_a_live_i5() {
+        let mut c = codec(&I5);
+        // After `02 81 02` (EQ ROCK) and `06 83 00` (game on).
+        assert_eq!(c.feed(&hex("09ff00000102810a0096")), [Event::Acknowledged { key: vec![0x02, 0x81] }]);
+        assert_eq!(c.feed(&hex("09ff00000106830a009c")), [Event::Acknowledged { key: vec![0x06, 0x83] }]);
+        // Empty `06 02` sent next to the full noise report: well formed, not truncated.
+        let empty = hex("09ff00000106020e001f");
+        assert_eq!(c.feed(&empty), [Event::Unknown { key: vec![0x06, 0x02], raw: empty.clone() }]);
+        // The full report that came with it still decodes.
+        assert_eq!(c.feed(&hex("09ff00000106020e000100000020")), [Event::NoiseMode(NoiseMode::Anc)]);
+        // A 10-byte chunk with a bad sum is not taken for an acknowledgement.
+        assert!(!matches!(c.feed(&hex("09ff00000102810a0097"))[..], [Event::Acknowledged { .. }]));
     }
 
     #[test]

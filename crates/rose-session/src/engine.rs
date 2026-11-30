@@ -344,9 +344,14 @@ impl Engine {
         let model = self.model;
         let mut known = false;
         for event in self.codec.feed(chunk) {
-            if matches!(event, Event::Unknown { .. } | Event::Malformed { .. }) {
-                self.log(LogEntry::Undecoded { at, event });
-                continue;
+            match event {
+                Event::Unknown { .. } | Event::Malformed { .. } => {
+                    self.log(LogEntry::Undecoded { at, event });
+                    continue;
+                }
+                // Write acknowledgements carry no state; the Rx entry has the bytes.
+                Event::Acknowledged { .. } => continue,
+                _ => {}
             }
             known = true;
             self.state.send_if_modified(|s| {
