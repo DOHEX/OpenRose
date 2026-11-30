@@ -368,3 +368,28 @@ NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编�
 | RS Common V2 | 空间音频、耳道自适应（`33/38/3A/3D`）只有发送格式，回包仍按 `Unknown` 保留 |
 
 编解码器有意偏离 RoseLink 的地方：RoseLink 会把无法识别的值强制归为默认值，这里保留为 `Unknown`；CERAMICS 的 ROCK 回读保留线值 2，不按 RoseLink 折叠为 0。
+
+### 12.3 阶段 2：会话引擎与 Linux 客户端（进行中）
+
+`cargo test --workspace` 全部通过（共 240 项，新增 rose-session 6 + 19、rose-platform 5）；NSH 应用 `nsh check`、`nsh build`（无警告）、`nsh test`（20/20）通过。
+
+- `rose-session`：单任务持有编解码器和链路；FIFO 发送，写完成后等 `write_gap_ms`；握手、缺字段每 1800 ms 补查（最多 4 轮）；写入后 1 s 内等回包，没有就补查一次再等 1 s，结果为 一致 / 不一致 / 未确认；设置命令不自动重发；固件门槛在编码前检查。测试使用模拟链路和暂停时钟，i5 的实机回包可以走到 `Loaded`。
+- `rose-platform`（Linux，btleplug）：`scan`、`connect`；移植了 BlueZ 的几个问题处理（重复 Connect 直到控制服务出现、首次写入 `NotConnected` 后重绑一次、断开两次）。
+- `openrose` 命令行：`scan`、`read`、`set`，支持 `--json`、`--log`。
+- NSH 桌面应用 `app/` + `nshm/openrose/`：设备列表、设备主页、更多设置、诊断四个页面，界面按 `ModelSpec` 能力生成；`static` 等级的能力显示"实验性"；写入显示等待中，再显示会话给出的结果。
+
+实机情况（2026-11-30，i5 固件 125）：
+
+- 读取：`openrose read auto` 2.3 s 内完成 13 条初始化查询，进入 `Loaded`，无未解码回包。
+- 写入：降噪 → ANC、EQ → ROCK、游戏模式 → 开，回读均与请求一致；用户确认 ANC 实际生效。随后恢复为抗风、HIFI、游戏模式关，三条均为 `confirmed`。i5 收到设置后先回一帧写入应答（`0281`、`0683`，与命令同 group/op），切换降噪后还会多发一帧 10 字节的 `0602`；编解码器目前把它们记为 `Unknown` / `Malformed`，待补。
+- 连接方式：最初用 `Device1.Connect`，会把经典音频链路一起连上，耳机每次都播报"connected"，经典与 LE 链路互相干扰，BlueZ 订阅通知卡在 `In Progress`。现改为通过 `org.bluez.Bearer.LE1` 只连 BLE（BlueZ 5.81+，本机 5.87；没有该接口时退回 `Device1.Connect`），断开前先取消订阅，断开也只断 LE。改后在经典音频保持连接的情况下读取和写入都成功，但仍偶尔出现"链路在加载完成前关闭"（4 次连接中 1 次），原因待查。
+
+待处理的接口改进：
+
+| 问题 | 建议 |
+|---|---|
+| `start()` 返回后才订阅日志，握手最早几帧可能漏记 | `start()` 返回首个日志接收端，或日志带回放缓冲 |
+| 时间同步发送 UTC，不是本地时间 | 由平台传入本地时间提供者 |
+| V2 缓存的盒电量沿用新回包的时间戳 | 电量单元带各自的时间戳或 `cached` 标记 |
+| i5 音频模式与多点耦合由应用推断 | `ModelSpec` 增加耦合标志 |
+| btleplug 在本机 BlueZ 下读不到 RSSI | 待查 |

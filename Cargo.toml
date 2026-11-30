@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/rose-platform",
+    "crates/rose-proto",
+    "crates/rose-registry",
+    "crates/rose-session",
+    "tools/openrose-cli",
+    "xtask",
+]
+
+[workspace.package]
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+rose-platform = { path = "crates/rose-platform" }
+rose-proto = { path = "crates/rose-proto" }
+rose-registry = { path = "crates/rose-registry" }
+rose-session = { path = "crates/rose-session" }

@@ -1,0 +1,154 @@
+// A scripted stand-in for the nshm, for headless tests. `open(..., { modules: { openrose: stubs(world) } })`
+// answers the app's calls from `world`; a test changes `world` between steps and the app reads it again after its next call.
+// `Rose.model` is not stubbed: tests see the real registry, validation levels included.
+import type {
+  Cap,
+  CommandArg,
+  LogLine,
+  LogView,
+  ScanDevice,
+  ScanView,
+  Snapshot,
+  ValuesView,
+  WriteReport,
+} from "openrose";
+
+export const I5_ADDRESS = "D1:02:03:04:14:87";
+
+export const i5Device: ScanDevice = {
+  address: I5_ADDRESS,
+  name: "ROSE EARFREE i5",
+  rssi: -52,
+  seenVia: "advertisement",
+  modelKey: "EARFREE_I5",
+};
+
+export const strangerDevice: ScanDevice = {
+  address: "AA:BB:CC:DD:EE:FF",
+  name: "JBL Flip 6",
+  rssi: -70,
+  seenVia: "advertisement",
+  modelKey: null,
+};
+
+/** What the i5 reported on 2026-10-18 (rose_reverse live read): 100 / 98, case `FF`. */
+export const i5Values: ValuesView = {
+  battery: {
+    left: { percent: 100, charging: false, raw: 100 },
+    right: { percent: 98, charging: false, raw: 98 },
+    case: null,
+  },
+  firmware: { display: "125", number: 125 },
+  noiseMode: "anc",
+  ancLevel: 3,
+  transparencyLevel: 3,
+  ancCycle: ["anc", "normal", "transparency"],
+  eqPreset: 1,
+  gameMode: false,
+  multipoint: false,
+  audioMode: 1,
+  touchEnabled: true,
+  touchActions: [
+    { side: "left", gesture: "single", action: 5 },
+    { side: "left", gesture: "double", action: 3 },
+    { side: "right", gesture: "long", action: 7 },
+  ],
+  earDetection: true,
+  promptVolume: 3,
+};
+
+export function snapshotOf(rev: number, over: Partial<Snapshot> = {}): Snapshot {
+  return { rev, link: "idle", values: {}, pending: [], ...over };
+}
+
+export interface PendingSend {
+  command: CommandArg;
+  resolve(report: WriteReport): void;
+}
+
+export interface World {
+  snapshot: Snapshot;
+  scan: ScanView;
+  log: LogView;
+  /** What a scan finds. */
+  found: ScanDevice[];
+  /** What a connect leads to. */
+  connectTo: Partial<Snapshot>;
+  calls: { scan: number; connect: string[]; disconnect: number; refresh: Cap[][]; send: CommandArg[] };
+  /** Sends that wait for the test to answer them. */
+  pendingSends: PendingSend[];
+  /** Replaces the snapshot, with a higher revision. */
+  update(over: Partial<Snapshot>): void;
+}
+
+export function createWorld(): World {
+  const world: World = {
+    snapshot: snapshotOf(1),
+    scan: { rev: 1, scanning: false, scans: 0, devices: [] },
+    log: { rev: 1, total: 0, lines: [] },
+    found: [i5Device, strangerDevice],
+    connectTo: { link: "connected", address: I5_ADDRESS, modelKey: "EARFREE_I5", phase: "loaded", values: i5Values },
+    calls: { scan: 0, connect: [], disconnect: 0, refresh: [], send: [] },
+    pendingSends: [],
+    update(over) {
+      world.snapshot = { ...world.snapshot, ...over, rev: world.snapshot.rev + 1 };
+    },
+  };
+  return world;
+}
+
+export function logLine(seq: number, kind: LogLine["kind"], hex: string, note?: string): LogLine {
+  return { seq, atMs: seq * 40, kind, hex, note };
+}
+
+/** The `modules` option for `open`: the nshm's calls answered from `world`. */
+export function stubs(world: World) {
+  return {
+    openrose: {
+      "Rose.snapshot": async () => world.snapshot,
+      "Rose.scanResults": async () => world.scan,
+      "Rose.log": async () => world.log,
+      "Rose.onState": null,
+      "Rose.onScan": null,
+      "Rose.onLog": null,
+      "Rose.scan": async () => {
+        world.calls.scan++;
+        world.scan = { rev: world.scan.rev + 1, scanning: false, scans: world.scan.scans + 1, devices: world.found };
+      },
+      "Rose.connect": async (address: string) => {
+        world.calls.connect.push(address);
+        world.update(world.connectTo);
+      },
+      "Rose.disconnect": async () => {
+        world.calls.disconnect++;
+        world.update({ link: "idle", address: null, modelKey: null, phase: null, values: {}, pending: [], error: null });
+      },
+      "Rose.refresh": async (caps: Cap[]) => {
+        world.calls.refresh.push(caps);
+      },
+      "Rose.send": (command: CommandArg) =>
+        new Promise<WriteReport>((resolve) => {
+          world.calls.send.push(command);
+          world.pendingSends.push({ command, resolve });
+        }),
+    },
+  };
+}
+
+/** Polls a synchronous query of the app with real timers; steps (`press`, `waitFor`) queue behind an unanswered native call. */
+export async function until(condition: () => boolean, timeoutMs = 3000): Promise<boolean> {
+  const end = Date.now() + timeoutMs;
+  while (!condition() && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 30));
+  return condition();
+}
+
+/**
+ * Presses a control whose write the test answers later. Resolves once the app has sent the command, with the
+ * write to answer and the press (await it after answering). Until then the app shows its pending state.
+ */
+export async function pressHolding(app: { press(selector: string): Promise<void> }, world: World, selector: string) {
+  const before = world.pendingSends.length;
+  const done = app.press(selector);
+  if (!(await until(() => world.pendingSends.length > before))) throw new Error(`${selector} sent no command`);
+  return { write: world.pendingSends[before], done };
+}

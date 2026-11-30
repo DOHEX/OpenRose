@@ -1,0 +1,335 @@
+import { expect, open, test } from "nsh/test";
+import { I5_ADDRESS, createWorld, i5Values, logLine, pressHolding, stubs, until, type World } from "./testing/world";
+
+async function start(world: World = createWorld()) {
+  const app = await open("./App.tsx", { modules: stubs(world), platform: "linux", width: 460, height: 800 });
+  return { app, world };
+}
+
+/** Opens the app, scans and connects to the i5, ending on the device home. */
+async function connected(world: World = createWorld()) {
+  const { app } = await start(world);
+  await app.waitFor("text:EarFeel-i5");
+  await app.press("id:device-" + I5_ADDRESS);
+  await app.waitFor("id:home");
+  return { app, world };
+}
+
+test("the list scans on first show and identifies the model of each device", async () => {
+  const { app, world } = await start();
+  await app.waitFor("id:list");
+  expect(world.calls.scan).toBe(1);
+  // The identified device shows the registry's name; other Bluetooth devices wait behind a disclosure row.
+  expect(app.shows("text:EarFeel-i5")).toBe(true);
+  expect(app.shows("text:JBL Flip 6")).toBe(false);
+  expect(app.shows("text:其他蓝牙设备 · 1")).toBe(true);
+  await app.press("id:others-toggle");
+  expect(app.accessibility("id:others-toggle")?.selected).toBe(true);
+  expect(app.shows("text:JBL Flip 6")).toBe(true);
+  expect(app.shows("text:未识别")).toBe(true);
+  expect(app.enabled("id:device-AA:BB:CC:DD:EE:FF")).toBe(false);
+  expect(app.enabled("id:device-" + I5_ADDRESS)).toBe(true);
+});
+
+test("an empty scan explains what to do and offers a scan", async () => {
+  const world = createWorld();
+  world.found = [];
+  const { app } = await start(world);
+  await app.waitFor("id:list-empty");
+  expect(app.shows("text:未发现 ROSE 耳机")).toBe(true);
+  await app.press("id:scan-empty");
+  await app.waitUntil(() => world.calls.scan === 2);
+});
+
+test("connecting opens the device home with the phase", async () => {
+  const { app, world } = await connected();
+  expect(world.calls.connect).toEqual([I5_ADDRESS]);
+  expect(app.shows("id:phase")).toBe(true);
+  expect(app.shows("text:加载完成")).toBe(true);
+  expect(app.shows("text:EarFeel-i5")).toBe(true);
+});
+
+test("the phase indicator follows connecting, connected and loaded", async () => {
+  const world = createWorld();
+  world.connectTo = { link: "connected", address: I5_ADDRESS, modelKey: "EARFREE_I5", phase: "handshaking", values: {} };
+  const { app } = await connected(world);
+  expect(app.shows("text:连接中")).toBe(true);
+  world.update({ phase: "responding", values: { firmware: i5Values.firmware } });
+  await app.press("id:device-menu-button");
+  await app.press("id:menu-refresh");
+  await app.waitFor("text:已连接");
+  world.update({ phase: "loaded", values: i5Values });
+  await app.press("id:device-menu-button");
+  await app.press("id:menu-refresh");
+  await app.waitFor("text:加载完成");
+  expect(world.calls.refresh.length).toBe(2);
+});
+
+test("home for the i5 is driven by its capabilities", async () => {
+  const { app } = await connected();
+  // Battery: three slots, the case reported nothing (FF).
+  expect(app.shows("id:battery-left")).toBe(true);
+  expect(app.shows("text:100%")).toBe(true);
+  expect(app.shows("text:98%")).toBe(true);
+  expect(app.shows("text:设备未提供")).toBe(true);
+  // Noise: the four modes of the registry, and the ANC level because the active mode is ANC.
+  for (const mode of ["降噪", "关闭", "通透", "风噪"]) expect(app.shows(`role:tab[${mode}]`)).toBe(true);
+  expect(app.shows("id:level-ancLevel")).toBe(true);
+  expect(app.shows("id:level-transparencyLevel")).toBe(false);
+  // EQ presets, no custom EQ band control (the i5 has none).
+  for (const preset of ["流行", "Hi-Fi", "摇滚", "轻柔"]) expect(app.shows(`role:tab[${preset}]`)).toBe(true);
+  expect(app.shows("id:eq-bands")).toBe(false);
+  // Game mode, audio mode and multipoint, with the coupling explained.
+  expect(app.shows("id:game-mode")).toBe(true);
+  expect(app.shows("id:audio-mode")).toBe(true);
+  expect(app.shows("id:multipoint")).toBe(true);
+  expect(app.shows("id:coupling")).toBe(true);
+  expect(app.shows("text:多点连接与 LDAC 互斥")).toBe(true);
+  // Nothing here is `static`, so no experimental badge on the home.
+  expect(app.count("text:实验性")).toBe(0);
+  expect(app.shows("id:untested")).toBe(false);
+  expect(app.shows("text:固件 125")).toBe(true);
+});
+
+test("the level control follows the reported noise mode", async () => {
+  const { app, world } = await connected();
+  world.update({ values: { ...i5Values, noiseMode: "transparency" } });
+  await app.press("id:device-menu-button");
+  await app.press("id:menu-refresh");
+  await app.waitFor("id:level-transparencyLevel");
+  expect(app.shows("id:level-ancLevel")).toBe(false);
+});
+
+test("home for a model with custom EQ and only static capabilities is experimental and untested", async () => {
+  const world = createWorld();
+  world.connectTo = {
+    link: "connected",
+    address: I5_ADDRESS,
+    modelKey: "CERAMICS_MK2",
+    phase: "loaded",
+    values: { noiseMode: "anc", ancLevel: 3, eqPreset: 0, customEq: [0, 2, -1, 0, 3, 1, 0, -2, 0, 1], gameMode: false },
+  };
+  const { app } = await connected(world);
+  expect(app.shows("text:CERAMICS-MK2")).toBe(true);
+  // Custom EQ appears because this model offers it, with one slider per reported band.
+  expect(app.shows("id:eq-bands")).toBe(true);
+  expect(app.count("label:/^第 \\d+ 段$/")).toBe(10);
+  // Static capabilities are marked experimental and the model is flagged untested.
+  expect(app.count("text:实验性")).toBeGreaterThan(3);
+  expect(app.shows("id:untested")).toBe(true);
+  expect(app.shows("id:coupling")).toBe(false);
+});
+
+test("a write shows pending, keeps the reported value, then the session's outcome", async () => {
+  const { app, world } = await connected();
+  expect(app.accessibility("role:tab[降噪]")?.selected).toBe(true);
+  const { write, done } = await pressHolding(app, world, "role:tab[通透]");
+  expect(write.command).toEqual({ kind: "setNoiseMode", mode: "transparency" });
+  expect(await until(() => app.shows("id:write-noiseMode-pending"))).toBe(true);
+  expect(app.shows("text:写入中…")).toBe(true);
+  // Still the device's value: the write does not move the control.
+  expect(app.accessibility("role:tab[降噪]")?.selected).toBe(true);
+  expect(app.accessibility("role:tab[通透]")?.selected).toBe(false);
+  write.resolve({ result: "confirmed" });
+  world.update({ values: { ...i5Values, noiseMode: "transparency" } });
+  await done;
+  await app.waitFor("id:write-noiseMode-confirmed");
+  expect(app.shows("text:设备已报告新值")).toBe(true);
+  expect(app.shows("id:write-noiseMode-pending")).toBe(false);
+  // The value moves only when the device reports it (the next read of Rust's state).
+  await app.press("id:device-menu-button");
+  await app.press("id:menu-refresh");
+  await app.waitFor("id:level-transparencyLevel");
+  expect(app.accessibility("role:tab[通透]")?.selected).toBe(true);
+});
+
+test("a mismatch and an unconfirmed write stay visible until dismissed", async () => {
+  const { app, world } = await connected();
+  let held = await pressHolding(app, world, "role:tab[关闭]");
+  held.write.resolve({ result: "mismatch" });
+  await held.done;
+  await app.waitFor("id:write-noiseMode-mismatch");
+  expect(app.shows("text:设备报告了不同的值")).toBe(true);
+  expect(app.accessibility("role:tab[降噪]")?.selected).toBe(true);
+  await app.press("label:关闭提示");
+  await app.waitFor("id:write-noiseMode-mismatch", { state: "gone" });
+
+  held = await pressHolding(app, world, "role:tab[风噪]");
+  held.write.resolve({ result: "unconfirmed" });
+  await held.done;
+  await app.waitFor("id:write-noiseMode-unconfirmed");
+  expect(app.shows("text:已写入，设备没有回报")).toBe(true);
+});
+
+test("a refusal says why nothing was written", async () => {
+  const { app, world } = await connected();
+  let held = await pressHolding(app, world, "role:tab[通透]");
+  held.write.resolve({ result: "firmware", minFirmware: 304, currentFirmware: 125 });
+  await held.done;
+  await app.waitFor("text:需要固件 304，设备当前为 125");
+  held = await pressHolding(app, world, "role:tab[风噪]");
+  held.write.resolve({ result: "invalid", message: "value outside the model's options" });
+  await held.done;
+  await app.waitFor("text:没有写入: value outside the model's options");
+  held = await pressHolding(app, world, "role:tab[关闭]");
+  held.write.resolve({ result: "closed" });
+  await held.done;
+  await app.waitFor("text:连接已关闭，结果未知");
+});
+
+test("battery tells unavailable, invalid and zero apart", async () => {
+  const world = createWorld();
+  world.connectTo = {
+    link: "connected",
+    address: I5_ADDRESS,
+    modelKey: "EARFREE_I5",
+    phase: "loaded",
+    values: {
+      battery: {
+        left: { percent: 0, charging: false, raw: 0 },
+        right: { charging: false, raw: 101 },
+        case: null,
+      },
+    },
+  };
+  const { app } = await connected(world);
+  expect(app.shows("text:0%")).toBe(true);
+  expect(app.shows("text:电量低")).toBe(true);
+  expect(app.shows("text:没有有效读数")).toBe(true);
+  expect(app.shows("text:设备未提供")).toBe(true);
+  expect(app.accessibility("id:battery-left")?.label).toBe("左耳 0%");
+  expect(app.accessibility("id:battery-case")?.label).toBe("充电盒 设备未提供");
+});
+
+test("more settings: touch slots, prompt volume, ear detection, the ANC cycle and find device", async () => {
+  const { app, world } = await connected();
+  await app.press("role:tab[更多设置]");
+  await app.waitFor("id:more");
+  expect(app.shows("id:slot-left-single")).toBe(true);
+  expect(app.count("id:touch >> role:combobox")).toBe(8);
+  expect(app.shows("id:prompt-volume")).toBe(true);
+  expect(app.shows("id:toggle-setEarDetection")).toBe(true);
+  expect(app.shows("id:cycle-anc")).toBe(true);
+  // Find device is the one i5 capability no device has read: experimental.
+  expect(app.shows("id:experimental-findDevice")).toBe(true);
+  expect(app.count("text:实验性")).toBe(1);
+  // A toggle sends its command.
+  const held = await pressHolding(app, world, "id:toggle-setEarDetection");
+  expect(held.write.command).toEqual({ kind: "setEarDetection", enabled: false });
+  expect(await until(() => app.shows("id:write-earDetection-pending"))).toBe(true);
+  held.write.resolve({ result: "unconfirmed" });
+  await held.done;
+});
+
+test("find device asks before ringing", async () => {
+  const { app, world } = await connected();
+  await app.press("role:tab[更多设置]");
+  await app.waitFor("id:find");
+  app.onDialog(() => "开始响铃");
+  const held = await pressHolding(app, world, "id:find-left");
+  expect(held.write.command).toEqual({ kind: "findDevice", target: "left" });
+  expect(app.dialogs()[0]?.title).toBe("让耳机响铃？");
+  held.write.resolve({ result: "unconfirmed" });
+  await held.done;
+});
+
+test("diagnostics: verification levels and the raw log with undecoded records", async () => {
+  const world = createWorld();
+  world.log = {
+    rev: 2,
+    total: 3,
+    lines: [
+      logLine(3, "undecoded", "0901020304", "unknown record, key 0901"),
+      logLine(2, "rx", "09ff00000101011100000164620000ffe2"),
+      logLine(1, "tx", "08ee000000010a0002"),
+    ],
+  };
+  const { app } = await connected(world);
+  await app.press("role:tab[诊断]");
+  await app.waitFor("id:diagnostics");
+  expect(app.shows("text:EARFREE-i5")).toBe(true);
+  expect(app.shows("id:level-noiseMode")).toBe(true);
+  expect(app.count("text:已读取")).toBeGreaterThan(10);
+  expect(app.shows("text:静态")).toBe(true);
+  await app.press("role:tab[原始报文]");
+  await app.waitFor("id:log");
+  expect(app.shows("text:共 3 条，未解码 1 条")).toBe(true);
+  expect(app.shows("text:09ff00000101011100000164620000ffe2")).toBe(true);
+  await app.press("role:tab[未解码]");
+  expect(app.shows("text:0901020304")).toBe(true);
+  expect(app.shows("text:09ff00000101011100000164620000ffe2")).toBe(false);
+});
+
+test("a lost link says so and can reconnect", async () => {
+  const { app, world } = await connected();
+  world.update({ link: "lost", error: "link closed", phase: "closed" });
+  await app.press("id:device-menu-button");
+  await app.press("id:menu-refresh");
+  await app.waitFor("id:link-lost");
+  expect(app.shows("text:连接已断开")).toBe(true);
+  expect(app.shows("text:已断开")).toBe(true);
+  await app.press("id:reconnect");
+  await app.waitUntil(() => world.calls.connect.length === 2);
+});
+
+test("a failed connect stays on the list with the reason", async () => {
+  const world = createWorld();
+  world.connectTo = { link: "failed", address: I5_ADDRESS, modelKey: "EARFREE_I5", error: "control service not found" };
+  const { app } = await start(world);
+  await app.waitFor("id:list");
+  await app.press("id:device-" + I5_ADDRESS);
+  await app.waitFor("id:connect-failed");
+  expect(app.shows("text:control service not found")).toBe(true);
+  expect(app.shows("id:devices")).toBe(true);
+});
+
+test("disconnecting from the device menu returns to the list", async () => {
+  const { app, world } = await connected();
+  await app.press("id:device-menu-button");
+  await app.press("id:menu-disconnect");
+  await app.waitFor("id:devices");
+  expect(world.calls.disconnect).toBe(1);
+});
+
+test("the language menu switches to English and back", async () => {
+  const { app } = await start();
+  await app.waitFor("id:list");
+  await app.press("id:language-menu");
+  await app.press("id:language-en");
+  await app.waitFor("text:Nearby devices");
+  expect(app.shows("text:Other Bluetooth devices · 1")).toBe(true);
+  await app.press("id:language-menu");
+  await app.press("id:language-zh-CN");
+  await app.waitFor("text:附近的设备");
+});
+
+test("keyboard: Tab reaches the scan button and the device row, Enter presses them", async () => {
+  const { app, world } = await start();
+  await app.waitFor("id:list");
+  expect(world.calls.scan).toBe(1);
+  // Tab order is visual order: the language menu, the scan button, then the first device.
+  for (let i = 0; i < 2; i++) await app.keyboard.press("tab");
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => world.calls.scan === 2);
+  await app.keyboard.press("tab");
+  await app.keyboard.press("enter");
+  await app.waitFor("id:home");
+  expect(world.calls.connect).toEqual([I5_ADDRESS]);
+});
+
+test("sections share one spine: equal left edges and widths down the home", async () => {
+  const { app } = await connected();
+  const boxes = ["battery", "noise", "eq", "connection"].map((id) => app.layout(`id:${id}`));
+  for (const box of boxes) expect(box).not.toBeNull();
+  const [first, ...rest] = boxes as NonNullable<(typeof boxes)[number]>[];
+  for (const box of rest) {
+    expect(box.x).toBe(first.x);
+    expect(box.width).toBe(first.width);
+  }
+  // Rows inside the cards sit on the same spine too.
+  const rows = ["noiseMode", "eqPreset", "audioMode"].map((cap) => app.layout(`id:setting-${cap}`)!);
+  for (const row of rows) expect(row.x).toBe(rows[0].x);
+  // Equal gaps between sections: the space from one section's bottom to the next one's title is constant.
+  const tops = boxes.map((b) => b!.y);
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+});

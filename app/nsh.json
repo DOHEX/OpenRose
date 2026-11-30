@@ -1,0 +1,18 @@
+{
+  "name": "OpenRose",
+  "id": "org.openrose.app",
+  "version": "0.1.0",
+  "build": 1,
+  "theme": "theme.json",
+  "window": {
+    "title": "OpenRose",
+    "defaultSize": { "width": 460, "height": 800 },
+    "minSize": { "width": 340, "height": 480 },
+    "titleBar": { "style": "hidden", "height": 44 }
+  },
+  "dependencies": {
+    "openrose": {
+      "path": "../nshm/openrose"
+    }
+  }
+}

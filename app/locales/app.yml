@@ -1,0 +1,635 @@
+_version: 2
+
+"app.name":
+  zh-CN: "OpenRose"
+  en: "OpenRose"
+"back":
+  zh-CN: "返回"
+  en: "Back"
+"cancel":
+  zh-CN: "取消"
+  en: "Cancel"
+"experimental":
+  zh-CN: "实验性"
+  en: "Experimental"
+"choice.placeholder":
+  zh-CN: "请选择"
+  en: "Choose"
+"setting.unreported":
+  zh-CN: "设备未报告此项"
+  en: "Not reported by the device"
+"phase.idle":
+  zh-CN: "未连接"
+  en: "Not connected"
+"phase.connecting":
+  zh-CN: "连接中"
+  en: "Connecting"
+"phase.connected":
+  zh-CN: "已连接"
+  en: "Connected"
+"phase.loaded":
+  zh-CN: "加载完成"
+  en: "Loaded"
+"phase.lost":
+  zh-CN: "已断开"
+  en: "Disconnected"
+"phase.failed":
+  zh-CN: "连接失败"
+  en: "Failed"
+"section.label":
+  zh-CN: "设备分区"
+  en: "Device sections"
+"section.home":
+  zh-CN: "主页"
+  en: "Home"
+"section.more":
+  zh-CN: "更多设置"
+  en: "More"
+"section.diagnostics":
+  zh-CN: "诊断"
+  en: "Diagnostics"
+"menu.device":
+  zh-CN: "设备菜单"
+  en: "Device menu"
+"menu.refresh":
+  zh-CN: "重新读取"
+  en: "Read again"
+"menu.disconnect":
+  zh-CN: "断开连接"
+  en: "Disconnect"
+"language.menu":
+  zh-CN: "语言"
+  en: "Language"
+"language.title":
+  zh-CN: "语言"
+  en: "Language"
+"language.name":
+  zh-CN: "简体中文"
+  en: "English"
+"list.nearby":
+  zh-CN: "附近的设备"
+  en: "Nearby devices"
+"list.scan":
+  zh-CN: "扫描设备"
+  en: "Scan"
+"list.scanning":
+  zh-CN: "扫描中"
+  en: "Scanning"
+"list.advertisement":
+  zh-CN: "正在广播"
+  en: "Advertising"
+"list.cache":
+  zh-CN: "已配对"
+  en: "Paired"
+"list.unidentified":
+  zh-CN: "未识别的型号"
+  en: "unknown model"
+"list.unidentifiedBadge":
+  zh-CN: "未识别"
+  en: "Unknown"
+"list.emptyTitle":
+  zh-CN: "未发现 ROSE 耳机"
+  en: "No ROSE headphones found"
+"list.emptyBody":
+  zh-CN: "把耳机从充电盒中取出，并确认蓝牙已开启。"
+  en: "Take the earbuds out of the case and make sure Bluetooth is on."
+"list.connectFailed":
+  zh-CN: "无法连接耳机"
+  en: "Couldn't connect"
+"list.scanFailed":
+  zh-CN: "扫描失败"
+  en: "Scan failed"
+"home.lost":
+  zh-CN: "连接已断开"
+  en: "Connection lost"
+"home.failed":
+  zh-CN: "连接失败"
+  en: "Connection failed"
+"home.reconnect":
+  zh-CN: "重新连接"
+  en: "Reconnect"
+"home.untestedTitle":
+  zh-CN: "此型号尚未实测"
+  en: "This model hasn't been tested"
+"home.untestedBody":
+  zh-CN: "所有设置目前只来自资料，写入可能没有效果。请打开诊断，把原始报文反馈给我们。"
+  en: "Every setting still comes from research only, and writes may do nothing. Open Diagnostics and send us the raw log."
+"home.openDiagnostics":
+  zh-CN: "打开诊断"
+  en: "Open Diagnostics"
+"home.firmware":
+  zh-CN: "固件 %{version}"
+  en: "Firmware %{version}"
+"battery.title":
+  zh-CN: "电量"
+  en: "Battery"
+"battery.left":
+  zh-CN: "左耳"
+  en: "Left"
+"battery.right":
+  zh-CN: "右耳"
+  en: "Right"
+"battery.case":
+  zh-CN: "充电盒"
+  en: "Case"
+"battery.single":
+  zh-CN: "电量"
+  en: "Battery"
+"battery.loading":
+  zh-CN: "读取中"
+  en: "Reading"
+"battery.notProvided":
+  zh-CN: "设备未提供"
+  en: "Not provided"
+"battery.invalid":
+  zh-CN: "没有有效读数"
+  en: "No valid reading"
+"battery.charging":
+  zh-CN: "充电中"
+  en: "Charging"
+"battery.low":
+  zh-CN: "电量低"
+  en: "Low"
+"noise.title":
+  zh-CN: "降噪"
+  en: "Noise control"
+"noise.mode":
+  zh-CN: "噪声模式"
+  en: "Noise mode"
+"noise.ancLevel":
+  zh-CN: "降噪档位"
+  en: "ANC level"
+"noise.transparencyLevel":
+  zh-CN: "通透档位"
+  en: "Transparency level"
+"noise.levelHint":
+  zh-CN: "当前模式的档位"
+  en: "Level of the current mode"
+"noise.anc":
+  zh-CN: "降噪"
+  en: "ANC"
+"noise.normal":
+  zh-CN: "关闭"
+  en: "Off"
+"noise.transparency":
+  zh-CN: "通透"
+  en: "Transp."
+"noise.wind":
+  zh-CN: "风噪"
+  en: "Wind"
+"noise.autoAnc":
+  zh-CN: "自适应降噪"
+  en: "Adaptive ANC"
+"noise.deepAnc":
+  zh-CN: "深度降噪"
+  en: "Deep ANC"
+"noise.dynamicAnc":
+  zh-CN: "动态降噪"
+  en: "Dynamic ANC"
+"eq.title":
+  zh-CN: "均衡器"
+  en: "Equalizer"
+"eq.preset":
+  zh-CN: "预设"
+  en: "Preset"
+"eq.custom":
+  zh-CN: "自定义均衡"
+  en: "Custom EQ"
+"eq.customHint":
+  zh-CN: "拖动，松手后写入"
+  en: "Drag; sent when you let go"
+"eq.band":
+  zh-CN: "第 %{n} 段"
+  en: "Band %{n}"
+"eq.bass":
+  zh-CN: "低音增强"
+  en: "Bass boost"
+"eq.POP":
+  zh-CN: "流行"
+  en: "Pop"
+"eq.HIFI":
+  zh-CN: "Hi-Fi"
+  en: "Hi-Fi"
+"eq.ROCK":
+  zh-CN: "摇滚"
+  en: "Rock"
+"eq.LIGHT":
+  zh-CN: "轻柔"
+  en: "Light"
+"connection.title":
+  zh-CN: "连接与音频"
+  en: "Connection and audio"
+"connection.game":
+  zh-CN: "游戏模式"
+  en: "Game mode"
+"connection.gameHint":
+  zh-CN: "降低延迟"
+  en: "Lower latency"
+"connection.audio":
+  zh-CN: "音频模式"
+  en: "Audio mode"
+"connection.multipoint":
+  zh-CN: "多点连接"
+  en: "Multipoint"
+"connection.multipointHint":
+  zh-CN: "同时连接两台设备"
+  en: "Connect two devices at once"
+"connection.coupledTitle":
+  zh-CN: "多点连接与 LDAC 互斥"
+  en: "Multipoint and LDAC exclude each other"
+"connection.coupledBody":
+  zh-CN: "这款耳机把音频模式和多点连接放在同一个状态里：开启多点连接会切到 AAC / SBC，选择 LDAC 会关闭多点连接。以耳机回报的状态为准。"
+  en: "This model keeps one state for both: turning multipoint on switches to AAC / SBC, and choosing LDAC turns multipoint off. What the earbuds report is what counts."
+"audio.aacSbc":
+  zh-CN: "AAC / SBC"
+  en: "AAC / SBC"
+"audio.ldac":
+  zh-CN: "LDAC"
+  en: "LDAC"
+"touch.title":
+  zh-CN: "触控"
+  en: "Touch"
+"touch.enabled":
+  zh-CN: "触控操作"
+  en: "Touch controls"
+"touch.actions":
+  zh-CN: "手势动作"
+  en: "Gesture actions"
+"touch.actionsHint":
+  zh-CN: "为每个手势选择动作"
+  en: "Pick an action for each gesture"
+"touch.touch-none":
+  zh-CN: "无"
+  en: "None"
+"touch.touch-down-volume":
+  zh-CN: "音量减"
+  en: "Volume down"
+"touch.touch-up-volume":
+  zh-CN: "音量加"
+  en: "Volume up"
+"touch.touch-play-pause":
+  zh-CN: "播放 / 暂停"
+  en: "Play / pause"
+"touch.touch-pre-music":
+  zh-CN: "上一首"
+  en: "Previous"
+"touch.touch-next-music":
+  zh-CN: "下一首"
+  en: "Next"
+"touch.touch-anc-control":
+  zh-CN: "切换降噪"
+  en: "Switch noise mode"
+"touch.touch-assistant":
+  zh-CN: "语音助手"
+  en: "Assistant"
+"tap.title":
+  zh-CN: "敲击"
+  en: "Tap"
+"tap.enabled":
+  zh-CN: "敲击控制"
+  en: "Tap control"
+"gesture.single":
+  zh-CN: "单击"
+  en: "Single tap"
+"gesture.double":
+  zh-CN: "双击"
+  en: "Double tap"
+"gesture.triple":
+  zh-CN: "三击"
+  en: "Triple tap"
+"gesture.long":
+  zh-CN: "长按"
+  en: "Long press"
+"side.left":
+  zh-CN: "左耳"
+  en: "Left earbud"
+"side.right":
+  zh-CN: "右耳"
+  en: "Right earbud"
+"side.first":
+  zh-CN: "第一组按键"
+  en: "Key group 1"
+"side.second":
+  zh-CN: "第二组按键"
+  en: "Key group 2"
+"cycle.title":
+  zh-CN: "降噪切换"
+  en: "Noise cycle"
+"cycle.modes":
+  zh-CN: "参与切换的模式"
+  en: "Modes in the cycle"
+"cycle.hint":
+  zh-CN: "触控切换降噪时依次经过这些模式"
+  en: "Touch switching steps through these modes"
+"prompt.title":
+  zh-CN: "提示音"
+  en: "Prompts"
+"prompt.volume":
+  zh-CN: "提示音量"
+  en: "Prompt volume"
+"prompt.language":
+  zh-CN: "提示语言"
+  en: "Prompt language"
+"prompt.chinese":
+  zh-CN: "中文"
+  en: "Chinese"
+"prompt.english":
+  zh-CN: "English"
+  en: "English"
+"wear.title":
+  zh-CN: "佩戴与麦克风"
+  en: "Wearing and microphone"
+"wear.earDetection":
+  zh-CN: "入耳检测"
+  en: "Ear detection"
+"wear.earDetectionHint":
+  zh-CN: "检测耳机是否戴在耳中"
+  en: "Detects whether the earbuds are in your ears"
+"wear.earAdaptive":
+  zh-CN: "耳道自适应"
+  en: "Ear-adaptive tuning"
+"wear.hideSearch":
+  zh-CN: "隐藏搜索"
+  en: "Hide from search"
+"wear.hideSearchHint":
+  zh-CN: "不在蓝牙搜索中显示耳机"
+  en: "Don't show the earbuds in Bluetooth searches"
+"wear.micActive":
+  zh-CN: "独立麦克风"
+  en: "Independent microphone"
+"wear.micMode":
+  zh-CN: "独立麦克风模式"
+  en: "Independent microphone mode"
+"spatial.title":
+  zh-CN: "空间音频"
+  en: "Spatial audio"
+"spatial.enabled":
+  zh-CN: "空间音频"
+  en: "Spatial audio"
+"spatial.mode":
+  zh-CN: "头部追踪"
+  en: "Head tracking"
+"spatial.content":
+  zh-CN: "内容类型"
+  en: "Content"
+"spatial.off":
+  zh-CN: "关闭"
+  en: "Off"
+"spatial.fixed":
+  zh-CN: "固定"
+  en: "Fixed"
+"spatial.headTracking":
+  zh-CN: "头部追踪"
+  en: "Head tracking"
+"spatial.music":
+  zh-CN: "音乐"
+  en: "Music"
+"spatial.movie":
+  zh-CN: "电影"
+  en: "Movie"
+"spatial.game":
+  zh-CN: "游戏"
+  en: "Game"
+"spatial.tv":
+  zh-CN: "电视"
+  en: "TV"
+"level.title":
+  zh-CN: "其他档位"
+  en: "Other levels"
+"level.footer":
+  zh-CN: "设备报告的数值。注册表没有它们的可选项，所以只显示，不修改。"
+  en: "Values the device reports. The registry has no options for them, so they're shown, not edited."
+"level.gain":
+  zh-CN: "增益档位"
+  en: "Gain level"
+"level.protection":
+  zh-CN: "听力保护"
+  en: "Hearing protection"
+"find.title":
+  zh-CN: "查找设备"
+  en: "Find device"
+"find.device":
+  zh-CN: "查找耳机"
+  en: "Find earbuds"
+"find.hint":
+  zh-CN: "让耳机发出响声"
+  en: "Make an earbud ring"
+"find.confirmTitle":
+  zh-CN: "让耳机响铃？"
+  en: "Ring the earbuds?"
+"find.confirmBody":
+  zh-CN: "耳机会发出响亮的声音，请先把它们从耳朵里取下。"
+  en: "The earbuds ring loudly. Take them out of your ears first."
+"find.ring":
+  zh-CN: "开始响铃"
+  en: "Ring"
+"find.left":
+  zh-CN: "左耳"
+  en: "Left"
+"find.right":
+  zh-CN: "右耳"
+  en: "Right"
+"find.both":
+  zh-CN: "两只"
+  en: "Both"
+"find.stop":
+  zh-CN: "停止响铃"
+  en: "Stop ringing"
+"find.ringing":
+  zh-CN: "正在响铃"
+  en: "Ringing"
+"write.pending":
+  zh-CN: "写入中…"
+  en: "Writing…"
+"write.confirmed":
+  zh-CN: "设备已报告新值"
+  en: "The device reported the new value"
+"write.mismatch":
+  zh-CN: "设备报告了不同的值"
+  en: "The device reported a different value"
+"write.unconfirmed":
+  zh-CN: "已写入，设备没有回报"
+  en: "Written, but the device didn't report back"
+"write.invalid":
+  zh-CN: "没有写入"
+  en: "Not written"
+"write.firmware":
+  zh-CN: "需要固件 %{min}，设备当前为 %{current}"
+  en: "Needs firmware %{min}; the device has %{current}"
+"write.firmwareUnknown":
+  zh-CN: "未知"
+  en: "unknown"
+"write.transport":
+  zh-CN: "写入失败"
+  en: "Write failed"
+"write.closed":
+  zh-CN: "连接已关闭，结果未知"
+  en: "The connection closed; outcome unknown"
+"write.dismiss":
+  zh-CN: "关闭提示"
+  en: "Dismiss"
+"diag.link":
+  zh-CN: "连接"
+  en: "Link"
+"diag.address":
+  zh-CN: "地址"
+  en: "Address"
+"diag.phase":
+  zh-CN: "阶段"
+  en: "Phase"
+"diag.phases.handshaking":
+  zh-CN: "握手中"
+  en: "Handshaking"
+"diag.phases.responding":
+  zh-CN: "已有回应"
+  en: "Responding"
+"diag.phases.loaded":
+  zh-CN: "加载完成"
+  en: "Loaded"
+"diag.phases.closed":
+  zh-CN: "已关闭"
+  en: "Closed"
+"diag.firmware":
+  zh-CN: "固件"
+  en: "Firmware"
+"diag.model":
+  zh-CN: "型号"
+  en: "Model"
+"diag.levels":
+  zh-CN: "验证等级"
+  en: "Verification"
+"diag.levelsFooter":
+  zh-CN: "静态：只来自资料，设备没有确认过，写入标为实验性。已读取：设备的回报已在实机上解码。已写入：设备在协议层确认收到。已确认生效：写入后读回了新值。"
+  en: "Static: from research only, never confirmed by a device; writes are marked experimental. Read: the device's report was decoded on hardware. Written: the device acknowledged a write at the protocol level. Confirmed: a write was read back."
+"diag.log":
+  zh-CN: "原始报文"
+  en: "Raw log"
+"diag.view":
+  zh-CN: "诊断视图"
+  en: "Diagnostics view"
+"level.static":
+  zh-CN: "静态"
+  en: "Static"
+"level.read":
+  zh-CN: "已读取"
+  en: "Read"
+"level.written":
+  zh-CN: "已写入"
+  en: "Written"
+"level.confirmed":
+  zh-CN: "已确认生效"
+  en: "Confirmed"
+"log.all":
+  zh-CN: "全部"
+  en: "All"
+"log.tx":
+  zh-CN: "TX"
+  en: "TX"
+"log.rx":
+  zh-CN: "RX"
+  en: "RX"
+"log.undecoded":
+  zh-CN: "未解码"
+  en: "Undecoded"
+"log.undecodedFilter":
+  zh-CN: "未解码"
+  en: "Undecoded"
+"log.filter":
+  zh-CN: "报文筛选"
+  en: "Log filter"
+"log.count":
+  zh-CN: "共 %{total} 条，未解码 %{undecoded} 条"
+  en: "%{total} lines, %{undecoded} undecoded"
+"log.copy":
+  zh-CN: "复制"
+  en: "Copy"
+"log.copied":
+  zh-CN: "已复制"
+  en: "Copied"
+"log.emptyTitle":
+  zh-CN: "还没有报文"
+  en: "No frames yet"
+"log.emptyBody":
+  zh-CN: "连接设备后，收发的报文会显示在这里。"
+  en: "Frames sent and received show up here once a device is connected."
+"cap.battery":
+  zh-CN: "电量"
+  en: "Battery"
+"cap.firmware":
+  zh-CN: "固件"
+  en: "Firmware"
+"cap.noiseMode":
+  zh-CN: "噪声模式"
+  en: "Noise mode"
+"cap.ancLevel":
+  zh-CN: "降噪档位"
+  en: "ANC level"
+"cap.transparencyLevel":
+  zh-CN: "通透档位"
+  en: "Transparency level"
+"cap.ancCycle":
+  zh-CN: "降噪切换"
+  en: "Noise cycle"
+"cap.eqPreset":
+  zh-CN: "均衡器预设"
+  en: "EQ preset"
+"cap.customEq":
+  zh-CN: "自定义均衡"
+  en: "Custom EQ"
+"cap.bassBoost":
+  zh-CN: "低音增强"
+  en: "Bass boost"
+"cap.gameMode":
+  zh-CN: "游戏模式"
+  en: "Game mode"
+"cap.multipoint":
+  zh-CN: "多点连接"
+  en: "Multipoint"
+"cap.audioMode":
+  zh-CN: "音频模式"
+  en: "Audio mode"
+"cap.touchEnabled":
+  zh-CN: "触控操作"
+  en: "Touch controls"
+"cap.touchActions":
+  zh-CN: "手势动作"
+  en: "Gesture actions"
+"cap.earDetection":
+  zh-CN: "入耳检测"
+  en: "Ear detection"
+"cap.promptVolume":
+  zh-CN: "提示音量"
+  en: "Prompt volume"
+"cap.promptLanguage":
+  zh-CN: "提示语言"
+  en: "Prompt language"
+"cap.findDevice":
+  zh-CN: "查找设备"
+  en: "Find device"
+"cap.gainLevel":
+  zh-CN: "增益档位"
+  en: "Gain level"
+"cap.hearingProtection":
+  zh-CN: "听力保护"
+  en: "Hearing protection"
+"cap.hideSearch":
+  zh-CN: "隐藏搜索"
+  en: "Hide from search"
+"cap.spatialAudio":
+  zh-CN: "空间音频"
+  en: "Spatial audio"
+"cap.earAdaptive":
+  zh-CN: "耳道自适应"
+  en: "Ear-adaptive tuning"
+"cap.tapControl":
+  zh-CN: "敲击控制"
+  en: "Tap control"
+"cap.independentMic":
+  zh-CN: "独立麦克风"
+  en: "Independent microphone"
+"cap.timeSync":
+  zh-CN: "时间同步"
+  en: "Time sync"
+"list.others":
+  zh-CN: "其他蓝牙设备 · %{count}"
+  en: "Other Bluetooth devices · %{count}"

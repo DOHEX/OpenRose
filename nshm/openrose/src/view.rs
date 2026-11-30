@@ -1,0 +1,679 @@
+//! The plain-data objects TSX sees: the model's capability description, the
+//! device snapshot, scan results and log lines.
+//!
+//! Everything here is derived from a `rose-proto` / `rose-session` value; none
+//! of it is state of its own.
+
+use std::time::Instant;
+
+use nsh_core::prelude::*;
+use rose_proto::{BatteryCell, ModelSpec, OptionValue};
+use rose_session::{Battery, DeviceState, Firmware, LogEntry, TouchSlotKey, Values};
+
+use crate::names::{
+    BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, GestureName, LinkState, LogKind,
+    NoiseModeName, PromptLanguageName, SeenVia, SideName, SpatialContentName, SpatialModeName,
+    ValidationLevel,
+};
+use crate::validation;
+
+/// The key of a model in TSX: its registry id, plus `#branch` for the per-prefix branches.
+pub fn model_key(spec: &ModelSpec) -> String {
+    match spec.branch {
+        Some(branch) => format!("{}#{branch}", spec.id),
+        None => spec.id.to_owned(),
+    }
+}
+
+/// The registry spec behind a [`model_key`].
+pub fn model_by_key(key: &str) -> Option<&'static ModelSpec> {
+    match key.split_once('#') {
+        Some((id, branch)) => rose_registry::by_key(id, Some(branch)),
+        None => rose_registry::by_key(key, None),
+    }
+}
+
+/// One entry of a model's option list: RoseLink's label name and the value the protocol takes.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct OptionView {
+    /// RoseLink's name for the option (`POP`, `ldac`, `touch-anc-control`).
+    pub name: String,
+    /// The value commands and reports use.
+    pub value: u32,
+}
+
+/// A key group and gesture the user can bind.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SlotView {
+    /// The key group.
+    pub side: SideName,
+    /// The gesture.
+    pub gesture: GestureName,
+}
+
+/// The bound action of one slot, as the device reported it.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SlotAction {
+    /// The key group.
+    pub side: SideName,
+    /// The gesture.
+    pub gesture: GestureName,
+    /// The action's option value (see the model's `touchActions`).
+    pub action: u32,
+}
+
+/// A minimum firmware for a capability, or for one value of it.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ThresholdView {
+    /// The capability the threshold gates.
+    pub capability: Cap,
+    /// The gated value, when only one value needs the firmware.
+    pub value: Option<u32>,
+    /// RoseLink's integer firmware version.
+    pub min_firmware: u32,
+}
+
+/// The verification level of one capability of a model.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ValidationView {
+    /// The capability.
+    pub capability: Cap,
+    /// How far it has been verified on hardware.
+    pub level: ValidationLevel,
+}
+
+/// Everything the UI needs to know about a model, from the registry: what it offers and with which options.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ModelView {
+    /// The model's key for `Rose.model`: the registry id, `id#branch` for a per-prefix branch.
+    pub key: String,
+    /// RoseLink's enum name (`EARFREE_I5`).
+    pub id: String,
+    /// The per-prefix branch, when the configuration has several.
+    pub branch: Option<String>,
+    /// The name RoseLink shows (`EarFeel-i5`).
+    pub display_name: String,
+    /// The name the device advertises (`EARFREE-i5`).
+    pub internal_name: String,
+    /// The protocol family.
+    pub family: FamilyName,
+    /// The form factor.
+    pub ear_type: EarTypeName,
+    /// True when one battery is reported through the case slot.
+    pub single_battery: bool,
+    /// The battery slots the model reports.
+    pub battery_slots: Vec<BatterySlotName>,
+    /// The controls the model offers.
+    pub capabilities: Vec<Cap>,
+    /// The noise modes, in RoseLink's order.
+    pub noise_modes: Vec<NoiseModeName>,
+    /// The ANC levels the UI offers.
+    pub anc_levels: Vec<u32>,
+    /// The transparency levels the UI offers.
+    pub transparency_levels: Vec<u32>,
+    /// The prompt volume levels the UI offers.
+    pub prompt_volume_levels: Vec<u32>,
+    /// The bass-boost levels the UI offers.
+    pub bass_boost_levels: Vec<u32>,
+    /// The EQ presets.
+    pub eq_presets: Vec<OptionView>,
+    /// The audio modes (codec / multipoint coupling is described by the UI).
+    pub audio_modes: Vec<OptionView>,
+    /// The touch slots the user can bind.
+    pub touch_slots: Vec<SlotView>,
+    /// The actions a slot can be bound to.
+    pub touch_actions: Vec<OptionView>,
+    /// The firmware gates.
+    pub thresholds: Vec<ThresholdView>,
+    /// Verification level per capability.
+    pub validation: Vec<ValidationView>,
+}
+
+fn options(list: &[OptionValue]) -> Vec<OptionView> {
+    list.iter()
+        .map(|o| OptionView {
+            name: o.name.to_owned(),
+            value: u32::from(o.value),
+        })
+        .collect()
+}
+
+fn levels(list: &[u8]) -> Vec<u32> {
+    list.iter().map(|l| u32::from(*l)).collect()
+}
+
+impl ModelView {
+    /// Describes `spec`.
+    pub fn of(spec: &'static ModelSpec) -> Self {
+        Self {
+            key: model_key(spec),
+            id: spec.id.to_owned(),
+            branch: spec.branch.map(str::to_owned),
+            display_name: spec.display_name.to_owned(),
+            internal_name: spec.internal_name.to_owned(),
+            family: spec.family.into(),
+            ear_type: spec.ear_type.into(),
+            single_battery: spec.single_battery,
+            battery_slots: spec.battery_slots.iter().map(|s| (*s).into()).collect(),
+            capabilities: spec.capabilities.iter().map(|c| (*c).into()).collect(),
+            noise_modes: spec.noise_modes.iter().map(|m| (*m).into()).collect(),
+            anc_levels: levels(spec.anc_levels),
+            transparency_levels: levels(spec.transparency_levels),
+            prompt_volume_levels: levels(spec.prompt_volume_levels),
+            bass_boost_levels: levels(spec.bass_boost_levels),
+            eq_presets: options(spec.eq_presets),
+            audio_modes: options(spec.audio_modes),
+            touch_slots: spec
+                .touch_slots
+                .iter()
+                .map(|s| SlotView {
+                    side: s.side.into(),
+                    gesture: s.gesture.into(),
+                })
+                .collect(),
+            touch_actions: options(spec.touch_actions),
+            thresholds: spec
+                .thresholds
+                .iter()
+                .map(|t| ThresholdView {
+                    capability: t.capability.into(),
+                    value: t.value.map(u32::from),
+                    min_firmware: t.min_firmware,
+                })
+                .collect(),
+            validation: validation::levels(spec.id)
+                .into_iter()
+                .filter(|(cap, _)| spec.capabilities.iter().any(|c| Cap::from(*c) == *cap))
+                .map(|(capability, level)| ValidationView { capability, level })
+                .collect(),
+        }
+    }
+}
+
+/// One battery slot as the device reported it. A slot the report left out is absent from
+/// [`BatteryView`]; a slot present with no `percent` is one the device marked invalid.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct CellView {
+    /// 0 to 100; absent when the value is not a valid percentage.
+    pub percent: Option<u32>,
+    /// Charging, when the family reports it.
+    pub charging: Option<bool>,
+    /// In the case, when the family reports it.
+    pub in_case: Option<bool>,
+    /// The wire byte.
+    pub raw: u32,
+}
+
+impl From<&BatteryCell> for CellView {
+    fn from(cell: &BatteryCell) -> Self {
+        Self {
+            percent: cell.percent.map(u32::from),
+            charging: cell.charging,
+            in_case: cell.in_case,
+            raw: u32::from(cell.raw),
+        }
+    }
+}
+
+/// The battery slots of the last battery report. A missing slot means the device did not provide it.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct BatteryView {
+    /// Left earbud.
+    pub left: Option<CellView>,
+    /// Right earbud.
+    pub right: Option<CellView>,
+    /// Case, or the single battery of a one-battery device.
+    pub case: Option<CellView>,
+}
+
+impl From<&Battery> for BatteryView {
+    fn from(b: &Battery) -> Self {
+        Self {
+            left: b.left.as_ref().map(CellView::from),
+            right: b.right.as_ref().map(CellView::from),
+            case: b.case.as_ref().map(CellView::from),
+        }
+    }
+}
+
+/// The firmware version the device reported.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct FirmwareView {
+    /// RoseLink's rendering (`125`).
+    pub display: String,
+    /// As an integer for threshold comparison, when it parses.
+    pub number: Option<u32>,
+}
+
+impl From<&Firmware> for FirmwareView {
+    fn from(f: &Firmware) -> Self {
+        Self {
+            display: f.display.clone(),
+            number: f.number,
+        }
+    }
+}
+
+/// The device's reported values. A field is absent until the device reported it in this session;
+/// no field is ever set from a write.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct ValuesView {
+    /// Battery slots.
+    pub battery: Option<BatteryView>,
+    /// Firmware version.
+    pub firmware: Option<FirmwareView>,
+    /// The active noise mode.
+    pub noise_mode: Option<NoiseModeName>,
+    /// The ANC level.
+    pub anc_level: Option<u32>,
+    /// The transparency level.
+    pub transparency_level: Option<u32>,
+    /// The modes the touch cycle steps through.
+    pub anc_cycle: Option<Vec<NoiseModeName>>,
+    /// The EQ preset's option value.
+    pub eq_preset: Option<u32>,
+    /// Custom EQ band gains in dB.
+    pub custom_eq: Option<Vec<i32>>,
+    /// The bass-boost level.
+    pub bass_boost: Option<u32>,
+    /// Game (low latency) mode.
+    pub game_mode: Option<bool>,
+    /// Multipoint connection.
+    pub multipoint: Option<bool>,
+    /// The audio mode's option value.
+    pub audio_mode: Option<u32>,
+    /// Touch controls on or off.
+    pub touch_enabled: Option<bool>,
+    /// The bound action per touch slot.
+    pub touch_actions: Option<Vec<SlotAction>>,
+    /// Ear detection.
+    pub ear_detection: Option<bool>,
+    /// The prompt volume level.
+    pub prompt_volume: Option<u32>,
+    /// The prompt language.
+    pub prompt_language: Option<PromptLanguageName>,
+    /// The left earbud is ringing.
+    pub find_left: Option<bool>,
+    /// The right earbud is ringing.
+    pub find_right: Option<bool>,
+    /// The gain level.
+    pub gain_level: Option<u32>,
+    /// The hearing-protection level.
+    pub hearing_protection: Option<u32>,
+    /// The hide-search switch.
+    pub hide_search: Option<bool>,
+    /// Spatial audio on or off.
+    pub spatial_audio: Option<bool>,
+    /// Spatial audio head tracking.
+    pub spatial_mode: Option<SpatialModeName>,
+    /// The spatial-audio content profile.
+    pub spatial_content: Option<SpatialContentName>,
+    /// Ear-adaptive tuning.
+    pub ear_adaptive: Option<bool>,
+    /// Tap control on or off.
+    pub tap_enabled: Option<bool>,
+    /// The bound action per tap slot.
+    pub tap_actions: Option<Vec<SlotAction>>,
+    /// The independent microphone is active.
+    pub independent_mic_active: Option<bool>,
+    /// The independent microphone mode.
+    pub independent_mic_mode: Option<bool>,
+}
+
+fn slot_actions(map: &std::collections::BTreeMap<TouchSlotKey, u8>) -> Vec<SlotAction> {
+    use rose_proto::{Gesture, Side};
+    map.iter()
+        .map(|(key, action)| SlotAction {
+            side: if key.side == 0 {
+                Side::Left
+            } else {
+                Side::Right
+            }
+            .into(),
+            gesture: match key.gesture {
+                0 => Gesture::Single,
+                1 => Gesture::Double,
+                2 => Gesture::Triple,
+                _ => Gesture::Long,
+            }
+            .into(),
+            action: u32::from(*action),
+        })
+        .collect()
+}
+
+impl From<&Values> for ValuesView {
+    fn from(v: &Values) -> Self {
+        Self {
+            battery: v.battery.as_ref().map(|r| BatteryView::from(&r.value)),
+            firmware: v.firmware.as_ref().map(|r| FirmwareView::from(&r.value)),
+            noise_mode: v.noise_mode.as_ref().map(|r| r.value.into()),
+            anc_level: v.anc_level.as_ref().map(|r| u32::from(r.value)),
+            transparency_level: v.transparency_level.as_ref().map(|r| u32::from(r.value)),
+            anc_cycle: v
+                .anc_cycle
+                .as_ref()
+                .map(|r| r.value.iter().map(|m| (*m).into()).collect()),
+            eq_preset: v.eq_preset.as_ref().map(|r| u32::from(r.value)),
+            custom_eq: v
+                .custom_eq
+                .as_ref()
+                .map(|r| r.value.iter().map(|g| i32::from(*g)).collect()),
+            bass_boost: v.bass_boost.as_ref().map(|r| u32::from(r.value)),
+            game_mode: v.game_mode.as_ref().map(|r| r.value),
+            multipoint: v.multipoint.as_ref().map(|r| r.value),
+            audio_mode: v.audio_mode.as_ref().map(|r| u32::from(r.value)),
+            touch_enabled: v.touch_enabled.as_ref().map(|r| r.value),
+            touch_actions: v.touch_actions.as_ref().map(|r| slot_actions(&r.value)),
+            ear_detection: v.ear_detection.as_ref().map(|r| r.value),
+            prompt_volume: v.prompt_volume.as_ref().map(|r| u32::from(r.value)),
+            prompt_language: v
+                .prompt_language
+                .as_ref()
+                .map(|r| PromptLanguageName::from(r.value)),
+            find_left: v.find_left.as_ref().map(|r| r.value),
+            find_right: v.find_right.as_ref().map(|r| r.value),
+            gain_level: v.gain_level.as_ref().map(|r| u32::from(r.value)),
+            hearing_protection: v.hearing_protection.as_ref().map(|r| u32::from(r.value)),
+            hide_search: v.hide_search.as_ref().map(|r| r.value),
+            spatial_audio: v.spatial_audio.as_ref().map(|r| r.value),
+            spatial_mode: v
+                .spatial_mode
+                .as_ref()
+                .map(|r| SpatialModeName::from(r.value)),
+            spatial_content: v
+                .spatial_content
+                .as_ref()
+                .map(|r| SpatialContentName::from(r.value)),
+            ear_adaptive: v.ear_adaptive.as_ref().map(|r| r.value),
+            tap_enabled: v.tap_enabled.as_ref().map(|r| r.value),
+            tap_actions: v.tap_actions.as_ref().map(|r| slot_actions(&r.value)),
+            independent_mic_active: v.independent_mic_active.as_ref().map(|r| r.value),
+            independent_mic_mode: v.independent_mic_mode.as_ref().map(|r| r.value),
+        }
+    }
+}
+
+/// The connection and the device's state: the one feed TSX reads.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct Snapshot {
+    /// Increases with every change.
+    pub rev: u32,
+    /// The platform link.
+    pub link: LinkState,
+    /// Why connecting failed, or the link was lost.
+    pub error: Option<String>,
+    /// The address of the connecting or connected device.
+    pub address: Option<String>,
+    /// The device's model: pass it to `Rose.model`.
+    pub model_key: Option<String>,
+    /// The session's phase, once a session runs.
+    pub phase: Option<DevicePhase>,
+    /// What the device reported.
+    pub values: ValuesView,
+    /// Capabilities with a write in flight.
+    pub pending: Vec<Cap>,
+}
+
+impl Snapshot {
+    /// The snapshot while the link is not up.
+    pub fn link_only(
+        rev: u32,
+        link: LinkState,
+        address: Option<&str>,
+        model: Option<&ModelSpec>,
+        error: Option<&str>,
+    ) -> Self {
+        Self {
+            rev,
+            link,
+            error: error.map(str::to_owned),
+            address: address.map(str::to_owned),
+            model_key: model.map(model_key),
+            phase: None,
+            values: ValuesView::default(),
+            pending: Vec::new(),
+        }
+    }
+
+    /// The snapshot of a running session.
+    pub fn of_session(
+        rev: u32,
+        link: LinkState,
+        address: Option<&str>,
+        error: Option<&str>,
+        state: &DeviceState,
+    ) -> Self {
+        Self {
+            rev,
+            link,
+            error: error.map(str::to_owned),
+            address: address.map(str::to_owned),
+            model_key: Some(model_key(state.model)),
+            phase: Some(state.phase.into()),
+            values: ValuesView::from(&state.values),
+            pending: state.pending.iter().map(|c| (*c).into()).collect(),
+        }
+    }
+}
+
+/// One device a scan found.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ScanDevice {
+    /// The platform address; pass it to `Rose.connect`.
+    pub address: String,
+    /// The advertised or cached name.
+    pub name: Option<String>,
+    /// Signal strength in dBm; absent for cached devices.
+    pub rssi: Option<i32>,
+    /// Advertising now, or known from the system's cache.
+    pub seen_via: SeenVia,
+    /// The registry model, when the device identifies as one: pass it to `Rose.model`.
+    pub model_key: Option<String>,
+}
+
+/// The scan state.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct ScanView {
+    /// Increases with every change.
+    pub rev: u32,
+    /// A scan is running.
+    pub scanning: bool,
+    /// How many scans have finished.
+    pub scans: u32,
+    /// The devices of the last finished scan; identified models first.
+    pub devices: Vec<ScanDevice>,
+    /// Why the last scan failed.
+    pub error: Option<String>,
+}
+
+/// One line of the raw protocol log.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct LogLine {
+    /// Position in the session's log, from 1; the list key.
+    pub seq: u32,
+    /// Milliseconds since the session started.
+    pub at_ms: u32,
+    /// What the line is.
+    pub kind: LogKind,
+    /// The bytes, lowercase hex.
+    pub hex: String,
+    /// For undecoded records: what the codec made of them.
+    pub note: Option<String>,
+}
+
+/// The raw log, newest first.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct LogView {
+    /// Increases with every line.
+    pub rev: u32,
+    /// How many lines the session logged.
+    pub total: u32,
+    /// The latest lines, newest first.
+    pub lines: Vec<LogLine>,
+}
+
+/// Lowercase hex of `bytes`.
+pub fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        })
+}
+
+impl LogLine {
+    /// Converts a session log entry; `start` is the session's start for the relative time.
+    pub fn of(seq: u32, start: Instant, entry: &LogEntry) -> Self {
+        let at_ms = |at: &Instant| {
+            u32::try_from(at.saturating_duration_since(start).as_millis()).unwrap_or(u32::MAX)
+        };
+        match entry {
+            LogEntry::Tx { at, frame } => Self {
+                seq,
+                at_ms: at_ms(at),
+                kind: LogKind::Tx,
+                hex: hex(frame),
+                note: None,
+            },
+            LogEntry::Rx { at, chunk } => Self {
+                seq,
+                at_ms: at_ms(at),
+                kind: LogKind::Rx,
+                hex: hex(chunk),
+                note: None,
+            },
+            LogEntry::Undecoded { at, event } => {
+                let (raw, note) = match event {
+                    rose_proto::Event::Unknown { key, raw } => {
+                        (raw.as_slice(), format!("unknown record, key {}", hex(key)))
+                    }
+                    rose_proto::Event::Malformed { raw, reason } => {
+                        (raw.as_slice(), format!("malformed: {reason}"))
+                    }
+                    other => (&[][..], format!("{other:?}")),
+                };
+                Self {
+                    seq,
+                    at_ms: at_ms(at),
+                    kind: LogKind::Undecoded,
+                    hex: hex(raw),
+                    note: Some(note),
+                }
+            }
+        }
+    }
+}
+
+/// What a scan result's model looks like to TSX.
+pub fn scan_model_key(spec: Option<&ModelSpec>) -> Option<String> {
+    spec.map(model_key)
+}
+
+/// `Source` of a scanned device as TSX names it.
+pub fn seen_via(source: rose_platform::Source) -> SeenVia {
+    match source {
+        rose_platform::Source::Advertisement => SeenVia::Advertisement,
+        rose_platform::Source::Cache => SeenVia::Cache,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn i5() -> &'static ModelSpec {
+        rose_registry::by_key("EARFREE_I5", None).unwrap()
+    }
+
+    #[test]
+    fn i5_model_view_is_driven_by_the_spec() {
+        let view = ModelView::of(i5());
+        assert_eq!(view.key, "EARFREE_I5");
+        assert_eq!(view.family, FamilyName::Zt);
+        assert!(view.capabilities.contains(&Cap::AudioMode));
+        assert!(!view.capabilities.contains(&Cap::CustomEq));
+        assert_eq!(view.anc_levels, [1, 3, 5]);
+        assert_eq!(view.eq_presets.len(), 4);
+        assert_eq!(view.touch_slots.len(), 8);
+        let level = |cap| {
+            view.validation
+                .iter()
+                .find(|v| v.capability == cap)
+                .map(|v| v.level)
+        };
+        assert_eq!(level(Cap::NoiseMode), Some(ValidationLevel::Read));
+        assert_eq!(level(Cap::FindDevice), Some(ValidationLevel::Static));
+        assert_eq!(view.validation.len(), view.capabilities.len());
+    }
+
+    #[test]
+    fn branch_models_have_keys_that_resolve() {
+        let branched = rose_registry::MODELS
+            .iter()
+            .find(|m| m.branch.is_some())
+            .unwrap();
+        let key = model_key(branched);
+        assert!(key.contains('#'));
+        assert_eq!(
+            model_by_key(&key).map(|m| (m.id, m.branch)),
+            Some((branched.id, branched.branch))
+        );
+        assert!(model_by_key("NOPE").is_none());
+    }
+
+    #[test]
+    fn battery_slots_keep_unavailable_apart_from_zero() {
+        let battery = Battery {
+            left: Some(BatteryCell {
+                raw: 0,
+                percent: Some(0),
+                charging: Some(false),
+                in_case: None,
+            }),
+            right: Some(BatteryCell {
+                raw: 0xFF,
+                percent: None,
+                charging: Some(false),
+                in_case: None,
+            }),
+            case: None,
+        };
+        let view = BatteryView::from(&battery);
+        assert_eq!(view.left.as_ref().unwrap().percent, Some(0));
+        assert_eq!(view.right.as_ref().unwrap().percent, None);
+        assert!(view.case.is_none());
+    }
+
+    #[test]
+    fn log_lines_are_hex_with_relative_time() {
+        let start = Instant::now();
+        let line = LogLine::of(
+            7,
+            start,
+            &LogEntry::Rx {
+                at: start + std::time::Duration::from_millis(40),
+                chunk: vec![0x09, 0xff],
+            },
+        );
+        assert_eq!(
+            (line.seq, line.at_ms, line.kind, line.hex.as_str()),
+            (7, 40, LogKind::Rx, "09ff")
+        );
+        let unknown = LogLine::of(
+            8,
+            start,
+            &LogEntry::Undecoded {
+                at: start,
+                event: rose_proto::Event::Unknown {
+                    key: vec![1, 2],
+                    raw: vec![1, 2, 3],
+                },
+            },
+        );
+        assert_eq!(unknown.hex, "010203");
+        assert!(unknown.note.unwrap().contains("0102"));
+    }
+}

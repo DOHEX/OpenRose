@@ -1,0 +1,19 @@
+[package]
+name = "openrose"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+description = "OpenRose's NSH module: scan, connect and control ROSE headphones from TSX. The session lives in Rust; TSX gets a live state feed and typed commands."
+
+# Own workspace, like the NSH spike: `nsh` builds this crate with its own target directory.
+[workspace]
+
+[dependencies]
+nsh-core = "0.7.2"
+rose-proto = { path = "../../crates/rose-proto" }
+rose-registry = { path = "../../crates/rose-registry" }
+rose-session = { path = "../../crates/rose-session" }
+rose-platform = { path = "../../crates/rose-platform" }
+tokio = { version = "1", features = ["sync", "time", "rt"] }
+toml = "1"

@@ -1,0 +1,20 @@
+[package]
+name = "openrose-cli"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Command-line client for ROSE headphones: scan, read state, change settings."
+
+[[bin]]
+name = "openrose"
+path = "src/main.rs"
+
+[dependencies]
+rose-platform.workspace = true
+rose-proto.workspace = true
+rose-registry.workspace = true
+rose-session.workspace = true
+clap = { version = "4", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "sync", "signal"] }
