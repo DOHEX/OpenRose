@@ -1,0 +1,370 @@
+# OpenRose 设计方案
+
+OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端。它提供三部分功能：
+
+- 常规耳机控制，例如电量、降噪、EQ。
+- 在 HyperOS 上通过 LSPosed 接入系统界面。
+- 自研的跨设备流转。
+
+协议资料来自研究仓库 `~/Projects/rose_reverse`，主要是 `docs/`、`docs/models/`、`docs/families/`，以及 3.8.0 和 3.8.6 两版的注册清单。本文中标 **[待验证]** 的内容需要实机或逆向确认。确认后要更新本文，并写明证据。
+
+## 1. 目标与边界
+
+| 维度 | 决定 |
+|---|---|
+| 型号 | RoseLink 3.8.0 和 3.8.6 两版的耳机配置合起来共 **49 个**。按协议族分：F8 6 个，ZT 3 个，RS Common 8 个，RS Common V2 32 个。3.8.6 移除的 Magician 也保留。AURAMIC 麦克风和 USB Audio 设备不在本期范围 |
+| 平台 | Android、iOS、Windows、macOS、Linux |
+| 控制通道 | 全部型号都以 BLE GATT 为主通道。配置里允许 SPP 的型号，可以把 SPP 作为备选。i5 只能用 BLE |
+| 首发型号 | EarFeel / EarFree i5（ZT 协议，`Zt229Sender`）。它是唯一做过实机读取验证的型号 |
+| Android 增强 | 测试机是 HyperOS 4，已 root，装了 LSPosed。LSPosed 模块和应用打在同一个 APK 里 |
+| 流转 | 自研，同时支持局域网和跨网络 |
+| UI | NSH（Native Shell）。先做技术验证，见第 10 节，通过后才正式采用 |
+
+## 2. 总体架构
+
+```mermaid
+flowchart TB
+  subgraph Core["Rust 核心（所有平台共用）"]
+    REG[rose-registry<br/>49 个型号能力表，生成代码]
+    PRO[rose-proto<br/>F8 / ZT / RSC / RSCv2 编解码]
+    SES[rose-session<br/>队列、初始化、补查、状态仓库]
+    HO[rose-handoff<br/>iroh、配对、仲裁、状态广播]
+    REG --> SES
+    PRO --> SES
+    SES --> HO
+  end
+  subgraph Plat["平台适配（trait 实现）"]
+    BT[BleTransport<br/>btleplug / Android BLE]
+    AL[AudioLink<br/>主动连接、释放、拦截回连]
+  end
+  SES --> BT
+  HO --> AL
+  subgraph Shell["外壳"]
+    DESK[NSH mixed<br/>macOS / Windows / Linux / iOS]
+    AND[Android Gradle 宿主<br/>NshView + 前台服务 + LSPosed]
+  end
+  DESK --> Core
+  AND -->|uniffi / JNI| Core
+```
+
+基本原则：
+
+1. 业务逻辑全部写在 Rust 里。平台层只实现 `BleTransport` 和 `AudioLink` 两个 trait。UI 只负责显示状态和发送语义命令。
+2. **同一副耳机在同一时刻只能有一个控制连接。** 这个连接由该设备上的 OpenRose 会话持有。Hook、通知、快捷面板、主界面都必须通过它来读写耳机。
+3. UI 外壳可以整体替换。如果 NSH 不合适，只需重写外壳，核心不受影响。
+
+### 2.1 仓库结构
+
+```text
+openrose/
+  crates/
+    rose-proto/        纯编解码，不做 IO；按协议族分模块，留型号覆写钩子
+    rose-registry/     由 rose_reverse 的 JSON 生成的型号表（xtask 生成后提交入库）
+    rose-session/      会话引擎：发送队列、初始化序列、补查、状态仓库、能力判定
+    rose-handoff/      流转：身份、配对、iroh 通信、仲裁状态机
+    rose-platform/     BleTransport + AudioLink 的 bluez / winrt / apple 实现
+    rose-ffi/          uniffi 绑定，供 Android Kotlin 调用
+  nshm/openrose/       NSH 模块，把核心能力暴露给 TSX
+  app/                 NSH TSX 界面（nsh.json、src/ui、页面、DESIGN.md）
+  android/             Gradle 工程：宿主 Activity、前台服务、快捷面板、AIDL、
+                       CompanionDeviceService、LSPosed 模块
+  fixtures/            从 rose_reverse 提取的报文、期望状态向量、validation.toml
+  xtask/               注册表代码生成、Android bundle 构建
+  docs/                本文、平台验证记录、架构决策
+```
+
+## 3. Rust 核心
+
+### 3.1 rose-registry：数据驱动的型号表
+
+- 输入是 `supported-devices-3.8.6.json`，再加上 3.8.0 独有的 Magician。表由 xtask 生成为 Rust 代码，运行时不解析 JSON。
+- 每个条目包含：
+  - 识别前缀。按前 12、8、6 个十六进制字符依次做最长匹配。manufacturer 数据要按 company ID 加 payload 规范化，例如 i5 的 company ID 是 `0x5352`，payload 前缀是 `00010001`。
+  - 协议族和 Sender 变体。
+  - 电量槽位语义：左、右、盒，或者单体设备复用 charge 槽。
+  - 能力清单、枚举线值映射、固件门槛、初始化查询序列。
+- 同名的硬件分支各自是独立条目，例如 CERAMICS-MK2 的标准版、8912F 和 5736。
+
+### 3.2 rose-proto：协议族编解码
+
+- 每个协议族实现同一套接口：`encode(Command) -> Frame` 和 `decode(&[u8]) -> Vec<Event>`。
+- `Command` 和 `Event` 都是语义层的类型，例如 `SetAnc(Mode)`、`Battery { left, right, case }`。线值映射来自能力表。例如 i5 的开关 `00` 表示开、`01` 表示关；档位 1/3/5 对应线值 0/1/2；盒电量 `FF` 表示没有提供。
+- 型号差异用覆写钩子处理，例如：
+  - EXPLORER 的 ANC 映射；
+  - EarFree i3 的隐藏搜索，写入值和回读值不对称；
+  - HeadFeel 的寻机停止命令；
+  - CERAMICS 的 ROCK 线值。
+- 遇到无法识别的字段时保留原始字节，作为 `Event::Unknown` 上报，不能丢弃。
+
+### 3.3 rose-session：会话引擎
+
+- 一个 FIFO 发送队列。每条命令发出后，先等底层写入完成，再留出发送间隔（i5 是 100 ms）。"写入完成"和"设备确认"要分开建模。
+- 初始化序列由能力表决定。RS Common V2 使用按型号生成的 `FA` 查询；缺失的可见字段每 1800 ms 补查一次，最多四轮。
+- 连接状态分四级：链路已连接 → 已订阅通知 → 收到首个回包 → 各字段已加载。
+- 断线后清空队列。设置命令不会自动重发。
+
+### 3.4 验证分级
+
+每个"型号 × 能力"组合都标一个验证等级：`静态` → `已读取` → `已写入` → `已确认生效`。等级记录在 `fixtures/validation.toml` 里，每次实测后升级。
+
+- 只有 `静态` 等级的写操作，在 UI 上显示"实验性"标记。
+- 第一次连接只有静态数据的型号时，提示用户打开原始报文日志，方便反馈。
+- 任何界面都不能把"写入成功"表述成"设备已执行"。
+
+当前状态：只有 i5 在 Linux 上完成了初始化读取。全部型号的设置命令都还停留在 `静态`。
+
+## 4. 各平台方案
+
+| 平台 | 外壳 | BLE 控制 | 音频链路：主动连接 | 音频链路：释放 | 后台常驻 |
+|---|---|---|---|---|---|
+| Android | Gradle 宿主 + NshView | Kotlin BLE API | `BluetoothA2dp/Headset.connect`，由 Hook 在 `com.android.bluetooth` 里执行 | 断开，并临时把连接策略设为禁止 | 按需启动前台服务 |
+| Linux | NSH mixed | btleplug（BlueZ） | `Device1.Connect` | `Disconnect`，OpenRose 拦截自动回连 | 托盘 |
+| macOS | NSH mixed | btleplug（CoreBluetooth） | `IOBluetoothDevice.openConnection` | `closeConnection` | 托盘 |
+| Windows | NSH mixed | btleplug（WinRT） | [待验证] 音频端点 `KSPROPERTY_ONESHOT_RECONNECT` | [待验证] `KSPROPERTY_ONESHOT_DISCONNECT` | 托盘 |
+| iOS | NSH | btleplug（CoreBluetooth） | 不能 | 不能 | 受限 |
+
+iOS 可以完整控制耳机，也能查看流转状态、远程让其他设备释放耳机，但不能主动抢占音频。[待验证] 如果 i5 被释放后会自动回连最近使用的设备，iOS 也能作为流转目标。
+
+### 4.1 Android 为什么用 Gradle 宿主
+
+`nsh package` 打 APK 时不经过 Gradle，而 LSPosed 入口、前台服务、AIDL、CompanionDeviceService 和 Manifest 声明都需要我们自己控制。所以 Android 端反过来做：
+
+- 自建 Gradle 工程，引入 `nsh.aar`，用 `NshView` 显示 TSX 界面。
+- 界面和 Kotlin 通过 `host.call` / `nsh.handle` 通信。
+- Rust 核心编译成独立的 `.so`，由 uniffi 生成 Kotlin 绑定。
+
+## 5. HyperOS 集成（LSPosed）
+
+```mermaid
+flowchart LR
+  SYS[HyperOS 耳机卡片 / 设置 / 融合设备中心] --> HK[Hook<br/>com.xiaomi.bluetooth<br/>com.milink.service<br/>com.android.bluetooth<br/>com.android.systemui]
+  HK -->|AIDL，校验调用方 UID| SVC[OpenRose 前台服务<br/>唯一控制连接]
+  SVC --> CORE[Rust 核心]
+  CORE --> SVC
+  SVC -->|状态回调| HK
+```
+
+| 层 | 作用 | 所在进程 |
+|---|---|---|
+| 唤醒 | 识别出弱水耳机的音频链路连接后，用显式 Intent 拉起 OpenRose 前台服务 | `com.android.bluetooth` |
+| 识别 | 把弱水耳机伪装成受支持的小米耳机，映射到能力最接近的小米型号 | `com.xiaomi.bluetooth` |
+| 数据 | 系统读电量、降噪状态时，返回 OpenRose 缓存的真实值 | `com.xiaomi.bluetooth` |
+| 指令 | 拦截系统发给小米耳机的控制指令，翻译成语义命令，交给前台服务执行 | `com.xiaomi.bluetooth` |
+| 流转入口 | 融合设备中心的流转入口改为调用 OpenRose 流转，不使用小米的后端 | `com.milink.service` |
+| 音频链路 | 执行主动连接、释放，以及禁止回连 | `com.android.bluetooth` |
+| 焦点通知权限 | 只对 OpenRose 包名放行焦点通知 / 超级岛权限 | `com.android.systemui` |
+
+规则：
+
+- Hook 不直接连接耳机，所有读写都通过 OpenRose 前台服务完成。
+- Hook 点用 DexKit 按方法签名和字符串常量定位，不写死混淆后的类名。每个 HyperOS 版本维护一份特征表。
+- Hook 失败时静默退出，并记录日志，不能导致系统组件崩溃。
+- 以上调用链在 HyperOS 4 上都还没有验证。第一步工作是从测试机拉取这几个系统包，逆向出耳机识别、卡片数据、融合设备中心设备列表和焦点通知权限判断这四条调用链。
+
+## 6. 连接通知、超级岛与快捷面板
+
+依据：[小米超级岛开发指南](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2131)（2026-11-24 版）。超级岛就是在普通 Android 通知上附加扩展字段。不支持超级岛的系统会忽略这些字段，按普通通知显示，所以所有 Android 共用一套代码。
+
+### 6.1 发送方与唤醒
+
+**通知始终由 OpenRose 发送。** 被 Hook 的应用只负责在耳机连上时唤醒 OpenRose。不让被 Hook 的应用发送通知，原因如下：
+
+- 电量和降噪状态必须通过 BLE 私有协议读取。在系统进程里跑协议会违反"唯一控制连接"原则，还可能让系统组件崩溃；向 OpenRose 要数据的话，OpenRose 照样要启动。
+- 点击通知打开的快捷面板本来就属于 OpenRose。
+- 在系统通知设置里，通知应该显示在 OpenRose 名下，用户可以单独管理；普通安卓也能用同一套代码。
+
+```mermaid
+flowchart LR
+  E[耳机音频链路连上] --> M{装了 LSPosed 模块?}
+  M -->|是| H["com.android.bluetooth 中的 Hook<br/>识别为弱水耳机 → bindService / startForegroundService"]
+  M -->|否| C["CompanionDeviceManager<br/>设备出现 → 系统绑定 CompanionDeviceService"]
+  H --> S[OpenRose 前台服务<br/>发通知 → 建立 BLE → 原地更新通知]
+  C --> S
+  S --> D[耳机断开 → 停止前台服务，进程可被回收]
+```
+
+- **增强模式**：由常驻的系统进程负责拉起 OpenRose。[待验证] MIUI 的"自启动"管控是否会拦截。
+- **普通安卓**：首次配对时建立 CompanionDeviceManager 关联，并调用 `startObservingDevicePresence`。关联过的应用可以从后台启动前台服务。在小米系统上没有装模块时，需要引导用户开启"自启动"。[待验证] 用经典蓝牙地址做 presence 检测是否可靠。
+- 耳机断开后停止前台服务。只有开启"流转"且需要接收其他设备请求时，才保持常驻。
+- 前台服务类型声明为 `connectedDevice`（Android 14+）。在 Android 13+ 上申请 `POST_NOTIFICATIONS`。
+
+### 6.2 通知时序
+
+```mermaid
+sequenceDiagram
+  participant BT as 系统蓝牙
+  participant S as OpenRose 前台服务
+  participant C as Rust 核心
+  participant N as NotificationManager
+  participant P as 快捷面板 Activity
+  BT->>S: 音频链路已连接（经典 MAC 已映射到型号）
+  S->>N: 通知 v1：连接中
+  S->>C: 建立 BLE 会话，执行初始化查询
+  C-->>S: 电量、降噪状态
+  S->>N: 用同一个通知 ID 更新为 v2
+  N->>P: 点击通知或超级岛
+  P->>S: 读状态、下发命令（复用同一控制连接）
+```
+
+- 第一次通过 BLE 识别出型号后，把"经典 MAC → 型号"的映射保存下来，以后音频链路一连上就能识别。
+- 通知分两个渠道：前台服务常驻通知用 `IMPORTANCE_MIN`；连接通知用高优先级渠道，并设置超时自动消失。
+
+### 6.3 通知分层
+
+| 层 | 内容 | 生效范围 |
+|---|---|---|
+| 基础通知 | 标题是型号名，正文是左、右、盒电量；Action 为「切换降噪」「流转到…」；点击打开快捷面板 | 所有 Android |
+| `miui.focus.param` → `param_v2` | 焦点通知 `baseInfo` / `hintInfo`；`param_island` 里的大岛和小岛；`aodTitle`；HyperOS 2 用的 `ticker` | HyperOS 2：焦点通知；HyperOS 3+：超级岛 |
+| `miui.focus.pics` / `miui.focus.actions` | 电量环图片（`Icon.createWithBitmap` 动态生成）；岛按钮复用基础 Action | 同上 |
+
+超级岛内容 [字段以官方模板库为准]：
+
+- **大岛**：A 区放耳机图标和「L 80% · R 78%」，B 区放降噪模式图标。
+- **小岛**：电量较低一侧的电量环。
+- **展开态 / 焦点通知**：左、右、盒电量，降噪和流转按钮。
+- **属性**：`islandFirstFloat=true`，`updatable=true`；`islandTimeout` 默认 60 s，可在设置里修改。不设置 `filterWhenNoPermission`，这样没有权限时会降级为普通通知。
+
+能力检测按下面顺序进行，结果缓存：
+
+1. `persist.sys.feature.island`
+2. `Settings.System` 的 `notification_focus_protocol`（2 = 焦点通知，3 = 超级岛）
+3. `content://miui.statusbar.notification.public` 的 `canShowFocus`
+
+### 6.4 权限
+
+第三方应用的焦点通知权限要经过小米审核，OpenRose 拿不到。增强模式下改为在 `com.android.systemui` 里放行 OpenRose 包名，[待验证] HyperOS 4 上具体的判断位置。没有装模块时，通知会自动降级为普通通知。
+
+**备选方案**：如果 SystemUI 的判断点难以 Hook，就由 `com.xiaomi.bluetooth` 代为调用 `notify`（[待验证] 它是否本身带有权限）。数据和 PendingIntent 仍由 OpenRose 提供。
+
+### 6.5 与型号伪装的互斥
+
+型号伪装生效后，系统可能会自己弹出小米耳机的连接弹窗或超级岛，和我们的通知重复。设置里提供「连接提示」选项：OpenRose 超级岛（默认）/ 系统原生弹窗 / 关闭。选「系统原生」时，OpenRose 不发连接通知。默认选 OpenRose，是因为它不依赖伪装。
+
+### 6.6 快捷面板
+
+- 独立的 `QuickPanelActivity`：透明主题，内容从底部以 Sheet 形式弹出，下拉或点击空白处关闭。设置 `excludeFromRecents`，并使用独立的 `taskAffinity`。通过 `PendingIntent.getActivity` 打开。
+- 面板内容按能力表动态显示：
+  1. 左、右、盒电量；
+  2. 降噪分段选择，以及档位滑块；
+  3. EQ 预设、游戏模式；
+  4. 流转目标列表；
+  5. 「打开完整设置」。
+- 面板绑定前台服务，复用同一个控制连接。
+- 面板与主界面共用 `ui` 组件层。NSH 冷启动性能见第 10 节第 5 项。
+
+## 7. 自研流转
+
+### 7.1 模式
+
+| 模式 | 适用场景 | 切换方式 |
+|---|---|---|
+| 重连（默认） | 所有型号；i5 用此模式可以保留 LDAC | A 释放音频链路并拦截回连 → B 主动连接 |
+| 多点（可选） | 有多点能力、用户愿意放弃 LDAC | 两台设备同时连接；A 暂停，B 播放 |
+
+i5 的多点开关和音频编码耦合（`08 81`）：开启多点就只能用 AAC/SBC，关闭多点才能用 LDAC。用户切换流转模式时，UI 必须说明这一点。
+
+### 7.2 切换时序（重连模式）
+
+```mermaid
+sequenceDiagram
+  participant B as 目标 B
+  participant A as 持有者 A
+  participant H as 耳机
+  B->>A: Claim(nonce, 时间戳)
+  A->>A: 仲裁通过 → 暂停播放
+  A->>H: 断开 A2DP/HFP，锁定禁止回连
+  A-->>B: Released
+  B->>H: 主动连接
+  alt 成功
+    H-->>B: 已连接
+    B->>A: Done（A 解除锁定）
+  else 超时（默认 8 s，待实测）
+    B->>A: Failed → A 重新连回
+  end
+```
+
+- **仲裁**：按"时间戳 + 设备优先级"决定，并设冷却时间，避免几台设备来回抢。
+- **控制连接跟随音频**：BLE 控制会话由当前持有音频的设备掌握，它通过流转网络把电量等状态广播给组内其他设备。[待验证] i5 是否支持多个设备同时建立 BLE 连接；如果支持，可以取消这条限制。
+- **触发方式**：第一期只做手动触发，入口有托盘、全局快捷键、通知 Action、快捷面板、融合设备中心。第二期加入自动触发：本机开始播放、来电、用户在本机上操作时。
+- 切换结果通过第 6 节的通知显示，例如「已从 MacBook 切到本机」。
+
+### 7.3 组网：iroh
+
+- **传输**：iroh（Rust，基于 QUIC）。同一局域网内直连，跨网络时 NAT 打洞，打洞失败再走中继。
+- **身份与配对**：每台设备有一个 ed25519 密钥。首次配对时扫二维码交换公钥，组成设备组，不需要账号系统。
+- **中继**：开发阶段用 n0 的公共中继，发布时自己部署 `iroh-relay`。
+- **约束**：iOS 进入后台后收不到请求；桌面端要常驻托盘；Android 开启流转后要保持前台服务。切换延迟主要来自蓝牙重连。
+
+## 8. UI
+
+- 桌面端和 iOS 使用 NSH mixed 模式（TSX 界面 + Rust nshm）；Android 通过 `nsh.aar` 嵌入。
+- 页面：设备列表、设备主页（电量、降噪、EQ，按能力显示）、更多设置（触控、提示音、寻机）、流转（设备组、配对、当前持有者）、诊断（原始报文日志、验证等级），以及 Android 快捷面板。
+- 写页面之前，先按 NSH 设计指南在 `app/src/ui/` 里建好主题 token、样式组件和动效 token，并在 `app/DESIGN.md` 里为每个页面写出动效清单。
+
+## 9. 路线图
+
+| 阶段 | 内容 | 验收标准 |
+|---|---|---|
+| 0 | NSH 技术验证（第 10 节） | 五项全部通过，或者决定改用 Flutter |
+| 1 | `rose-proto` 四个协议族、`rose-registry` 代码生成、fixtures | rose_reverse 的报文向量测试全部通过；49 个型号都能正确识别 |
+| 2 | `rose-session` + Linux 外壳，完成 i5 读写 | 读到 i5 全部初始化字段；降噪、EQ、游戏模式写入后，回读结果和耳机实际行为都一致 |
+| 3 | Android 宿主：前台服务、普通连接通知、快捷面板、CompanionDeviceService | i5 读写体验和 Linux 一致；连接后 2 s 内出现通知 [目标]，电量到达后原地更新；在面板里切换降噪，耳机生效、通知同步；杀掉 OpenRose 进程后重新连接耳机，通知仍然弹出 |
+| 4 | 流转：配对、手动切换（Android ↔ Linux） | 局域网和跨网络各切换 20 次，记录成功率和耗时；切换结果在通知中显示 |
+| 5 | HyperOS 4 Hook：唤醒、识别、电量、降噪、超级岛权限，以及流转入口 | 系统卡片电量与 App 一致；在系统界面切换降噪，耳机生效；显示超级岛大岛和小岛，点击能打开面板；关掉模块后自动降级为普通通知；"连接提示"互斥选项生效；装和不装模块两种情况下，杀掉进程后连接都能弹出通知 |
+| 6 | macOS、Windows、iOS 外壳 | 各平台控制可用；完成 Windows 音频链路控制的验证 |
+| 7 | 自动流转；按实机反馈逐个提升其他型号的验证等级 | — |
+
+## 10. NSH 技术验证门槛
+
+五项全部通过才正式采用 NSH，任何一项不通过就把外壳换成 Flutter：
+
+1. Linux 上用 NSH mixed 模式加 btleplug 写的 nshm，能读到 i5 电量。
+2. 一个 Gradle APK 同时包含 `NshView`、前台服务和 LSPosed 入口，在 HyperOS 4 上能正常加载。
+3. Windows 托盘和全局快捷键可用。
+4. iOS 能配置 `bluetooth-central` 后台模式，[待验证] `nsh.json` 能否写入 Info.plist 的键。
+5. 从点击通知到快捷面板内容画出来，冷启动 ≤ 300 ms [目标，按测试机实测]。超标时先试让面板 Activity 持有一个预热好的 `NshView`；仍然不行，就只把面板改用 Kotlin 原生实现。
+
+## 11. 风险
+
+| 风险 | 应对 |
+|---|---|
+| 49 个配置里只有 i5 有实机数据 | 验证分级；"实验性"标记；提供原始报文日志，方便用户反馈 |
+| Windows 主动连接和释放音频依赖非公开路径 | Windows 在流转中先只做"释放方"，验证通过后再升级 |
+| HyperOS 更新导致 Hook 点失效 | 按特征定位，按版本维护特征表，失败时静默退出；通知和面板不依赖 Hook，照常可用 |
+| i5 的多设备 BLE 连接和被释放后的回连行为未知 | 阶段 2 / 4 实测，结果回写第 7 节 |
+| 焦点通知权限判断位置未知 | 准备 `com.xiaomi.bluetooth` 代发的备选方案；最坏情况降级为普通通知 |
+| 小米系统"自启动"管控拦截唤醒 | 增强模式由系统进程拉起；普通模式下引导用户授权 |
+
+## 12. 当前进展（2026-11-30）
+
+### 12.1 阶段 0：NSH 技术验证
+
+| 项 | 结果 | 证据 / 剩余工作 |
+|---|---|---|
+| 1. Linux NSH mixed + btleplug 读 i5 电量 | **通过** | `spikes/nsh-linux-ble/`：`nsh check`、`nsh build`、`nsh test`（7/7）通过。2026-11-30 实机：耳机出盒、手机断开后，扫描到广播（`found_via: advertisement`，重连 1 次）；`cargo run --example read_battery` 读到左 100%、右 100%、盒未上报，回包 `09ff00000101011100000164640000ffe4`；`nsh test Live.test.tsx` 从 TSX 按钮经 nshm 读到同样结果（2.5 s）。此前失败是耳机未唤醒或被手机占用 |
+| 2. Gradle APK（NshView + 前台服务 + LSPosed） | **通过** | 2026-11-30 在 Xiaomi 14（houji，Android 17，HyperOS `OS4.0.0.27.XNCCNXM`）上：`adb install` 成功；NSH 界面正常绘制，TSX→Kotlin `ping` 往返显示 `pong=true sdk=37`；授予蓝牙和通知权限后前台服务运行（`isForeground=true`，类型 `0x10` connectedDevice，通知已发出）；LSPosed 模块在 scope 的四个系统包中都已加载：`com.android.bluetooth`、`com.xiaomi.bluetooth`、`com.android.systemui`（`am crash` 重启后捕获）、`com.milink.service`（含 `:core`、`:audio`、`:iot`、`crossdeviceservice`、`runtime` 子进程）。HyperOS Hook 参考实现：本地 `~/Projects/OppoPods`（1812z/OppoPods，提交 `c201e25`，`app/src/main/java/moe/chenxy/oppopods/hook/`） |
+| 3. Windows 托盘与全局快捷键 | **未验证** | 本机无 Windows |
+| 4. iOS 蓝牙后台模式 | **文档确认可行** | NSH 打包文档：`nsh.json` 的 `ios.infoPlist` 可写任意非 NSH 保留键，`UIBackgroundModes` 数组会合并。待 Mac 上 `nsh package --target ios` 核对 |
+| 5. 快捷面板冷启动 ≤ 300 ms | **未测（有参考值）** | 尚无面板。参考：spike 的 NshView Activity 冷启动 `am start -W` TotalTime 351 ms（debug 构建），略超目标，正式测量用 release 构建的面板 Activity |
+
+NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编译，之后 0.1–0.5 s；真实 BLE 测试要显式加长 `test()` 和 `waitFor` 超时；debug APK 149 MB（`libnsh.so` 每 ABI 36–59 MB），发布时只打 arm64 或按 ABI 分包。
+
+### 12.2 阶段 1：协议核心
+
+`cargo test --workspace` 全部通过（rose-proto 180、rose-registry 26 + 跨 crate 4）。
+
+- `rose-proto`：四个协议族编解码器（`families/{f8,zt,rs_common,rs_common_v2}`），统一的 `Codec` 接口，无 IO、无依赖。
+- `rose-registry`：49 个配置生成 52 个 `ModelSpec`（OpenFeel 按前缀拆 3 个分支、OpenFun 拆 2 个），`identify` 按 12→8→6 最长前缀匹配。`cargo run -p xtask -- gen-registry` 可逐字节重现。
+- `fixtures/validation.toml`：49 个型号 × 能力的验证等级；只有 i5 的 14 项为 `read`，其余为 `static`。
+- 跨 crate 测试（`crates/rose-registry/tests/codecs.rs`）：每个型号都能构建编解码器和握手；型号表里的每个选项都被对应编解码器接受；i5 实机回包端到端解码为左 100%、右 98%、盒缺失。
+
+唯一有实机数据的是 i5 的 13 条初始化回包。其余族的接收布局都由 RoseLink 的解析偏移推得，下列问题需要实机确认：
+
+| 族 | 待确认 |
+|---|---|
+| F8 | 没有任何真实 RX 样本；CERAMICS-X/EXPLORER 按键记录的槽位顺序 |
+| ZT | i3 降噪回包尾部格式；HeadFeel ANC/通透档位写 01–03、读 00–02 的不对称；i3 隐藏搜索写读极性相反 |
+| RS Common | 帧内字段字节位置；触控/佩戴检测 `0` 是否表示开启（与 OpenFun/SportFeel 文档冲突） |
+| RS Common V2 | 空间音频、耳道自适应（`33/38/3A/3D`）只有发送格式，回包仍按 `Unknown` 保留 |
+
+编解码器有意偏离 RoseLink 的地方：RoseLink 会把无法识别的值强制归为默认值，这里保留为 `Unknown`；CERAMICS 的 ROCK 回读保留线值 2，不按 RoseLink 折叠为 0。

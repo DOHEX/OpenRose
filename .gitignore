@@ -1,0 +1,5 @@
+/target
+**/.nsh/
+**/build/
+**/.gradle/
+local.properties
