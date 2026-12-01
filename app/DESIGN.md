@@ -9,7 +9,7 @@ how OpenRose looks and moves.
 | Target | Now | Notes |
 |---|---|---|
 | Desktop (Linux; macOS and Windows with the same code) | yes | Pointer and keyboard first. Compact controls, 32pt default height. Own title bar (system bar hidden). |
-| Mobile (iOS, Android) | later | Layouts are one readable column (`Page`, `max-w-xl`) and every control already has `pointer-coarse:` minimum heights of 44pt, so the same screens work. On phones the device menu becomes a sheet and `NavPage` titles replace `AppBar`. |
+| Mobile (iOS, Android) | Android (in progress) | Layouts are one readable column (`Page`, `max-w-xl`) and every control already has `pointer-coarse:` minimum heights of 44pt, so the same screens work. `AppBar` pads its top by the safe area (below the status bar) and its row by the side insets; `Page` pads its content by the side and bottom insets (cutout, gesture bar). On phones the device menu becomes a sheet and `NavPage` titles replace `AppBar`. |
 | Web, TUI | no | |
 
 Window: 460 × 800 default, 340 × 480 minimum. Below ~380pt the segmented controls wrap their labels; nothing scrolls
