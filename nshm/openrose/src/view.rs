@@ -417,6 +417,9 @@ pub struct Snapshot {
     pub values: ValuesView,
     /// Capabilities with a write in flight.
     pub pending: Vec<Cap>,
+    /// Whether the device's connection notification is on (Android: the app is its
+    /// companion); absent where the platform has none, or with no device.
+    pub companion: Option<bool>,
 }
 
 impl Snapshot {
@@ -437,6 +440,7 @@ impl Snapshot {
             phase: None,
             values: ValuesView::default(),
             pending: Vec::new(),
+            companion: None,
         }
     }
 
@@ -456,6 +460,7 @@ impl Snapshot {
             model_key: Some(model_key(state.model)),
             phase: Some(state.phase.into()),
             values: ValuesView::from(&state.values),
+            companion: None,
             pending: state.pending.iter().map(|c| (*c).into()).collect(),
         }
     }

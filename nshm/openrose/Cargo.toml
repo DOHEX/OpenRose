@@ -15,10 +15,13 @@ rose-proto = { path = "../../crates/rose-proto" }
 rose-registry = { path = "../../crates/rose-registry" }
 rose-session = { path = "../../crates/rose-session" }
 rose-platform = { path = "../../crates/rose-platform" }
-tokio = { version = "1", features = ["sync", "time", "rt"] }
+# The hub's own runtime (`rt-multi-thread`); the pump waits on its feeds with `select!` (`macros`).
+tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
 toml = "1"
 
 [target.'cfg(target_os = "android")'.dependencies]
 # `nsh::permissions`: Android 12+ asks for the nearby-devices permissions. The app's host
 # links the same crate, at this exact version.
 nsh-platform-android = { version = "=0.7.2", default-features = false }
+# The Java host (`android/rose-host`), at the version rose-platform and NSH use.
+jni = "0.21"

@@ -1,21 +1,24 @@
 //! The one owner of the connection: scan results, the platform link, the
-//! session and the raw log live here, in Rust.
+//! session and the raw log live here, in Rust, once per process.
 //!
-//! Tokio tasks (the session's watchers, the platform calls) send [`Update`]s
-//! down a channel; a task on NSH's engine thread (the *pump*) writes them into
-//! signals, which TSX reads as accessors. TSX never polls: it reacts when the
-//! pump sets a signal.
+//! The hub runs on its own Tokio runtime, not on a surface's: on Android the
+//! session outlives the activity that started it (the foreground service keeps
+//! it), and the main screen and the quick panel, each an NshView with its own
+//! engine, read and drive the same session. State changes go into three
+//! `watch` feeds; each engine thread that has listeners runs a *pump* that
+//! posts the latest value of a feed to its TSX listeners. TSX never polls.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use nsh_core::prelude::*;
 use rose_platform::DeviceHandle;
 use rose_proto::ModelSpec;
 use rose_session::{CommandError, DeviceState, LogEntry, Phase, SessionHandle, WriteOutcome};
-use tokio::sync::{broadcast, mpsc, watch};
+use tokio::sync::{broadcast, watch};
+use tokio::task::JoinHandle;
 
 use crate::command::CommandArg;
 use crate::names::{Cap, LinkState, WriteResult};
@@ -23,13 +26,6 @@ use crate::view::{LogLine, LogView, ScanDevice, ScanView, Snapshot, scan_model_k
 
 /// How many log lines the UI keeps.
 const LOG_LINES: usize = 400;
-
-/// A change the pump writes into a signal.
-pub(crate) enum Update {
-    Snapshot(Box<Snapshot>),
-    Scan(ScanView),
-    Log(LogView),
-}
 
 struct Active {
     session: SessionHandle,
@@ -52,11 +48,16 @@ struct Inner {
     log_total: u32,
     log_rev: u32,
     log: VecDeque<LogLine>,
+    /// Addresses whose connection notification is on (Android: a companion association);
+    /// `None` where the platform has none.
+    companions: Option<Vec<String>>,
 }
 
 pub(crate) struct Hub {
-    updates: mpsc::UnboundedSender<Update>,
-    pump: Mutex<Option<mpsc::UnboundedReceiver<Update>>>,
+    runtime: tokio::runtime::Runtime,
+    snapshot: watch::Sender<Snapshot>,
+    scan: watch::Sender<ScanView>,
+    log: watch::Sender<LogView>,
     inner: Mutex<Inner>,
 }
 
@@ -83,7 +84,7 @@ impl WriteReport {
         }
     }
 
-    fn failed(result: WriteResult, message: impl Into<String>) -> Self {
+    pub(crate) fn failed(result: WriteResult, message: impl Into<String>) -> Self {
         Self {
             message: Some(message.into()),
             ..Self::of(result)
@@ -110,31 +111,41 @@ impl WriteReport {
     }
 }
 
+static HUB: LazyLock<Hub> = LazyLock::new(|| {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("openrose-hub")
+        .enable_all()
+        .build()
+        .expect("the hub's runtime starts");
+    let inner = Inner {
+        epoch: 0,
+        snapshot_rev: 0,
+        link: LinkState::Idle,
+        error: None,
+        address: None,
+        model: None,
+        last_state: None,
+        active: None,
+        scan: ScanView::default(),
+        scanned: Vec::new(),
+        log_start: Instant::now(),
+        log_total: 0,
+        log_rev: 0,
+        log: VecDeque::new(),
+        companions: None,
+    };
+    Hub {
+        runtime,
+        snapshot: watch::Sender::new(compose_snapshot(&inner, 0)),
+        scan: watch::Sender::new(inner.scan.clone()),
+        log: watch::Sender::new(log_view(&inner)),
+        inner: Mutex::new(inner),
+    }
+});
+
 pub(crate) fn hub() -> &'static Hub {
-    static HUB: OnceLock<Hub> = OnceLock::new();
-    HUB.get_or_init(|| {
-        let (updates, pump) = mpsc::unbounded_channel();
-        Hub {
-            updates,
-            pump: Mutex::new(Some(pump)),
-            inner: Mutex::new(Inner {
-                epoch: 0,
-                snapshot_rev: 0,
-                link: LinkState::Idle,
-                error: None,
-                address: None,
-                model: None,
-                last_state: None,
-                active: None,
-                scan: ScanView::default(),
-                scanned: Vec::new(),
-                log_start: Instant::now(),
-                log_total: 0,
-                log_rev: 0,
-                log: VecDeque::new(),
-            }),
-        }
-    })
+    &HUB
 }
 
 impl Hub {
@@ -144,86 +155,64 @@ impl Hub {
             .expect("hub state is never held across a panic")
     }
 
-    /// Starts the task on the engine thread that hands updates to the TSX listeners (once).
-    /// Every entry point that can change state (`scan`, `connect`, `disconnect`) calls it first,
-    /// so updates are never produced before a pump exists.
-    fn ensure_pump(&'static self) {
-        let Some(mut updates) = self.pump.lock().expect("pump slot").take() else {
-            return;
-        };
-        spawn(async move {
-            while let Some(first) = updates.recv().await {
-                // Coalesce a burst (a notification storm) into the latest value of each feed.
-                let (mut s, mut c, mut l) = (None, None, None);
-                let mut put = |update| match update {
-                    Update::Snapshot(v) => s = Some(*v),
-                    Update::Scan(v) => c = Some(v),
-                    Update::Log(v) => l = Some(v),
-                };
-                put(first);
-                while let Ok(next) = updates.try_recv() {
-                    put(next);
-                }
-                LISTENERS.with(|listeners| {
-                    let listeners = listeners.borrow();
-                    if let Some(v) = s {
-                        listeners
-                            .state
-                            .iter()
-                            .for_each(|(_, cb)| cb.post(v.clone()));
-                    }
-                    if let Some(v) = c {
-                        listeners.scan.iter().for_each(|(_, cb)| cb.post(v.clone()));
-                    }
-                    if let Some(v) = l {
-                        listeners.log.iter().for_each(|(_, cb)| cb.post(v.clone()));
-                    }
-                });
-            }
-        });
+    /// Runs `work` on the hub's runtime; await the handle from any executor.
+    pub(crate) fn run<F>(&self, work: F) -> JoinHandle<F::Output>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        self.runtime.spawn(work)
     }
 
     /// The current snapshot, for TSX to read at start and after each call.
     pub(crate) fn snapshot(&self) -> Snapshot {
-        let inner = self.lock();
-        compose_snapshot(&inner, inner.snapshot_rev)
+        self.snapshot.borrow().clone()
+    }
+
+    /// Every snapshot from now on, for Rust observers (the Android host).
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn watch_snapshot(&self) -> watch::Receiver<Snapshot> {
+        self.snapshot.subscribe()
     }
 
     /// The current scan state.
     pub(crate) fn scan_view(&self) -> ScanView {
-        self.lock().scan.clone()
+        self.scan.borrow().clone()
     }
 
     /// The current log.
     pub(crate) fn log_view(&self) -> LogView {
-        log_view(&self.lock())
+        self.log.borrow().clone()
     }
 
     fn publish_snapshot(&self, inner: &mut Inner) {
         inner.snapshot_rev += 1;
-        let _ = self
-            .updates
-            .send(Update::Snapshot(Box::new(compose_snapshot(
-                inner,
-                inner.snapshot_rev,
-            ))));
+        self.snapshot
+            .send_replace(compose_snapshot(inner, inner.snapshot_rev));
     }
 
     fn publish_scan(&self, inner: &mut Inner) {
         inner.scan.rev += 1;
-        let _ = self.updates.send(Update::Scan(inner.scan.clone()));
+        self.scan.send_replace(inner.scan.clone());
     }
 
     fn publish_log(&self, inner: &mut Inner) {
         inner.log_rev += 1;
-        let _ = self.updates.send(Update::Log(log_view(inner)));
+        self.log.send_replace(log_view(inner));
+    }
+
+    /// The addresses whose connection notification is on; the platform host reports them.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn set_companions(&self, addresses: Vec<String>) {
+        let mut inner = self.lock();
+        inner.companions = Some(addresses);
+        self.publish_snapshot(&mut inner);
     }
 
     // ---------------------------------------------------------------- scan
 
     /// Scans for `duration`; the result lands in the scan feed.
     pub(crate) async fn scan(&'static self, duration: Duration) {
-        self.ensure_pump();
         {
             let mut inner = self.lock();
             if inner.scan.scanning {
@@ -233,18 +222,11 @@ impl Hub {
             inner.scan.error = None;
             self.publish_scan(&mut inner);
         }
-        if let Err(e) = bluetooth_permission().await {
-            let mut inner = self.lock();
-            inner.scan.scanning = false;
-            inner.scan.error = Some(e);
-            self.publish_scan(&mut inner);
-            return;
-        }
-        let result = background(rose_platform::scan(duration)).await;
+        let result = rose_platform::scan(duration).await;
         let mut inner = self.lock();
         inner.scan.scanning = false;
         match result {
-            Ok(Ok(found)) => {
+            Ok(found) => {
                 inner.scanned = found.iter().map(|a| (a.address.clone(), a.model)).collect();
                 inner.scan.devices = found
                     .into_iter()
@@ -258,9 +240,15 @@ impl Hub {
                     .collect();
                 inner.scan.scans += 1;
             }
-            Ok(Err(e)) => inner.scan.error = Some(e.to_string()),
-            Err(e) => inner.scan.error = Some(format!("scan task: {e}")),
+            Err(e) => inner.scan.error = Some(e.to_string()),
         }
+        self.publish_scan(&mut inner);
+    }
+
+    /// A scan that could not start: the platform refused Bluetooth.
+    pub(crate) fn scan_refused(&self, reason: String) {
+        let mut inner = self.lock();
+        inner.scan.error = Some(reason);
         self.publish_scan(&mut inner);
     }
 
@@ -268,7 +256,6 @@ impl Hub {
 
     /// Connects to a device of the last scan and starts its session.
     pub(crate) async fn connect(&'static self, address: String) -> Result<(), String> {
-        self.ensure_pump();
         let model = {
             let inner = self.lock();
             match inner.scanned.iter().find(|(a, _)| *a == address) {
@@ -277,9 +264,24 @@ impl Hub {
                 Some((_, Some(model))) => *model,
             }
         };
-        bluetooth_permission().await?;
-        self.disconnect().await;
+        self.connect_model(address, model).await
+    }
 
+    /// Connects to `address`, known to be `model`, and starts its session. Already
+    /// connecting or connected to it, does nothing.
+    pub(crate) async fn connect_model(
+        &'static self,
+        address: String,
+        model: &'static ModelSpec,
+    ) -> Result<(), String> {
+        {
+            let inner = self.lock();
+            let busy = matches!(inner.link, LinkState::Connecting | LinkState::Connected);
+            if busy && inner.address.as_deref() == Some(address.as_str()) {
+                return Ok(());
+            }
+        }
+        self.disconnect().await;
         let epoch = {
             let mut inner = self.lock();
             inner.epoch += 1;
@@ -296,25 +298,15 @@ impl Hub {
             inner.epoch
         };
 
-        let target = address.clone();
-        let connected =
-            match background(async move { rose_platform::connect(&target, model).await }).await {
-                Ok(Ok(connected)) => connected,
-                Ok(Err(e)) => return self.fail(epoch, e.to_string()),
-                Err(e) => return self.fail(epoch, format!("connect task: {e}")),
-            };
+        let connected = match rose_platform::connect(&address, model).await {
+            Ok(connected) => connected,
+            Err(e) => return self.fail(epoch, e.to_string()),
+        };
         let rose_platform::Connected { link, handle, .. } = connected;
 
-        // `start` and the watchers need the Tokio runtime, so they are made on it.
-        let hub: &'static Hub = self;
-        let session = background(async move {
-            let (session, log) = rose_session::start(model, link);
-            tokio::spawn(watch_state(hub, epoch, session.state()));
-            tokio::spawn(watch_log(hub, epoch, log));
-            session
-        })
-        .await
-        .map_err(|e| format!("session task: {e}"))?;
+        let (session, log) = rose_session::start(model, link);
+        tokio::spawn(watch_state(self, epoch, session.state()));
+        tokio::spawn(watch_log(self, epoch, log));
 
         let current = {
             let mut inner = self.lock();
@@ -354,7 +346,6 @@ impl Hub {
 
     /// Ends the session and the link; a no-op when nothing is connected.
     pub(crate) async fn disconnect(&'static self) {
-        self.ensure_pump();
         let active = {
             let mut inner = self.lock();
             inner.epoch += 1;
@@ -371,7 +362,7 @@ impl Hub {
         };
         if let Some(active) = active {
             active.session.close().await;
-            let _ = background(async move { active.handle.disconnect().await }).await;
+            active.handle.disconnect().await;
         }
     }
 
@@ -443,9 +434,10 @@ impl Hub {
 }
 
 /// Android 12+ asks for the nearby-devices permissions (with the activity in front)
-/// before Bluetooth is used; already granted, it answers without a prompt.
+/// before Bluetooth is used; already granted, it answers without a prompt. On the
+/// engine thread: the TSX entry points ask before handing work to the hub.
 #[cfg(target_os = "android")]
-async fn bluetooth_permission() -> Result<(), String> {
+pub(crate) async fn bluetooth_permission() -> Result<(), String> {
     use nsh::permissions::{Permission, request};
     const NEEDED: [&str; 2] = [
         "android.permission.BLUETOOTH_SCAN",
@@ -462,18 +454,25 @@ async fn bluetooth_permission() -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "android"))]
-async fn bluetooth_permission() -> Result<(), String> {
+pub(crate) async fn bluetooth_permission() -> Result<(), String> {
     Ok(())
 }
 
 fn compose_snapshot(inner: &Inner, rev: u32) -> Snapshot {
     let (address, error) = (inner.address.as_deref(), inner.error.as_deref());
-    match (&inner.last_state, inner.link) {
+    let mut snapshot = match (&inner.last_state, inner.link) {
         (Some(state), LinkState::Connected | LinkState::Lost) => {
             Snapshot::of_session(rev, inner.link, address, error, state)
         }
         _ => Snapshot::link_only(rev, inner.link, address, inner.model, error),
-    }
+    };
+    snapshot.companion = match (&inner.companions, address) {
+        (Some(companions), Some(address)) => {
+            Some(companions.iter().any(|c| c.eq_ignore_ascii_case(address)))
+        }
+        _ => None,
+    };
+    snapshot
 }
 
 fn log_view(inner: &Inner) -> LogView {
@@ -484,8 +483,7 @@ fn log_view(inner: &Inner) -> LogView {
     }
 }
 
-/// The TSX listeners; they are JS functions, so they live on the engine thread only.
-#[derive(Default)]
+/// The TSX listeners; they are JS functions, so they live on their engine's thread.
 struct Listeners {
     next: u64,
     state: Vec<(u64, Callback<Snapshot>)>,
@@ -493,14 +491,23 @@ struct Listeners {
     log: Vec<(u64, Callback<LogView>)>,
 }
 
+// Both initialisers are `const`; clippy 0.1.100 still reports them for Android's
+// thread-local expansion.
 thread_local! {
-    static LISTENERS: RefCell<Listeners> = RefCell::new(Listeners::default());
+    #[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
+    static LISTENERS: RefCell<Listeners> = const {
+        RefCell::new(Listeners { next: 0, state: Vec::new(), scan: Vec::new(), log: Vec::new() })
+    };
+    /// This engine thread runs a pump.
+    #[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
+    static PUMPING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Picks one feed's listeners.
 type Feed<T> = fn(&mut Listeners) -> &mut Vec<(u64, Callback<T>)>;
 
-/// Registers a listener in one of the feeds; the returned `Stop` removes it.
+/// Registers a listener in one of the feeds; the returned `Stop` removes it. The values
+/// reach it once this engine runs [`follow`].
 fn listen<T: 'static>(callback: Callback<T>, feed: Feed<T>) -> Stop {
     let id = LISTENERS.with(|listeners| {
         let mut listeners = listeners.borrow_mut();
@@ -513,6 +520,47 @@ fn listen<T: 'static>(callback: Callback<T>, feed: Feed<T>) -> Stop {
         LISTENERS
             .with(|listeners| feed(&mut listeners.borrow_mut()).retain(|(entry, _)| *entry != id));
     })
+}
+
+/// This engine's pump, for the life of the surface: posts each new value of a feed to
+/// the thread's listeners (a burst arrives as its latest value). Values from before it
+/// started are not replayed: listeners read the getters after listening. An engine
+/// already following returns at once. It runs as an async module call: that is where
+/// the engine lets Rust post to JS, a synchronous call cannot start a task.
+pub(crate) async fn follow() {
+    if PUMPING.with(|p| p.replace(true)) {
+        return;
+    }
+    // The surface ending drops this future; the next surface on the thread follows again.
+    struct Ended;
+    impl Drop for Ended {
+        fn drop(&mut self) {
+            PUMPING.with(|p| p.set(false));
+        }
+    }
+    let _ended = Ended;
+    let hub = hub();
+    let (mut state, mut scan, mut log) = (
+        hub.snapshot.subscribe(),
+        hub.scan.subscribe(),
+        hub.log.subscribe(),
+    );
+    loop {
+        tokio::select! {
+            Ok(()) = state.changed() => post(|l| &mut l.state, state.borrow_and_update().clone()),
+            Ok(()) = scan.changed() => post(|l| &mut l.scan, scan.borrow_and_update().clone()),
+            Ok(()) = log.changed() => post(|l| &mut l.log, log.borrow_and_update().clone()),
+            else => break,
+        }
+    }
+}
+
+fn post<T: JsValue + Clone + 'static>(feed: Feed<T>, value: T) {
+    LISTENERS.with(|listeners| {
+        feed(&mut listeners.borrow_mut())
+            .iter()
+            .for_each(|(_, cb)| cb.post(value.clone()));
+    });
 }
 
 pub(crate) fn listen_state(callback: Callback<Snapshot>) -> Stop {

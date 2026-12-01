@@ -14,6 +14,7 @@ public final class RoseInitProvider extends ContentProvider {
     public boolean onCreate() {
         RoseBle.attach(getContext().getApplicationContext());
         RoseNative.init(getContext().getApplicationContext());
+        RoseHost.start(getContext().getApplicationContext());
         return true;
     }
 

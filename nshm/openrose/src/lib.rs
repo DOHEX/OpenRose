@@ -5,8 +5,15 @@
 //! the verification level of every capability. TSX imports [`Rose`] from
 //! `openrose` and listens to three feeds that Rust pushes (`Rose.onState`,
 //! `Rose.onScan`, `Rose.onLog`: no polling), reading the current value with
-//! `snapshot`, `scanResults` and `log`. Changes are asked for through `scan`, `connect`, `disconnect`, `send` and `refresh`.
+//! `snapshot`, `scanResults` and `log`. Changes are asked for through `scan`, `connect`, `disconnect`, `send`,
+//! `refresh` and `setCompanion`.
+//!
+//! The calls run on the hub's own runtime (see `hub`), so a session started from one
+//! screen outlives it. On Android, `android` connects the hub to the Java host: the
+//! foreground service, the notifications and the companion association.
 
+#[cfg(target_os = "android")]
+mod android;
 mod command;
 mod hub;
 mod names;
@@ -72,8 +79,8 @@ impl Rose {
 
     /// Calls `listener` with the new snapshot after every change of the connection or the
     /// device's state, pushed by Rust. Read `snapshot` after listening: changes before the
-    /// listener was added are not replayed. Stops with the returned function or with the
-    /// component that listened.
+    /// listener was added are not replayed. The values arrive while this surface runs
+    /// `follow`. Stops with the returned function or with the component that listened.
     pub fn on_state(#[args(snapshot)] listener: Callback<Snapshot>) -> Stop {
         hub::listen_state(listener)
     }
@@ -88,36 +95,91 @@ impl Rose {
         hub::listen_log(listener)
     }
 
+    /// Delivers the three feeds (`onState`, `onScan`, `onLog`) to this surface's listeners,
+    /// for as long as the surface runs: call it once per surface, after listening, and do not
+    /// wait for it. A second call on the same surface resolves at once.
+    pub async fn follow() {
+        hub::follow().await;
+    }
+
     /// Scans for ROSE headphones for `durationMs` (6000 when left out). Resolves when the scan
     /// ended; the devices arrive through `scanResults`. A scan that is already running is not
     /// started again.
     pub async fn scan(duration_ms: Option<u32>) {
         let duration = Duration::from_millis(u64::from(duration_ms.unwrap_or(DEFAULT_SCAN_MS)));
-        hub::hub().scan(duration).await;
+        let hub = hub::hub();
+        match hub::bluetooth_permission().await {
+            Ok(()) => {
+                // A panic in the platform leaves the scan feed as it was.
+                let _ = hub.run(hub.scan(duration)).await;
+            }
+            Err(reason) => hub.scan_refused(reason),
+        }
     }
 
     /// Connects to a device of the last scan and starts the session on it. Rejects with the
     /// reason when the device is unknown, unidentified or cannot be reached; `state` carries
     /// the same failure.
     pub async fn connect(address: String) -> Result<(), String> {
-        hub::hub().connect(address).await
+        hub::bluetooth_permission().await?;
+        // The service's notification shows the connection; refused, it runs unseen.
+        #[cfg(target_os = "android")]
+        let _ = android::notification_permission().await;
+        let hub = hub::hub();
+        hub.run(hub.connect(address))
+            .await
+            .unwrap_or_else(|e| Err(format!("connect task: {e}")))
     }
 
     /// Ends the session and disconnects the device. Does nothing when none is connected.
     pub async fn disconnect() {
-        hub::hub().disconnect().await;
+        let hub = hub::hub();
+        let _ = hub.run(hub.disconnect()).await;
     }
 
     /// Sends one command and resolves with how it ended: the device's report confirmed it,
     /// contradicted it, or never answered; or why nothing was written. While it runs, `state`
     /// lists the capability in `pending`.
     pub async fn send(command: CommandArg) -> WriteReport {
-        hub::hub().send(command).await
+        let hub = hub::hub();
+        hub.run(hub.send(command)).await.unwrap_or_else(|e| {
+            WriteReport::failed(WriteResult::Transport, format!("send task: {e}"))
+        })
     }
 
     /// Asks the device to report `capabilities` again. Resolves when the queries are written,
     /// not when the device answered; the answers arrive through `state`.
     pub async fn refresh(capabilities: Vec<Cap>) -> Result<(), String> {
-        hub::hub().refresh(capabilities).await
+        let hub = hub::hub();
+        hub.run(hub.refresh(capabilities))
+            .await
+            .unwrap_or_else(|e| Err(format!("refresh task: {e}")))
+    }
+
+    /// Turns the connection notification of the current device on or off. On Android
+    /// that is the app's companion association: turning it on asks for the notification
+    /// permission, then shows the system's confirmation, and `state().companion` follows
+    /// once the system answers. Rejects where the platform has no such notification, and
+    /// with no device.
+    pub async fn set_companion(on: bool) -> Result<(), String> {
+        let snapshot = hub::hub().snapshot();
+        let address = snapshot.address.ok_or("no device")?;
+        #[cfg(target_os = "android")]
+        {
+            if on {
+                android::notification_permission().await?;
+            }
+            let name = snapshot
+                .model_key
+                .as_deref()
+                .and_then(view::model_by_key)
+                .map_or_else(String::new, |m| m.display_name.to_owned());
+            android::set_companion(&address, snapshot.model_key.as_deref(), &name, on)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (address, on);
+            Err("connection notifications are an Android feature".to_owned())
+        }
     }
 }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rose_channel_connection">Headphone connection</string>
+    <string name="rose_headphones">Headphones</string>
+    <string name="rose_connecting">Connecting…</string>
+    <string name="rose_reading">Reading battery…</string>
+    <string name="rose_lost">Disconnected</string>
+    <string name="rose_failed">Couldn\'t connect</string>
+    <string name="rose_left">L %1$d%%</string>
+    <string name="rose_right">R %1$d%%</string>
+    <string name="rose_case">Case %1$d%%</string>
+    <string name="rose_noise_anc">ANC</string>
+    <string name="rose_noise_normal">Noise control off</string>
+    <string name="rose_noise_transparency">Transparency</string>
+    <string name="rose_noise_wind">Wind</string>
+    <string name="rose_noise_auto_anc">Adaptive ANC</string>
+    <string name="rose_noise_deep_anc">Deep ANC</string>
+    <string name="rose_noise_dynamic_anc">Dynamic ANC</string>
+</resources>

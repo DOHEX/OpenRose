@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "openrose-android"
-include(":rose-host")
+include(":rose-host", ":nsh-api")

@@ -21,3 +21,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    // NshView for QuickPanelActivity; the packaged APK carries NSH's own classes.
+    compileOnly(project(":nsh-api"))
+}

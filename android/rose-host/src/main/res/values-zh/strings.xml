@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rose_channel_connection">耳机连接</string>
+    <string name="rose_headphones">耳机</string>
+    <string name="rose_connecting">连接中…</string>
+    <string name="rose_reading">读取电量中…</string>
+    <string name="rose_lost">连接已断开</string>
+    <string name="rose_failed">无法连接</string>
+    <string name="rose_left">左 %1$d%%</string>
+    <string name="rose_right">右 %1$d%%</string>
+    <string name="rose_case">盒 %1$d%%</string>
+    <string name="rose_noise_anc">降噪</string>
+    <string name="rose_noise_normal">降噪关闭</string>
+    <string name="rose_noise_transparency">通透</string>
+    <string name="rose_noise_wind">风噪</string>
+    <string name="rose_noise_auto_anc">自适应降噪</string>
+    <string name="rose_noise_deep_anc">深度降噪</string>
+    <string name="rose_noise_dynamic_anc">动态降噪</string>
+</resources>
