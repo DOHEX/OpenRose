@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish = false
 description = "OpenRose's NSH module: scan, connect and control ROSE headphones from TSX. The session lives in Rust; TSX gets a live state feed and typed commands."
 
-# Own workspace, like the NSH spike: `nsh` builds this crate with its own target directory.
+# Own workspace: `nsh` builds this crate with its own target directory.
 [workspace]
 
 [dependencies]

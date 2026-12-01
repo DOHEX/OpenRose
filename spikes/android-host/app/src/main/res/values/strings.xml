@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">OpenRose Spike</string>
-    <string name="module_description">OpenRose HyperOS integration (spike): logs when a scoped package loads.</string>
-    <string name="channel_connection">Headphone connection</string>
-</resources>
