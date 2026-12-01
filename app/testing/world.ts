@@ -82,6 +82,7 @@ export interface World {
     send: CommandArg[];
     companion: boolean[];
     batterySettings: number;
+    language: string[];
   };
   /** What the system answers a companion request with: the association it ends up with. */
   companionAnswer: (on: boolean) => boolean;
@@ -100,7 +101,7 @@ export function createWorld(): World {
     log: { rev: 1, total: 0, lines: [] },
     found: [i5Device, strangerDevice],
     connectTo: { link: "connected", address: I5_ADDRESS, modelKey: "EARFREE_I5", phase: "loaded", values: i5Values },
-    calls: { scan: 0, connect: [], disconnect: 0, refresh: [], send: [], companion: [], batterySettings: 0 },
+    calls: { scan: 0, connect: [], disconnect: 0, refresh: [], send: [], companion: [], batterySettings: 0, language: [] },
     companionAnswer: (on) => on,
     batterySettingsAnswer: () => false,
     pendingSends: [],
@@ -148,6 +149,9 @@ export function stubs(world: World) {
       "Rose.openBatterySettings": async () => {
         world.calls.batterySettings++;
         world.update({ batteryRestricted: world.batterySettingsAnswer() });
+      },
+      "Rose.setLanguage": (language: string) => {
+        world.calls.language.push(language);
       },
       "Rose.send": (command: CommandArg) =>
         new Promise<WriteReport>((resolve) => {

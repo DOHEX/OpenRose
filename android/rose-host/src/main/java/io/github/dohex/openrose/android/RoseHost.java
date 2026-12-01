@@ -6,6 +6,10 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
 import android.companion.AssociationInfo;
 import android.companion.AssociationRequest;
 import android.companion.BluetoothDeviceFilter;
@@ -16,6 +20,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.net.MacAddress;
 import android.net.Uri;
 import android.os.Build;
@@ -38,35 +43,49 @@ import java.util.Set;
  * connecting or connected, and draws its notification (docs/architecture.md 6.2): it pops
  * up when a connection starts, then updates in place, silently, with the model, the battery
  * and the noise mode, and opens {@link QuickPanelActivity}. One notification: HyperOS shows
- * a quiet one in full too, so a second would repeat it. A connection that drops or fails
- * leaves a short notice that goes away by itself.
+ * a quiet one in full too, so a second would repeat it. A connect that fails, or a control link
+ * that drops while the audio link stays, leaves a short notice that goes away by itself; the
+ * headphones going into their case leave none. The text is in the language the user picked in
+ * the app ({@link #setLanguage}).
  *
  * <p>It also owns what Android keeps between processes: the model of each device that
  * connected (to connect it again with no scan when {@link RoseCompanionService} says it
- * appeared), and the companion associations. And it tells the hub whether the battery saver
- * may freeze the app (docs/architecture.md 11), each time an activity comes to the front,
- * so the answer is current when the user comes back from the battery settings.
+ * appeared), the companion associations and the app's language. And it tells the hub whether
+ * the battery saver may freeze the app (docs/architecture.md 11), each time an activity comes
+ * to the front, so the answer is current when the user comes back from the battery settings.
  */
 public final class RoseHost {
     static final String TAG = "OpenRose";
     static final int SERVICE_ID = 1;
-    /** The notice of a connection that dropped or failed. */
+    /** The notice of a control link that dropped while the audio link stayed, or a connect that failed. */
     private static final int ENDED_ID = 2;
     private static final String CONNECTION_CHANNEL = "connection";
     /** How long the notice of an ended connection stays. */
     private static final long ENDED_SHOWN_MS = 10_000;
+    /**
+     * How long a lost control link waits before its notice: the headphones going back into the
+     * case drop the control link and the audio link moments apart, in either order.
+     */
+    private static final long LOST_GRACE_MS = 3_000;
     /**
      * The least time between two updates of the notifications: Android drops an app's posts
      * above about five a second, and a session's handshake brings many snapshots at once.
      */
     private static final long MIN_UPDATE_MS = 500;
     private static final String MODELS = "models";
+    private static final String SETTINGS = "settings";
+    private static final String LANGUAGE = "language";
 
     private static RoseHost instance;
 
     private final Context app;
     private final NotificationManager notifications;
     private final SharedPreferences models;
+    private final SharedPreferences settings;
+    /** The app's resources in the language the user picked in the app; main thread only. */
+    private Context strings;
+    /** The audio profiles, to tell a control link that dropped alone; null until bound. Main thread only. */
+    private BluetoothProfile a2dp, headset;
     private final Handler main = new Handler(Looper.getMainLooper());
     /** The activity in front, for the companion confirmation. Main thread only. */
     private Activity resumed;
@@ -94,14 +113,12 @@ public final class RoseHost {
         this.app = app;
         notifications = app.getSystemService(NotificationManager.class);
         models = app.getSharedPreferences(MODELS, Context.MODE_PRIVATE);
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel connection = new NotificationChannel(
-                    CONNECTION_CHANNEL, app.getString(R.string.rose_channel_connection), NotificationManager.IMPORTANCE_HIGH);
-            connection.setSound(null, null);
-            notifications.createNotificationChannel(connection);
-            // The quiet channel of earlier builds.
-            notifications.deleteNotificationChannel("service");
-        }
+        settings = app.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE);
+        strings = localized(settings.getString(LANGUAGE, null));
+        createChannel();
+        // The quiet channel of earlier builds.
+        if (Build.VERSION.SDK_INT >= 26) notifications.deleteNotificationChannel("service");
+        openAudioProfiles();
         if (app instanceof Application) {
             ((Application) app).registerActivityLifecycleCallbacks(new Front());
         }
@@ -155,9 +172,27 @@ public final class RoseHost {
             startService();
             update();
         } else {
-            if (wasActive && (link.equals("lost") || link.equals("failed"))) showEnded();
+            if (wasActive && link.equals("failed")) showEnded();
+            if (wasActive && link.equals("lost")) {
+                String lost = address;
+                main.postDelayed(() -> endedAlone(lost), LOST_GRACE_MS);
+            }
             shown = null;
             app.stopService(new Intent(app, RoseService.class));
+        }
+    }
+
+    /**
+     * After {@link #LOST_GRACE_MS}, a control link that is still lost gets its notice only when
+     * the device's audio link is still up: that is a real loss. With the audio link gone too the
+     * headphones went into their case or out of reach, which needs no notice.
+     */
+    private void endedAlone(String lost) {
+        if (!link.equals("lost") || lost == null || !lost.equalsIgnoreCase(address)) return;
+        if (audioConnected(lost)) {
+            showEnded();
+        } else {
+            Log.i(TAG, "control link of " + lost + " ended with its audio link: no notice");
         }
     }
 
@@ -240,6 +275,15 @@ public final class RoseHost {
         return builder().setOngoing(true).build();
     }
 
+    /** The notifications' channel, named in the app's language; creating it again renames it. */
+    private void createChannel() {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationChannel connection = new NotificationChannel(CONNECTION_CHANNEL,
+                strings.getString(R.string.rose_channel_connection), NotificationManager.IMPORTANCE_HIGH);
+        connection.setSound(null, null);
+        notifications.createNotificationChannel(connection);
+    }
+
     private void showEnded() {
         notifications.notify(ENDED_ID, builder()
                 .setTimeoutAfter(ENDED_SHOWN_MS)
@@ -261,25 +305,25 @@ public final class RoseHost {
     }
 
     private String title() {
-        return modelName != null ? modelName : app.getString(R.string.rose_headphones);
+        return modelName != null ? modelName : strings.getString(R.string.rose_headphones);
     }
 
     private String text() {
         switch (link) {
             case "connecting":
-                return app.getString(R.string.rose_connecting);
+                return strings.getString(R.string.rose_connecting);
             case "lost":
-                return app.getString(R.string.rose_lost);
+                return strings.getString(R.string.rose_lost);
             case "failed":
-                return app.getString(R.string.rose_failed);
+                return strings.getString(R.string.rose_failed);
             default:
                 break;
         }
         List<String> parts = new ArrayList<>();
-        if (left >= 0) parts.add(app.getString(R.string.rose_left, left));
-        if (right >= 0) parts.add(app.getString(R.string.rose_right, right));
-        if (box >= 0) parts.add(app.getString(R.string.rose_case, box));
-        if (parts.isEmpty()) parts.add(app.getString(R.string.rose_reading));
+        if (left >= 0) parts.add(strings.getString(R.string.rose_left, left));
+        if (right >= 0) parts.add(strings.getString(R.string.rose_right, right));
+        if (box >= 0) parts.add(strings.getString(R.string.rose_case, box));
+        if (parts.isEmpty()) parts.add(strings.getString(R.string.rose_reading));
         String mode = noiseLabel();
         if (mode != null) parts.add(mode);
         return String.join(" · ", parts);
@@ -288,13 +332,13 @@ public final class RoseHost {
     private String noiseLabel() {
         if (noise == null) return null;
         switch (noise) {
-            case "anc": return app.getString(R.string.rose_noise_anc);
-            case "normal": return app.getString(R.string.rose_noise_normal);
-            case "transparency": return app.getString(R.string.rose_noise_transparency);
-            case "wind": return app.getString(R.string.rose_noise_wind);
-            case "autoAnc": return app.getString(R.string.rose_noise_auto_anc);
-            case "deepAnc": return app.getString(R.string.rose_noise_deep_anc);
-            case "dynamicAnc": return app.getString(R.string.rose_noise_dynamic_anc);
+            case "anc": return strings.getString(R.string.rose_noise_anc);
+            case "normal": return strings.getString(R.string.rose_noise_normal);
+            case "transparency": return strings.getString(R.string.rose_noise_transparency);
+            case "wind": return strings.getString(R.string.rose_noise_wind);
+            case "autoAnc": return strings.getString(R.string.rose_noise_auto_anc);
+            case "deepAnc": return strings.getString(R.string.rose_noise_deep_anc);
+            case "dynamicAnc": return strings.getString(R.string.rose_noise_dynamic_anc);
             default: return null;
         }
     }
@@ -304,6 +348,75 @@ public final class RoseHost {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         return PendingIntent.getActivity(app, 0, panel,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    // ----------------------------------------------------------- language
+
+    /**
+     * The language the user picked in the app (a BCP 47 tag such as {@code zh-CN}), from Rust:
+     * the notifications follow it from now on, and it is kept for a process the system starts
+     * before the app's screen runs.
+     */
+    void setLanguage(String tag) {
+        main.post(() -> {
+            if (tag.equals(settings.getString(LANGUAGE, null))) return;
+            settings.edit().putString(LANGUAGE, tag).apply();
+            strings = localized(tag);
+            createChannel();
+            shown = null;
+            update();
+        });
+    }
+
+    /** The app's resources in {@code tag}'s language; the system's with none. */
+    private Context localized(String tag) {
+        if (tag == null) return app;
+        Configuration config = new Configuration(app.getResources().getConfiguration());
+        config.setLocale(Locale.forLanguageTag(tag));
+        return app.createConfigurationContext(config);
+    }
+
+    // -------------------------------------------------------- audio link
+
+    private void openAudioProfiles() {
+        BluetoothManager manager = app.getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+        if (adapter == null) return;
+        BluetoothProfile.ServiceListener listener = new BluetoothProfile.ServiceListener() {
+            @Override
+            public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                if (profile == BluetoothProfile.A2DP) a2dp = proxy;
+                else headset = proxy;
+            }
+
+            @Override
+            public void onServiceDisconnected(int profile) {
+                if (profile == BluetoothProfile.A2DP) a2dp = null;
+                else headset = null;
+            }
+        };
+        adapter.getProfileProxy(app, listener, BluetoothProfile.A2DP);
+        adapter.getProfileProxy(app, listener, BluetoothProfile.HEADSET);
+    }
+
+    /**
+     * Whether the device's audio link (A2DP or headset) is connected. Unknown counts as connected,
+     * so that a loss is never hidden: no profile bound yet, or no permission to ask.
+     */
+    private boolean audioConnected(String address) {
+        if (a2dp == null && headset == null) return true;
+        try {
+            for (BluetoothProfile profile : new BluetoothProfile[] {a2dp, headset}) {
+                if (profile == null) continue;
+                for (BluetoothDevice device : profile.getConnectedDevices()) {
+                    if (device.getAddress().equalsIgnoreCase(address)) return true;
+                }
+            }
+            return false;
+        } catch (SecurityException e) {
+            Log.w(TAG, "audio link of " + address, e);
+            return true;
+        }
     }
 
     // ---------------------------------------------------------- companion

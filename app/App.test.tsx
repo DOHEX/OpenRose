@@ -291,8 +291,8 @@ test("disconnecting from the device menu returns to the list", async () => {
   expect(world.calls.disconnect).toBe(1);
 });
 
-test("the language menu switches to English and back", async () => {
-  const { app } = await start();
+test("the language menu switches to English and back, and the notifications follow", async () => {
+  const { app, world } = await start();
   await app.waitFor("id:list");
   await app.press("id:language-menu");
   await app.press("id:language-en");
@@ -301,6 +301,8 @@ test("the language menu switches to English and back", async () => {
   await app.press("id:language-menu");
   await app.press("id:language-zh-CN");
   await app.waitFor("text:附近的设备");
+  // First run is Chinese; each pick reaches Rose for what the platform shows outside the app.
+  expect(world.calls.language).toEqual(["zh-CN", "en", "zh-CN"]);
 });
 
 test("keyboard: Tab reaches the scan button and the device row, Enter presses them", async () => {

@@ -6,7 +6,7 @@
 //! `openrose` and listens to three feeds that Rust pushes (`Rose.onState`,
 //! `Rose.onScan`, `Rose.onLog`: no polling), reading the current value with
 //! `snapshot`, `scanResults` and `log`. Changes are asked for through `scan`, `connect`, `disconnect`, `send`,
-//! `refresh`, `setCompanion` and `openBatterySettings`.
+//! `refresh`, `setCompanion`, `openBatterySettings` and `setLanguage`.
 //!
 //! The calls run on the hub's own runtime (see `hub`), so a session started from one
 //! screen outlives it. On Android, `android` connects the hub to the Java host: the
@@ -53,7 +53,7 @@ pub struct Rose;
 impl Rose {
     /// The version of this module's API; it grows when members are added.
     pub fn api_version() -> u32 {
-        2
+        3
     }
 
     /// What the registry says about a model: capabilities, options and verification levels.
@@ -194,6 +194,21 @@ impl Rose {
         #[cfg(not(target_os = "android"))]
         {
             Err("battery settings are an Android feature".to_owned())
+        }
+    }
+
+    /// The language the user picked in the app (a BCP 47 tag, such as `zh-CN`): what the
+    /// platform shows outside the app's screens follows it (Android: the notifications). Does
+    /// nothing where nothing does.
+    pub fn set_language(language: String) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        {
+            android::set_language(&language)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = language;
+            Ok(())
         }
     }
 }

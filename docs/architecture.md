@@ -215,7 +215,7 @@ sequenceDiagram
 ```
 
 - 第一次通过 BLE 识别出型号后，把"经典 MAC → 型号"的映射保存下来，以后音频链路一连上就能识别。
-- 只有一条通知：前台服务自己的通知，放在高优先级渠道 `connection`。连接开始时弹出一次（`onlyAlertOnce`），之后原地更新，不再提醒；连接断开或失败时留一条 10 s 后自动消失的提示。原方案是"服务通知 `IMPORTANCE_MIN` + 带超时的连接通知"两条，但 HyperOS 4 会把 `IMPORTANCE_MIN` 的通知完整显示出来，两条内容相同，重复（2026-12-01 实测）。
+- 只有一条通知：前台服务自己的通知，放在高优先级渠道 `connection`。连接开始时弹出一次（`onlyAlertOnce`），之后原地更新，不再提醒。连接失败时留一条 10 s 后自动消失的提示；控制连接断开时先等 3 s，只有音频链路（A2DP / HFP）仍然连着才提示，耳机入盒或走出范围时音频一起断，不提示。文字和渠道名跟随 App 内选的语言，不跟随系统语言。原方案是"服务通知 `IMPORTANCE_MIN` + 带超时的连接通知"两条，但 HyperOS 4 会把 `IMPORTANCE_MIN` 的通知完整显示出来，两条内容相同，重复（2026-12-01 实测）。
 - 内容变化才更新，两次更新至少间隔 500 ms：Android 对每个 App 每秒约 5 条通知限流，超出的直接丢弃（`NotificationService: Package enqueue rate … Shedding`），会话握手期间的快照很密，第一版的连接通知就是这样被丢掉、8 s 后才出现的。
 
 ### 6.3 通知分层
@@ -355,7 +355,7 @@ sequenceDiagram
 | 2. APK（NSH 界面 + 前台服务 + LSPosed） | **通过** | 2026-11-30，Gradle 宿主 spike（`spikes/android-host/`）在 Xiaomi 14（houji，Android 17，HyperOS `OS4.0.0.27.XNCCNXM`）上：`adb install` 成功；NSH 界面正常绘制，TSX→Kotlin `ping` 往返显示 `pong=true sdk=37`；授予蓝牙和通知权限后前台服务运行（`isForeground=true`，类型 `0x10` connectedDevice，通知已发出）；LSPosed 模块在 scope 的四个系统包中都已加载：`com.android.bluetooth`、`com.xiaomi.bluetooth`、`com.android.systemui`（`am crash` 重启后捕获）、`com.milink.service`（含 `:core`、`:audio`、`:iot`、`crossdeviceservice`、`runtime` 子进程）。2026-12-01，`nsh package` spike（`spikes/nsh-android-package/`，现行方案，见 4.1）在同一台手机上：Java aar 经 `android.libraries` 合并进清单，`META-INF/xposed/*` 在 APK 根目录；进程冷启动、没有 Activity 时，前台服务 8–15 ms 拉起 Rust 核心，Rust 线程回调 Java 更新通知（每次 13–25 ms）；主界面和面板 Activity 与服务同进程，读到同一份 Rust 状态；LSPosed 模块在 `com.xiaomi.bluetooth`、`com.milink.service`、`com.milink.runtime` 中加载（`am crash` 重启后捕获）。HyperOS Hook 参考实现：本地 `~/Projects/OppoPods`（1812z/OppoPods，提交 `c201e25`，`app/src/main/java/moe/chenxy/oppopods/hook/`） |
 | 3. Windows 托盘与全局快捷键 | **未验证** | 本机无 Windows |
 | 4. iOS 蓝牙后台模式 | **文档确认可行** | NSH 打包文档：`nsh.json` 的 `ios.infoPlist` 可写任意非 NSH 保留键，`UIBackgroundModes` 数组会合并。待 Mac 上 `nsh package --target ios` 核对 |
-| 5. 快捷面板冷启动 ≤ 300 ms | **部分通过** | 2026-12-01，`nsh package` spike：前台服务在运行（点通知时的实际情况），面板 Activity 自建 `NshView`，`am start -W` 5 次 TotalTime 96–160 ms（WARM）。尚无正式面板；进程不在时的冷启动未测 |
+| 5. 快捷面板冷启动 ≤ 300 ms | **通过** | 2026-12-01，`nsh package` spike：前台服务在运行，面板 Activity 自建 `NshView`，`am start -W` 5 次 TotalTime 96–160 ms（WARM）。同日正式面板（Xiaomi 14）：从通知点开，窗口首帧 49–58 ms（5 次 `Displayed`）；录屏逐帧看，通知栏响应点击后约 123 ms 面板标题和"加载完成"画出，约 365 ms 上滑动画结束。通知只在前台服务运行时存在，那时进程一定在，所以"进程不在时点通知"的冷启动不会发生 |
 
 NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编译，之后 0.1–0.5 s；真实 BLE 测试要显式加长 `test()` 和 `waitFor` 超时；debug APK 149 MB（`libnsh.so` 每 ABI 36–59 MB），发布时只打 arm64 或按 ABI 分包。
 
@@ -407,7 +407,7 @@ NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编�
 
 F8 多点状态（2026-12-01 修复）：F8 解码器原来从不发出 `Event::Multipoint`，CERAMICS_X、CERAMICS_X_7034、EXPLORER 的多点开关一直显示"未回报"，补查用满 4 轮。现在对 `audio_multipoint_coupled` 的型号，音频模式回包同时给出多点状态：音频模式为 7 即开启，其他即关闭（RoseLink `_checkValueIsOn`：`audioMode == audioModeIsMulDeviceValue`，F8 配置用默认值 7）。没有实机数据，验证等级仍为 `static`。
 
-### 12.4 阶段 3：Android（进行中）
+### 12.4 阶段 3：Android（完成）
 
 按 4.1 的现行方案：`android/` Gradle 工程产出 Java 组件库 `rose-host-release.aar`，`nsh package` 经 `android.libraries` 合并进 APK（包名 `io.github.dohex.openrose`，targetSdk 37）。
 
@@ -448,4 +448,10 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 
 实机（同上设备）：主页显示引导，点"去设置"打开 OpenRose 的省电策略页，用户选"无限制"后返回，引导消失，卡片显示"省电策略为无限制"，`deviceidle` 用户白名单里出现 `io.github.dohex.openrose`。连着 i5 回到桌面 20 s：GreezeManager 先触发 `triggerQuickFreezeMode … reason = quit`，随后 `updateFreezeOp: uid=10481 discarding … NO_RESTRICT_APP`，没有冻结；进程状态 `S`，前台服务仍在。
 
-未做 / 已知问题：通知没有操作按钮（「切换降噪」留到超级岛那一步）；通知文字跟随系统语言，不跟随 App 内语言设置；App 图标仍是 NSH 默认图标；耳机正常入盒也会留一条"连接已断开"提示；在场去重（重复"出现"不重连）只有日志证据，没有构造出重复事件实测；电脑的 BlueZ 仍会在耳机出盒时抢 LE（i5 是电脑上 Trusted 的已配对设备），第 3 项实测时在电脑上用脚本随时断开它。省电引导只在小米系统上出现，其他厂商（华为、OPPO 等）的后台管控未处理；小米系统的"自启动"开关没有引导（伴随设备拉起在实测中不受它影响）。
+**收尾**（2026-12-01）：
+
+- 断开提示：见 6.2。`RoseHost` 常驻 A2DP / HEADSET 的 profile 代理，控制连接 `lost` 后 3 s 查音频链路。实机（关掉"连接时通知"、没有关联时入盒）：LE 20:55:06.97 断，音频 0.37 s 后断，3 s 后判定"随音频一起断"，没有提示。有关联时系统的"离开"事件先到（音频断开前 0.12 s），会话正常结束，本来就不提示。
+- 通知语言：TSX 在启动和切换语言时调 `Rose.setLanguage`（API 版本 3），`RoseHost` 存进 SharedPreferences（系统先于界面拉起进程时也用它），用 `createConfigurationContext` 取对应语言的字符串，并重建渠道改名。实机（系统语言英文）：中文 `左 97% · 右 97% · 风噪`、渠道"耳机连接"；切到英文 `L 97% · R 97% · Wind`、"Headphone connection"；切回中文恢复。
+- 快捷面板冷启动：见第 10 节第 5 项。
+
+未做 / 已知问题：通知没有操作按钮（「切换降噪」留到超级岛那一步）；App 图标仍是 NSH 默认图标；在场去重（重复"出现"不重连）只有日志证据，没有构造出重复事件实测；控制连接断开而音频仍在的"真断开"提示没有实测（构造不出），只按逻辑；音频链路按控制地址查，经典地址与 BLE 地址不同的型号会被当作"音频已断"而不提示；电脑的 BlueZ 仍会在耳机出盒时抢 LE（i5 是电脑上 Trusted 的已配对设备），第 3 项实测时在电脑上用脚本随时断开它。省电引导只在小米系统上出现，其他厂商（华为、OPPO 等）的后台管控未处理；小米系统的"自启动"开关没有引导（伴随设备拉起在实测中不受它影响）。
