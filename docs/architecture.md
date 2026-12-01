@@ -41,10 +41,10 @@ flowchart TB
   HO --> AL
   subgraph Shell["外壳"]
     DESK[NSH mixed<br/>macOS / Windows / Linux / iOS]
-    AND[Android Gradle 宿主<br/>NshView + 前台服务 + LSPosed]
+    AND[Android：nsh package APK<br/>NSH + nshm + Java 组件 aar]
   end
   DESK --> Core
-  AND -->|uniffi / JNI| Core
+  AND --> Core
 ```
 
 基本原则：
@@ -63,11 +63,10 @@ openrose/
     rose-session/      会话引擎：发送队列、初始化序列、补查、状态仓库、能力判定
     rose-handoff/      流转：身份、配对、iroh 通信、仲裁状态机
     rose-platform/     BleTransport + AudioLink 的 bluez / winrt / apple 实现
-    rose-ffi/          uniffi 绑定，供 Android Kotlin 调用
-  nshm/openrose/       NSH 模块，把核心能力暴露给 TSX
+  nshm/openrose/       NSH 模块，把核心能力暴露给 TSX；Android 上同时提供 JNI 入口
   app/                 NSH TSX 界面（nsh.json、src/ui、页面、DESIGN.md）
-  android/             Gradle 工程：宿主 Activity、前台服务、快捷面板、AIDL、
-                       CompanionDeviceService、LSPosed 模块
+  android/             Java 组件库（aar）：前台服务、快捷面板 Activity、
+                       CompanionDeviceService、BLE GATT 封装、LSPosed 模块
   fixtures/            从 rose_reverse 提取的报文、期望状态向量、validation.toml
   xtask/               注册表代码生成、Android bundle 构建
   docs/                本文、平台验证记录、架构决策
@@ -117,7 +116,7 @@ openrose/
 
 | 平台 | 外壳 | BLE 控制 | 音频链路：主动连接 | 音频链路：释放 | 后台常驻 |
 |---|---|---|---|---|---|
-| Android | Gradle 宿主 + NshView | Kotlin BLE API | `BluetoothA2dp/Headset.connect`，由 Hook 在 `com.android.bluetooth` 里执行 | 断开，并临时把连接策略设为禁止 | 按需启动前台服务 |
+| Android | `nsh package` APK（同一个 `libnsh.so` 含 nshm）+ Java 组件 aar | Android BLE API，Rust 经 JNI 调用 | `BluetoothA2dp/Headset.connect`，由 Hook 在 `com.android.bluetooth` 里执行 | 断开，并临时把连接策略设为禁止 | 按需启动前台服务 |
 | Linux | NSH mixed | btleplug（BlueZ） | `Device1.Connect` | `Disconnect`，OpenRose 拦截自动回连 | 托盘 |
 | macOS | NSH mixed | btleplug（CoreBluetooth） | `IOBluetoothDevice.openConnection` | `closeConnection` | 托盘 |
 | Windows | NSH mixed | btleplug（WinRT） | [待验证] 音频端点 `KSPROPERTY_ONESHOT_RECONNECT` | [待验证] `KSPROPERTY_ONESHOT_DISCONNECT` | 托盘 |
@@ -125,13 +124,15 @@ openrose/
 
 iOS 可以完整控制耳机，也能查看流转状态、远程让其他设备释放耳机，但不能主动抢占音频。[待验证] 如果 i5 被释放后会自动回连最近使用的设备，iOS 也能作为流转目标。
 
-### 4.1 Android 为什么用 Gradle 宿主
+### 4.1 Android：`nsh package` 加 Java 组件库
 
-`nsh package` 打 APK 时不经过 Gradle，而 LSPosed 入口、前台服务、AIDL、CompanionDeviceService 和 Manifest 声明都需要我们自己控制。所以 Android 端反过来做：
+最初的方案是自建 Gradle 宿主、嵌入 `nsh.aar`、经 uniffi 调 Rust。`nsh.aar` 只能运行 TSX，不能加载我们自己的 nshm，那样 TSX 和 Kotlin 之间要多一层 `host.call` 桥，会话层还得为 Android 另抽一个 crate。2026-12-01 的 spike（`spikes/nsh-android-package/`）证明 `nsh package` 足以承担这些系统组件，所以改为：
 
-- 自建 Gradle 工程，引入 `nsh.aar`，用 `NshView` 显示 TSX 界面。
-- 界面和 Kotlin 通过 `host.call` / `nsh.handle` 通信。
-- Rust 核心编译成独立的 `.so`，由 uniffi 生成 Kotlin 绑定。
+- 用 `nsh package --target android` 打 APK。我们的 nshm 和 NSH 链接进同一个 `libnsh.so`，桌面端的 `openrose` 模块、hub 和 TSX 在 Android 上原样运行。
+- 系统必须用 Java 实现的部分放在 `android/` 的 Java 组件库里，经 `nsh.json` 的 `android.libraries` 打进 APK：前台服务、CompanionDeviceService、快捷面板 Activity、BLE GATT 回调、LSPosed 入口。aar 清单里的组件和权限会合并进 App 清单，jar 里的 `META-INF/xposed/*` 会放到 APK 根目录。用 Java 而不用 Kotlin，免得再带上 `kotlin-stdlib`。
+- Java 调 Rust：nshm 导出 `Java_…` JNI 函数（`System.loadLibrary("nsh")` 后可用）。Rust 调 Java：用 JNI 回调 Java 对象。
+- 前台服务可以在没有任何界面的情况下启动 Rust 核心。主界面和快捷面板是同一进程里各自的 `NshView`，读写的是服务启动的那一份会话，满足"唯一控制连接"。
+- 快捷面板 Activity 自己创建 `NshView`，运行同一个 bundle，用 `host.params` 区分面板模式。
 
 ### 4.2 Linux 后端：btleplug 与 bluer
 
@@ -304,7 +305,7 @@ sequenceDiagram
 
 ## 8. UI
 
-- 桌面端和 iOS 使用 NSH mixed 模式（TSX 界面 + Rust nshm）；Android 通过 `nsh.aar` 嵌入。
+- 桌面端、iOS 和 Android 都使用 NSH mixed 模式（TSX 界面 + Rust nshm）；Android 的系统组件在 Java 组件库里（4.1）。
 - 页面：设备列表、设备主页（电量、降噪、EQ，按能力显示）、更多设置（触控、提示音、寻机）、流转（设备组、配对、当前持有者）、诊断（原始报文日志、验证等级），以及 Android 快捷面板。
 - 写页面之前，先按 NSH 设计指南在 `app/src/ui/` 里建好主题 token、样式组件和动效 token，并在 `app/DESIGN.md` 里为每个页面写出动效清单。
 
@@ -326,7 +327,7 @@ sequenceDiagram
 五项全部通过才正式采用 NSH，任何一项不通过就把外壳换成 Flutter：
 
 1. Linux 上用 NSH mixed 模式加 btleplug 写的 nshm，能读到 i5 电量。
-2. 一个 Gradle APK 同时包含 `NshView`、前台服务和 LSPosed 入口，在 HyperOS 4 上能正常加载。
+2. 一个 APK 同时包含 NSH 界面、前台服务和 LSPosed 入口，在 HyperOS 4 上能正常加载。
 3. Windows 托盘和全局快捷键可用。
 4. iOS 能配置 `bluetooth-central` 后台模式，[待验证] `nsh.json` 能否写入 Info.plist 的键。
 5. 从点击通知到快捷面板内容画出来，冷启动 ≤ 300 ms [目标，按测试机实测]。超标时先试让面板 Activity 持有一个预热好的 `NshView`；仍然不行，就只把面板改用 Kotlin 原生实现。
@@ -341,6 +342,7 @@ sequenceDiagram
 | i5 的多设备 BLE 连接和被释放后的回连行为未知 | 阶段 2 / 4 实测，结果回写第 7 节 |
 | 焦点通知权限判断位置未知 | 准备 `com.xiaomi.bluetooth` 代发的备选方案；最坏情况降级为普通通知 |
 | 小米系统"自启动"管控拦截唤醒 | 增强模式由系统进程拉起；普通模式下引导用户授权 |
+| HyperOS 冻结只有前台服务的进程：服务启动 3 s 后 SmartPower 判为 idle，GreezeManager 冻结整个 uid，Rust 线程停住，通知不再更新（2026-12-01 实测） | 普通模式下首次使用引导用户把省电策略设为"无限制"（实测解除）；增强模式由 LSPosed 模块免冻结 [待验证]；保持 BLE 连接时系统是否自动免冻结 [待验证] |
 
 ## 12. 当前进展（2026-11-30）
 
@@ -349,10 +351,10 @@ sequenceDiagram
 | 项 | 结果 | 证据 / 剩余工作 |
 |---|---|---|
 | 1. Linux NSH mixed + btleplug 读 i5 电量 | **通过** | `spikes/nsh-linux-ble/`：`nsh check`、`nsh build`、`nsh test`（7/7）通过。2026-11-30 实机：耳机出盒、手机断开后，扫描到广播（`found_via: advertisement`，重连 1 次）；`cargo run --example read_battery` 读到左 100%、右 100%、盒未上报，回包 `09ff00000101011100000164640000ffe4`；`nsh test Live.test.tsx` 从 TSX 按钮经 nshm 读到同样结果（2.5 s）。此前失败是耳机未唤醒或被手机占用 |
-| 2. Gradle APK（NshView + 前台服务 + LSPosed） | **通过** | 2026-11-30 在 Xiaomi 14（houji，Android 17，HyperOS `OS4.0.0.27.XNCCNXM`）上：`adb install` 成功；NSH 界面正常绘制，TSX→Kotlin `ping` 往返显示 `pong=true sdk=37`；授予蓝牙和通知权限后前台服务运行（`isForeground=true`，类型 `0x10` connectedDevice，通知已发出）；LSPosed 模块在 scope 的四个系统包中都已加载：`com.android.bluetooth`、`com.xiaomi.bluetooth`、`com.android.systemui`（`am crash` 重启后捕获）、`com.milink.service`（含 `:core`、`:audio`、`:iot`、`crossdeviceservice`、`runtime` 子进程）。HyperOS Hook 参考实现：本地 `~/Projects/OppoPods`（1812z/OppoPods，提交 `c201e25`，`app/src/main/java/moe/chenxy/oppopods/hook/`） |
+| 2. APK（NSH 界面 + 前台服务 + LSPosed） | **通过** | 2026-11-30，Gradle 宿主 spike（`spikes/android-host/`）在 Xiaomi 14（houji，Android 17，HyperOS `OS4.0.0.27.XNCCNXM`）上：`adb install` 成功；NSH 界面正常绘制，TSX→Kotlin `ping` 往返显示 `pong=true sdk=37`；授予蓝牙和通知权限后前台服务运行（`isForeground=true`，类型 `0x10` connectedDevice，通知已发出）；LSPosed 模块在 scope 的四个系统包中都已加载：`com.android.bluetooth`、`com.xiaomi.bluetooth`、`com.android.systemui`（`am crash` 重启后捕获）、`com.milink.service`（含 `:core`、`:audio`、`:iot`、`crossdeviceservice`、`runtime` 子进程）。2026-12-01，`nsh package` spike（`spikes/nsh-android-package/`，现行方案，见 4.1）在同一台手机上：Java aar 经 `android.libraries` 合并进清单，`META-INF/xposed/*` 在 APK 根目录；进程冷启动、没有 Activity 时，前台服务 8–15 ms 拉起 Rust 核心，Rust 线程回调 Java 更新通知（每次 13–25 ms）；主界面和面板 Activity 与服务同进程，读到同一份 Rust 状态；LSPosed 模块在 `com.xiaomi.bluetooth`、`com.milink.service`、`com.milink.runtime` 中加载（`am crash` 重启后捕获）。HyperOS Hook 参考实现：本地 `~/Projects/OppoPods`（1812z/OppoPods，提交 `c201e25`，`app/src/main/java/moe/chenxy/oppopods/hook/`） |
 | 3. Windows 托盘与全局快捷键 | **未验证** | 本机无 Windows |
 | 4. iOS 蓝牙后台模式 | **文档确认可行** | NSH 打包文档：`nsh.json` 的 `ios.infoPlist` 可写任意非 NSH 保留键，`UIBackgroundModes` 数组会合并。待 Mac 上 `nsh package --target ios` 核对 |
-| 5. 快捷面板冷启动 ≤ 300 ms | **未测（有参考值）** | 尚无面板。参考：spike 的 NshView Activity 冷启动 `am start -W` TotalTime 351 ms（debug 构建），略超目标，正式测量用 release 构建的面板 Activity |
+| 5. 快捷面板冷启动 ≤ 300 ms | **部分通过** | 2026-12-01，`nsh package` spike：前台服务在运行（点通知时的实际情况），面板 Activity 自建 `NshView`，`am start -W` 5 次 TotalTime 96–160 ms（WARM）。尚无正式面板；进程不在时的冷启动未测 |
 
 NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编译，之后 0.1–0.5 s；真实 BLE 测试要显式加长 `test()` 和 `waitFor` 超时；debug APK 149 MB（`libnsh.so` 每 ABI 36–59 MB），发布时只打 arm64 或按 ABI 分包。
 
