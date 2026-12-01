@@ -133,6 +133,13 @@ iOS 可以完整控制耳机，也能查看流转状态、远程让其他设备�
 - 界面和 Kotlin 通过 `host.call` / `nsh.handle` 通信。
 - Rust 核心编译成独立的 `.so`，由 uniffi 生成 Kotlin 绑定。
 
+### 4.2 Linux 后端：btleplug 与 bluer
+
+- 现在：`rose-platform` 的 Linux 后端用 btleplug 做扫描和 GATT。btleplug 没有封装 `org.bluez.Bearer.LE1`，所以只连 BLE 的调用由 `crates/rose-platform/src/linux/bearer.rs` 用 `dbus` crate 直接发（btleplug 本身已依赖它）。
+- 以后：换成 BlueZ 官方的 Rust 绑定 `bluer`。它支持 RFCOMM，SPP 型号需要；btleplug 只有 BLE。在开始做 SPP 型号时再换，现在只有 BLE 型号，换了没有收益。
+- `bluer` 0.17.4 同样没有封装 `Bearer.LE1`，换过去后只连 BLE 仍要自己发 D-Bus 调用。`bluer` 也基于 `dbus` crate，`bearer.rs` 的做法可以照搬。
+- 不引入 `zbus`，避免同一进程里出现第二套 D-Bus 栈。
+
 ## 5. HyperOS 集成（LSPosed）
 
 ```mermaid
