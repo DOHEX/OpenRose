@@ -16,4 +16,7 @@
     <string name="rose_noise_auto_anc">Adaptive ANC</string>
     <string name="rose_noise_deep_anc">Deep ANC</string>
     <string name="rose_noise_dynamic_anc">Dynamic ANC</string>
+    <string name="rose_action_noise">Switch noise mode</string>
+    <string name="rose_side_left">L</string>
+    <string name="rose_side_right">R</string>
 </resources>

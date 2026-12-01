@@ -254,31 +254,28 @@ sequenceDiagram
 |---|---|---|
 | 基础通知 | 标题是型号名，正文是左、右、盒电量；Action 为「切换降噪」「流转到…」；点击打开快捷面板 | 所有 Android |
 | `miui.focus.param` → `param_v2` | 焦点通知 `baseInfo` / `hintInfo`；`param_island` 里的大岛和小岛；`aodTitle`；HyperOS 2 用的 `ticker` | HyperOS 2：焦点通知；HyperOS 3+：超级岛 |
-| `miui.focus.pics` / `miui.focus.actions` | 电量环图片（`Icon.createWithBitmap` 动态生成）；岛按钮复用基础 Action | 同上 |
+| `miui.focus.pics` / `miui.focus.actions` | 耳机图标（深、浅两色矢量图）；焦点卡片按钮引用基础通知的「切换降噪」Action | 同上 |
 
-超级岛内容 [字段以官方模板库为准]：
+超级岛内容（字段按[《小米超级岛模板库》](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2131)和 HyperOS 4 插件的解析代码；实现在 `RoseFocus`）：
 
-- **大岛**：A 区放耳机图标和「L 80% · R 78%」，B 区放降噪模式图标。
-- **小岛**：电量较低一侧的电量环。
-- **展开态 / 焦点通知**：左、右、盒电量，降噪和流转按钮。
-- **属性**：`islandFirstFloat=true`，`updatable=true`；`islandTimeout` 默认 60 s，可在设置里修改。不设置 `filterWhenNoPermission`，这样没有权限时会降级为普通通知。
+- **状态**：模板库把岛分为**展开态**（焦点卡片，首次出现时浮出，`islandFirstFloat`）和**摘要态**。摘要态里本条通知单独存在时是**大岛**；和其他岛并存、被优先级更高的岛占据大岛位时，才收成**小岛**。小岛不会因为时间到了自动出现，实测音乐岛和我们并存时被收成小岛的是音乐岛。
+- **大岛**：A 区是 `imageTextInfoLeft`（type 1），放耳机图标和「左 80%」；B 区是 `textInfo`，放「右 78%」。模板库建议每区不超过 4 个字，超长先缩小再裁切，所以两耳电量不能放进同一区（第一版这样做，被截成「左 90% · 右 92…」）。电量未到时，A 区显示连接状态。降噪模式只在焦点卡片和通知正文里。
+- **小岛**：`combinePicInfo`，耳机图标加较低一侧电量的进度环，20% 及以下为红色。
+- **展开态 / 焦点通知**：`baseInfo` type 1（标题为型号，正文为电量和降噪），「切换降噪」是 `actions` 里的文字按钮（type 2）。按钮必须写 `type`：缺省按 0（图标按钮）处理，会画 Action 自带的白色状态栏图标，在浅色卡片上看不见。流转按钮留到阶段 4。
+- **属性**：`islandFirstFloat=true`，`updatable=true`；`islandTimeout` 60 s，到时整个岛消失（不会变成小岛），[待做] 在设置里修改。不设置 `filterWhenNoPermission`，这样没有权限时会降级为普通通知。
 
-能力检测按下面顺序进行，结果缓存：
-
-1. `persist.sys.feature.island`
-2. `Settings.System` 的 `notification_focus_protocol`（2 = 焦点通知，3 = 超级岛）
-3. `content://miui.statusbar.notification.public` 的 `canShowFocus`
+能力检测：目前只读 `Settings.System` 的 `notification_focus_protocol`（2 = 焦点通知，3 = 超级岛，测试机为 3），每个进程读一次。为 2 时只发焦点通知字段，不发 `param_island`；0 或没有这项时什么都不加。原计划还要查的 `persist.sys.feature.island` 和 provider `canShowFocus` 没有用上：前者只说明有没有岛，这项已经能区分；后者只反映用户开关，没有权限时系统本来就会降级为普通通知。
 
 ### 6.4 权限
 
 第三方应用的焦点通知权限要经过小米审核，OpenRose 拿不到。没有装模块时，通知会自动降级为普通通知。
 
-HyperOS 4 上的判断链（2026-12-01 反编译，未实测）：
+HyperOS 4 上的判断链（2026-12-01 反编译，第 1 条已实测）：
 
 1. **SystemUI 插件鉴权**（`miui.systemui.plugin`，由 SystemUI 用单独的 ClassLoader 加载）：`miui.systemui.notification.focus.FocusNotificationController.fetchAuthResult`。模板通知（非自定义 RemoteViews）满足下面任一条件就放行：`persist.sys.feature.xms.switcher=true`（全局开关，测试机为空）；`NotificationSettingsManager.canPassXMSPermission(pkg)`（资源数组 `config_pass_xms_permission`）；国际版；`SignatureChecker.checkSignatures(pkg)`（与 SystemUI 同签名）。都不满足时，走 XMS 在线鉴权 `AuthManager.auth`。
 2. **用户开关**：`FocusNotifUtils.canShowFocus` 调 SystemUI 的 provider `canShowFocus`，最终读 `NotificationSettingsManager.getFocusState(prefs, pkg + "_focus")`（`com.miui.systemui.notification`，SystemUI 本体）。没有记录时视为允许。
 
-增强模式的做法：Hook `com.android.systemui.shared.plugins.PluginInstance$PluginFactory.createPluginContext`（after），拿到插件的 ClassLoader（HyperCeiler 用的是同一个点），再让插件里的 `canPassXMSPermission(String)` 只对 OpenRose 包名返回 true。特征：所在类同时有 `canShowFocus(Context,String)`、`isDynamicIslandLiveUpdateBlackList(String)`；方法签名 `(String)Z`。HyperCeiler 的 `FocusNotifLyric` 挂的是 `miui.systemui.notification.NotificationSettingsManager#canShowFocus`，这个类在 OS4 上属于插件，不在 SystemUI 本体里。
+增强模式的做法（`xposed/SystemUiFocus`，已实测）：Hook `com.android.systemui.shared.plugins.PluginInstance$PluginFactory.createPluginContext`（after），拿到插件的 ClassLoader（HyperCeiler 用的是同一个点），再让插件里的 `miui.systemui.notification.NotificationSettingsManager.canPassXMSPermission(String)` 只对 OpenRose 包名返回 true。每个插件的 context 都会经过这里，只有带这个类的插件装 Hook，用固定 hook id 避免重复。特征：所在类同时有 `canShowFocus(Context,String)`、`isDynamicIslandLiveUpdateBlackList(String)`；方法签名 `(String)Z`。HyperCeiler 的 `FocusNotifLyric` 挂的是 `canShowFocus`，OS4 插件里这个方法只看 `config_canShowFocusPackages` 白名单，不在模板通知的鉴权路径上。
 
 另外两条路线：
 
@@ -496,7 +493,7 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 - 通知语言：TSX 在启动和切换语言时调 `Rose.setLanguage`（API 版本 3），`RoseHost` 存进 SharedPreferences（系统先于界面拉起进程时也用它），用 `createConfigurationContext` 取对应语言的字符串，并重建渠道改名。实机（系统语言英文）：中文 `左 97% · 右 97% · 风噪`、渠道"耳机连接"；切到英文 `L 97% · R 97% · Wind`、"Headphone connection"；切回中文恢复。
 - 快捷面板冷启动：见第 10 节第 5 项。
 
-未做 / 已知问题：通知没有操作按钮（「切换降噪」留到超级岛那一步）；App 图标仍是 NSH 默认图标；在场去重（重复"出现"不重连）只有日志证据，没有构造出重复事件实测；控制连接断开而音频仍在的"真断开"提示没有实测（构造不出），只按逻辑；音频链路按控制地址查，经典地址与 BLE 地址不同的型号会被当作"音频已断"而不提示；电脑的 BlueZ 仍会在耳机出盒时抢 LE（i5 是电脑上 Trusted 的已配对设备），第 3 项实测时在电脑上用脚本随时断开它。省电引导只在小米系统上出现，其他厂商（华为、OPPO 等）的后台管控未处理；小米系统的"自启动"开关没有引导（伴随设备拉起在实测中不受它影响）。
+未做 / 已知问题：通知没有操作按钮（「切换降噪」已在阶段 5 补上，见 12.5）；App 图标仍是 NSH 默认图标；在场去重（重复"出现"不重连）只有日志证据，没有构造出重复事件实测；控制连接断开而音频仍在的"真断开"提示没有实测（构造不出），只按逻辑；音频链路按控制地址查，经典地址与 BLE 地址不同的型号会被当作"音频已断"而不提示；电脑的 BlueZ 仍会在耳机出盒时抢 LE（i5 是电脑上 Trusted 的已配对设备），第 3 项实测时在电脑上用脚本随时断开它。省电引导只在小米系统上出现，其他厂商（华为、OPPO 等）的后台管控未处理；小米系统的"自启动"开关没有引导（伴随设备拉起在实测中不受它影响）。
 
 ### 12.5 阶段 5：HyperOS Hook（进行中）
 
@@ -518,3 +515,19 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 | 与伴随设备同时存在 | 两路"出现"都到达 `RoseHost`（companion 21:33:16.348，Hook 21:33:16.957 / 17.045，A2DP 和 HFP 各一次），由 `present` 按地址去重；断开时 Hook 也各报一次 |
 
 之后每次进程启动（21:30:42、21:31:28、21:36:17）都收到了服务 binder。重启后第一次启动时，App 还是没有加日志的版本，那次有没有收到无法确认。
+
+**超级岛与切换降噪按钮**（2026-12-01）：
+
+- `RoseFocus` 给前台服务的通知加 `miui.focus.param` / `pics` / `actions`，内容见 6.3；`xposed/SystemUiFocus` 在 SystemUI 插件里只给 OpenRose 放行，见 6.4。
+- 「切换降噪」：通知 Action → `RoseNotificationReceiver`（不导出）→ `RoseHost.nativeCycleNoise` → hub 的 `cycle_noise`。下一个模式由 `command::next_noise_mode` 决定：耳机回报的触控循环里有两个以上模式时在循环里轮转，否则在型号的全部模式里轮转，顺序都按型号表；当前模式不在其中时取第一个。只在已连接且降噪模式已知时显示按钮。
+
+实机（同上设备，`notification_focus_protocol=3`）：
+
+| 项 | 结果 |
+|---|---|
+| 权限 Hook | 结束 SystemUI 进程后自动重启，LSPosed 日志 `plugin watch installed`、`focus notifications pass for io.github.dohex.openrose`；插件日志里岛的 `tickerData` 就是我们发的 JSON |
+| 大岛 | 耳机出盒：先浮出展开态，然后是大岛「🎧 左 90%　右 92%」，电量变化（92% → 91%）原地更新；60 s 后按 `islandTimeout` 消失 |
+| 与音乐岛并存 | 网易云播放中连上：我们是大岛，音乐被收成小岛 |
+| 切换降噪 | 第一版按钮看不见（缺 `type`，见 6.3）；改成文字按钮后，用户在焦点卡片里点击，模式从「风噪」切到「降噪关闭」，大岛和通知同步 |
+
+未做：我们的小岛（电量环）没有实际看到，因为没有构造出优先级更高的岛挤压我们的情况；`islandTimeout` 的设置项；没装模块时的降级（应为普通通知，按代码推断）和 Live Update 路线（6.4）没有实测。

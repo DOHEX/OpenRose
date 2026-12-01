@@ -22,6 +22,7 @@ import android.content.IntentSender;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.graphics.drawable.Icon;
 import android.net.MacAddress;
 import android.net.Uri;
 import android.os.Build;
@@ -290,9 +291,28 @@ public final class RoseHost {
         }
     }
 
-    /** The service's notification: the connection, while a device is connecting or connected. */
+    /**
+     * The service's notification: the connection, while a device is connecting or connected.
+     * On HyperOS it is also the focus notification and the super island ({@link RoseFocus}),
+     * and with the noise mode known it has the noise button.
+     */
     Notification serviceNotification() {
-        return builder().setOngoing(true).build();
+        Notification.Builder b = builder().setOngoing(true);
+        RoseFocus.Content focus = new RoseFocus.Content();
+        focus.title = title();
+        focus.text = text();
+        focus.islandText = islandText();
+        focus.left = left;
+        focus.right = right;
+        focus.leftLabel = strings.getString(R.string.rose_side_left);
+        focus.rightLabel = strings.getString(R.string.rose_side_right);
+        focus.lowest = lowest();
+        if (link.equals("connected") && noise != null) {
+            focus.noiseAction = noiseAction();
+            b.addAction(focus.noiseAction);
+        }
+        RoseFocus.apply(app, b, focus);
+        return b.build();
     }
 
     /** The notifications' channel, named in the app's language; creating it again renames it. */
@@ -347,6 +367,39 @@ public final class RoseHost {
         String mode = noiseLabel();
         if (mode != null) parts.add(mode);
         return String.join(" · ", parts);
+    }
+
+    /** The short text (always-on display, ticker, big island before any battery): the earbuds' battery, or the state of the connection. */
+    private String islandText() {
+        if (!link.equals("connected")) return text();
+        List<String> parts = new ArrayList<>();
+        if (left >= 0) parts.add(strings.getString(R.string.rose_left, left));
+        if (right >= 0) parts.add(strings.getString(R.string.rose_right, right));
+        if (parts.isEmpty()) return strings.getString(R.string.rose_reading);
+        return String.join(" · ", parts);
+    }
+
+    /** The lower earbud's battery, or -1 with neither reported. */
+    private int lowest() {
+        if (left < 0) return right;
+        if (right < 0) return left;
+        return Math.min(left, right);
+    }
+
+    /** Switches to the next noise mode; the same button shows on the island. */
+    private Notification.Action noiseAction() {
+        Intent cycle = new Intent(RoseNotificationReceiver.ACTION_CYCLE_NOISE)
+                .setClass(app, RoseNotificationReceiver.class);
+        PendingIntent intent = PendingIntent.getBroadcast(app, 0, cycle,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Action.Builder(
+                Icon.createWithResource(app, R.drawable.rose_stat_headphones),
+                strings.getString(R.string.rose_action_noise), intent).build();
+    }
+
+    /** The noise button was pressed: Rust picks the next mode and sends it. */
+    void cycleNoise() {
+        nativeCycleNoise();
     }
 
     private String noiseLabel() {
@@ -688,6 +741,8 @@ public final class RoseHost {
     private static native void nativeConnect(String address, String modelKey);
 
     private static native void nativeDisconnect();
+
+    private static native void nativeCycleNoise();
 
     private static native void nativeSetCompanions(String[] addresses);
 

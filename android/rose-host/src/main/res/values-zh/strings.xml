@@ -16,4 +16,7 @@
     <string name="rose_noise_auto_anc">自适应降噪</string>
     <string name="rose_noise_deep_anc">深度降噪</string>
     <string name="rose_noise_dynamic_anc">动态降噪</string>
+    <string name="rose_action_noise">切换降噪</string>
+    <string name="rose_side_left">左</string>
+    <string name="rose_side_right">右</string>
 </resources>

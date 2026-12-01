@@ -20,9 +20,11 @@ use rose_session::{CommandError, DeviceState, LogEntry, Phase, SessionHandle, Wr
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
-use crate::command::CommandArg;
-use crate::names::{Cap, LinkState, WriteResult};
-use crate::view::{LogLine, LogView, ScanDevice, ScanView, Snapshot, scan_model_key, seen_via};
+use crate::command::{CommandArg, CommandKind, next_noise_mode};
+use crate::names::{Cap, LinkState, NoiseModeName, WriteResult};
+use crate::view::{
+    LogLine, LogView, ScanDevice, ScanView, Snapshot, model_by_key, scan_model_key, seen_via,
+};
 
 /// How many log lines the UI keeps.
 const LOG_LINES: usize = 400;
@@ -390,6 +392,29 @@ impl Hub {
             return WriteReport::failed(WriteResult::Closed, "no device connected");
         };
         WriteReport::from_outcome(session.send(command).await)
+    }
+
+    /// Switches to the next noise mode ([`next_noise_mode`]): the Android notification's button.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) async fn cycle_noise(&self) -> WriteReport {
+        let snapshot = self.snapshot();
+        let modes: Vec<NoiseModeName> = snapshot
+            .model_key
+            .as_deref()
+            .and_then(model_by_key)
+            .map(|spec| spec.noise_modes.iter().map(|m| (*m).into()).collect())
+            .unwrap_or_default();
+        let current = snapshot.values.noise_mode;
+        let Some(mode) = next_noise_mode(current, snapshot.values.anc_cycle.as_deref(), &modes)
+        else {
+            return WriteReport::failed(WriteResult::Invalid, "no other noise mode to switch to");
+        };
+        self.send(CommandArg {
+            kind: Some(CommandKind::SetNoiseMode),
+            mode: Some(mode),
+            ..CommandArg::default()
+        })
+        .await
     }
 
     /// Queues read queries for `capabilities`.

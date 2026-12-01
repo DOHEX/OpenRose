@@ -188,6 +188,17 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeDisc
     hub.run(hub.disconnect());
 }
 
+/// `RoseHost.nativeCycleNoise()`: the notification's noise button. The new mode arrives as
+/// snapshots once the device reports it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeCycleNoise(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    let hub = hub();
+    hub.run(hub.cycle_noise());
+}
+
 /// `RoseHost.nativeSetCompanions(String[] addresses)`: the devices the app is the
 /// companion of, after each change.
 #[unsafe(no_mangle)]

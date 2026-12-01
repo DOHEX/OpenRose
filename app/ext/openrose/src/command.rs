@@ -192,6 +192,28 @@ impl CommandArg {
     }
 }
 
+/// The noise mode after `current` for a one-tap switch (the notification's button): the next
+/// of the modes in the headphones' touch cycle, when they reported one with two or more, else
+/// of all the model's modes; in the model's order either way (the cycle carries none). From
+/// an unknown or unlisted mode, the first. None with fewer than two modes to switch between.
+pub(crate) fn next_noise_mode(
+    current: Option<NoiseModeName>,
+    cycle: Option<&[NoiseModeName]>,
+    modes: &[NoiseModeName],
+) -> Option<NoiseModeName> {
+    let in_cycle: Vec<NoiseModeName> = cycle.map_or_else(Vec::new, |cycle| {
+        modes.iter().copied().filter(|m| cycle.contains(m)).collect()
+    });
+    let order = if in_cycle.len() >= 2 { &in_cycle[..] } else { modes };
+    if order.len() < 2 {
+        return None;
+    }
+    let next = current
+        .and_then(|c| order.iter().position(|m| *m == c))
+        .map_or(0, |i| (i + 1) % order.len());
+    Some(order[next])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,5 +267,28 @@ mod tests {
         a.value = Some(300);
         assert!(a.to_command().unwrap_err().contains("byte"));
         assert!(CommandArg::default().to_command().is_err());
+    }
+
+    #[test]
+    fn the_noise_button_follows_the_touch_cycle_in_the_models_order() {
+        use NoiseModeName::{Anc, Normal, Transparency, Wind};
+        let modes = [Anc, Normal, Transparency, Wind];
+        // The cycle as reported, in another order: the model's order wins.
+        let cycle = [Transparency, Anc];
+        assert_eq!(next_noise_mode(Some(Anc), Some(&cycle), &modes), Some(Transparency));
+        assert_eq!(next_noise_mode(Some(Transparency), Some(&cycle), &modes), Some(Anc));
+        // A mode outside the cycle (set in the app) goes to the cycle's first.
+        assert_eq!(next_noise_mode(Some(Wind), Some(&cycle), &modes), Some(Anc));
+    }
+
+    #[test]
+    fn without_a_usable_cycle_the_noise_button_goes_through_every_mode() {
+        use NoiseModeName::{Anc, Normal, Transparency};
+        let modes = [Anc, Normal, Transparency];
+        assert_eq!(next_noise_mode(Some(Transparency), None, &modes), Some(Anc));
+        assert_eq!(next_noise_mode(Some(Normal), Some(&[Normal]), &modes), Some(Transparency));
+        assert_eq!(next_noise_mode(None, None, &modes), Some(Anc));
+        assert_eq!(next_noise_mode(Some(Anc), None, &[Anc]), None);
+        assert_eq!(next_noise_mode(None, None, &[]), None);
     }
 }

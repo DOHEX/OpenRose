@@ -16,8 +16,15 @@ public final class RoseModule extends XposedModule {
     public void onPackageLoaded(XposedModuleInterface.PackageLoadedParam param) {
         if (!param.isFirstPackage()) return;
         try {
-            if ("com.android.bluetooth".equals(param.getPackageName())) {
-                BluetoothWake.install(this, param.getDefaultClassLoader());
+            switch (param.getPackageName()) {
+                case "com.android.bluetooth":
+                    BluetoothWake.install(this, param.getDefaultClassLoader());
+                    break;
+                case "com.android.systemui":
+                    SystemUiFocus.install(this, param.getDefaultClassLoader());
+                    break;
+                default:
+                    break;
             }
         } catch (Throwable e) {
             log(Log.ERROR, TAG, "hooks of " + param.getPackageName() + " skipped", e);

@@ -66,6 +66,11 @@
             android:exported="true"
             android:permission="android.permission.BLUETOOTH_PRIVILEGED" />
 
+        <!-- The connection notification's buttons. -->
+        <receiver
+            android:name="io.github.dohex.openrose.android.RoseNotificationReceiver"
+            android:exported="false" />
+
         <!-- The LSPosed framework hands its service here (libxposed API 102), when the module is enabled. -->
         <provider
             android:name="io.github.dohex.openrose.android.RoseXposedProvider"
