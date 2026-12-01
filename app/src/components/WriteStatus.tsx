@@ -1,8 +1,10 @@
 import { createMotion, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { Cap, WriteReport, WriteResult } from "openrose";
+import { IconButton, Spinner } from "shadcn-nsh";
+import { colors } from "shadcn-nsh/theme";
 import { clearWrite, isPending, writeOf } from "../rose/store";
-import { Icon, IconButton, Spinner, motion, type IconName, type IconTone } from "../ui";
+import { AppIcon, motion, type IconName, type IconTone } from "../ui";
 
 const results: Record<WriteResult, { icon: IconName; tone: IconTone }> = {
   confirmed: { icon: "circle-check", tone: "success" },
@@ -37,10 +39,17 @@ function Done(props: { cap: Cap; report: WriteReport }) {
       role="text"
       class="flex-row items-center gap-2"
     >
-      <Icon name={look().icon} size="sm" tone={look().tone} />
+      <AppIcon name={look().icon} size="sm" tone={look().tone} />
       <Text class="flex-1 text-xs text-muted-foreground">{outcomeText(props.report)}</Text>
       <If when={props.report.result !== "confirmed"}>
-        <IconButton icon="x" size="sm" accessibilityLabel={t("write.dismiss")} onPress={() => clearWrite(props.cap)} />
+        <IconButton
+          variant="ghost"
+          size="sm"
+          accessibilityLabel={t("write.dismiss")}
+          onPress={() => clearWrite(props.cap)}
+        >
+          <AppIcon name="x" size="sm" tone="muted" />
+        </IconButton>
       </If>
     </View>
   );
@@ -54,7 +63,7 @@ export function WriteStatus(props: { cap: Cap }) {
   const entry = () => writeOf(props.cap);
   const pending = () => (
     <View testID={`write-${props.cap}-pending`} class="flex-row items-center gap-2" role="text">
-      <Spinner size="xs" label={t("write.pending")} />
+      <Spinner size="sm" tint={colors.mutedForeground} />
       <Text class="text-xs text-muted-foreground">{t("write.pending")}</Text>
     </View>
   );

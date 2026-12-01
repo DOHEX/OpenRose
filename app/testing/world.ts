@@ -74,7 +74,16 @@ export interface World {
   found: ScanDevice[];
   /** What a connect leads to. */
   connectTo: Partial<Snapshot>;
-  calls: { scan: number; connect: string[]; disconnect: number; refresh: Cap[][]; send: CommandArg[] };
+  calls: {
+    scan: number;
+    connect: string[];
+    disconnect: number;
+    refresh: Cap[][];
+    send: CommandArg[];
+    companion: boolean[];
+  };
+  /** What the system answers a companion request with: the association it ends up with. */
+  companionAnswer: (on: boolean) => boolean;
   /** Sends that wait for the test to answer them. */
   pendingSends: PendingSend[];
   /** Replaces the snapshot, with a higher revision. */
@@ -88,7 +97,8 @@ export function createWorld(): World {
     log: { rev: 1, total: 0, lines: [] },
     found: [i5Device, strangerDevice],
     connectTo: { link: "connected", address: I5_ADDRESS, modelKey: "EARFREE_I5", phase: "loaded", values: i5Values },
-    calls: { scan: 0, connect: [], disconnect: 0, refresh: [], send: [] },
+    calls: { scan: 0, connect: [], disconnect: 0, refresh: [], send: [], companion: [] },
+    companionAnswer: (on) => on,
     pendingSends: [],
     update(over) {
       world.snapshot = { ...world.snapshot, ...over, rev: world.snapshot.rev + 1 };
@@ -111,6 +121,7 @@ export function stubs(world: World) {
       "Rose.onState": null,
       "Rose.onScan": null,
       "Rose.onLog": null,
+      "Rose.follow": async () => {},
       "Rose.scan": async () => {
         world.calls.scan++;
         world.scan = { rev: world.scan.rev + 1, scanning: false, scans: world.scan.scans + 1, devices: world.found };
@@ -125,6 +136,10 @@ export function stubs(world: World) {
       },
       "Rose.refresh": async (caps: Cap[]) => {
         world.calls.refresh.push(caps);
+      },
+      "Rose.setCompanion": async (on: boolean) => {
+        world.calls.companion.push(on);
+        world.update({ companion: world.companionAnswer(on) });
       },
       "Rose.send": (command: CommandArg) =>
         new Promise<WriteReport>((resolve) => {

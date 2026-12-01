@@ -1,22 +1,7 @@
-// The app's styled layer on `nsh/base`. Features import from here, never from `nsh/base`.
+// App-specific UI helpers complementing `shadcn-nsh`.
 export { AppBar } from "./AppBar";
-export { Badge, type BadgeVariant } from "./Badge";
-export { Button, type ButtonSize, type ButtonVariant } from "./Button";
+export { AppIcon, type AppIconProps, type IconTone } from "./AppIcon";
 export { confirm } from "./confirm";
-export { Empty } from "./Empty";
-export { Icon, type IconTone } from "./Icon";
 export type { IconName } from "./icons";
-export { IconButton } from "./IconButton";
-export { Menu, MenuItem, MenuLabel, MenuSeparator } from "./Menu";
 export * as motion from "./motion";
-export { Notice, type NoticeVariant } from "./Notice";
 export { Page } from "./Page";
-export { Row, Section } from "./Row";
-export { Segmented, type SegmentedItem } from "./Segmented";
-export { Select, type SelectOption } from "./Select";
-export { Separator } from "./Separator";
-export { Skeleton } from "./Skeleton";
-export { Slider } from "./Slider";
-export { Spinner } from "./Spinner";
-export { Surface } from "./Surface";
-export { Switch } from "./Switch";

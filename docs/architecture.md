@@ -64,7 +64,7 @@ openrose/
     rose-handoff/      流转：身份、配对、iroh 通信、仲裁状态机
     rose-platform/     BleTransport + AudioLink 的 bluez / winrt / apple 实现
   nshm/openrose/       NSH 模块，把核心能力暴露给 TSX；Android 上同时提供 JNI 入口
-  app/                 NSH TSX 界面（nsh.json、src/ui、页面、DESIGN.md）
+  app/                 NSH TSX 界面（nsh.json、shadcn-nsh Apple 主题、页面、DESIGN.md）
   android/             Java 组件库（aar）：前台服务、快捷面板 Activity、
                        CompanionDeviceService、BLE GATT 封装、LSPosed 模块
   fixtures/            从 rose_reverse 提取的报文、期望状态向量、validation.toml
@@ -215,7 +215,8 @@ sequenceDiagram
 ```
 
 - 第一次通过 BLE 识别出型号后，把"经典 MAC → 型号"的映射保存下来，以后音频链路一连上就能识别。
-- 通知分两个渠道：前台服务常驻通知用 `IMPORTANCE_MIN`；连接通知用高优先级渠道，并设置超时自动消失。
+- 只有一条通知：前台服务自己的通知，放在高优先级渠道 `connection`。连接开始时弹出一次（`onlyAlertOnce`），之后原地更新，不再提醒；连接断开或失败时留一条 10 s 后自动消失的提示。原方案是"服务通知 `IMPORTANCE_MIN` + 带超时的连接通知"两条，但 HyperOS 4 会把 `IMPORTANCE_MIN` 的通知完整显示出来，两条内容相同，重复（2026-12-01 实测）。
+- 内容变化才更新，两次更新至少间隔 500 ms：Android 对每个 App 每秒约 5 条通知限流，超出的直接丢弃（`NotificationService: Package enqueue rate … Shedding`），会话握手期间的快照很密，第一版的连接通知就是这样被丢掉、8 s 后才出现的。
 
 ### 6.3 通知分层
 
@@ -258,7 +259,7 @@ sequenceDiagram
   4. 流转目标列表；
   5. 「打开完整设置」。
 - 面板绑定前台服务，复用同一个控制连接。
-- 面板与主界面共用 `ui` 组件层。NSH 冷启动性能见第 10 节第 5 项。
+- 面板与主界面共用 `shadcn-nsh` 与业务组件。NSH 冷启动性能见第 10 节第 5 项。
 
 ## 7. 自研流转
 
@@ -307,7 +308,7 @@ sequenceDiagram
 
 - 桌面端、iOS 和 Android 都使用 NSH mixed 模式（TSX 界面 + Rust nshm）；Android 的系统组件在 Java 组件库里（4.1）。
 - 页面：设备列表、设备主页（电量、降噪、EQ，按能力显示）、更多设置（触控、提示音、寻机）、流转（设备组、配对、当前持有者）、诊断（原始报文日志、验证等级），以及 Android 快捷面板。
-- 写页面之前，先按 NSH 设计指南在 `app/src/ui/` 里建好主题 token、样式组件和动效 token，并在 `app/DESIGN.md` 里为每个页面写出动效清单。
+- 界面基础控件直接使用 `shadcn-nsh`（`github:aningdev/shadcn-nsh`）的 **Apple** 主题（`app/theme.json` 配启动时 `selectTheme(apple)`）；`app/src/ui/` 仅保留应用级辅助封装（`AppBar`、`Page`、`AppIcon`、`confirm`、`motion`），设计规范记录在 `app/DESIGN.md`。
 
 ## 9. 路线图
 
@@ -417,3 +418,25 @@ F8 多点状态（2026-12-01 修复）：F8 解码器原来从不发出 `Event::
 实机（2026-12-01，Xiaomi 14 / HyperOS 4，i5 固件 125）：读取与 Linux 一致；写入降噪 关闭 → 降噪（档位 5）两次均显示"设备已报告新值"，用户耳听确认关闭生效。
 
 连接注意：i5 同时只接受一个 BLE 控制连接，且被连上后不再广播。电脑上 i5 是 Trusted 的已配对设备，耳机一出盒，BlueZ 就在广播窗口内自动连上 LE，手机的直连请求等不到广播，3 次全部超时；断开电脑的 LE 后手机立即连通。手机的经典音频连接不妨碍 LE 控制连接。
+
+阶段 3 第二部分（2026-12-01）：前台服务、连接通知、快捷面板、CompanionDeviceService。
+
+- **会话的归属**：hub 原来跑在主界面那个 NshView 的 tokio runtime 上，界面一关会话就停。现在 hub 有自己的进程级 runtime（2 个工作线程），`Rose` 的异步方法把工作交给它；三路推送改为 `tokio::sync::watch`，每个 NshView（主界面、快捷面板各有自己的引擎）调用一次 `Rose.follow()`，它在该引擎上一直运行，把每路的最新值推给本引擎的监听者。NSH 的 `spawn` 只能在异步模块方法或组件里调用，同步方法（`onState`）和 bundle 顶层都不行（"no reactive runtime"），所以由 `follow` 这个异步方法本身充当推送任务。
+- **Java 宿主**（`android/rose-host`）：`RoseHost` 是进程单例，`RoseInitProvider` 在进程启动时创建它，Rust 把每个快照交给 `RoseHost.onSnapshot`；它在连接中 / 已连接时启动 `RoseService`（connectedDevice 前台服务），否则停止；画通知；记住"地址 → 型号"（SharedPreferences）。`QuickPanelActivity` 是透明 Activity，自建 NshView，`host.params.panel` 时 TSX 只挂快捷面板（`nsh/base` 的 `Sheet`，medium / large 两档），经 `host.post("panel.close" / "panel.openApp")` 关闭或打开完整设置。`nsh.json` 为此声明了 `capabilities`；声明后未列出的能力一律拒绝，所以同时列出 App 用到的 `application`（桌面主窗口）、`clipboard`（复制日志）和 `windows`。编译 `QuickPanelActivity` 用 `android/nsh-api` 里按 NSH 0.7.2 签名写的 `NshView` 桩（compileOnly，不进 APK）。
+- **在场事件**（`RoseCompanionService`）：HyperOS 4（Android 17）上系统对同一次连接**两个回调都调**：旧的 `onDeviceAppeared` / `onDeviceDisappeared`（耳机以任一方式在场 / 全部离开，含 BLE 附近）和新的 `onDevicePresenceEvent`。两路都交给 `RoseHost`，按地址去重：同一次在场（中间没有"离开"）只连接一次。`onDevicePresenceEvent` 只认经典链路的 `EVENT_BT_CONNECTED` / `EVENT_BT_DISCONNECTED`：i5 一被连上就停止广播，"BLE 消失"会随我们自己的连接一起到来。去重的起因：耳机一直戴着时系统又发了一次"出现"（17:36:16），服务据此重连，撤销了用户在 App 里的手动断开。
+- **关联入口**：设备主页"通知 → 连接时通知"开关（Android 13+ 才显示），打开时先申请通知权限，再弹系统确认框；开关显示系统回报的关联状态（`Snapshot.companion`），用户拒绝则保持关闭。
+- **界面接上已有会话**：服务连着耳机时打开 App（新的 NshView），直接进入该设备主页，不再停在设备列表重新扫描。
+
+实机（同上设备）：
+
+| 验收项 | 结果 |
+|---|---|
+| 连接后 2 s 内出现通知 | App 内点连接后 0.11–0.12 s 出现"连接中"通知，前台服务 `isForeground=true`、类型 `0x10` |
+| 电量到达后原地更新 | 同一通知 ID 更新为"左 / 右电量 · 降噪模式"，电量变化（89% → 88%）也原地更新 |
+| 面板切换降噪，耳机生效、通知同步 | 点通知打开快捷面板；面板里降噪 → 关闭，面板显示"设备已报告新值"，用户耳听确认，通知 0.12 s 后变为"降噪关闭"；再切回降噪（档位 5），同样确认 |
+| 杀进程后重连仍弹通知 | 关联后耳机入盒：音频断开，服务自停；结束进程；耳机出盒，系统以 `bound-service RoseCompanionService` 拉起进程。`am kill`（17:31:49.560 拉起，0.1 s 后通知）和更彻底的 `am force-stop`（17:53:24.855 系统事件 → 24.894 拉起 → 25.027 通知，两路回调都到、只连接一次，1.5 s 内电量到达）都通过。中间一轮（只处理新回调的版本）失败：事件已投递但没有连接，当时无日志，原因未完全确定；两路都处理并加日志后通过。入盒后系统对伴随服务的绑定有时 30 s 以上不释放，此时 `am kill` 杀不掉进程 |
+| 关掉界面后会话继续 | 连接后按返回退到桌面，服务保持会话；再打开 App 直接是设备主页，电量是实时值；在 App 里手动断开，服务停止、通知消失 |
+
+Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试在本机 BlueZ 上扫描、连接、`加载完成`（左 86% / 右 88%）、断开，8.8 s。
+
+未做 / 已知问题：通知没有操作按钮（「切换降噪」留到超级岛那一步）；通知文字跟随系统语言，不跟随 App 内语言设置；App 图标仍是 NSH 默认图标；耳机正常入盒也会留一条"连接已断开"提示；在场去重（重复"出现"不重连）只有日志证据，没有构造出重复事件实测；电脑的 BlueZ 仍会在耳机出盒时抢 LE（i5 是电脑上 Trusted 的已配对设备），第 3 项实测时在电脑上用脚本随时断开它。

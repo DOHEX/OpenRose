@@ -136,6 +136,8 @@ export function createPreviewRose(): typeof real {
       logs.push(l);
       return () => void logs.splice(logs.indexOf(l), 1);
     },
+    // The fake pushes to its listeners directly; nothing to deliver.
+    follow: async () => {},
     scan: async () => {
       setScan({ scanning: true, error: null });
       await sleep(1400);

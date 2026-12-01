@@ -1,9 +1,9 @@
 import { LayoutAnimation } from "nsh";
 import { t } from "nsh/i18n";
+import { Card, CardContent, CardHeader, CardTitle, Separator } from "shadcn-nsh";
 import { named } from "../i18n";
 import { offers } from "../rose/model";
 import { model, reported, write } from "../rose/store";
-import { Section } from "../ui";
 import { Choice } from "./Choice";
 import { Setting, canWrite } from "./Setting";
 
@@ -21,47 +21,54 @@ export function NoiseControl() {
         : null;
   return (
     <If when={offers(m(), "noiseMode")}>
-      <Section title={t("noise.title")} testID="noise">
-        <Setting cap="noiseMode" icon="headphones" title={t("noise.mode")} unreported={mode() == null}>
-          <Choice
-            options={(m()?.noiseModes ?? []).map((value) => ({ value, label: named("noise", value) }))}
-            value={mode() ?? null}
-            accessibilityLabel={t("noise.mode")}
-            placeholder={t("choice.placeholder")}
-            disabled={!canWrite()}
-            testID="noise-mode"
-            onChange={(value) => {
-              // The level control changes with the mode the device reports; glide when it does.
-              LayoutAnimation.easeInEaseOut();
-              void write({ kind: "setNoiseMode", mode: value });
-            }}
-          />
-        </Setting>
-        <If when={levels()}>
-          {(l) => (
-            <Setting
-              cap={l().cap}
-              icon="sliders"
-              title={t(l().cap === "ancLevel" ? "noise.ancLevel" : "noise.transparencyLevel")}
-              description={t("noise.levelHint")}
-              unreported={l().value == null}
-            >
-              <Choice
-                options={l().options.map((value) => ({ value, label: String(value) }))}
-                value={l().value ?? null}
-                accessibilityLabel={t(l().cap === "ancLevel" ? "noise.ancLevel" : "noise.transparencyLevel")}
-                placeholder={t("choice.placeholder")}
-                disabled={!canWrite()}
-                testID={`level-${l().cap}`}
-                onChange={(value) =>
-                  void write({ kind: l().cap === "ancLevel" ? "setAncLevel" : "setTransparencyLevel", value })
-                }
-              />
-            </Setting>
-          )}
-        </If>
-      </Section>
+      <Card testID="noise">
+        <CardHeader>
+          <CardTitle>{t("noise.title")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Setting cap="noiseMode" icon="headphones" title={t("noise.mode")} unreported={mode() == null}>
+            <Choice
+              options={(m()?.noiseModes ?? []).map((value) => ({ value, label: named("noise", value) }))}
+              value={mode() ?? null}
+              accessibilityLabel={t("noise.mode")}
+              placeholder={t("choice.placeholder")}
+              disabled={!canWrite()}
+              testID="noise-mode"
+              onChange={(value) => {
+                // The level control changes with the mode the device reports; glide when it does.
+                LayoutAnimation.easeInEaseOut();
+                void write({ kind: "setNoiseMode", mode: value });
+              }}
+            />
+          </Setting>
+          <If when={levels()}>
+            {(l) => (
+              <>
+                <Separator />
+                <Setting
+                  cap={l().cap}
+                  icon="sliders"
+                  title={t(l().cap === "ancLevel" ? "noise.ancLevel" : "noise.transparencyLevel")}
+                  description={t("noise.levelHint")}
+                  unreported={l().value == null}
+                >
+                  <Choice
+                    options={l().options.map((value) => ({ value, label: String(value) }))}
+                    value={l().value ?? null}
+                    accessibilityLabel={t(l().cap === "ancLevel" ? "noise.ancLevel" : "noise.transparencyLevel")}
+                    placeholder={t("choice.placeholder")}
+                    disabled={!canWrite()}
+                    testID={`level-${l().cap}`}
+                    onChange={(value) =>
+                      void write({ kind: l().cap === "ancLevel" ? "setAncLevel" : "setTransparencyLevel", value })
+                    }
+                  />
+                </Setting>
+              </>
+            )}
+          </If>
+        </CardContent>
+      </Card>
     </If>
   );
 }
-

@@ -1,10 +1,10 @@
-import { Text, View, type JSX } from "nsh";
+import { computed, Text, View, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import type { Cap } from "openrose";
+import { Badge } from "shadcn-nsh";
 import { isExperimental } from "../rose/model";
 import { isPending, model, progress } from "../rose/store";
-import { Badge, Row, type IconName } from "../ui";
-import { computed } from "nsh";
+import { AppIcon, type IconName } from "../ui";
 import { WriteStatus } from "./WriteStatus";
 
 /** True while the session can take writes: the device answered at least once. */
@@ -14,7 +14,7 @@ export const canWrite = computed(() => progress() === "connected" || progress() 
 export function ExperimentalBadge(props: { cap: Cap }) {
   return (
     <If when={isExperimental(model(), props.cap)}>
-      <Badge variant="warning" icon="flask" testID={`experimental-${props.cap}`}>
+      <Badge tone="warning" testID={`experimental-${props.cap}`}>
         {t("experimental")}
       </Badge>
     </If>
@@ -36,25 +36,37 @@ export interface SettingProps {
   children?: JSX.Element;
 }
 
-/** One setting of the device: a row with its capability's badge, its control and its write status. */
+/** One setting of the device: title row, full-width control, unreported note, and write status. */
 export function Setting(props: SettingProps) {
   return (
-    <Row
-      testID={props.testID ?? `setting-${props.cap}`}
-      icon={props.icon}
-      title={props.title}
-      description={props.description}
-      badge={<ExperimentalBadge cap={props.cap} />}
-      trailing={props.trailing}
-    >
-      <View class="gap-2">
-        {props.children}
-        <If when={props.unreported && progress() === "loaded"}>
-          <Text class="text-xs text-muted-foreground">{t("setting.unreported")}</Text>
+    <View testID={props.testID ?? `setting-${props.cap}`} class="gap-2.5">
+      <View class="flex-row items-center gap-3">
+        <If when={props.icon}>
+          {(name) => (
+            <View class="size-6 items-center justify-center">
+              <AppIcon name={name()} size="md" tone="muted" />
+            </View>
+          )}
         </If>
-        <WriteStatus cap={props.cap} />
+        <View class="min-w-0 flex-1 gap-0.5">
+          <View class="flex-row flex-wrap items-center gap-2">
+            <Text class="text-sm font-medium text-foreground">{props.title}</Text>
+            <ExperimentalBadge cap={props.cap} />
+          </View>
+          <If when={props.description}>{(d) => <Text class="text-xs text-muted-foreground">{d()}</Text>}</If>
+        </View>
+        {props.trailing}
       </View>
-    </Row>
+      <If when={props.children || (props.unreported && progress() === "loaded")}>
+        <View class="gap-2">
+          {props.children}
+          <If when={props.unreported && progress() === "loaded"}>
+            <Text class="text-xs text-muted-foreground">{t("setting.unreported")}</Text>
+          </If>
+        </View>
+      </If>
+      <WriteStatus cap={props.cap} />
+    </View>
   );
 }
 

@@ -1,9 +1,11 @@
 import { signal } from "nsh";
+import { state } from "./rose/store";
 
 /** The screens. `devices` is the root; the other three are the sections of one device. */
 export type Route = "devices" | "home" | "more" | "diagnostics";
 
-const current = signal<Route>("devices");
+// A surface opened onto a session already running (the service connected it) starts on that device.
+const current = signal<Route>(state().link === "connecting" || state().link === "connected" ? "home" : "devices");
 const direction = signal<"forward" | "back" | "none">("none");
 
 /** The screen shown. */

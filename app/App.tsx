@@ -1,5 +1,7 @@
-import { createMotion, mount, View } from "nsh";
+import { createMotion, host, mount, View } from "nsh";
 import { Window } from "nsh/desktop";
+import { selectTheme } from "shadcn-nsh/theme";
+import apple from "shadcn-nsh/themes/apple";
 import { DeviceShell } from "./src/components/DeviceShell";
 import { initLanguage } from "./src/i18n";
 import { route, type Route } from "./src/nav";
@@ -7,8 +9,11 @@ import { DeviceHome } from "./src/pages/DeviceHome";
 import { DeviceList } from "./src/pages/DeviceList";
 import { Diagnostics } from "./src/pages/Diagnostics";
 import { MoreSettings } from "./src/pages/MoreSettings";
+import { QuickPanel } from "./src/pages/QuickPanel";
+import { follow } from "./src/rose/store";
 import { motion } from "./src/ui";
 
+selectTheme(apple);
 await initLanguage();
 
 /** One section of a device; sibling sections cross-fade. */
@@ -55,4 +60,9 @@ function App() {
   );
 }
 
-mount(() => <Window id="main">{App}</Window>);
+// The quick panel's activity hosts the same bundle with `host.params.panel`: there the root is the panel alone, on a
+// transparent window.
+mount(() => {
+  follow();
+  return host.params.panel ? <QuickPanel /> : <Window id="main">{App}</Window>;
+});

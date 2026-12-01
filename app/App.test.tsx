@@ -351,3 +351,71 @@ test("on a phone the title bar and the page keep clear of the safe area", async 
   expect(back.y).toBeGreaterThanOrEqual(inset.top);
   expect(back.x).toBeGreaterThanOrEqual(inset.left + 8);
 });
+
+test("the connection notification switch shows only where the platform has one, and follows the system's answer", async () => {
+  // Desktop: the snapshot carries no companion state, so there is no switch.
+  const desktop = await connected();
+  expect(desktop.app.shows("id:companion")).toBe(false);
+
+  const world = createWorld();
+  world.connectTo = { ...world.connectTo, companion: false };
+  const { app } = await connected(world);
+  await app.waitFor("id:companion");
+  expect(app.accessibility("id:companion")?.checked).toBe("false");
+  await app.press("id:companion");
+  expect(await until(() => app.accessibility("id:companion")?.checked === "true")).toBe(true);
+  expect(world.calls.companion).toEqual([true]);
+
+  // The user turns it off, then declines the system's dialog when turning it on again: the switch stays off.
+  await app.press("id:companion");
+  expect(await until(() => app.accessibility("id:companion")?.checked === "false")).toBe(true);
+  world.companionAnswer = () => false;
+  await app.press("id:companion");
+  expect(await until(() => world.calls.companion.length === 3)).toBe(true);
+  expect(app.accessibility("id:companion")?.checked).toBe("false");
+});
+
+async function panel(world: World) {
+  return open("./App.tsx", {
+    modules: stubs(world),
+    platform: "android",
+    host: { params: { panel: true }, handlers: { "panel.close": null, "panel.openApp": null } },
+  });
+}
+
+test("the quick panel shows the connected device's controls and hands the full app to the host", async () => {
+  const world = createWorld();
+  world.snapshot = { ...world.snapshot, ...world.connectTo, rev: 2 };
+  const app = await panel(world);
+  await app.waitFor("id:battery");
+  for (const id of ["battery", "noise", "eq-preset", "game-mode"]) expect(app.shows(`id:${id}`)).toBe(true);
+  // The panel is not the app: no section tabs, no device list.
+  expect(app.shows("id:sections")).toBe(false);
+  expect(app.shows("id:list")).toBe(false);
+
+  // A setting written from the panel goes to the same session.
+  const { write, done } = await pressHolding(app, world, "role:tab[通透]");
+  expect(write.command).toEqual({ kind: "setNoiseMode", mode: "transparency" });
+  write.resolve({ result: "confirmed" });
+  await done;
+
+  await app.press("id:panel-open-app");
+  expect(app.host.posts().map((p) => p.name)).toEqual(["panel.openApp"]);
+});
+
+test("the quick panel without a connected device says so", async () => {
+  const app = await panel(createWorld());
+  await app.waitFor("text:耳机未连接");
+  expect(app.shows("id:battery")).toBe(false);
+  expect(app.shows("id:panel-open-app")).toBe(true);
+});
+
+test("the app opens on the device when a session is already running", async () => {
+  // The foreground service connected the device before the app was opened.
+  const world = createWorld();
+  world.snapshot = { ...world.snapshot, ...world.connectTo, rev: 2 };
+  const { app } = await start(world);
+  await app.waitFor("id:home");
+  expect(app.shows("id:battery")).toBe(true);
+  expect(world.calls.scan).toBe(0);
+});

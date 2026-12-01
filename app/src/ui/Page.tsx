@@ -7,7 +7,7 @@ import { Scroll, View, type JSX } from "nsh";
 export function Page(props: { testID?: string; children?: JSX.Element }) {
   return (
     <Scroll testID={props.testID} class="flex-1" contentClass="items-center pt-4" contentStyle={contentInsets}>
-      <View class="w-full max-w-xl gap-6">{props.children}</View>
+      <View class="w-full max-w-xl gap-5">{props.children}</View>
     </Scroll>
   );
 }

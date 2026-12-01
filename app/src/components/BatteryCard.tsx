@@ -1,8 +1,9 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { BatterySlotName, CellView } from "openrose";
+import { Card, CardContent, CardHeader, CardTitle, Progress, Separator, Skeleton } from "shadcn-nsh";
 import { model, progress, reported } from "../rose/store";
-import { Icon, Section, Skeleton } from "../ui";
+import { AppIcon } from "../ui";
 
 /** At or below this the bar turns to the destructive role. */
 const LOW_PERCENT = 15;
@@ -22,7 +23,7 @@ function cellState(cell: CellView | null | undefined, reportedAny: boolean): Cel
   return { kind: "level", percent: cell.percent, charging: cell.charging === true };
 }
 
-/** One battery slot: a number, a bar, and the reason when there is no number. 0% and "unavailable" never look alike. */
+/** One battery slot: a number, a progress bar, and the reason when there is no number. 0% and "unavailable" never look alike. */
 function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean }) {
   const label = () => (props.single ? t("battery.single") : t(`battery.${props.slot}`));
   const level = () => (props.state.kind === "level" ? props.state : null);
@@ -40,7 +41,7 @@ function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean 
       testID={`battery-${props.slot}`}
       accessible
       accessibilityLabel={spoken()}
-      class="min-w-0 flex-1 gap-2 px-4 py-3"
+      class="min-w-0 flex-1 gap-2 py-1"
     >
       <Text class="text-xs text-muted-foreground">{label()}</Text>
       <If when={props.state.kind !== "loading"} else={<Skeleton class="h-7 w-16" />}>
@@ -51,20 +52,15 @@ function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean 
             {level() ? `${level()!.percent}%` : "—"}
           </Text>
           <If when={level()?.charging}>
-            <Icon name="battery-charging" size="sm" tone="success" />
+            <AppIcon name="battery-charging" size="sm" tone="success" />
           </If>
         </View>
       </If>
-      <View class="h-1 overflow-hidden rounded-full bg-muted">
-        <If when={level()}>
-          {(l) => (
-            <View
-              class={`h-1 rounded-full transition-all duration-[240ms] ease-in-out motion-reduce:transition-none ${low() ? "bg-destructive" : "bg-primary"}`}
-              style={{ width: `${Math.max(l().percent, 2)}%` }}
-            />
-          )}
-        </If>
-      </View>
+      <Progress
+        value={level() ? Math.max(level()!.percent, 2) : 0}
+        height={6}
+        tone={level() ? (low() ? "destructive" : "accent") : "neutral"}
+      />
       <Text class="text-xs text-muted-foreground">
         {props.state.kind === "level"
           ? props.state.charging
@@ -88,23 +84,28 @@ export function BatteryCard() {
   const slots = () => model()?.batterySlots ?? [];
   const single = () => model()?.singleBattery === true;
   return (
-    <Section title={t("battery.title")} testID="battery">
-      <View class="flex-row">
-        <Each of={slots()} key={(slot) => slot}>
-          {(slot) => (
-            <>
-              <If when={slot() !== slots()[0]}>
-                <View class="w-px self-stretch bg-border" />
-              </If>
-              <Cell
-                slot={slot()}
-                single={single()}
-                state={cellState(battery()?.[slot()], battery() != null || progress() === "loaded")}
-              />
-            </>
-          )}
-        </Each>
-      </View>
-    </Section>
+    <Card testID="battery">
+      <CardHeader>
+        <CardTitle>{t("battery.title")}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <View class="flex-row gap-3">
+          <Each of={slots()} key={(slot) => slot}>
+            {(slot) => (
+              <>
+                <If when={slot() !== slots()[0]}>
+                  <Separator orientation="vertical" />
+                </If>
+                <Cell
+                  slot={slot()}
+                  single={single()}
+                  state={cellState(battery()?.[slot()], battery() != null || progress() === "loaded")}
+                />
+              </>
+            )}
+          </Each>
+        </View>
+      </CardContent>
+    </Card>
   );
 }

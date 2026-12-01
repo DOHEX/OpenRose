@@ -1,32 +1,33 @@
-import { Text, View } from "nsh";
+import { View } from "nsh";
 import { t } from "nsh/i18n";
+import { Badge, Spinner, type BadgeVariant } from "shadcn-nsh";
+import { colors, type Tone } from "shadcn-nsh/theme";
 import { progress, type Progress } from "../rose/store";
-import { Badge, Spinner, type BadgeVariant } from "../ui";
 
-const looks: Record<Progress, { variant: BadgeVariant; icon?: "circle-check" | "bluetooth-connected" | "circle-x" }> = {
-  idle: { variant: "outline" },
-  connecting: { variant: "neutral" },
-  connected: { variant: "primary", icon: "bluetooth-connected" },
-  loaded: { variant: "success", icon: "circle-check" },
-  lost: { variant: "destructive", icon: "circle-x" },
-  failed: { variant: "destructive", icon: "circle-x" },
+const looks: Record<Progress, { variant: BadgeVariant; tone: Tone }> = {
+  idle: { variant: "outline", tone: "neutral" },
+  connecting: { variant: "default", tone: "neutral" },
+  connected: { variant: "default", tone: "accent" },
+  loaded: { variant: "default", tone: "success" },
+  lost: { variant: "default", tone: "destructive" },
+  failed: { variant: "default", tone: "destructive" },
 };
 
-/** The session's phase in words: connecting, connected, loaded. Never colour alone. */
+/** The session's phase in words: connecting, connected, loaded. */
 export function PhaseBadge() {
   const look = () => looks[progress()];
   return (
     <If
       when={progress() === "connecting"}
       else={
-        <Badge variant={look().variant} icon={look().icon} testID="phase">
+        <Badge variant={look().variant} tone={look().tone} testID="phase">
           {t(`phase.${progress()}`)}
         </Badge>
       }
     >
-      <View testID="phase" class="flex-row items-center gap-1.5 rounded-(--radius-sm) bg-muted px-1.5 py-0.5">
-        <Spinner size="xs" label={t("phase.connecting")} />
-        <Text class="text-xs font-medium text-muted-foreground">{t("phase.connecting")}</Text>
+      <View testID="phase" class="flex-row items-center gap-1.5">
+        <Spinner size="sm" tint={colors.mutedForeground} />
+        <Badge tone="neutral">{t("phase.connecting")}</Badge>
       </View>
     </If>
   );

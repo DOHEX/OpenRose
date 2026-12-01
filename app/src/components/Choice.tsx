@@ -1,4 +1,5 @@
-import { Segmented, Select, type IconName } from "../ui";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tabs, TabsList, TabsTrigger } from "shadcn-nsh";
+import type { IconName } from "../ui";
 
 export interface ChoiceOption<V extends string | number> {
   value: V;
@@ -6,7 +7,7 @@ export interface ChoiceOption<V extends string | number> {
   icon?: IconName;
 }
 
-/** One choice among the model's options: a segmented control for a few, a select for many. */
+/** One choice among the model's options: a segmented control (`Tabs`) for a few, a `Select` for many. */
 export function Choice<V extends string | number>(props: {
   options: ChoiceOption<V>[];
   value: V | null | undefined;
@@ -21,24 +22,42 @@ export function Choice<V extends string | number>(props: {
       when={props.options.length <= 4}
       else={
         <Select
-          options={props.options.map((o) => ({ value: o.value, title: o.label }))}
-          value={props.value}
+          value={props.value == null ? null : String(props.value)}
           placeholder={props.placeholder}
-          accessibilityLabel={props.accessibilityLabel}
           disabled={props.disabled}
-          testID={props.testID}
-          onChange={props.onChange}
-        />
+          onChange={({ value }) => {
+            const picked = props.options.find((o) => String(o.value) === value);
+            if (picked) props.onChange(picked.value);
+          }}
+        >
+          <SelectTrigger testID={props.testID} accessibilityLabel={props.accessibilityLabel}>
+            <SelectValue placeholder={props.placeholder} />
+          </SelectTrigger>
+          <SelectContent>
+            <Each of={props.options} key={(o) => String(o.value)}>
+              {(o) => <SelectItem value={String(o().value)}>{o().label}</SelectItem>}
+            </Each>
+          </SelectContent>
+        </Select>
       }
     >
-      <Segmented
-        items={props.options}
-        value={props.value}
-        accessibilityLabel={props.accessibilityLabel}
-        disabled={props.disabled}
-        testID={props.testID}
-        onChange={props.onChange}
-      />
+      <Tabs
+        value={props.value == null ? "" : String(props.value)}
+        onValueChange={(value) => {
+          const picked = props.options.find((o) => String(o.value) === value);
+          if (picked) props.onChange(picked.value);
+        }}
+      >
+        <TabsList fill testID={props.testID} accessibilityLabel={props.accessibilityLabel}>
+          <Each of={props.options} key={(o) => String(o.value)}>
+            {(o) => (
+              <TabsTrigger value={String(o().value)} disabled={props.disabled} class="flex-1">
+                {o().label}
+              </TabsTrigger>
+            )}
+          </Each>
+        </TabsList>
+      </Tabs>
     </If>
   );
 }

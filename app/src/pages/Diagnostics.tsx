@@ -1,54 +1,117 @@
 import { Clipboard, computed, List, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { LogKind, LogLine, ValidationLevel } from "openrose";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Separator,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  type BadgeVariant,
+} from "shadcn-nsh";
+import type { Tone } from "shadcn-nsh/theme";
+import { colors } from "shadcn-nsh/theme";
 import { named } from "../i18n";
 import { followLog, logState, model, reported, state } from "../rose/store";
-import { Badge, Button, Empty, Page, Row, Section, Segmented, type BadgeVariant } from "../ui";
+import { AppIcon, Page } from "../ui";
 
-const levelVariant: Record<ValidationLevel, BadgeVariant> = {
-  static: "outline",
-  read: "neutral",
-  written: "primary",
-  confirmed: "success",
+const levelStyle: Record<ValidationLevel, { variant: BadgeVariant; tone: Tone }> = {
+  static: { variant: "outline", tone: "neutral" },
+  read: { variant: "default", tone: "neutral" },
+  written: { variant: "default", tone: "accent" },
+  confirmed: { variant: "default", tone: "success" },
 };
 
 type View_ = "validation" | "log";
 type Filter = "all" | LogKind;
 
+function KeyValueRow(props: { label: string; value: string; selectable?: boolean; tabular?: boolean }) {
+  return (
+    <View class="flex-row items-center justify-between gap-3">
+      <Text class="text-sm text-foreground">{props.label}</Text>
+      <Text
+        class={`text-sm text-muted-foreground ${props.selectable ? "select-text" : ""} ${props.tabular ? "tabular-nums" : ""}`}
+      >
+        {props.value}
+      </Text>
+    </View>
+  );
+}
+
 function Validation() {
   const firmware = reported("firmware");
   return (
     <Page testID="validation">
-      <Section title={t("diag.link")}>
-        <Row title={t("diag.address")} trailing={<Text class="select-text text-sm text-muted-foreground">{state().address ?? "—"}</Text>} />
-        <Row title={t("diag.phase")} trailing={<Text class="text-sm text-muted-foreground">{state().phase ? t(`diag.phases.${state().phase}`) : "—"}</Text>} />
-        <Row title={t("diag.firmware")} trailing={<Text class="text-sm tabular-nums text-muted-foreground">{firmware()?.display ?? "—"}</Text>} />
-        <Row title={t("diag.model")} trailing={<Text class="text-sm text-muted-foreground">{model()?.internalName ?? "—"}</Text>} />
-      </Section>
-      <Section title={t("diag.levels")} footer={t("diag.levelsFooter")} testID="levels-list">
-        <Each of={model()?.validation ?? []} key={(v) => v.capability}>
-          {(v) => (
-            <Row
-              testID={`level-${v().capability}`}
-              title={named("cap", v().capability)}
-              trailing={<Badge variant={levelVariant[v().level]}>{t(`level.${v().level}`)}</Badge>}
-            />
-          )}
-        </Each>
-      </Section>
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("diag.link")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <KeyValueRow label={t("diag.address")} value={state().address ?? "—"} selectable />
+          <Separator />
+          <KeyValueRow
+            label={t("diag.phase")}
+            value={state().phase ? t(`diag.phases.${state().phase}`) : "—"}
+          />
+          <Separator />
+          <KeyValueRow label={t("diag.firmware")} value={firmware()?.display ?? "—"} tabular />
+          <Separator />
+          <KeyValueRow label={t("diag.model")} value={model()?.internalName ?? "—"} />
+        </CardContent>
+      </Card>
+      <Card testID="levels-list">
+        <CardHeader>
+          <CardTitle>{t("diag.levels")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Each of={model()?.validation ?? []} key={(v) => v.capability}>
+            {(v, index) => (
+              <>
+                <If when={index() > 0}>
+                  <Separator />
+                </If>
+                <View class="flex-row items-center justify-between gap-3" testID={`level-${v().capability}`}>
+                  <Text class="min-w-0 flex-1 text-sm text-foreground">{named("cap", v().capability)}</Text>
+                  <Badge variant={levelStyle[v().level].variant} tone={levelStyle[v().level].tone}>
+                    {t(`level.${v().level}`)}
+                  </Badge>
+                </View>
+              </>
+            )}
+          </Each>
+        </CardContent>
+        <CardFooter>
+          <Text class="text-xs text-muted-foreground">{t("diag.levelsFooter")}</Text>
+        </CardFooter>
+      </Card>
     </Page>
   );
 }
 
-const kindVariant: Record<LogKind, BadgeVariant> = { tx: "primary", rx: "neutral", undecoded: "warning" };
+const kindTone: Record<LogKind, Tone> = { tx: "accent", rx: "neutral", undecoded: "warning" };
 
 function LogRow(props: { line: () => LogLine }) {
   return (
-    <View class="items-center border-b border-border px-4 py-2" testID={`log-${props.line().seq}`}>
+    <View
+      class="items-center px-4 py-2"
+      style={{ borderBottomWidth: 0.5, borderBottomColor: colors.line }}
+      testID={`log-${props.line().seq}`}
+    >
       <View class="w-full max-w-xl gap-0.5">
         <View class="flex-row items-center gap-2">
           <Text class="w-20 text-xs tabular-nums text-muted-foreground">{`+${props.line().atMs} ms`}</Text>
-          <Badge variant={kindVariant[props.line().kind]}>{t(`log.${props.line().kind}`)}</Badge>
+          <Badge tone={kindTone[props.line().kind]}>{t(`log.${props.line().kind}`)}</Badge>
         </View>
         <Text class="select-text font-mono text-xs text-foreground">{props.line().hex || "—"}</Text>
         <If when={props.line().note}>{(n) => <Text class="text-xs text-muted-foreground">{n()}</Text>}</If>
@@ -64,7 +127,10 @@ function Log() {
   const undecoded = computed(() => logState().lines.filter((l) => l.kind === "undecoded").length);
   const copied = signal(false);
   const copy = async () => {
-    const text = [...lines()].reverse().map((l) => `+${l.atMs}ms ${l.kind} ${l.hex}${l.note ? ` # ${l.note}` : ""}`).join("\n");
+    const text = [...lines()]
+      .reverse()
+      .map((l) => `+${l.atMs}ms ${l.kind} ${l.hex}${l.note ? ` # ${l.note}` : ""}`)
+      .join("\n");
     await Clipboard.writeText(text);
     copied.set(true);
     setTimeout(() => copied.set(false), 2000);
@@ -73,30 +139,53 @@ function Log() {
     <View class="flex-1" testID="log">
       <View class="items-center px-4 py-3">
         <View class="w-full max-w-xl gap-3">
-          <Segmented<Filter>
-            items={[
-              { value: "all", label: t("log.all") },
-              { value: "tx", label: t("log.tx") },
-              { value: "rx", label: t("log.rx") },
-              { value: "undecoded", label: t("log.undecodedFilter") },
-            ]}
-            value={filter()}
-            accessibilityLabel={t("log.filter")}
-            testID="log-filter"
-            onChange={(value) => filter.set(value)}
-          />
+          <Tabs value={filter()} onValueChange={(value) => filter.set(value as Filter)}>
+            <TabsList fill testID="log-filter" accessibilityLabel={t("log.filter")}>
+              <TabsTrigger value="all" class="flex-1">
+                {t("log.all")}
+              </TabsTrigger>
+              <TabsTrigger value="tx" class="flex-1">
+                {t("log.tx")}
+              </TabsTrigger>
+              <TabsTrigger value="rx" class="flex-1">
+                {t("log.rx")}
+              </TabsTrigger>
+              <TabsTrigger value="undecoded" class="flex-1">
+                {t("log.undecodedFilter")}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
           <View class="flex-row items-center justify-between gap-2">
             <Text class="text-xs text-muted-foreground" testID="log-count">
               {t("log.count", { total: logState().total, undecoded: undecoded() })}
             </Text>
-            <Button size="sm" variant="outline" icon={copied() ? "check" : "copy"} disabled={lines().length === 0} testID="log-copy" onPress={copy}>
+            <Button size="sm" variant="outline" disabled={lines().length === 0} testID="log-copy" onPress={copy}>
               {copied() ? t("log.copied") : t("log.copy")}
             </Button>
           </View>
         </View>
       </View>
-      <If when={lines().length > 0} else={<Empty icon="activity" title={t("log.emptyTitle")} description={t("log.emptyBody")} testID="log-empty" />}>
-        <List each={lines()} keyExtractor={(l) => String(l.seq)} estimatedItemSize={56} class="flex-1 border-t border-border">
+      <If
+        when={lines().length > 0}
+        else={
+          <Empty testID="log-empty">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <AppIcon name="activity" size="lg" tone="muted" />
+              </EmptyMedia>
+              <EmptyTitle>{t("log.emptyTitle")}</EmptyTitle>
+              <EmptyDescription>{t("log.emptyBody")}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        }
+      >
+        <List
+          each={lines()}
+          keyExtractor={(l) => String(l.seq)}
+          estimatedItemSize={56}
+          class="flex-1"
+          style={{ borderTopWidth: 0.5, borderTopColor: colors.line }}
+        >
           {(line) => <LogRow line={line} />}
         </List>
       </If>
@@ -111,16 +200,16 @@ export function Diagnostics() {
     <View class="flex-1" testID="diagnostics">
       <View class="items-center px-4 pt-3">
         <View class="w-full max-w-xl">
-          <Segmented<View_>
-            items={[
-              { value: "validation", label: t("diag.levels") },
-              { value: "log", label: t("diag.log") },
-            ]}
-            value={view()}
-            accessibilityLabel={t("diag.view")}
-            testID="diag-view"
-            onChange={(value) => view.set(value)}
-          />
+          <Tabs value={view()} onValueChange={(value) => view.set(value as View_)}>
+            <TabsList fill testID="diag-view" accessibilityLabel={t("diag.view")}>
+              <TabsTrigger value="validation" class="flex-1">
+                {t("diag.levels")}
+              </TabsTrigger>
+              <TabsTrigger value="log" class="flex-1">
+                {t("diag.log")}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
         </View>
       </View>
       <If when={view() === "validation"} else={<Log />}>

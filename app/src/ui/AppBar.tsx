@@ -1,6 +1,8 @@
 import { Text, View, type JSX } from "nsh";
 import { TitleBar } from "nsh/base";
-import { IconButton } from "./IconButton";
+import { IconButton } from "shadcn-nsh";
+import { colors } from "shadcn-nsh/theme";
+import { AppIcon } from "./AppIcon";
 
 /**
  * The window's own title bar: back, title, trailing actions, on the app's surface. On phones it sits below the status
@@ -14,15 +16,24 @@ export function AppBar(props: {
   trailing?: JSX.Element;
 }) {
   return (
-    <TitleBar class="border-b border-border bg-background pt-[env(safe-area-inset-top)]">
+    <TitleBar
+      class="pt-[env(safe-area-inset-top)]"
+      style={{
+        backgroundColor: colors.background,
+        borderBottomWidth: 0.5,
+        borderBottomColor: colors.line,
+      }}
+    >
       <View class="h-11 flex-1 flex-row items-center gap-1" style={rowInsets}>
         <If when={props.onBack}>
           <IconButton
-            icon="arrow-left"
+            variant="ghost"
             accessibilityLabel={props.backLabel ?? "Back"}
             onPress={props.onBack}
             testID="back"
-          />
+          >
+            <AppIcon name="arrow-left" size="md" />
+          </IconButton>
         </If>
         <Text role="header" class="flex-1 px-1 text-base font-semibold text-foreground">
           {props.title}

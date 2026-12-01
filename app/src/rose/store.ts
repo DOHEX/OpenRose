@@ -22,8 +22,18 @@ function applyLog(next: LogView) {
   if (next.rev > logView().rev) logView.set(next);
 }
 
-Rose.onState(applySnapshot);
-Rose.onScan(applyScan);
+/**
+ * Follows Rust's state and scan feeds for the life of the surface. Call it once, while components run (in `mount`'s
+ * function): Rust's feed to this surface starts there.
+ */
+export function follow() {
+  Rose.onState(applySnapshot);
+  Rose.onScan(applyScan);
+  // Runs for the life of the surface: it is what delivers the feeds.
+  void Rose.follow();
+  // What changed between the first read and listening.
+  void resync();
+}
 
 /** Reads Rust's current state again; after a call resolves, so a missed push cannot leave the UI behind. */
 async function resync() {
@@ -172,4 +182,19 @@ export async function disconnect() {
   batch(() => writes.set({}));
   await Rose.disconnect();
   await resync();
+}
+
+/**
+ * Turns the current device's connection notification on or off (Android). Turning it on shows the system's
+ * confirmation; `state().companion` follows once the system answers. Resolves with why it could not, or null.
+ */
+export async function setCompanion(on: boolean): Promise<string | null> {
+  try {
+    await Rose.setCompanion(on);
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  } finally {
+    await resync();
+  }
 }

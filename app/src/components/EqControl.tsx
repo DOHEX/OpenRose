@@ -1,80 +1,118 @@
-import { Text, View, signal } from "nsh";
+import { signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Card, CardContent, CardHeader, CardTitle, Separator, Slider } from "shadcn-nsh";
 import { named } from "../i18n";
 import { offers } from "../rose/model";
 import { model, reported, write } from "../rose/store";
-import { Section, Slider } from "../ui";
 import { Choice } from "./Choice";
 import { Setting, canWrite } from "./Setting";
 
+/** The EQ preset, when the model offers presets: on the home and in the quick panel. */
+export function EqPresetSetting() {
+  const preset = reported("eqPreset");
+  return (
+    <If when={offers(model(), "eqPreset") && model()!.eqPresets.length > 0}>
+      <Setting cap="eqPreset" icon="equalizer" title={t("eq.preset")} unreported={preset() == null}>
+        <Choice
+          options={(model()?.eqPresets ?? []).map((o) => ({ value: o.value, label: named("eq", o.name) }))}
+          value={preset() ?? null}
+          accessibilityLabel={t("eq.preset")}
+          placeholder={t("choice.placeholder")}
+          disabled={!canWrite()}
+          testID="eq-preset"
+          onChange={(value) => void write({ kind: "setEqPreset", value })}
+        />
+      </Setting>
+    </If>
+  );
+}
+
 /** EQ presets, the custom EQ bands and bass boost, as the model offers them. */
 export function EqControl() {
-  const preset = reported("eqPreset");
   const bands = reported("customEq");
   const bass = reported("bassBoost");
   const m = () => model();
   // Gains being dragged; sent once, on release, as the whole set.
   const draft = signal<number[] | null>(null);
   const shown = () => draft() ?? bands() ?? [];
-  const any = () => offers(m(), "eqPreset") || offers(m(), "customEq") || offers(m(), "bassBoost");
+  const hasPreset = () => offers(m(), "eqPreset") && m()!.eqPresets.length > 0;
+  const hasCustom = () => offers(m(), "customEq");
+  const hasBass = () => offers(m(), "bassBoost") && m()!.bassBoostLevels.length > 0;
+  const any = () => hasPreset() || hasCustom() || hasBass();
   return (
     <If when={any()}>
-      <Section title={t("eq.title")} testID="eq">
-        <If when={offers(m(), "eqPreset") && m()!.eqPresets.length > 0}>
-          <Setting cap="eqPreset" icon="equalizer" title={t("eq.preset")} unreported={preset() == null}>
-            <Choice
-              options={(m()?.eqPresets ?? []).map((o) => ({ value: o.value, label: named("eq", o.name) }))}
-              value={preset() ?? null}
-              accessibilityLabel={t("eq.preset")}
-              placeholder={t("choice.placeholder")}
-              disabled={!canWrite()}
-              testID="eq-preset"
-              onChange={(value) => void write({ kind: "setEqPreset", value })}
-            />
-          </Setting>
-        </If>
-        <If when={offers(m(), "customEq")}>
-          <Setting cap="customEq" icon="sliders" title={t("eq.custom")} description={t("eq.customHint")} unreported={bands() == null}>
-            <View class="flex-row items-center justify-between gap-1" testID="eq-bands">
-              <Each of={shown().map((gain, index) => ({ gain, index }))} key={(band) => band.index}>
-                {(band) => (
-                  <View class="items-center gap-1">
-                    <Text class="text-xs tabular-nums text-muted-foreground">{`${band().gain > 0 ? "+" : ""}${band().gain}`}</Text>
-                    <Slider
-                      axis="vertical"
-                      min={-12}
-                      max={12}
-                      value={band().gain}
-                      accessibilityLabel={t("eq.band", { n: band().index + 1 })}
-                      disabled={!canWrite()}
-                      onChange={(value) => draft.set(shown().map((g, i) => (i === band().index ? value : g)))}
-                      onChangeEnd={(value) => {
-                        const gains = shown().map((g, i) => (i === band().index ? value : g));
-                        draft.set(null);
-                        void write({ kind: "setCustomEq", gains });
-                      }}
-                    />
-                    <Text class="text-xs text-muted-foreground">{band().index + 1}</Text>
-                  </View>
-                )}
-              </Each>
-            </View>
-          </Setting>
-        </If>
-        <If when={offers(m(), "bassBoost") && m()!.bassBoostLevels.length > 0}>
-          <Setting cap="bassBoost" icon="volume" title={t("eq.bass")} unreported={bass() == null}>
-            <Choice
-              options={(m()?.bassBoostLevels ?? []).map((value) => ({ value, label: String(value) }))}
-              value={bass() ?? null}
-              accessibilityLabel={t("eq.bass")}
-              placeholder={t("choice.placeholder")}
-              disabled={!canWrite()}
-              onChange={(value) => void write({ kind: "setBassBoost", value })}
-            />
-          </Setting>
-        </If>
-      </Section>
+      <Card testID="eq">
+        <CardHeader>
+          <CardTitle>{t("eq.title")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <EqPresetSetting />
+          <If when={hasCustom()}>
+            <>
+              <If when={hasPreset()}>
+                <Separator />
+              </If>
+              <Setting
+                cap="customEq"
+                icon="sliders"
+                title={t("eq.custom")}
+                description={t("eq.customHint")}
+                unreported={bands() == null}
+              >
+                <View class="flex-row items-center justify-between gap-1 pt-1" testID="eq-bands">
+                  <Each of={shown().map((gain, index) => ({ gain, index }))} key={(band) => band.index}>
+                    {(band) => (
+                      <View class="items-center gap-1.5">
+                        <Text class="text-xs tabular-nums text-muted-foreground">
+                          {`${band().gain > 0 ? "+" : ""}${band().gain}`}
+                        </Text>
+                        <Slider
+                          axis="vertical"
+                          min={-12}
+                          max={12}
+                          value={band().gain}
+                          accessibilityLabel={t("eq.band", { n: band().index + 1 })}
+                          disabled={!canWrite()}
+                          onChange={({ value }) => {
+                            if (typeof value === "number") {
+                              draft.set(shown().map((g, i) => (i === band().index ? value : g)));
+                            }
+                          }}
+                          onChangeEnd={({ value }) => {
+                            if (typeof value === "number") {
+                              const gains = shown().map((g, i) => (i === band().index ? value : g));
+                              draft.set(null);
+                              void write({ kind: "setCustomEq", gains });
+                            }
+                          }}
+                        />
+                        <Text class="text-xs text-muted-foreground">{band().index + 1}</Text>
+                      </View>
+                    )}
+                  </Each>
+                </View>
+              </Setting>
+            </>
+          </If>
+          <If when={hasBass()}>
+            <>
+              <If when={hasPreset() || hasCustom()}>
+                <Separator />
+              </If>
+              <Setting cap="bassBoost" icon="volume" title={t("eq.bass")} unreported={bass() == null}>
+                <Choice
+                  options={(m()?.bassBoostLevels ?? []).map((value) => ({ value, label: String(value) }))}
+                  value={bass() ?? null}
+                  accessibilityLabel={t("eq.bass")}
+                  placeholder={t("choice.placeholder")}
+                  disabled={!canWrite()}
+                  onChange={(value) => void write({ kind: "setBassBoost", value })}
+                />
+              </Setting>
+            </>
+          </If>
+        </CardContent>
+      </Card>
     </If>
   );
 }
-

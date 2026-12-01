@@ -6,17 +6,45 @@
   "theme": "theme.json",
   "window": {
     "title": "OpenRose",
-    "defaultSize": { "width": 460, "height": 800 },
-    "minSize": { "width": 340, "height": 480 },
-    "titleBar": { "style": "hidden", "height": 44 }
+    "defaultSize": {
+      "width": 460,
+      "height": 800
+    },
+    "minSize": {
+      "width": 340,
+      "height": 480
+    },
+    "titleBar": {
+      "style": "hidden",
+      "height": 44
+    }
+  },
+  "capabilities": {
+    "application": true,
+    "clipboard": true,
+    "windows": {
+      "kinds": [
+        "normal"
+      ],
+      "max": 1
+    },
+    "host": [
+      "panel.*"
+    ]
   },
   "dependencies": {
     "openrose": {
       "path": "../nshm/openrose"
+    },
+    "shadcn-nsh": {
+      "github": "aningdev/shadcn-nsh",
+      "version": "^0.14.0"
     }
   },
   "android": {
     "targetSdk": 37,
-    "libraries": ["../android/rose-host/build/outputs/aar/rose-host-release.aar"]
+    "libraries": [
+      "../android/rose-host/build/outputs/aar/rose-host-release.aar"
+    ]
   }
 }
