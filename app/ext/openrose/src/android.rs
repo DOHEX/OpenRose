@@ -30,6 +30,7 @@ const SET_COMPANION: &str =
     "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;";
 const OPEN_BATTERY_SETTINGS: &str = "()Ljava/lang/String;";
 const SET_LANGUAGE: &str = "(Ljava/lang/String;)V";
+const SET_PROMPT: &str = "(ZI)V";
 
 /// Runs `f` with this thread attached to the VM (kept attached: hub and engine threads
 /// live as long as the process) inside a local frame. A Java exception is cleared and
@@ -235,6 +236,16 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeSetB
     hub().set_battery_restricted(restricted != 0);
 }
 
+/// `RoseHost.nativeSetFocus(int)`: the system's focus notification protocol, once at start.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeSetFocus(
+    _env: JNIEnv,
+    _class: JClass,
+    protocol: jni::sys::jint,
+) {
+    hub().set_focus_protocol(protocol);
+}
+
 /// Asks `RoseHost.setCompanion` to associate with the device or to drop the association.
 pub(crate) fn set_companion(
     address: &str,
@@ -288,6 +299,15 @@ pub(crate) fn set_language(tag: &str) -> Result<(), String> {
     with_host(|env, host| {
         let tag = JObject::from(env.new_string(tag)?);
         env.call_method(host, "setLanguage", SET_LANGUAGE, &[JValue::Object(&tag)])?;
+        Ok(())
+    })
+}
+
+/// Asks `RoseHost.setPrompt` to pop the connection notification up (with the island) or keep it quiet.
+pub(crate) fn set_prompt(on: bool, island_timeout: u32) -> Result<(), String> {
+    let timeout = i32::try_from(island_timeout).map_err(|_| format!("island timeout {island_timeout} s"))?;
+    with_host(|env, host| {
+        env.call_method(host, "setPrompt", SET_PROMPT, &[JValue::Bool(on.into()), JValue::Int(timeout)])?;
         Ok(())
     })
 }

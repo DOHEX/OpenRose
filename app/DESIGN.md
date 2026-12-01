@@ -25,6 +25,11 @@ Window: 460 × 800 default, 340 × 480 minimum. Nothing scrolls horizontally.
 - **Background running (Android, HyperOS).** Where the battery saver freezes the app (`Snapshot.batteryRestricted`),
   the home leads with a guide to the app's battery settings (dismissable for good), and the 通知 card keeps a
   后台运行 row with the current state. Both follow what the system reports when the user returns.
+- **Connection prompt (Android).** Where the system has focus notifications or the super island
+  (`Snapshot.island`), the 通知 card has a switch for popping the connection up (超级岛 / 焦点通知), and, with
+  the island on, how long it stays (30 秒 / 1 分钟 / 5 分钟 / 1 小时). The app owns both (`src/prompt.ts`,
+  `Storage`) and hands them to the platform at start and on each change. Off, the notification still exists (the
+  foreground service needs it) but stays quiet in the shade. 系统原生弹窗 comes with model spoofing (phase 5).
 - **State has one owner.** The session lives in Rust. The UI mirrors it (`rose/store.ts`) and owns only the write in
   flight per capability. A control shows the value the device *reported*, never the value just written.
 - **Honesty about writes.** A write is pending, then one of: confirmed (the device reported the value), mismatch (it
@@ -58,6 +63,18 @@ Pages and feature components import standard shadcn-named UI primitives directly
 ## Copy
 
 zh-CN is the default; en is complete. Keys describe intent (`write.unconfirmed`), never a screen coordinate.
+
+## Motion inventory
+
+### 通知 card: connection prompt
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Switch pressed / toggled | `shadcn-nsh` `Switch`: thumb slides, track tints, `fast` | Instant |
+| Hint under the switch changes (弹出 / 只留在通知栏) | Text swap in place, no motion: the switch beside it already moves | Same |
+| Island time row appears / leaves with the switch | `LayoutAnimation.easeInEaseOut()` for that update: the rows below glide, the row fades, `base` | Instant |
+| Island time selection moves | `Tabs` sliding selection, `base` | Instant |
+| Card appears when the platform reports the system | None: the snapshot arrives with the first frame of the page | Same |
 
 ## Decisions and open points
 

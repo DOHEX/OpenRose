@@ -56,6 +56,9 @@ struct Inner {
     /// Whether the battery saver may freeze the app in the background (see
     /// `Snapshot::battery_restricted`); `None` where the system does not.
     battery_restricted: Option<bool>,
+    /// What the system shows of the connection notification beyond the plain one (see
+    /// `Snapshot::island`); `None` where nothing.
+    island: Option<bool>,
 }
 
 pub(crate) struct Hub {
@@ -140,6 +143,7 @@ static HUB: LazyLock<Hub> = LazyLock::new(|| {
         log: VecDeque::new(),
         companions: None,
         battery_restricted: None,
+        island: None,
     };
     Hub {
         runtime,
@@ -220,6 +224,19 @@ impl Hub {
     pub(crate) fn set_battery_restricted(&self, restricted: bool) {
         let mut inner = self.lock();
         inner.battery_restricted = Some(restricted);
+        self.publish_snapshot(&mut inner);
+    }
+
+    /// The system's focus notification protocol (HyperOS `notification_focus_protocol`: 2 focus
+    /// notifications, 3 also the super island); the platform host reports it once.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn set_focus_protocol(&self, protocol: i32) {
+        let mut inner = self.lock();
+        inner.island = match protocol {
+            2 => Some(false),
+            p if p >= 3 => Some(true),
+            _ => None,
+        };
         self.publish_snapshot(&mut inner);
     }
 
@@ -510,6 +527,7 @@ fn compose_snapshot(inner: &Inner, rev: u32) -> Snapshot {
         _ => None,
     };
     snapshot.battery_restricted = inner.battery_restricted;
+    snapshot.island = inner.island;
     snapshot
 }
 

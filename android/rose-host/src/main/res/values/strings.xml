@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="rose_channel_connection">Headphone connection</string>
+    <string name="rose_channel_quiet">Headphone connection (silent)</string>
     <string name="rose_headphones">Headphones</string>
     <string name="rose_connecting">Connecting…</string>
     <string name="rose_reading">Reading battery…</string>

@@ -4,6 +4,7 @@ import { selectTheme } from "shadcn-nsh/theme";
 import apple from "shadcn-nsh/themes/apple";
 import { DeviceShell } from "./src/components/DeviceShell";
 import { initLanguage } from "./src/i18n";
+import { initPrompt } from "./src/prompt";
 import { route, type Route } from "./src/nav";
 import { DeviceHome } from "./src/pages/DeviceHome";
 import { DeviceList } from "./src/pages/DeviceList";
@@ -15,6 +16,7 @@ import { motion } from "./src/ui";
 
 selectTheme(apple);
 await initLanguage();
+await initPrompt();
 
 /** One section of a device; sibling sections cross-fade. */
 function Section(props: { route: Route }) {

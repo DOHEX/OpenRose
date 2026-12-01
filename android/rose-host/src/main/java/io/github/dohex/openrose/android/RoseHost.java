@@ -66,6 +66,11 @@ public final class RoseHost {
     /** The notice of a control link that dropped while the audio link stayed, or a connect that failed. */
     private static final int ENDED_ID = 2;
     private static final String CONNECTION_CHANNEL = "connection";
+    /**
+     * The same notification with the connection prompt off (docs/architecture.md 6.5): no
+     * pop-up, no focus notification or island; the foreground service still needs it posted.
+     */
+    private static final String QUIET_CHANNEL = "connection_quiet";
     /** How long the notice of an ended connection stays. */
     private static final long ENDED_SHOWN_MS = 10_000;
     /**
@@ -81,6 +86,10 @@ public final class RoseHost {
     private static final String MODELS = "models";
     private static final String SETTINGS = "settings";
     private static final String LANGUAGE = "language";
+    private static final String PROMPT = "prompt";
+    private static final String ISLAND_TIMEOUT = "island_timeout";
+    /** The island's time on screen before the user picks one (the app's default, as in TSX). */
+    private static final int DEFAULT_ISLAND_TIMEOUT_S = 60;
 
     private static RoseHost instance;
 
@@ -142,6 +151,7 @@ public final class RoseHost {
         nativeStart(instance);
         instance.reportCompanions();
         instance.reportBattery();
+        nativeSetFocus(RoseFocus.protocol(app));
     }
 
     static RoseHost get() {
@@ -311,17 +321,28 @@ public final class RoseHost {
             focus.noiseAction = noiseAction();
             b.addAction(focus.noiseAction);
         }
-        RoseFocus.apply(app, b, focus);
+        if (prompt()) {
+            focus.islandTimeout = settings.getInt(ISLAND_TIMEOUT, DEFAULT_ISLAND_TIMEOUT_S);
+            RoseFocus.apply(app, b, focus);
+        }
         return b.build();
     }
 
-    /** The notifications' channel, named in the app's language; creating it again renames it. */
+    /** Whether a connection pops up, with the focus notification and the island where the system has them. */
+    private boolean prompt() {
+        return settings.getBoolean(PROMPT, true);
+    }
+
+    /** The notifications' channels, named in the app's language; creating them again renames them. */
     private void createChannel() {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationChannel connection = new NotificationChannel(CONNECTION_CHANNEL,
                 strings.getString(R.string.rose_channel_connection), NotificationManager.IMPORTANCE_HIGH);
         connection.setSound(null, null);
         notifications.createNotificationChannel(connection);
+        NotificationChannel quiet = new NotificationChannel(QUIET_CHANNEL,
+                strings.getString(R.string.rose_channel_quiet), NotificationManager.IMPORTANCE_LOW);
+        notifications.createNotificationChannel(quiet);
     }
 
     private void showEnded() {
@@ -332,8 +353,9 @@ public final class RoseHost {
     }
 
     private Notification.Builder builder() {
+        String channel = prompt() ? CONNECTION_CHANNEL : QUIET_CHANNEL;
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(app, CONNECTION_CHANNEL)
+                ? new Notification.Builder(app, channel)
                 : new Notification.Builder(app);
         return b.setSmallIcon(R.drawable.rose_stat_headphones)
                 .setContentTitle(title())
@@ -436,6 +458,21 @@ public final class RoseHost {
             settings.edit().putString(LANGUAGE, tag).apply();
             strings = localized(tag);
             createChannel();
+            shown = null;
+            update();
+        });
+    }
+
+    /**
+     * The connection prompt the user picked in the app, from Rust (docs/architecture.md 6.5):
+     * {@code on} pops the notification up and adds the focus notification and island, which
+     * stays {@code islandTimeout} seconds; kept, like the language, for a process the system
+     * starts before the app's screen runs.
+     */
+    void setPrompt(boolean on, int islandTimeout) {
+        main.post(() -> {
+            if (on == prompt() && islandTimeout == settings.getInt(ISLAND_TIMEOUT, DEFAULT_ISLAND_TIMEOUT_S)) return;
+            settings.edit().putBoolean(PROMPT, on).putInt(ISLAND_TIMEOUT, islandTimeout).apply();
             shown = null;
             update();
         });
@@ -743,6 +780,8 @@ public final class RoseHost {
     private static native void nativeDisconnect();
 
     private static native void nativeCycleNoise();
+
+    private static native void nativeSetFocus(int protocol);
 
     private static native void nativeSetCompanions(String[] addresses);
 

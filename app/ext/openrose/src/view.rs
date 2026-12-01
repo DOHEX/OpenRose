@@ -424,6 +424,10 @@ pub struct Snapshot {
     /// connection notification stops updating (HyperOS: any 省电策略 but 无限制). Absent where
     /// the system leaves an app with a foreground service running.
     pub battery_restricted: Option<bool>,
+    /// What the system makes of the connection notification when the connection prompt is on
+    /// (`setConnectionPrompt`): `true` the super island and focus notification (HyperOS 3+),
+    /// `false` the focus notification only (HyperOS 2). Absent where it is a plain notification.
+    pub island: Option<bool>,
 }
 
 impl Snapshot {
@@ -446,6 +450,7 @@ impl Snapshot {
             pending: Vec::new(),
             companion: None,
             battery_restricted: None,
+            island: None,
         }
     }
 
@@ -467,6 +472,7 @@ impl Snapshot {
             values: ValuesView::from(&state.values),
             companion: None,
             battery_restricted: None,
+            island: None,
             pending: state.pending.iter().map(|c| (*c).into()).collect(),
         }
     }

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="rose_channel_connection">耳机连接</string>
+    <string name="rose_channel_quiet">耳机连接（静默）</string>
     <string name="rose_headphones">耳机</string>
     <string name="rose_connecting">连接中…</string>
     <string name="rose_reading">读取电量中…</string>

@@ -53,7 +53,7 @@ pub struct Rose;
 impl Rose {
     /// The version of this module's API; it grows when members are added.
     pub fn api_version() -> u32 {
-        3
+        4
     }
 
     /// What the registry says about a model: capabilities, options and verification levels.
@@ -208,6 +208,22 @@ impl Rose {
         #[cfg(not(target_os = "android"))]
         {
             let _ = language;
+            Ok(())
+        }
+    }
+
+    /// The connection prompt the user picked (Android): `on` pops the connection notification
+    /// up, as a focus notification / super island where `state().island` says the system has
+    /// them, and the island stays `island_timeout` seconds; off, the notification stays quiet
+    /// in the shade. Does nothing elsewhere.
+    pub fn set_connection_prompt(on: bool, island_timeout: u32) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        {
+            android::set_prompt(on, island_timeout)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (on, island_timeout);
             Ok(())
         }
     }

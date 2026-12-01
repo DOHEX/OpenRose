@@ -87,6 +87,33 @@ _version: 2
 "notify.backgroundOpenLabel":
   zh-CN: "打开省电策略设置"
   en: "Open battery settings"
+"notify.promptIsland":
+  zh-CN: "连接时弹出超级岛"
+  en: "Super island on connect"
+"notify.promptFocus":
+  zh-CN: "连接时弹出焦点通知"
+  en: "Focus notification on connect"
+"notify.promptOn":
+  zh-CN: "耳机连上时在状态栏弹出，显示电量和降噪"
+  en: "Pops up in the status bar with the battery and noise control when the headphones connect"
+"notify.promptOff":
+  zh-CN: "不弹出，通知只留在通知栏"
+  en: "No pop-up: the notification stays in the shade"
+"notify.islandTimeout":
+  zh-CN: "超级岛停留时间"
+  en: "Island stays for"
+"notify.islandTimeout.30":
+  zh-CN: "30 秒"
+  en: "30 s"
+"notify.islandTimeout.60":
+  zh-CN: "1 分钟"
+  en: "1 min"
+"notify.islandTimeout.300":
+  zh-CN: "5 分钟"
+  en: "5 min"
+"notify.islandTimeout.3600":
+  zh-CN: "1 小时"
+  en: "1 hour"
 "background.title":
   zh-CN: "让 OpenRose 在后台运行"
   en: "Let OpenRose run in the background"

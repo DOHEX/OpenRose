@@ -168,6 +168,7 @@ export function createPreviewRose(): typeof real {
     refresh: async () => {},
     openBatterySettings: () => setSnapshot({ batteryRestricted: false }),
     setLanguage: () => {},
+    setConnectionPrompt: () => {},
     send: async (command: CommandArg) => {
       const cap = capOf(command);
       addLog("tx", hex(10));

@@ -31,7 +31,6 @@ final class RoseFocus {
     private static final String PIC_LIGHT = "miui.focus.pic_rose";
     /** Dark strokes, for the focus notification in a light theme. */
     private static final String PIC_DARK = "miui.focus.pic_rose_dark";
-    private static final int ISLAND_TIMEOUT_S = 60;
     private static final int LOW_BATTERY = 20;
 
     /** What the notification shows; strings in the app's language. */
@@ -47,6 +46,8 @@ final class RoseFocus {
         String leftLabel, rightLabel;
         /** The lower earbud's battery, or -1. */
         int lowest = -1;
+        /** How long the island stays, in seconds. */
+        int islandTimeout;
         /** The noise button, or null. */
         Notification.Action noiseAction;
     }
@@ -143,7 +144,7 @@ final class RoseFocus {
                                 .put("colorUnReach", "#33FFFFFF")));
         return new JSONObject()
                 .put("islandProperty", 1)
-                .put("islandTimeout", ISLAND_TIMEOUT_S)
+                .put("islandTimeout", content.islandTimeout)
                 .put("bigIslandArea", big)
                 .put("smallIslandArea", small);
     }
