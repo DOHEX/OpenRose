@@ -19,6 +19,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.net.MacAddress;
@@ -28,13 +29,17 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.RemoteException;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
+import io.github.libxposed.service.IXposedService;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -108,6 +113,8 @@ public final class RoseHost {
     private boolean updateQueued;
     /** What {@link #reportBattery} last told the hub; null before it did. Main thread only. */
     private Boolean batteryRestricted;
+    /** The LSPosed framework's service, while the module is enabled. Main thread only. */
+    private IXposedService xposed;
 
     private RoseHost(Context app) {
         this.app = app;
@@ -122,6 +129,9 @@ public final class RoseHost {
         if (app instanceof Application) {
             ((Application) app).registerActivityLifecycleCallbacks(new Front());
         }
+        // The hook in com.android.bluetooth tells a running process that an audio link dropped.
+        app.registerReceiver(new RoseWakeReceiver(), new IntentFilter(RoseWakeReceiver.ACTION_AUDIO_DROPPED),
+                RoseWakeReceiver.PERMISSION, null, Context.RECEIVER_EXPORTED);
     }
 
     /** Called once, by {@link RoseInitProvider}, after the native library is loaded. */
@@ -165,7 +175,7 @@ public final class RoseHost {
         this.box = box;
         this.noise = noise;
         if (link.equals("connected") && address != null && modelKey != null) {
-            models.edit().putString(key(address), modelKey).apply();
+            rememberModel(address, modelKey);
         }
         if (active(link)) {
             if (!wasActive) notifications.cancel(ENDED_ID);
@@ -252,6 +262,16 @@ public final class RoseHost {
         main.post(() -> {
             present.remove(address.toUpperCase(Locale.ROOT));
             if (this.address != null && this.address.equalsIgnoreCase(address)) nativeDisconnect();
+        });
+    }
+
+    /**
+     * The LSPosed hook says one of a device's audio profiles dropped
+     * ({@link RoseWakeReceiver}): with none left, the device went away.
+     */
+    void audioDropped(String address) {
+        main.post(() -> {
+            if (!audioConnected(address)) deviceDisappeared(address);
         });
     }
 
@@ -430,7 +450,7 @@ public final class RoseHost {
         if (Build.VERSION.SDK_INT < 33) return "connection notifications need Android 13";
         CompanionDeviceManager cdm = app.getSystemService(CompanionDeviceManager.class);
         if (cdm == null) return "this device has no companion device manager";
-        if (modelKey != null) models.edit().putString(key(address), modelKey).apply();
+        if (modelKey != null) main.post(() -> rememberModel(address, modelKey));
         if (on) {
             main.post(() -> associate(cdm, address, name));
         } else {
@@ -591,6 +611,60 @@ public final class RoseHost {
 
     private static String key(String address) {
         return address.toUpperCase(Locale.ROOT);
+    }
+
+    /** Keeps the model of a device that connected, and tells the LSPosed hooks about a new one. */
+    private void rememberModel(String address, String modelKey) {
+        if (modelKey.equals(models.getString(key(address), null))) return;
+        models.edit().putString(key(address), modelKey).apply();
+        publishKnown();
+    }
+
+    // -------------------------------------------------------------- LSPosed
+
+    /**
+     * The LSPosed framework handed its service ({@link RoseXposedProvider}), which it does at
+     * process start when the module is enabled.
+     */
+    void xposedBound(IXposedService service) {
+        main.post(() -> {
+            try {
+                service.asBinder().linkToDeath(() -> main.post(() -> {
+                    if (xposed == service) xposed = null;
+                }), 0);
+            } catch (RemoteException e) {
+                return;
+            }
+            xposed = service;
+            publishKnown();
+        });
+    }
+
+    /**
+     * Hands the hooks the addresses of the devices whose model is known, those they wake the app
+     * for, when that changed. The diff is the one libxposed's {@code RemotePreferences} commits.
+     */
+    @SuppressWarnings("unchecked")
+    private void publishKnown() {
+        if (xposed == null) return;
+        HashSet<String> addresses = new HashSet<>(models.getAll().keySet());
+        try {
+            Bundle current = xposed.requestRemotePreferences(RoseWakeReceiver.PREFS);
+            Object map = current == null ? null : current.getSerializable("map");
+            if (map instanceof Map && addresses.equals(((Map<String, Object>) map).get(RoseWakeReceiver.ADDRESSES))) {
+                return;
+            }
+            HashMap<String, Object> put = new HashMap<>();
+            put.put(RoseWakeReceiver.ADDRESSES, addresses);
+            Bundle diff = new Bundle();
+            diff.putBoolean("clear", false);
+            diff.putSerializable("delete", new HashSet<String>());
+            diff.putSerializable("put", put);
+            xposed.updateRemotePreferences(RoseWakeReceiver.PREFS, diff);
+            Log.i(TAG, "LSPosed hooks wake for " + addresses);
+        } catch (RemoteException | RuntimeException e) {
+            Log.w(TAG, "LSPosed remote preferences", e);
+        }
     }
 
     /** Follows the activity in front. */

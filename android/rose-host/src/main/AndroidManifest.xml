@@ -59,6 +59,19 @@
             </intent-filter>
         </service>
 
+        <!-- The LSPosed hook in com.android.bluetooth wakes the app when a known device's audio
+             link connects; only privileged Bluetooth senders get through. -->
+        <receiver
+            android:name="io.github.dohex.openrose.android.RoseWakeReceiver"
+            android:exported="true"
+            android:permission="android.permission.BLUETOOTH_PRIVILEGED" />
+
+        <!-- The LSPosed framework hands its service here (libxposed API 102), when the module is enabled. -->
+        <provider
+            android:name="io.github.dohex.openrose.android.RoseXposedProvider"
+            android:authorities="${applicationId}.XposedService"
+            android:exported="true" />
+
         <activity
             android:name="io.github.dohex.openrose.android.QuickPanelActivity"
             android:exported="false"

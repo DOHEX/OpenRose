@@ -25,4 +25,33 @@ android {
 dependencies {
     // NshView for QuickPanelActivity; the packaged APK carries NSH's own classes.
     compileOnly(project(":nsh-api"))
+    // The LSPosed entry (docs/architecture.md 5); the framework provides it at runtime.
+    compileOnly("io.github.libxposed:api:102.0.0")
+    // The app's side of LSPosed: the framework's service interface, through which the app hands
+    // the hooks the addresses to wake for (remote preferences; RoseXposedProvider). Not the
+    // `service` library on top of it: `nsh package` cannot dex its record class. `nsh package`
+    // takes no Maven dependencies, so copyXposedInterface puts the aar beside this one for
+    // app/nsh.json `android.libraries`.
+    implementation("io.github.libxposed:interface:102.0.0")
 }
+
+val xposedInterface: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+    }
+}
+
+dependencies {
+    xposedInterface("io.github.libxposed:interface:102.0.0")
+}
+
+val copyXposedInterface by tasks.registering(Copy::class) {
+    from(xposedInterface)
+    into(layout.buildDirectory.dir("outputs/aar"))
+    rename { "libxposed-interface.aar" }
+}
+
+tasks.named { it == "assembleRelease" }.configureEach { dependsOn(copyXposedInterface) }

@@ -126,10 +126,10 @@ iOS 可以完整控制耳机，也能查看流转状态、远程让其他设备�
 
 ### 4.1 Android：`nsh package` 加 Java 组件库
 
-最初的方案是自建 Gradle 宿主、嵌入 `nsh.aar`、经 uniffi 调 Rust。`nsh.aar` 只能运行 TSX，不能加载我们自己的 nshm，那样 TSX 和 Kotlin 之间要多一层 `host.call` 桥，会话层还得为 Android 另抽一个 crate。2026-12-01 的 spike（`spikes/nsh-android-package/`）证明 `nsh package` 足以承担这些系统组件，所以改为：
+最初的方案是自建 Gradle 宿主、嵌入 `nsh.aar`、经 uniffi 调 Rust。`nsh.aar` 只能运行 TSX，不能加载我们自己的 nshm，那样 TSX 和 Kotlin 之间要多一层 `host.call` 桥，会话层还得为 Android 另抽一个 crate。2026-12-01 的 spike（`spikes/nsh-android-package/`，已删除，见 12.1）证明 `nsh package` 足以承担这些系统组件，所以改为：
 
 - 用 `nsh package --target android` 打 APK。我们的 nshm 和 NSH 链接进同一个 `libnsh.so`，桌面端的 `openrose` 模块、hub 和 TSX 在 Android 上原样运行。
-- 系统必须用 Java 实现的部分放在 `android/` 的 Java 组件库里，经 `nsh.json` 的 `android.libraries` 打进 APK：前台服务、CompanionDeviceService、快捷面板 Activity、BLE GATT 回调、LSPosed 入口。aar 清单里的组件和权限会合并进 App 清单，jar 里的 `META-INF/xposed/*` 会放到 APK 根目录。用 Java 而不用 Kotlin，免得再带上 `kotlin-stdlib`。
+- 系统必须用 Java 实现的部分放在 `android/` 的 Java 组件库里，经 `nsh.json` 的 `android.libraries` 打进 APK：前台服务、CompanionDeviceService、快捷面板 Activity、BLE GATT 回调、LSPosed 入口。aar 清单里的组件和权限会合并进 App 清单，jar 里的 `META-INF/xposed/*` 会放到 APK 根目录。用 Java 而不用 Kotlin，免得再带上 `kotlin-stdlib`。`android.libraries` 只收 aar 路径，不解析 Maven 依赖，所以第三方 aar 由 `rose-host` 的 Gradle 任务复制到它旁边（目前只有 `libxposed-interface.aar`）。nsh 调用 d8 时不支持 record 脱糖（"global synthetic … without a global-synthetics consumer"），含 Java record 的库进不了 APK，`io.github.libxposed:service` 就是这样被排除的（12.5）。
 - Java 调 Rust：nshm 导出 `Java_…` JNI 函数（`System.loadLibrary("nsh")` 后可用）。Rust 调 Java：用 JNI 回调 Java 对象。
 - 前台服务可以在没有任何界面的情况下启动 Rust 核心。主界面和快捷面板是同一进程里各自的 `NshView`，读写的是服务启动的那一份会话，满足"唯一控制连接"。
 - 快捷面板 Activity 自己创建 `NshView`，运行同一个 bundle，用 `host.params` 区分面板模式。
@@ -165,9 +165,39 @@ flowchart LR
 规则：
 
 - Hook 不直接连接耳机，所有读写都通过 OpenRose 前台服务完成。
-- Hook 点用 DexKit 按方法签名和字符串常量定位，不写死混淆后的类名。每个 HyperOS 版本维护一份特征表。
+- Hook 点用 DexKit 按方法签名和字符串常量定位，不写死混淆后的类名。每个 HyperOS 版本维护一份特征表（5.1）。
 - Hook 失败时静默退出，并记录日志，不能导致系统组件崩溃。
-- 以上调用链在 HyperOS 4 上都还没有验证。第一步工作是从测试机拉取这几个系统包，逆向出耳机识别、卡片数据、融合设备中心设备列表和焦点通知权限判断这四条调用链。
+
+### 5.1 HyperOS 4 调用链（2026-12-01 反编译）
+
+测试机 Xiaomi 14，`OS4.0.0.27.XNCCNXM`（Android 17）。包版本：`com.android.bluetooth` CP2A.260605.016、`com.xiaomi.bluetooth` 17、`com.milink.service` 18.2.2.0、`com.android.systemui` 17.03.260226.r、`miui.systemui.plugin` 18.3.2.22.0。全部为静态分析结论，没有经过 Hook 实测。参考了 OppoPods（HyperOS 3 时期的同类模块）：它写死的类名在 OS4 上有一部分已经失效，下表"OS3 对照"一列记录了差异。
+
+**小米给第三方耳机开了一条官方通路（OS4 新增）。** 耳机通过 HFP 厂商 AT 命令 `+XIAOMI`（公司 ID 911）上报，载荷是十六进制串 `FF 01020103 <n> 19 <TLV…> FF`，其中 `<n>` 是它后面的字节数，TLV 的格式为 `[长度][tag][值]`，长度包含 tag 这 1 字节：
+
+| tag | 值 | `com.xiaomi.bluetooth` 的处理 |
+|---|---|---|
+| 1 | 3 字节电量，每字节低 7 位是百分比、最高位是充电标志 | `FragmentHandler.handleThirdPartyBattery(device, L=值[1], R=值[0], 盒=值[2])`（左右顺序以日志字段为准，[待实机验证]）：写入 `BATTERY_LEVEL_CACHED_CONFIG<addr>`，并回调 `THIRD_PARTY_BATTERY_STATE_CHANGE<addr>` |
+| 2 | 2 字节型号 → deviceId `0101XXYY` | 保存 deviceId，写入 `third_party_type<addr>=1`，之后这个设备就被当作"第三方耳机" |
+| ≥4 | 自定义功能状态 | 存起来，回调 `THIRD_PARTY_FEATURE_STATE_CHANGE<addr>`；反方向由 `setCommonCommand(129, "<tag>,<值>")` 组成同格式的 `+XIAOMI` 结果码发给耳机 |
+
+融合设备中心（`com.milink.service`）对第三方耳机会显示卡片、电量、查找铃声，**不支持降噪**：`ThirdPartyHeadsetStrategy.getAncState` 固定返回 -1，`setAncStateBlock` 固定返回 205；它也不读 tag ≥4。所以按层分两条路线：
+
+- **第三方路线**（识别、电量）：在 `com.android.bluetooth` 里伪造一条 i5 上报的 `+XIAOMI` 事件（tag 2 + tag 1），不改任何小米代码的返回值。系统卡片和融合设备中心的电量都由小米自己的代码产生。**已选定先做这条**（2026-12-01）。
+- **伪装路线**（降噪等指令）：沿用 OppoPods 的做法，把 i5 伪装成 MiTWS，在 `IMiuiHeadsetService` 的 binder 和 milink 的 `AncBatteryController` 上改返回值、截获指令。改动面大，放最后做，作为可选层。
+
+| 层 | Hook 点（OS4 名称，jadx） | 混淆 | DexKit 特征 | OS3 对照 |
+|---|---|---|---|---|
+| 唤醒 | `com.android.bluetooth.btservice.AdapterService.handleProfileConnectionStateChange(int profileId, BluetoothDevice, int prev, int new)`，after；`profileId` 1=HFP、2=A2DP；`this` 就是 Context | 否（AOSP） | 方法名 + 签名 | OppoPods 挂的是 `A2dpService.handleConnectionStateChanged(BluetoothDevice,int,int)`，OS4 上还在，但只做 `mHandler.post`，而且只管 A2DP。HFP 一侧对应的是 `HeadsetService.onConnectionStateChangedFromStateMachine`，`isVoipLeaWarEnabled` 时不会被调用，所以选汇总点 |
+| 识别 / 电量（第三方路线） | `com.android.bluetooth.hfp.HeadsetStateMachine.broadcastVendorSpecificEventIntent(String cmd, int companyId, int cmdType, Object[] args, BluetoothDevice)`：在设备对应的状态机（`HeadsetService.mStateMachines`）上主动调用 `("+XIAOMI", 911, 2, {hex}, device)` | 否 | 签名 `(String,int,int,Object[],BluetoothDevice)` + 字符串 `"android.bluetooth.headset.action.VENDOR_SPECIFIC_HEADSET_EVENT"`；`hfpclient.VendorCommandResponseProcessor` 里有个同名方法，签名不同 | 新增。不要调 `processVendorSpecificAt` 注入，它最后会给耳机回一个 OK。调用时还会顺带让 `RemoteDevices` 按 `+XIAOMI` 更新系统电量 |
+| 识别 / 电量（接收端，只读核对） | `com.xiaomi.bluetooth`：`BluetoothHeadsetService` 里的 `+XIAOMI` 解析方法（日志 `handleThirdPartyInfoAtCommandInternal`），由广播 `VENDOR_SPECIFIC_HEADSET_EVENT` 触发；开启"内存精简"（`DeviceUtils.isMemoryTrimEnabled`）的机型另有一条入口，binder `setCommonCommand(4098, {"raw":hex})`，只接受同 uid 调用，它把 hex 重新包成同样的 Intent 交给 `L1` / `I1` 处理 | 解析方法名混淆 | 字符串 `"handleThirdPartyInfoAtCommand"`、`"01020103"`、`"+XIAOMI"` | 新增。[待验证] 内存精简机型上，`com.android.bluetooth` 是否仍发广播，还是改为调 4098；测试机属于哪一种也要实机确认（看 `handleRealtimeAtEvent` 日志） |
+| 识别 / 数据 / 指令（伪装路线） | `com.xiaomi.bluetooth`：AIDL `IMiuiHeadsetService` 的 Stub，`onTransact` 事务码 1–24 不变，新增 25 `checkIsThirdPartyHeadset`、26 `getThirdPartyBatteryState`、27 `ringFindForThirdPartyHeadset`、28 `getRingFindStateForThirdParty`；实现类 `BluetoothHeadsetService$HeadsetBinder`，AIDL 方法名没有混淆 | 接口名混淆为 `ble.app.q`，Stub 为 `q$a` | 描述符字符串 `"com.android.bluetooth.ble.app.IMiuiHeadsetService"`（`attachInterface`）；在 `BluetoothHeadsetService.onBind` 的返回值上取实现类 | OS3 的 `ble.app.headset.BinderC6776v` / `.v` 已不存在，OppoPods 的这两个类名在 OS4 上找不到 |
+| 第三方接口调用方限制 | `HeadsetBinder` 的 25–28 号接口只认调用方包名 `com.milink.service`（`headset.p.h`），而且要求 `Settings.Secure THIRD_PARTY_HEADSET_ENABLE` 不为 0（默认 1） | — | — | 新增 |
+| 数据（milink） | `com.miui.headset.runtime.AncBatteryController.findActiveStrategy(BluetoothDevice)`：先判 AirPods，再判第三方，都不是就走 MiTWS；`ThirdPartyHeadsetStrategy`、`ProfileContext`、`AncBatteryController`、`HeadsetInfo`、`MxBluetoothManager.getInstanceForIsMiTWS` 都没混淆 | 否 | 类名可直接用；字符串 `"THIRD_PARTY_BATTERY_STATE_CHANGE"`、`"RING_FIND_STATE_CHANGE"` | OppoPods 用到的 `ProfileContext` / `AncBatteryController` 各方法签名在 OS4 上都还在 |
+| 融合设备中心设备列表 | `com.miui.circulate.api.protocol.bluetooth.BluetoothServiceClient`：`isCirculateDevice` / `getDeviceType` 的判断是 `isMiHeadset ‖ isAirPods ‖ isThirdPartDevice`，其中 `isThirdPartDevice` = `checkIsThirdPartyHeadset`（25 号）；`onDeviceFound` 生成 `CirculateServiceInfo(524288)` | 否 | 类名 | 第三方判断是新增的。走第三方路线时这一层不需要 Hook |
+| 流转入口 | `com.miui.circulate.api.protocol.headset.HeadsetServiceClient.circulateService(List, List, CirculateParam)` → `HeadsetClient.circulateStart/circulateEnd` | 否 | 类名 | 外部调用方没有追（阶段 4 再看） |
+| 焦点通知权限 | 见 6.4 | | | |
+
+[待验证] 第三方路线下，`com.xiaomi.bluetooth` 自己的连接弹窗 / 超级岛（`MiuiBluetoothNotification.showConnectedToast`）会不会出现。它影响 6.5 的"系统原生弹窗"选项。
 
 ## 6. 连接通知、超级岛与快捷面板
 
@@ -191,7 +221,7 @@ flowchart LR
   S --> D[耳机断开 → 停止前台服务，进程可被回收]
 ```
 
-- **增强模式**：由常驻的系统进程负责拉起 OpenRose。[待验证] MIUI 的"自启动"管控是否会拦截。
+- **增强模式**：由常驻的系统进程负责拉起 OpenRose。已实现并实测（12.5）：`com.android.bluetooth` 里的 Hook 发显式广播，附带蓝牙栈自己的 20 s 临时白名单，MIUI 的"自启动"管控没有拦截。
 - **普通安卓**：首次配对时建立 CompanionDeviceManager 关联，并调用 `startObservingDevicePresence`。关联过的应用可以从后台启动前台服务。在小米系统上没有装模块时，需要引导用户开启"自启动"。[待验证] 用经典蓝牙地址做 presence 检测是否可靠。
 - 耳机断开后停止前台服务。只有开启"流转"且需要接收其他设备请求时，才保持常驻。
 - 前台服务类型声明为 `connectedDevice`（Android 14+）。在 Android 13+ 上申请 `POST_NOTIFICATIONS`。
@@ -241,9 +271,19 @@ sequenceDiagram
 
 ### 6.4 权限
 
-第三方应用的焦点通知权限要经过小米审核，OpenRose 拿不到。增强模式下改为在 `com.android.systemui` 里放行 OpenRose 包名，[待验证] HyperOS 4 上具体的判断位置。没有装模块时，通知会自动降级为普通通知。
+第三方应用的焦点通知权限要经过小米审核，OpenRose 拿不到。没有装模块时，通知会自动降级为普通通知。
 
-**备选方案**：如果 SystemUI 的判断点难以 Hook，就由 `com.xiaomi.bluetooth` 代为调用 `notify`（[待验证] 它是否本身带有权限）。数据和 PendingIntent 仍由 OpenRose 提供。
+HyperOS 4 上的判断链（2026-12-01 反编译，未实测）：
+
+1. **SystemUI 插件鉴权**（`miui.systemui.plugin`，由 SystemUI 用单独的 ClassLoader 加载）：`miui.systemui.notification.focus.FocusNotificationController.fetchAuthResult`。模板通知（非自定义 RemoteViews）满足下面任一条件就放行：`persist.sys.feature.xms.switcher=true`（全局开关，测试机为空）；`NotificationSettingsManager.canPassXMSPermission(pkg)`（资源数组 `config_pass_xms_permission`）；国际版；`SignatureChecker.checkSignatures(pkg)`（与 SystemUI 同签名）。都不满足时，走 XMS 在线鉴权 `AuthManager.auth`。
+2. **用户开关**：`FocusNotifUtils.canShowFocus` 调 SystemUI 的 provider `canShowFocus`，最终读 `NotificationSettingsManager.getFocusState(prefs, pkg + "_focus")`（`com.miui.systemui.notification`，SystemUI 本体）。没有记录时视为允许。
+
+增强模式的做法：Hook `com.android.systemui.shared.plugins.PluginInstance$PluginFactory.createPluginContext`（after），拿到插件的 ClassLoader（HyperCeiler 用的是同一个点），再让插件里的 `canPassXMSPermission(String)` 只对 OpenRose 包名返回 true。特征：所在类同时有 `canShowFocus(Context,String)`、`isDynamicIslandLiveUpdateBlackList(String)`；方法签名 `(String)Z`。HyperCeiler 的 `FocusNotifLyric` 挂的是 `miui.systemui.notification.NotificationSettingsManager#canShowFocus`，这个类在 OS4 上属于插件，不在 SystemUI 本体里。
+
+另外两条路线：
+
+- **Live Update**：插件把 Android 16 的 promoted ongoing 通知（`PromotedNotificationParamUtils.isNotificationPromotedOngoing`，且包名不在 `isDynamicIslandLiveUpdateBlackList` 里）直接当作超级岛内容，不走上面的鉴权。[待验证] OpenRose 不装模块时，能否用这条路线显示超级岛，样式是否可控。
+- **代发**：由 `com.xiaomi.bluetooth` 代为调用 `notify`，它自己的连接超级岛就是这样发的（`MiuiBluetoothNotification` 写 `miui.focus.param` / `miui.focus.pics`）。OppoPods 的"模块内建超级岛"也是在这个进程里发。代价是通知归在系统蓝牙名下，违背 6.1 的约定，只作为兜底。
 
 ### 6.5 与型号伪装的互斥
 
@@ -341,13 +381,15 @@ sequenceDiagram
 | Windows 主动连接和释放音频依赖非公开路径 | Windows 在流转中先只做"释放方"，验证通过后再升级 |
 | HyperOS 更新导致 Hook 点失效 | 按特征定位，按版本维护特征表，失败时静默退出；通知和面板不依赖 Hook，照常可用 |
 | i5 的多设备 BLE 连接和被释放后的回连行为未知 | 阶段 2 / 4 实测，结果回写第 7 节 |
-| 焦点通知权限判断位置未知 | 准备 `com.xiaomi.bluetooth` 代发的备选方案；最坏情况降级为普通通知 |
+| 焦点通知权限 Hook 失效（插件的鉴权位置随 SystemUI 插件版本变化） | 判断链见 6.4；备选 Live Update 或由 `com.xiaomi.bluetooth` 代发；最坏情况降级为普通通知 |
 | 小米系统"自启动"管控拦截唤醒 | 增强模式由系统进程拉起；普通模式下引导用户授权 |
 | HyperOS 冻结只有前台服务的进程：服务启动 3 s 后 SmartPower 判为 idle，GreezeManager 冻结整个 uid，Rust 线程停住，通知不再更新（2026-12-01 实测） | 普通模式下首次使用引导用户把省电策略设为"无限制"（已实现，见 12.4；实测解除）；增强模式由 LSPosed 模块免冻结 [待验证]；保持 BLE 连接时系统是否自动免冻结 [待验证] |
 
 ## 12. 当前进展（2026-12-01）
 
 ### 12.1 阶段 0：NSH 技术验证
+
+下表引用的 `spikes/` 目录在 2026-12-01 阶段 5 开工后删除，代码可在提交 `23bf6dc` 中查看。
 
 | 项 | 结果 | 证据 / 剩余工作 |
 |---|---|---|
@@ -455,3 +497,24 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 - 快捷面板冷启动：见第 10 节第 5 项。
 
 未做 / 已知问题：通知没有操作按钮（「切换降噪」留到超级岛那一步）；App 图标仍是 NSH 默认图标；在场去重（重复"出现"不重连）只有日志证据，没有构造出重复事件实测；控制连接断开而音频仍在的"真断开"提示没有实测（构造不出），只按逻辑；音频链路按控制地址查，经典地址与 BLE 地址不同的型号会被当作"音频已断"而不提示；电脑的 BlueZ 仍会在耳机出盒时抢 LE（i5 是电脑上 Trusted 的已配对设备），第 3 项实测时在电脑上用脚本随时断开它。省电引导只在小米系统上出现，其他厂商（华为、OPPO 等）的后台管控未处理；小米系统的"自启动"开关没有引导（伴随设备拉起在实测中不受它影响）。
+
+### 12.5 阶段 5：HyperOS Hook（进行中）
+
+**逆向**（2026-12-01）：结果见 5.1 和 6.4。识别、电量先走第三方路线（`+XIAOMI` 上报），降噪伪装放到最后。
+
+**LSPosed 模块与唤醒**（2026-12-01）：
+
+- 模块并进 `android/rose-host`（libxposed API 102，`compileOnly`）。入口 `xposed/RoseModule`；`META-INF/xposed/` 下 `minApiVersion=102`，静态作用域为 5 节表里的 4 个包，目前只在 `com.android.bluetooth` 里装 Hook。所有 Hook 用 `ExceptionMode.PROTECTIVE`，装不上就记日志跳过。
+- **唤醒**（`xposed/BluetoothWake`）：Hook `AdapterService.handleProfileConnectionStateChange` 的返回之后。只看 HFP / A2DP，而且只看 App 发布过的地址。连上时显式广播给 `RoseWakeReceiver`（清单里声明，要求发送方持有 `BLUETOOTH_PRIVILEGED`），附带 `Util.getTempBroadcastBundle()`，这是蓝牙栈给自己广播用的前台服务临时白名单（蓝牙 App 持有 `START_FOREGROUND_SERVICES_FROM_BACKGROUND`）。断开时用 `FLAG_RECEIVER_REGISTERED_ONLY` 发，只送达正在运行的进程（`RoseHost` 运行时注册），App 再查音频链路，两个 profile 都断了才结束会话。
+- **地址白名单**：App 经 libxposed 的远端偏好发布，组 `wake`、键 `addresses`，内容是"地址 → 型号"表里的全部地址；只有新型号写入时才更新。LSPosed 在 App 的 uid 变为活跃时，调用 authority 为 `<applicationId>.XposedService` 的 provider 递交服务 binder。App 没用 `io.github.libxposed:service`，因为它含 record，nsh 打包不了（4.1）；改为自己的 `RoseXposedProvider`，直接调 `interface` aar 里的 `IXposedService.requestRemotePreferences` / `updateRemotePreferences`，diff 格式与 libxposed 的 `RemotePreferences` 相同。
+
+实机（Xiaomi 14 / HyperOS 4，模块启用，两个 spike 模块已卸载，整机重启后）：
+
+| 项 | 结果 |
+|---|---|
+| Hook 装入 | LSPosed 日志 `(com.android.bluetooth)[io.github.dohex.openrose,OpenRoseHook] audio link wake installed` |
+| 白名单发布 | App 启动时收到服务 binder；LSPosed 的 `modules_config.db` 里出现 `io.github.dohex.openrose / wake / addresses` |
+| Hook 单独唤醒 | 临时禁用 `RoseCompanionService`，杀掉进程，耳机入盒再出盒：21:36:17.392 `Start proc … for broadcast RoseWakeReceiver caller=com.android.bluetooth`，0.11 s 后发出通知，3 s 后电量到达；`RoseService` 前台运行，类型 `0x10`，没有前台服务启动被拒的记录。测完恢复组件 |
+| 与伴随设备同时存在 | 两路"出现"都到达 `RoseHost`（companion 21:33:16.348，Hook 21:33:16.957 / 17.045，A2DP 和 HFP 各一次），由 `present` 按地址去重；断开时 Hook 也各报一次 |
+
+之后每次进程启动（21:30:42、21:31:28、21:36:17）都收到了服务 binder。重启后第一次启动时，App 还是没有加日志的版本，那次有没有收到无法确认。
