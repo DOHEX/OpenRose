@@ -296,10 +296,10 @@ fn list_strings(option_lists: &Value, key: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for inner in option_lists.get(key).and_then(Value::as_array).into_iter().flatten() {
         for item in inner.as_array().into_iter().flatten() {
-            if let Some(s) = item.as_str() {
-                if !out.iter().any(|o| o == s) {
-                    out.push(s.to_owned());
-                }
+            if let Some(s) = item.as_str()
+                && !out.iter().any(|o| o == s)
+            {
+                out.push(s.to_owned());
             }
         }
     }

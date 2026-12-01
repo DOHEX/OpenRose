@@ -183,16 +183,16 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
     match t {
         // Touch key bindings: (slot id, action) pairs.
         0x01 => {
-            if v.is_empty() || v.len() % 2 != 0 {
+            if v.is_empty() || !v.len().is_multiple_of(2) {
                 out.push(malformed("touch bindings are not (id, action) pairs"));
                 return;
             }
             // Later pairs override earlier ones, as RoseLink's map does.
             let mut actions: Vec<(u8, u8)> = Vec::new();
-            for pair in v.chunks_exact(2) {
-                match actions.iter_mut().find(|(id, _)| *id == pair[0]) {
-                    Some(entry) => entry.1 = pair[1],
-                    None => actions.push((pair[0], pair[1])),
+            for &[id, action] in v.as_chunks::<2>().0 {
+                match actions.iter_mut().find(|(seen, _)| *seen == id) {
+                    Some(entry) => entry.1 = action,
+                    None => actions.push((id, action)),
                 }
             }
             let mut known: Vec<(TouchSlot, u8, u8)> = Vec::new();
@@ -343,15 +343,15 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
         },
         // 3C tap bindings: (slot, action) pairs; slots 02/03 left, 12/13 right.
         0x3c => {
-            if v.is_empty() || v.len() % 2 != 0 {
+            if v.is_empty() || !v.len().is_multiple_of(2) {
                 out.push(malformed("tap bindings are not (id, action) pairs"));
                 return;
             }
             let mut actions: Vec<(u8, u8)> = Vec::new();
-            for pair in v.chunks_exact(2) {
-                match actions.iter_mut().find(|(id, _)| *id == pair[0]) {
-                    Some(entry) => entry.1 = pair[1],
-                    None => actions.push((pair[0], pair[1])),
+            for &[id, action] in v.as_chunks::<2>().0 {
+                match actions.iter_mut().find(|(seen, _)| *seen == id) {
+                    Some(entry) => entry.1 = action,
+                    None => actions.push((id, action)),
                 }
             }
             actions.sort_by_key(|&(id, _)| id);
