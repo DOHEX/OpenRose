@@ -1,7 +1,7 @@
 # OpenRose app design
 
 The NSH app for ROSE / ROSESELSA headphones (`docs/architecture.md` §3.3, §4). One TSX app, extended by the nshm in
-`../nshm/openrose`, styled with `shadcn-nsh` (`github:aningdev/shadcn-nsh`) using its built-in **Apple** theme.
+`ext/openrose`, styled with `shadcn-nsh` (`github:aningdev/shadcn-nsh`) using its built-in **Apple** theme.
 
 ## Targets
 

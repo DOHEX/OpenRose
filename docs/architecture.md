@@ -63,8 +63,8 @@ openrose/
     rose-session/      会话引擎：发送队列、初始化序列、补查、状态仓库、能力判定
     rose-handoff/      流转：身份、配对、iroh 通信、仲裁状态机
     rose-platform/     BleTransport + AudioLink 的 bluez / winrt / apple 实现
-  nshm/openrose/       NSH 模块，把核心能力暴露给 TSX；Android 上同时提供 JNI 入口
   app/                 NSH TSX 界面（nsh.json、shadcn-nsh Apple 主题、页面、DESIGN.md）
+    ext/openrose/      NSH 模块，把核心能力暴露给 TSX；Android 上同时提供 JNI 入口
   android/             Java 组件库（aar）：前台服务、快捷面板 Activity、
                        CompanionDeviceService、BLE GATT 封装、LSPosed 模块
   fixtures/            从 rose_reverse 提取的报文、期望状态向量、validation.toml
@@ -386,7 +386,7 @@ NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编�
 - `rose-session`：单任务持有编解码器和链路；FIFO 发送，写完成后等 `write_gap_ms`；握手、缺字段每 1800 ms 补查（最多 4 轮）；写入后 1 s 内等回包，没有就补查一次再等 1 s，结果为 一致 / 不一致 / 未确认；设置命令不自动重发；固件门槛在编码前检查。测试使用模拟链路和暂停时钟，i5 的实机回包可以走到 `Loaded`。
 - `rose-platform`（Linux，btleplug）：`scan`、`connect`；移植了 BlueZ 的几个问题处理（重复 Connect 直到控制服务出现、首次写入 `NotConnected` 后重绑一次、断开两次）。
 - `openrose` 命令行：`scan`、`read`、`set`，支持 `--json`、`--log`。
-- NSH 桌面应用 `app/` + `nshm/openrose/`：设备列表、设备主页、更多设置、诊断四个页面，界面按 `ModelSpec` 能力生成；`static` 等级的能力显示"实验性"；写入显示等待中，再显示会话给出的结果。
+- NSH 桌面应用 `app/` + `app/ext/openrose/`：设备列表、设备主页、更多设置、诊断四个页面，界面按 `ModelSpec` 能力生成；`static` 等级的能力显示"实验性"；写入显示等待中，再显示会话给出的结果。
 
 实机情况（2026-11-30，i5 固件 125）：
 
@@ -413,7 +413,7 @@ F8 多点状态（2026-12-01 修复）：F8 解码器原来从不发出 `Event::
 
 - `RoseBle.java`：LE 扫描、已配对列表、GATT 连接 / 服务发现 / CCCD / 写入；静态方法返回 `null` 或失败原因，结果经 native 回调 `onScan`/`onReady`/`onWritten`/`onNotify`/`onClosed` 交给 Rust。`RoseInitProvider` 在进程启动时把 Context 交给 Rust（`RoseNative.init`），只有服务、没有 NshView 时后端也可用。
 - `rose-platform` Android 后端（`android.rs`，`jni` 0.21）：与 Linux 相同的 `scan`/`connect`/`Handle`；连接每次 20 s 超时、最多 3 次；写入等 `onWritten`，5 s 超时。
-- `nshm/openrose`：scan / connect 前申请附近设备权限。
+- `app/ext/openrose`：scan / connect 前申请附近设备权限。
 
 实机（2026-12-01，Xiaomi 14 / HyperOS 4，i5 固件 125）：读取与 Linux 一致；写入降噪 关闭 → 降噪（档位 5）两次均显示"设备已报告新值"，用户耳听确认关闭生效。
 

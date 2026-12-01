@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 
 use crate::names::{Cap, ValidationLevel};
 
-const SOURCE: &str = include_str!("../../../fixtures/validation.toml");
+const SOURCE: &str = include_str!("../../../../fixtures/validation.toml");
 
 type Table = BTreeMap<String, BTreeMap<Cap, ValidationLevel>>;
 

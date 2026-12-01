@@ -4,7 +4,7 @@
     {
       "name": "openrose",
       "version": "0.1.0",
-      "path": "../nshm/openrose",
+      "path": "ext/openrose",
       "module": "openrose"
     },
     {

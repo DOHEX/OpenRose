@@ -34,7 +34,7 @@
   },
   "dependencies": {
     "openrose": {
-      "path": "../nshm/openrose"
+      "path": "ext/openrose"
     },
     "shadcn-nsh": {
       "github": "aningdev/shadcn-nsh",
