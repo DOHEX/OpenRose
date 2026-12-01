@@ -22,6 +22,9 @@ Window: 460 × 800 default, 340 × 480 minimum. Nothing scrolls horizontally.
 - **Everything is driven by the model**, never by a model id: a control exists when `ModelView.capabilities` has it,
   its options are `ModelView`'s lists. The audio-mode / multipoint coupling notice follows
   `ModelView.audioMultipointCoupled` (`rose/model.ts`, `audioMultipointCoupled`).
+- **Background running (Android, HyperOS).** Where the battery saver freezes the app (`Snapshot.batteryRestricted`),
+  the home leads with a guide to the app's battery settings (dismissable for good), and the 通知 card keeps a
+  后台运行 row with the current state. Both follow what the system reports when the user returns.
 - **State has one owner.** The session lives in Rust. The UI mirrors it (`rose/store.ts`) and owns only the write in
   flight per capability. A control shows the value the device *reported*, never the value just written.
 - **Honesty about writes.** A write is pending, then one of: confirmed (the device reported the value), mismatch (it

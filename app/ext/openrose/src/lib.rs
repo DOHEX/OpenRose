@@ -6,11 +6,11 @@
 //! `openrose` and listens to three feeds that Rust pushes (`Rose.onState`,
 //! `Rose.onScan`, `Rose.onLog`: no polling), reading the current value with
 //! `snapshot`, `scanResults` and `log`. Changes are asked for through `scan`, `connect`, `disconnect`, `send`,
-//! `refresh` and `setCompanion`.
+//! `refresh`, `setCompanion` and `openBatterySettings`.
 //!
 //! The calls run on the hub's own runtime (see `hub`), so a session started from one
 //! screen outlives it. On Android, `android` connects the hub to the Java host: the
-//! foreground service, the notifications and the companion association.
+//! foreground service, the notifications, the companion association and the battery saver.
 
 #[cfg(target_os = "android")]
 mod android;
@@ -53,7 +53,7 @@ pub struct Rose;
 impl Rose {
     /// The version of this module's API; it grows when members are added.
     pub fn api_version() -> u32 {
-        1
+        2
     }
 
     /// What the registry says about a model: capabilities, options and verification levels.
@@ -180,6 +180,20 @@ impl Rose {
         {
             let _ = (address, on);
             Err("connection notifications are an Android feature".to_owned())
+        }
+    }
+
+    /// Opens the system's battery settings of this app, where the user lets it run in the
+    /// background (`state().batteryRestricted` follows when they come back). Rejects where
+    /// the platform has none.
+    pub fn open_battery_settings() -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        {
+            android::open_battery_settings()
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            Err("battery settings are an Android feature".to_owned())
         }
     }
 }

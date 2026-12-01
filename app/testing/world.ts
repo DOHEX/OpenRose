@@ -81,9 +81,12 @@ export interface World {
     refresh: Cap[][];
     send: CommandArg[];
     companion: boolean[];
+    batterySettings: number;
   };
   /** What the system answers a companion request with: the association it ends up with. */
   companionAnswer: (on: boolean) => boolean;
+  /** What the user picks in the battery settings: whether the battery saver still restricts the app afterwards. */
+  batterySettingsAnswer: () => boolean;
   /** Sends that wait for the test to answer them. */
   pendingSends: PendingSend[];
   /** Replaces the snapshot, with a higher revision. */
@@ -97,8 +100,9 @@ export function createWorld(): World {
     log: { rev: 1, total: 0, lines: [] },
     found: [i5Device, strangerDevice],
     connectTo: { link: "connected", address: I5_ADDRESS, modelKey: "EARFREE_I5", phase: "loaded", values: i5Values },
-    calls: { scan: 0, connect: [], disconnect: 0, refresh: [], send: [], companion: [] },
+    calls: { scan: 0, connect: [], disconnect: 0, refresh: [], send: [], companion: [], batterySettings: 0 },
     companionAnswer: (on) => on,
+    batterySettingsAnswer: () => false,
     pendingSends: [],
     update(over) {
       world.snapshot = { ...world.snapshot, ...over, rev: world.snapshot.rev + 1 };
@@ -140,6 +144,10 @@ export function stubs(world: World) {
       "Rose.setCompanion": async (on: boolean) => {
         world.calls.companion.push(on);
         world.update({ companion: world.companionAnswer(on) });
+      },
+      "Rose.openBatterySettings": async () => {
+        world.calls.batterySettings++;
+        world.update({ batteryRestricted: world.batterySettingsAnswer() });
       },
       "Rose.send": (command: CommandArg) =>
         new Promise<WriteReport>((resolve) => {

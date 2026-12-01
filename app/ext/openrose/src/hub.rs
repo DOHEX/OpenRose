@@ -51,6 +51,9 @@ struct Inner {
     /// Addresses whose connection notification is on (Android: a companion association);
     /// `None` where the platform has none.
     companions: Option<Vec<String>>,
+    /// Whether the battery saver may freeze the app in the background (see
+    /// `Snapshot::battery_restricted`); `None` where the system does not.
+    battery_restricted: Option<bool>,
 }
 
 pub(crate) struct Hub {
@@ -134,6 +137,7 @@ static HUB: LazyLock<Hub> = LazyLock::new(|| {
         log_rev: 0,
         log: VecDeque::new(),
         companions: None,
+        battery_restricted: None,
     };
     Hub {
         runtime,
@@ -206,6 +210,14 @@ impl Hub {
     pub(crate) fn set_companions(&self, addresses: Vec<String>) {
         let mut inner = self.lock();
         inner.companions = Some(addresses);
+        self.publish_snapshot(&mut inner);
+    }
+
+    /// Whether the battery saver may freeze the app; the platform host reports it.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn set_battery_restricted(&self, restricted: bool) {
+        let mut inner = self.lock();
+        inner.battery_restricted = Some(restricted);
         self.publish_snapshot(&mut inner);
     }
 
@@ -472,6 +484,7 @@ fn compose_snapshot(inner: &Inner, rev: u32) -> Snapshot {
         }
         _ => None,
     };
+    snapshot.battery_restricted = inner.battery_restricted;
     snapshot
 }
 

@@ -119,7 +119,7 @@ export function createPreviewRose(): typeof real {
   let values: ValuesView = {};
 
   const stub = {
-    apiVersion: () => 1,
+    apiVersion: () => 2,
     model: (key: string) => real.model(key),
     snapshot: () => snapshot,
     scanResults: () => scan,
@@ -166,6 +166,7 @@ export function createPreviewRose(): typeof real {
       setSnapshot({ link: "idle", address: null, modelKey: null, phase: null, values: {}, pending: [] });
     },
     refresh: async () => {},
+    openBatterySettings: () => setSnapshot({ batteryRestricted: false }),
     send: async (command: CommandArg) => {
       const cap = capOf(command);
       addLog("tx", hex(10));

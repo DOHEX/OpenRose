@@ -375,6 +375,55 @@ test("the connection notification switch shows only where the platform has one, 
   expect(app.accessibility("id:companion")?.checked).toBe("false");
 });
 
+test("where the battery saver freezes the app, the home guides the user to its battery settings until it is lifted", async () => {
+  // Desktop: no battery state, so neither the guide nor the row shows.
+  const desktop = await connected();
+  expect(desktop.app.shows("id:background-guide")).toBe(false);
+  expect(desktop.app.shows("id:background")).toBe(false);
+
+  const world = createWorld();
+  world.connectTo = { ...world.connectTo, batteryRestricted: true };
+  const { app } = await connected(world);
+  await app.waitFor("id:background-guide");
+  expect(app.shows("id:background-settings")).toBe(true);
+  // The user leaves the settings with the restriction still on: the guide stays.
+  world.batterySettingsAnswer = () => true;
+  await app.press("id:background-open");
+  expect(await until(() => world.calls.batterySettings === 1)).toBe(true);
+  expect(app.shows("id:background-guide")).toBe(true);
+  // Then sets it to no restrictions, from the card: the guide and the button go, the row says so.
+  world.batterySettingsAnswer = () => false;
+  await app.press("id:background-settings");
+  await app.waitUntil(() => !app.shows("id:background-guide"));
+  expect(world.calls.batterySettings).toBe(2);
+  expect(app.shows("id:background-settings")).toBe(false);
+  expect(app.shows("text:省电策略为无限制，通知会持续更新")).toBe(true);
+});
+
+test("the battery guide, once dismissed, stays away while the card keeps the setting", async () => {
+  const world = createWorld();
+  world.connectTo = { ...world.connectTo, batteryRestricted: true };
+  const { app } = await connected(world);
+  await app.waitFor("id:background-guide");
+  await app.press("id:background-dismiss");
+  await app.waitUntil(() => !app.shows("id:background-guide"));
+  expect(app.storage().batteryGuideDismissed).toBe("1");
+
+  const again = createWorld();
+  again.connectTo = { ...again.connectTo, batteryRestricted: true };
+  const reopened = await open("./App.tsx", {
+    modules: stubs(again),
+    platform: "linux",
+    width: 460,
+    height: 800,
+    storage: { batteryGuideDismissed: "1" },
+  });
+  await reopened.waitFor("text:EarFeel-i5");
+  await reopened.press("id:device-" + I5_ADDRESS);
+  await reopened.waitFor("id:background-settings");
+  expect(reopened.shows("id:background-guide")).toBe(false);
+});
+
 async function panel(world: World) {
   return open("./App.tsx", {
     modules: stubs(world),

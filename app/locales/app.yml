@@ -72,6 +72,33 @@ _version: 2
 "notify.connectionHint":
   zh-CN: "耳机连上手机时显示电量，App 没有打开也会显示"
   en: "Shows the battery when the headphones connect, even with the app closed"
+"notify.background":
+  zh-CN: "后台运行"
+  en: "Background"
+"notify.backgroundRestricted":
+  zh-CN: "受省电策略限制，App 不在前台时通知会停止更新"
+  en: "Limited by the battery saver: the notification stops updating when the app is closed"
+"notify.backgroundFree":
+  zh-CN: "省电策略为无限制，通知会持续更新"
+  en: "No battery restrictions: the notification keeps updating"
+"notify.backgroundOpen":
+  zh-CN: "设置"
+  en: "Settings"
+"notify.backgroundOpenLabel":
+  zh-CN: "打开省电策略设置"
+  en: "Open battery settings"
+"background.title":
+  zh-CN: "让 OpenRose 在后台运行"
+  en: "Let OpenRose run in the background"
+"background.body":
+  zh-CN: "系统会在 OpenRose 退到后台几秒后将其冻结，通知里的电量随之停止更新。请在打开的页面中把省电策略设为“无限制”。"
+  en: "The system freezes OpenRose a few seconds after it leaves the screen, and the battery in its notification stops updating. On the page that opens, set the battery saver to “No restrictions”."
+"background.open":
+  zh-CN: "去设置"
+  en: "Open settings"
+"background.dismiss":
+  zh-CN: "不再提示"
+  en: "Don't show again"
 "menu.device":
   zh-CN: "设备菜单"
   en: "Device menu"

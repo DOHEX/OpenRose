@@ -5,8 +5,9 @@
 //! snapshot of the hub goes to `RoseHost.onSnapshot`, which starts and stops the
 //! foreground service and draws the notifications. The other way round, the service
 //! connects a remembered device (`nativeConnect`) and the host reports the companion
-//! associations (`nativeSetCompanions`). Java's methods are called on the object, never
-//! looked up by class name, so Rust threads need no class loader.
+//! associations (`nativeSetCompanions`) and the battery saver (`nativeSetBatteryRestricted`).
+//! Java's methods are called on the object, never looked up by class name, so Rust threads
+//! need no class loader.
 
 use std::sync::OnceLock;
 
@@ -27,6 +28,7 @@ static HOST: OnceLock<Host> = OnceLock::new();
 const ON_SNAPSHOT: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;)V";
 const SET_COMPANION: &str =
     "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;";
+const OPEN_BATTERY_SETTINGS: &str = "()Ljava/lang/String;";
 
 /// Runs `f` with this thread attached to the VM (kept attached: hub and engine threads
 /// live as long as the process) inside a local frame. A Java exception is cleared and
@@ -210,6 +212,17 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeSetC
     }
 }
 
+/// `RoseHost.nativeSetBatteryRestricted(boolean)`: whether the battery saver may freeze the
+/// app, when the host starts and each time an activity comes to the front.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeSetBatteryRestricted(
+    _env: JNIEnv,
+    _class: JClass,
+    restricted: jni::sys::jboolean,
+) {
+    hub().set_battery_restricted(restricted != 0);
+}
+
 /// Asks `RoseHost.setCompanion` to associate with the device or to drop the association.
 pub(crate) fn set_companion(
     address: &str,
@@ -233,6 +246,21 @@ pub(crate) fn set_companion(
                     JValue::Bool(on.into()),
                 ],
             )?
+            .l()?;
+        if answer.is_null() {
+            Ok(None)
+        } else {
+            Ok(Some(env.get_string(&JString::from(answer))?.into()))
+        }
+    })?;
+    refused.map_or(Ok(()), Err)
+}
+
+/// Asks `RoseHost.openBatterySettings` to show the app's battery settings.
+pub(crate) fn open_battery_settings() -> Result<(), String> {
+    let refused = with_host(|env, host| {
+        let answer = env
+            .call_method(host, "openBatterySettings", OPEN_BATTERY_SETTINGS, &[])?
             .l()?;
         if answer.is_null() {
             Ok(None)

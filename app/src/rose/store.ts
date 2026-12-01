@@ -198,3 +198,18 @@ export async function setCompanion(on: boolean): Promise<string | null> {
     await resync();
   }
 }
+
+/**
+ * Opens the app's battery settings (Android), where the user lets it run in the background; `state().batteryRestricted`
+ * follows when they come back. Resolves with why it could not, or null.
+ */
+export async function openBatterySettings(): Promise<string | null> {
+  try {
+    await Rose.openBatterySettings();
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  } finally {
+    await resync();
+  }
+}

@@ -420,6 +420,10 @@ pub struct Snapshot {
     /// Whether the device's connection notification is on (Android: the app is its
     /// companion); absent where the platform has none, or with no device.
     pub companion: Option<bool>,
+    /// Whether the system's battery saver may freeze the app in the background, so that the
+    /// connection notification stops updating (HyperOS: any 省电策略 but 无限制). Absent where
+    /// the system leaves an app with a foreground service running.
+    pub battery_restricted: Option<bool>,
 }
 
 impl Snapshot {
@@ -441,6 +445,7 @@ impl Snapshot {
             values: ValuesView::default(),
             pending: Vec::new(),
             companion: None,
+            battery_restricted: None,
         }
     }
 
@@ -461,6 +466,7 @@ impl Snapshot {
             phase: Some(state.phase.into()),
             values: ValuesView::from(&state.values),
             companion: None,
+            battery_restricted: None,
             pending: state.pending.iter().map(|c| (*c).into()).collect(),
         }
     }

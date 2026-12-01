@@ -343,7 +343,7 @@ sequenceDiagram
 | i5 的多设备 BLE 连接和被释放后的回连行为未知 | 阶段 2 / 4 实测，结果回写第 7 节 |
 | 焦点通知权限判断位置未知 | 准备 `com.xiaomi.bluetooth` 代发的备选方案；最坏情况降级为普通通知 |
 | 小米系统"自启动"管控拦截唤醒 | 增强模式由系统进程拉起；普通模式下引导用户授权 |
-| HyperOS 冻结只有前台服务的进程：服务启动 3 s 后 SmartPower 判为 idle，GreezeManager 冻结整个 uid，Rust 线程停住，通知不再更新（2026-12-01 实测） | 普通模式下首次使用引导用户把省电策略设为"无限制"（实测解除）；增强模式由 LSPosed 模块免冻结 [待验证]；保持 BLE 连接时系统是否自动免冻结 [待验证] |
+| HyperOS 冻结只有前台服务的进程：服务启动 3 s 后 SmartPower 判为 idle，GreezeManager 冻结整个 uid，Rust 线程停住，通知不再更新（2026-12-01 实测） | 普通模式下首次使用引导用户把省电策略设为"无限制"（已实现，见 12.4；实测解除）；增强模式由 LSPosed 模块免冻结 [待验证]；保持 BLE 连接时系统是否自动免冻结 [待验证] |
 
 ## 12. 当前进展（2026-12-01）
 
@@ -439,4 +439,13 @@ F8 多点状态（2026-12-01 修复）：F8 解码器原来从不发出 `Event::
 
 Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试在本机 BlueZ 上扫描、连接、`加载完成`（左 86% / 右 88%）、断开，8.8 s。
 
-未做 / 已知问题：通知没有操作按钮（「切换降噪」留到超级岛那一步）；通知文字跟随系统语言，不跟随 App 内语言设置；App 图标仍是 NSH 默认图标；耳机正常入盒也会留一条"连接已断开"提示；在场去重（重复"出现"不重连）只有日志证据，没有构造出重复事件实测；电脑的 BlueZ 仍会在耳机出盒时抢 LE（i5 是电脑上 Trusted 的已配对设备），第 3 项实测时在电脑上用脚本随时断开它。
+**首次使用引导：省电策略**（2026-12-01）
+
+- **判断**：HyperOS 的"省电策略：无限制"就是把 App 加进 deviceidle 的用户白名单（`dumpsys deviceidle whitelist` 出现 `user,<包名>`），所以用公开的 `PowerManager.isIgnoringBatteryOptimizations` 判断。伴随设备关联（`REQUEST_COMPANION_RUN_IN_BACKGROUND`）在 HyperOS 上**不会**把 App 加进白名单（关联存在时实测不在名单里）。只在 `Build.MANUFACTURER` 为 Xiaomi 时判断，其他系统前台服务不会被冻结，快照里没有这个字段。
+- **打开设置**：标准的 `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`（`package:` URI，需声明 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`）在 HyperOS 上由安全中心的 `PowerDetailActivity`（优先级 999）接管，直接打开本 App 的省电策略页；普通安卓上是系统的"停止优化"确认框。无人处理时改开电池优化列表。
+- **数据流**：`RoseHost` 在进程启动时和每个 Activity 回到前台时检测，结果有变化才经 `nativeSetBatteryRestricted` 交给 hub，进入 `Snapshot.batteryRestricted`，用户从设置页返回后 App 立刻更新。TSX 调 `Rose.openBatterySettings()`（API 版本 2）。
+- **界面**：受限时设备主页顶部显示引导（"去设置" / "不再提示"，后者存在 `Storage` 的 `batteryGuideDismissed`）；"通知"卡片里常驻"后台运行"一行，显示当前状态，受限时带"设置"按钮。
+
+实机（同上设备）：主页显示引导，点"去设置"打开 OpenRose 的省电策略页，用户选"无限制"后返回，引导消失，卡片显示"省电策略为无限制"，`deviceidle` 用户白名单里出现 `io.github.dohex.openrose`。连着 i5 回到桌面 20 s：GreezeManager 先触发 `triggerQuickFreezeMode … reason = quit`，随后 `updateFreezeOp: uid=10481 discarding … NO_RESTRICT_APP`，没有冻结；进程状态 `S`，前台服务仍在。
+
+未做 / 已知问题：通知没有操作按钮（「切换降噪」留到超级岛那一步）；通知文字跟随系统语言，不跟随 App 内语言设置；App 图标仍是 NSH 默认图标；耳机正常入盒也会留一条"连接已断开"提示；在场去重（重复"出现"不重连）只有日志证据，没有构造出重复事件实测；电脑的 BlueZ 仍会在耳机出盒时抢 LE（i5 是电脑上 Trusted 的已配对设备），第 3 项实测时在电脑上用脚本随时断开它。省电引导只在小米系统上出现，其他厂商（华为、OPPO 等）的后台管控未处理；小米系统的"自启动"开关没有引导（伴随设备拉起在实测中不受它影响）。

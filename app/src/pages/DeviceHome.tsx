@@ -1,6 +1,7 @@
 import { Text } from "nsh";
 import { t } from "nsh/i18n";
 import { Alert, AlertDescription, AlertTitle, Button } from "shadcn-nsh";
+import { BackgroundGuide } from "../components/BackgroundGuide";
 import { BatteryCard } from "../components/BatteryCard";
 import { ConnectionControl } from "../components/ConnectionControl";
 import { EqControl } from "../components/EqControl";
@@ -50,6 +51,7 @@ export function DeviceHome() {
           </AlertDescription>
         </Alert>
       </If>
+      <BackgroundGuide />
       <BatteryCard />
       <NoiseControl />
       <EqControl />

@@ -11,16 +11,20 @@ import android.companion.AssociationRequest;
 import android.companion.BluetoothDeviceFilter;
 import android.companion.CompanionDeviceManager;
 import android.companion.ObservingDevicePresenceRequest;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.net.MacAddress;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -39,7 +43,9 @@ import java.util.Set;
  *
  * <p>It also owns what Android keeps between processes: the model of each device that
  * connected (to connect it again with no scan when {@link RoseCompanionService} says it
- * appeared), and the companion associations.
+ * appeared), and the companion associations. And it tells the hub whether the battery saver
+ * may freeze the app (docs/architecture.md 11), each time an activity comes to the front,
+ * so the answer is current when the user comes back from the battery settings.
  */
 public final class RoseHost {
     static final String TAG = "OpenRose";
@@ -81,6 +87,8 @@ public final class RoseHost {
     private long updated;
     /** An update waits for {@link #MIN_UPDATE_MS} to pass. */
     private boolean updateQueued;
+    /** What {@link #reportBattery} last told the hub; null before it did. Main thread only. */
+    private Boolean batteryRestricted;
 
     private RoseHost(Context app) {
         this.app = app;
@@ -105,6 +113,7 @@ public final class RoseHost {
         instance = new RoseHost(app);
         nativeStart(instance);
         instance.reportCompanions();
+        instance.reportBattery();
     }
 
     static RoseHost get() {
@@ -411,6 +420,57 @@ public final class RoseHost {
         nativeSetCompanions(addresses.toArray(new String[0]));
     }
 
+    // ------------------------------------------------------- battery saver
+
+    /**
+     * Tells the hub whether the battery saver may freeze the app, when that changed. Only on
+     * HyperOS / MIUI: their battery saver freezes the whole uid 3 s after only a foreground
+     * service is left, unless the app's 省电策略 is 无限制, which puts it on the idle
+     * allowlist. Elsewhere a foreground service keeps running, and the hub hears nothing.
+     */
+    private void reportBattery() {
+        if (!freezesBackground()) return;
+        PowerManager power = app.getSystemService(PowerManager.class);
+        if (power == null) return;
+        boolean restricted = !power.isIgnoringBatteryOptimizations(app.getPackageName());
+        if (batteryRestricted != null && batteryRestricted == restricted) return;
+        batteryRestricted = restricted;
+        nativeSetBatteryRestricted(restricted);
+    }
+
+    private static boolean freezesBackground() {
+        return Build.MANUFACTURER.equalsIgnoreCase("Xiaomi");
+    }
+
+    /**
+     * Opens this app's battery settings, from Rust: HyperOS answers the standard request with
+     * the app's 省电策略 page; stock Android asks to stop optimizing it. Returns null or why it
+     * cannot.
+     */
+    String openBatterySettings() {
+        Intent request = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + app.getPackageName()));
+        Intent list = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+        main.post(() -> {
+            Activity activity = resumed;
+            Context from = activity != null ? activity : app;
+            if (activity == null) {
+                request.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                list.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            try {
+                from.startActivity(request);
+            } catch (ActivityNotFoundException e) {
+                try {
+                    from.startActivity(list);
+                } catch (ActivityNotFoundException again) {
+                    Log.w(TAG, "no battery settings", again);
+                }
+            }
+        });
+        return null;
+    }
+
     private static boolean same(AssociationInfo info, String address) {
         MacAddress mac = info.getDeviceMacAddress();
         return mac != null && mac.toString().equalsIgnoreCase(address);
@@ -422,7 +482,10 @@ public final class RoseHost {
 
     /** Follows the activity in front. */
     private final class Front implements Application.ActivityLifecycleCallbacks {
-        @Override public void onActivityResumed(Activity a) { resumed = a; }
+        @Override public void onActivityResumed(Activity a) {
+            resumed = a;
+            reportBattery();
+        }
         @Override public void onActivityPaused(Activity a) { if (resumed == a) resumed = null; }
         @Override public void onActivityCreated(Activity a, Bundle b) {}
         @Override public void onActivityStarted(Activity a) {}
@@ -440,4 +503,6 @@ public final class RoseHost {
     private static native void nativeDisconnect();
 
     private static native void nativeSetCompanions(String[] addresses);
+
+    private static native void nativeSetBatteryRestricted(boolean restricted);
 }
