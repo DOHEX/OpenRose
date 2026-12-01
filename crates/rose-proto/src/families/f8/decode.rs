@@ -23,7 +23,16 @@ pub(super) fn decode(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Vec<Eve
     if raw.len() < 6 {
         return vec![malformed(raw, "no notification type byte")];
     }
-    vec![dispatch(model, handler, raw)]
+    let event = dispatch(model, handler, raw);
+    // RoseLink `useAudioModeNotMulDeviceMode`: the multipoint switch shows
+    // `audioMode == audioModeIsMulDeviceValue`, which F8 configs leave at its
+    // default 7 (`DeviceMulDevicePanelItemWidgetModel._checkValueIsOn`).
+    if model.audio_multipoint_coupled
+        && let Event::AudioMode(app) = event
+    {
+        return vec![event, Event::Multipoint(app == 7)];
+    }
+    vec![event]
 }
 
 fn malformed(raw: &[u8], reason: &'static str) -> Event {

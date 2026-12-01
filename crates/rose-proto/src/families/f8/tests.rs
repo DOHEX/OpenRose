@@ -143,6 +143,7 @@ static CERAMICS_X: ModelSpec = ModelSpec {
     audio_modes: AUDIO,
     touch_slots: SLOTS_4,
     touch_actions: ACTIONS_8,
+    audio_multipoint_coupled: true,
     ..BASE
 };
 static CERAMICS_X_7034: ModelSpec = ModelSpec {
@@ -180,6 +181,7 @@ static EXPLORER: ModelSpec = ModelSpec {
     audio_modes: AUDIO,
     touch_slots: SLOTS_4,
     touch_actions: ACTIONS_8,
+    audio_multipoint_coupled: true,
     ..BASE
 };
 /// An EXPLORER spec that (wrongly) offers capabilities F8 has no wire format for.
@@ -933,15 +935,19 @@ fn language_and_prompt_volume() {
 }
 
 #[test]
-fn audio_mode_wire_0_1_2_is_app_7_1_0() {
-    for model in [&CERAMICS_X, &EXPLORER] {
-        assert_eq!(feed_one(model, &rx(tag::AUDIO_MODE, &[0x00])), Event::AudioMode(7));
-        assert_eq!(feed_one(model, &rx(tag::AUDIO_MODE, &[0x01])), Event::AudioMode(1));
-        assert_eq!(feed_one(model, &rx(tag::AUDIO_MODE, &[0x02])), Event::AudioMode(0));
-        // 03 is LHDC on the wire; no F8 model lists it.
+fn audio_mode_wire_0_1_2_is_app_7_1_0_and_carries_multipoint() {
+    for model in [&CERAMICS_X, &CERAMICS_X_7034, &EXPLORER] {
+        let audio = |wire: u8| feed(model, &rx(tag::AUDIO_MODE, &[wire]));
+        assert_eq!(audio(0x00), [Event::AudioMode(7), Event::Multipoint(true)]);
+        assert_eq!(audio(0x01), [Event::AudioMode(1), Event::Multipoint(false)]);
+        assert_eq!(audio(0x02), [Event::AudioMode(0), Event::Multipoint(false)]);
+        // 03 is LHDC on the wire; no F8 model lists it, and it says nothing about multipoint.
         let lhdc = rx(tag::AUDIO_MODE, &[0x03]);
         assert_eq!(feed_one(model, &lhdc), unknown(&lhdc));
     }
+    // Without the coupling flag the audio byte reports the audio mode only.
+    static UNCOUPLED: ModelSpec = ModelSpec { audio_multipoint_coupled: false, ..CERAMICS_X };
+    assert_eq!(feed_one(&UNCOUPLED, &rx(tag::AUDIO_MODE, &[0x00])), Event::AudioMode(7));
 }
 
 #[test]
@@ -1074,26 +1080,14 @@ fn eq_round_trip_for_every_listed_preset() {
 
 #[test]
 fn audio_mode_and_multipoint_round_trip() {
+    let read_back = |command| feed(&CERAMICS_X, &rx(tag::AUDIO_MODE, &[value_byte(&enc(&CERAMICS_X, command))]));
     for option in AUDIO {
-        let set = enc(&CERAMICS_X, Command::SetAudioMode(option.value));
-        assert_eq!(
-            feed_one(&CERAMICS_X, &rx(tag::AUDIO_MODE, &[value_byte(&set)])),
-            Event::AudioMode(option.value),
-            "{}",
-            option.name
-        );
+        let events = read_back(Command::SetAudioMode(option.value));
+        assert_eq!(events[0], Event::AudioMode(option.value), "{}", option.name);
     }
-    // Multipoint on reads back as audio mode 7; off as AAC/SBC (0).
-    let on = enc(&CERAMICS_X, Command::SetMultipoint(true));
-    assert_eq!(
-        feed_one(&CERAMICS_X, &rx(tag::AUDIO_MODE, &[value_byte(&on)])),
-        Event::AudioMode(7)
-    );
-    let off = enc(&CERAMICS_X, Command::SetMultipoint(false));
-    assert_eq!(
-        feed_one(&CERAMICS_X, &rx(tag::AUDIO_MODE, &[value_byte(&off)])),
-        Event::AudioMode(0)
-    );
+    // Multipoint on reads back as audio mode 7 with multipoint on; off as AAC/SBC (0) with multipoint off.
+    assert_eq!(read_back(Command::SetMultipoint(true)), [Event::AudioMode(7), Event::Multipoint(true)]);
+    assert_eq!(read_back(Command::SetMultipoint(false)), [Event::AudioMode(0), Event::Multipoint(false)]);
 }
 
 #[test]

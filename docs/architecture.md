@@ -395,4 +395,4 @@ NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编�
 | i5 音频模式与多点耦合由应用推断 | `ModelSpec::audio_multipoint_coupled`，即 RoseLink `useAudioModeNotMulDeviceMode`。Blutter 配置里显式传 `true` 的 9 个型号：EARFREE_I5、EARFREE_I3、SPORTFREE、OPENLINK、OPENFUN、OPENFREE、CERAMICS_X、CERAMICS_X_7034、EXPLORER（构造函数默认 `false`）。研究 JSON 没有控件参数，所以清单写在 xtask 里并注明证据。应用只在同时有音频模式和多点两项时显示联动提示，文案不再写死 LDAC / AAC |
 | btleplug 在本机 BlueZ 下读不到 RSSI | 原因：BlueZ 停止扫描时会清掉 `Device1.RSSI`，而扫描结果是在 `stop_scan` 之后读的。现在先读设备列表再停止扫描 |
 
-新发现（未处理）：F8 解码器从不发出 `Event::Multipoint`，但 CERAMICS_X、CERAMICS_X_7034、EXPLORER 都有 `Capability::Multipoint`。这三款的多点状态应等于音频模式为 7（RoseLink `_checkValueIsOn`：`audioMode == audioModeIsMulDeviceValue`，默认 7），现在会一直显示"未回报"，补查也会用满 4 轮。没有实机数据。
+F8 多点状态（2026-12-01 修复）：F8 解码器原来从不发出 `Event::Multipoint`，CERAMICS_X、CERAMICS_X_7034、EXPLORER 的多点开关一直显示"未回报"，补查用满 4 轮。现在对 `audio_multipoint_coupled` 的型号，音频模式回包同时给出多点状态：音频模式为 7 即开启，其他即关闭（RoseLink `_checkValueIsOn`：`audioMode == audioModeIsMulDeviceValue`，F8 配置用默认值 7）。没有实机数据，验证等级仍为 `static`。
