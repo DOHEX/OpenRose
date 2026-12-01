@@ -1,6 +1,6 @@
 {
   "name": "OpenRose",
-  "id": "org.openrose.app",
+  "id": "io.github.dohex.openrose",
   "version": "0.1.0",
   "build": 1,
   "theme": "theme.json",
@@ -14,5 +14,9 @@
     "openrose": {
       "path": "../nshm/openrose"
     }
+  },
+  "android": {
+    "targetSdk": 37,
+    "libraries": ["../android/rose-host/build/outputs/aar/rose-host-release.aar"]
   }
 }

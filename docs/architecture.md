@@ -344,7 +344,7 @@ sequenceDiagram
 | 小米系统"自启动"管控拦截唤醒 | 增强模式由系统进程拉起；普通模式下引导用户授权 |
 | HyperOS 冻结只有前台服务的进程：服务启动 3 s 后 SmartPower 判为 idle，GreezeManager 冻结整个 uid，Rust 线程停住，通知不再更新（2026-12-01 实测） | 普通模式下首次使用引导用户把省电策略设为"无限制"（实测解除）；增强模式由 LSPosed 模块免冻结 [待验证]；保持 BLE 连接时系统是否自动免冻结 [待验证] |
 
-## 12. 当前进展（2026-11-30）
+## 12. 当前进展（2026-12-01）
 
 ### 12.1 阶段 0：NSH 技术验证
 
@@ -405,3 +405,15 @@ NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编�
 | btleplug 在本机 BlueZ 下读不到 RSSI | 原因：BlueZ 停止扫描时会清掉 `Device1.RSSI`，而扫描结果是在 `stop_scan` 之后读的。现在先读设备列表再停止扫描 |
 
 F8 多点状态（2026-12-01 修复）：F8 解码器原来从不发出 `Event::Multipoint`，CERAMICS_X、CERAMICS_X_7034、EXPLORER 的多点开关一直显示"未回报"，补查用满 4 轮。现在对 `audio_multipoint_coupled` 的型号，音频模式回包同时给出多点状态：音频模式为 7 即开启，其他即关闭（RoseLink `_checkValueIsOn`：`audioMode == audioModeIsMulDeviceValue`，F8 配置用默认值 7）。没有实机数据，验证等级仍为 `static`。
+
+### 12.4 阶段 3：Android（进行中）
+
+按 4.1 的现行方案：`android/` Gradle 工程产出 Java 组件库 `rose-host-release.aar`，`nsh package` 经 `android.libraries` 合并进 APK（包名 `io.github.dohex.openrose`，targetSdk 37）。
+
+- `RoseBle.java`：LE 扫描、已配对列表、GATT 连接 / 服务发现 / CCCD / 写入；静态方法返回 `null` 或失败原因，结果经 native 回调 `onScan`/`onReady`/`onWritten`/`onNotify`/`onClosed` 交给 Rust。`RoseInitProvider` 在进程启动时把 Context 交给 Rust（`RoseNative.init`），只有服务、没有 NshView 时后端也可用。
+- `rose-platform` Android 后端（`android.rs`，`jni` 0.21）：与 Linux 相同的 `scan`/`connect`/`Handle`；连接每次 20 s 超时、最多 3 次；写入等 `onWritten`，5 s 超时。
+- `nshm/openrose`：scan / connect 前申请附近设备权限。
+
+实机（2026-12-01，Xiaomi 14 / HyperOS 4，i5 固件 125）：读取与 Linux 一致；写入降噪 关闭 → 降噪（档位 5）两次均显示"设备已报告新值"，用户耳听确认关闭生效。
+
+连接注意：i5 同时只接受一个 BLE 控制连接，且被连上后不再广播。电脑上 i5 是 Trusted 的已配对设备，耳机一出盒，BlueZ 就在广播窗口内自动连上 LE，手机的直连请求等不到广播，3 次全部超时；断开电脑的 LE 后手机立即连通。手机的经典音频连接不妨碍 LE 控制连接。

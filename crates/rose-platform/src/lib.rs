@@ -3,15 +3,18 @@
 //! A backend scans for ROSE headphones, connects, binds the model's control
 //! endpoints, and hands the session engine a [`rose_session::Link`]. The API
 //! here is platform-neutral; each platform implements the private `imp`
-//! module (Linux: btleplug over BlueZ). Platforms without a backend report
-//! [`Error::Unsupported`].
+//! module (Linux: btleplug over BlueZ; Android: the Java stack through
+//! `RoseBle`). Platforms without a backend report [`Error::Unsupported`].
 
 mod matching;
 
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod imp;
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "android")]
+#[path = "android.rs"]
+mod imp;
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 #[path = "unsupported.rs"]
 mod imp;
 

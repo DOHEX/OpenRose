@@ -1,0 +1,4 @@
+.gradle/
+build/
+rose-host/build/
+local.properties

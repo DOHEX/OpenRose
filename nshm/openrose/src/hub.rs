@@ -233,6 +233,13 @@ impl Hub {
             inner.scan.error = None;
             self.publish_scan(&mut inner);
         }
+        if let Err(e) = bluetooth_permission().await {
+            let mut inner = self.lock();
+            inner.scan.scanning = false;
+            inner.scan.error = Some(e);
+            self.publish_scan(&mut inner);
+            return;
+        }
         let result = background(rose_platform::scan(duration)).await;
         let mut inner = self.lock();
         inner.scan.scanning = false;
@@ -270,6 +277,7 @@ impl Hub {
                 Some((_, Some(model))) => *model,
             }
         };
+        bluetooth_permission().await?;
         self.disconnect().await;
 
         let epoch = {
@@ -432,6 +440,30 @@ impl Hub {
         inner.log.truncate(LOG_LINES);
         self.publish_log(&mut inner);
     }
+}
+
+/// Android 12+ asks for the nearby-devices permissions (with the activity in front)
+/// before Bluetooth is used; already granted, it answers without a prompt.
+#[cfg(target_os = "android")]
+async fn bluetooth_permission() -> Result<(), String> {
+    use nsh::permissions::{Permission, request};
+    const NEEDED: [&str; 2] = [
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.BLUETOOTH_CONNECT",
+    ];
+    let answers = request(&NEEDED)
+        .await
+        .map_err(|e| format!("Bluetooth permission: {e}"))?;
+    if answers.iter().all(|a| *a == Permission::Granted) {
+        Ok(())
+    } else {
+        Err("the nearby devices (Bluetooth) permission was not granted".to_owned())
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+async fn bluetooth_permission() -> Result<(), String> {
+    Ok(())
 }
 
 fn compose_snapshot(inner: &Inner, rev: u32) -> Snapshot {

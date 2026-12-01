@@ -17,3 +17,8 @@ rose-session = { path = "../../crates/rose-session" }
 rose-platform = { path = "../../crates/rose-platform" }
 tokio = { version = "1", features = ["sync", "time", "rt"] }
 toml = "1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# `nsh::permissions`: Android 12+ asks for the nearby-devices permissions. The app's host
+# links the same crate, at this exact version.
+nsh-platform-android = { version = "=0.7.2", default-features = false }
