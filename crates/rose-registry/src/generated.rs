@@ -45,6 +45,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "ROCK", value: 2 },
         ],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Long),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Long),
@@ -97,6 +98,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "mulDevice", value: 7 },
         ],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -150,6 +152,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "mulDevice", value: 7 },
         ],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -203,6 +206,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -263,6 +267,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -317,6 +322,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "ROCK", value: 2 },
         ],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -377,6 +383,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "lhdc", value: 2 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -442,6 +449,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "lhdc", value: 2 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -490,6 +498,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "Rock", value: 0 }, OptionValue { name: "HIFI", value: 1 },
         ],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Long),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Long),
@@ -533,6 +542,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "Rock", value: 0 }, OptionValue { name: "POP", value: 1 },
         ],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Long),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Long),
@@ -584,6 +594,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "mulDevice", value: 7 },
         ],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -636,6 +647,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -692,6 +704,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "lhdc", value: 2 },
             OptionValue { name: "ldacLhdc", value: 8 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Double), right(Gesture::Triple),
@@ -742,6 +755,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -787,6 +801,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -826,6 +841,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -874,6 +890,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -922,6 +939,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -962,6 +980,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[],
         audio_modes: &[],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -1002,6 +1021,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[],
         audio_modes: &[],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -1042,6 +1062,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[],
         audio_modes: &[],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -1082,6 +1103,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[],
         audio_modes: &[],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -1125,6 +1147,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1176,6 +1199,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "lc3", value: 3 },
             OptionValue { name: "mulDevice", value: 7 },
         ],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -1223,6 +1247,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "lc3", value: 3 },
             OptionValue { name: "mulDevice", value: 7 },
         ],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -1271,6 +1296,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "lc3", value: 3 },
             OptionValue { name: "mulDevice", value: 7 },
         ],
+        audio_multipoint_coupled: true,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             right(Gesture::Single), right(Gesture::Double), right(Gesture::Triple),
@@ -1316,6 +1342,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "lhdc", value: 2 }, OptionValue { name: "lc3", value: 3 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1370,6 +1397,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aptxHD", value: 5 },
             OptionValue { name: "aptxAdaptive", value: 6 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[],
         touch_actions: &[],
         thresholds: &[],
@@ -1412,6 +1440,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "lhdc", value: 2 }, OptionValue { name: "lc3", value: 3 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1471,6 +1500,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "lhdc", value: 2 }, OptionValue { name: "lc3", value: 3 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1524,6 +1554,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1567,6 +1598,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1620,6 +1652,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "lhdc", value: 2 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1673,6 +1706,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "ROCK", value: 2 },
         ],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1720,6 +1754,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "ROCK", value: 2 },
         ],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1767,6 +1802,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "ROCK", value: 2 },
         ],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1815,6 +1851,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "lhdc", value: 2 }, OptionValue { name: "lc3", value: 3 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1865,6 +1902,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "lc3", value: 3 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1911,6 +1949,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1954,6 +1993,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -1997,6 +2037,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -2040,6 +2081,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -2083,6 +2125,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -2141,6 +2184,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "lhdc", value: 2 }, OptionValue { name: "lc3", value: 3 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -2197,6 +2241,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "lhdc", value: 2 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -2249,6 +2294,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -2299,6 +2345,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "POP", value: 0 },
         ],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -2349,6 +2396,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[],
         touch_actions: &[],
         thresholds: &[],
@@ -2383,6 +2431,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "ROCK", value: 2 },
         ],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -2431,6 +2480,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "ROCK", value: 2 },
         ],
         audio_modes: &[],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -2486,6 +2536,7 @@ pub static MODELS: &[ModelSpec] = &[
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[
             left(Gesture::Single), left(Gesture::Double), left(Gesture::Triple),
             left(Gesture::Long), right(Gesture::Single), right(Gesture::Double),
@@ -2535,6 +2586,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "aptx", value: 4 }, OptionValue { name: "aptxHD", value: 5 },
         ],
+        audio_multipoint_coupled: false,
         touch_slots: &[],
         touch_actions: &[],
         thresholds: &[],

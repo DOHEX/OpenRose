@@ -84,7 +84,7 @@ test("home for the i5 is driven by its capabilities", async () => {
   expect(app.shows("id:audio-mode")).toBe(true);
   expect(app.shows("id:multipoint")).toBe(true);
   expect(app.shows("id:coupling")).toBe(true);
-  expect(app.shows("text:多点连接与 LDAC 互斥")).toBe(true);
+  expect(app.shows("text:多点连接与音频模式联动")).toBe(true);
   // Nothing here is `static`, so no experimental badge on the home.
   expect(app.count("text:实验性")).toBe(0);
   expect(app.shows("id:untested")).toBe(false);

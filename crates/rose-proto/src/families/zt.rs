@@ -890,6 +890,7 @@ mod tests {
         thresholds: &[],
         init_query_ids: &[],
         seen_in: &["3.8.0", "3.8.6"],
+        audio_multipoint_coupled: false,
     };
 
     static I3: ModelSpec = ModelSpec {
@@ -927,6 +928,7 @@ mod tests {
         thresholds: &[],
         init_query_ids: &[],
         seen_in: &["3.8.0", "3.8.6"],
+        audio_multipoint_coupled: false,
     };
 
     static HF: ModelSpec = ModelSpec {
@@ -971,6 +973,7 @@ mod tests {
         thresholds: &[],
         init_query_ids: &[],
         seen_in: &["3.8.0", "3.8.6"],
+        audio_multipoint_coupled: false,
     };
 
     fn hex(s: &str) -> Vec<u8> {

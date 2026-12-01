@@ -89,6 +89,7 @@ const BASE: ModelSpec = ModelSpec {
     thresholds: &[],
     init_query_ids: &[],
     seen_in: &["3.8.6"],
+    audio_multipoint_coupled: false,
 };
 
 const ALL_GESTURES: &[Gesture] = &[Gesture::Single, Gesture::Double, Gesture::Triple, Gesture::Long];

@@ -115,6 +115,11 @@ pub struct ModelSpec {
     pub bass_boost_levels: &'static [u8],
     pub eq_presets: &'static [OptionValue],
     pub audio_modes: &'static [OptionValue],
+    /// RoseLink `useAudioModeNotMulDeviceMode`: multipoint is a value of the
+    /// audio-mode byte, not a setting of its own. Turning multipoint on
+    /// changes the audio mode, and choosing another audio mode turns
+    /// multipoint off.
+    pub audio_multipoint_coupled: bool,
     /// Every (key group, gesture) slot the model lets the user bind. Key
     /// groups may offer different gestures (HeadFeel power key vs ANC key).
     pub touch_slots: &'static [TouchSlot],

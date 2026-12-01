@@ -291,6 +291,7 @@ mod tests {
                 thresholds: &[],
                 init_query_ids: &[],
                 seen_in: &[],
+                audio_multipoint_coupled: false,
             }
         }
         let models = [
@@ -410,6 +411,8 @@ mod tests {
         // docs/models/earfeel-i5-protocol.md: POP/HIFI/ROCK/LIGHT = 0..3, AAC/SBC=0 LDAC=1.
         assert_eq!(values(m.eq_presets), [0, 1, 2, 3]);
         assert_eq!(values(m.audio_modes), [0, 1]);
+        // docs/families/zt.md 音频、多点和寻机: `useAudioModeNotMulDeviceMode=true`.
+        assert!(m.audio_multipoint_coupled);
         let mut want = Vec::new();
         for side in [Side::Left, Side::Right] {
             for g in [Gesture::Single, Gesture::Double, Gesture::Triple, Gesture::Long] {

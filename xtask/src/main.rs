@@ -100,6 +100,28 @@ const I5_READ: [Capability; 14] = [
     Capability::PromptVolume,
 ];
 
+/// Configurations whose RoseLink multipoint widget passes
+/// `useAudioModeNotMulDeviceMode: true` (the constructor default is false):
+/// multipoint is a value of the audio-mode byte, not a setting of its own.
+/// The research JSON does not carry widget arguments, so this list is read
+/// from the `DeviceMulDevicePanelItemWidgetModel` call in each Blutter config
+/// (rose_reverse `analysis/3.8.6/blutter/asm/roselink/rose_bluetooth/config/`
+/// and `analysis/blutter/…` for 3.8.0): `zt/earfree_i5`, `zt/earfree_i3`,
+/// `rs_common/sportfree`, `rs_common/openlink` (3.8.6), `rs_common/openfun`
+/// (3.8.0), `rs_common/openfree`, `f8/ceramics_x`, `f8/ceramics_x_7034`,
+/// `f8/explorer`. Every other config builds the widget without the argument.
+const AUDIO_MULTIPOINT_COUPLED: [&str; 9] = [
+    "EARFREE_I5",
+    "EARFREE_I3",
+    "SPORTFREE",
+    "OPENLINK",
+    "OPENFUN",
+    "OPENFREE",
+    "CERAMICS_X",
+    "CERAMICS_X_7034",
+    "EXPLORER",
+];
+
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -215,6 +237,7 @@ struct Model {
     prompt_volume_levels: Vec<u8>,
     eq_presets: Vec<Opt>,
     audio_modes: Vec<Opt>,
+    audio_multipoint_coupled: bool,
     /// Every (key group, gesture) slot the model offers; `Side::Left` is the
     /// first key group, `Side::Right` the second.
     touch_slots: Vec<(Side, Gesture)>,
@@ -766,6 +789,11 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
         }
         check(m)?;
     }
+    for id in AUDIO_MULTIPOINT_COUPLED {
+        if !out.iter().any(|m| m.id == id) {
+            bail!("AUDIO_MULTIPOINT_COUPLED names {id}, which the registry does not build");
+        }
+    }
     Ok(out)
 }
 
@@ -940,6 +968,7 @@ fn from_386(m: &Value, v2: Option<&Value>, in_380: bool) -> Result<Vec<Model>> {
         prompt_volume_levels,
         eq_presets,
         audio_modes,
+        audio_multipoint_coupled: AUDIO_MULTIPOINT_COUPLED.contains(&id.as_str()),
         touch_slots,
         touch_actions,
         thresholds,
@@ -1029,6 +1058,7 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
         prompt_volume_levels,
         eq_presets: vec![],
         audio_modes,
+        audio_multipoint_coupled: false,
         touch_slots: vec![],
         touch_actions: vec![],
         thresholds: vec![],
@@ -1053,6 +1083,7 @@ fn check(m: &Model) -> Result<()> {
         "TransparencyLevel vs transparency_levels",
     )?;
     need(has(Capability::EqPreset) == !m.eq_presets.is_empty(), "EqPreset vs eq_presets")?;
+    need(!m.audio_multipoint_coupled || has(Capability::Multipoint), "coupled without Multipoint")?;
     need(has(Capability::AudioMode) == !m.audio_modes.is_empty(), "AudioMode vs audio_modes")?;
     need(
         has(Capability::TouchActions) == (!m.touch_actions.is_empty() && !m.touch_slots.is_empty()),
@@ -1171,6 +1202,7 @@ fn render_model(o: &mut String, m: &Model) {
     field(o, "bass_boost_levels", m.bass_boost_levels.iter().map(u8::to_string).collect());
     field(o, "eq_presets", opts(&m.eq_presets));
     field(o, "audio_modes", opts(&m.audio_modes));
+    writeln!(o, "        audio_multipoint_coupled: {},", m.audio_multipoint_coupled).unwrap();
     field(
         o,
         "touch_slots",

@@ -110,6 +110,7 @@ const BASE: ModelSpec = ModelSpec {
     thresholds: &[],
     init_query_ids: &[],
     seen_in: &["3.8.6"],
+    audio_multipoint_coupled: false,
 };
 
 /// The generic configuration: the widest capability set of the family.

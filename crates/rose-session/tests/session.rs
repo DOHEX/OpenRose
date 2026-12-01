@@ -12,7 +12,7 @@ use rose_session::{
     CommandError, FrameWriter, Link, LogEntry, Phase, SessionHandle, TouchSlotKey, TransportError,
     WriteFuture, WriteOutcome, start,
 };
-use tokio::sync::mpsc;
+use tokio::sync::{broadcast, mpsc};
 use tokio::time::{Instant, sleep};
 
 type Writes = Arc<Mutex<Vec<(Instant, Vec<u8>)>>>;
@@ -34,6 +34,8 @@ impl FrameWriter for FakeWriter {
 struct Rig {
     model: &'static ModelSpec,
     handle: SessionHandle,
+    /// The receiver `start` returned.
+    log: broadcast::Receiver<LogEntry>,
     writes: Writes,
     script: Script,
     feed: mpsc::Sender<Vec<u8>>,
@@ -46,8 +48,8 @@ impl Rig {
         let script = Script::default();
         let (feed, notifications) = mpsc::channel(64);
         let writer = Box::new(FakeWriter { writes: writes.clone(), script: script.clone() });
-        let handle = start(model, Link { writer, notifications });
-        Self { model, handle, writes, script, feed }
+        let (handle, log) = start(model, Link { writer, notifications });
+        Self { model, handle, log, writes, script, feed }
     }
 
     fn frames(&self) -> Vec<Vec<u8>> {
@@ -154,8 +156,8 @@ async fn i5_live_frames_reach_loaded_with_the_recorded_values() {
     let s = state.borrow_and_update().clone();
     let v = &s.values;
     let battery = &v.battery.as_ref().unwrap().value;
-    assert_eq!(battery.left.unwrap().percent, Some(100));
-    assert_eq!(battery.right.unwrap().percent, Some(98));
+    assert_eq!(battery.left.unwrap().value.percent, Some(100));
+    assert_eq!(battery.right.unwrap().value.percent, Some(98));
     assert_eq!(battery.case, None);
     assert_eq!(v.noise_mode.as_ref().unwrap().value, NoiseMode::Wind);
     assert_eq!(v.eq_preset.as_ref().unwrap().value, 1);
@@ -483,8 +485,7 @@ async fn refresh_resolves_when_written_and_rejects_unqueryable() {
 
 #[tokio::test(start_paused = true)]
 async fn log_carries_tx_rx_and_undecoded() {
-    let rig = Rig::new("EARFREE_I5");
-    let mut log = rig.handle.log();
+    let mut rig = Rig::new("EARFREE_I5");
     sleep(ms(2000)).await;
     rig.feed_hex(I5_NOISE_WIND).await;
     rig.feed_hex("09ff0000019999 0b00 00 1e").await;
@@ -492,7 +493,7 @@ async fn log_carries_tx_rx_and_undecoded() {
     let mut tx = 0;
     let mut rx = Vec::new();
     let mut undecoded = 0;
-    while let Ok(entry) = log.try_recv() {
+    while let Ok(entry) = rig.log.try_recv() {
         match entry {
             LogEntry::Tx { .. } => tx += 1,
             LogEntry::Rx { chunk, .. } => rx.push(chunk),

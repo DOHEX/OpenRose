@@ -117,8 +117,11 @@ pub struct ModelView {
     pub bass_boost_levels: Vec<u32>,
     /// The EQ presets.
     pub eq_presets: Vec<OptionView>,
-    /// The audio modes (codec / multipoint coupling is described by the UI).
+    /// The audio modes.
     pub audio_modes: Vec<OptionView>,
+    /// Multipoint is a value of the audio-mode byte (RoseLink `useAudioModeNotMulDeviceMode`): turning it on changes
+    /// the audio mode, and choosing another audio mode turns it off.
+    pub audio_multipoint_coupled: bool,
     /// The touch slots the user can bind.
     pub touch_slots: Vec<SlotView>,
     /// The actions a slot can be bound to.
@@ -163,6 +166,7 @@ impl ModelView {
             bass_boost_levels: levels(spec.bass_boost_levels),
             eq_presets: options(spec.eq_presets),
             audio_modes: options(spec.audio_modes),
+            audio_multipoint_coupled: spec.audio_multipoint_coupled,
             touch_slots: spec
                 .touch_slots
                 .iter()
@@ -229,9 +233,9 @@ pub struct BatteryView {
 impl From<&Battery> for BatteryView {
     fn from(b: &Battery) -> Self {
         Self {
-            left: b.left.as_ref().map(CellView::from),
-            right: b.right.as_ref().map(CellView::from),
-            case: b.case.as_ref().map(CellView::from),
+            left: b.left.as_ref().map(|c| CellView::from(&c.value)),
+            right: b.right.as_ref().map(|c| CellView::from(&c.value)),
+            case: b.case.as_ref().map(|c| CellView::from(&c.value)),
         }
     }
 }
@@ -626,14 +630,16 @@ mod tests {
 
     #[test]
     fn battery_slots_keep_unavailable_apart_from_zero() {
+        let at = Instant::now();
+        let cell = |value| Some(rose_session::Reported { value, at });
         let battery = Battery {
-            left: Some(BatteryCell {
+            left: cell(BatteryCell {
                 raw: 0,
                 percent: Some(0),
                 charging: Some(false),
                 in_case: None,
             }),
-            right: Some(BatteryCell {
+            right: cell(BatteryCell {
                 raw: 0xFF,
                 percent: None,
                 charging: Some(false),

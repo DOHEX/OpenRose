@@ -300,9 +300,9 @@ impl Hub {
         // `start` and the watchers need the Tokio runtime, so they are made on it.
         let hub: &'static Hub = self;
         let session = background(async move {
-            let session = rose_session::start(model, link);
+            let (session, log) = rose_session::start(model, link);
             tokio::spawn(watch_state(hub, epoch, session.state()));
-            tokio::spawn(watch_log(hub, epoch, session.log()));
+            tokio::spawn(watch_log(hub, epoch, log));
             session
         })
         .await

@@ -8,6 +8,7 @@ description = "Control session for one connected headphone: send queue, handshak
 
 [dependencies]
 rose-proto.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tokio = { version = "1", features = ["sync", "time", "rt", "macros"] }
 
 [dev-dependencies]

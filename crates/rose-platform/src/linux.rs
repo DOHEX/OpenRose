@@ -14,7 +14,7 @@
 #[path = "linux/bearer.rs"]
 mod bearer;
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -67,25 +67,31 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
 
     // Devices BlueZ reported activity for during the window are "live";
     // everything else in the object list is the system cache.
-    let mut live: HashMap<PeripheralId, Option<i16>> = HashMap::new();
+    let mut live: HashSet<PeripheralId> = HashSet::new();
     let deadline = Instant::now() + duration;
     while let Ok(Some(event)) = timeout_at(deadline, events.next()).await {
         match event {
-            CentralEvent::RssiUpdate { id, rssi } => {
-                live.insert(id, Some(rssi));
-            }
             CentralEvent::DeviceDiscovered(id)
             | CentralEvent::DeviceUpdated(id)
+            | CentralEvent::RssiUpdate { id, .. }
             | CentralEvent::ManufacturerDataAdvertisement { id, .. }
             | CentralEvent::ServiceDataAdvertisement { id, .. }
             | CentralEvent::ServicesAdvertisement { id, .. } => {
-                live.entry(id).or_insert(None);
+                live.insert(id);
             }
             _ => {}
         }
     }
+    // BlueZ drops `Device1.RSSI` of every device found when discovery stops,
+    // so the object list is read while the scan still runs.
+    let found = collect(&adapter, &live).await;
     let _ = adapter.stop_scan().await;
+    let mut out = found?;
+    out.sort_by_key(|a| (a.model.is_none(), std::cmp::Reverse(a.rssi.unwrap_or(i16::MIN))));
+    Ok(out)
+}
 
+async fn collect(adapter: &Adapter, live: &HashSet<PeripheralId>) -> Result<Vec<Advert>> {
     let mut out = Vec::new();
     for p in adapter.peripherals().await.map_err(|e| bt("peripherals", e))? {
         let Ok(Some(props)) = p.properties().await else { continue };
@@ -93,21 +99,20 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
             props.manufacturer_data.iter().map(|(id, d)| (*id, d.as_slice())).collect();
         let name = props.local_name.clone().or_else(|| props.advertisement_name.clone());
         let model = identify_device(name.as_deref(), &entries);
-        let live_rssi = live.get(&p.id()).copied();
-        let is_live = live_rssi.is_some();
+        let is_live = live.contains(&p.id());
         if !is_live && model.is_none() {
             continue;
         }
         out.push(Advert {
             address: address_of(&props),
             name,
-            rssi: live_rssi.flatten().or(if is_live { props.rssi } else { None }),
+            // A cached device keeps no RSSI worth showing.
+            rssi: if is_live { props.rssi } else { None },
             manufacturer_hex: advert_hex(&entries),
             model,
             source: if is_live { Source::Advertisement } else { Source::Cache },
         });
     }
-    out.sort_by_key(|a| (a.model.is_none(), std::cmp::Reverse(a.rssi.unwrap_or(i16::MIN))));
     Ok(out)
 }
 

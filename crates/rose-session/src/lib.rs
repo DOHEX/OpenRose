@@ -62,7 +62,6 @@ pub(crate) enum Request {
 pub struct SessionHandle {
     requests: mpsc::Sender<Request>,
     state: watch::Receiver<DeviceState>,
-    log: broadcast::Sender<LogEntry>,
 }
 
 impl SessionHandle {
@@ -73,11 +72,6 @@ impl SessionHandle {
     /// The latest state; `changed()` on the receiver waits for the next.
     pub fn state(&self) -> watch::Receiver<DeviceState> {
         self.state.clone()
-    }
-
-    /// Raw protocol log from now on.
-    pub fn log(&self) -> broadcast::Receiver<LogEntry> {
-        self.log.subscribe()
     }
 
     /// Encodes, gates on capability and firmware threshold, queues the
@@ -108,6 +102,13 @@ impl SessionHandle {
 
 /// Starts a session for `model` on `link`. Must be called inside a Tokio
 /// runtime.
-pub fn start(model: &'static ModelSpec, link: Link) -> SessionHandle {
+///
+/// The returned receiver is the session's raw protocol log, subscribed before
+/// the task started, so it holds every entry from the first handshake frame
+/// on. It closes when the session ends.
+pub fn start(
+    model: &'static ModelSpec,
+    link: Link,
+) -> (SessionHandle, broadcast::Receiver<LogEntry>) {
     engine::spawn(model, link)
 }

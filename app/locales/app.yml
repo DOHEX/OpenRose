@@ -235,11 +235,11 @@ _version: 2
   zh-CN: "同时连接两台设备"
   en: "Connect two devices at once"
 "connection.coupledTitle":
-  zh-CN: "多点连接与 LDAC 互斥"
-  en: "Multipoint and LDAC exclude each other"
+  zh-CN: "多点连接与音频模式联动"
+  en: "Multipoint and audio mode are linked"
 "connection.coupledBody":
-  zh-CN: "这款耳机把音频模式和多点连接放在同一个状态里：开启多点连接会切到 AAC / SBC，选择 LDAC 会关闭多点连接。以耳机回报的状态为准。"
-  en: "This model keeps one state for both: turning multipoint on switches to AAC / SBC, and choosing LDAC turns multipoint off. What the earbuds report is what counts."
+  zh-CN: "这款耳机的多点连接是音频模式的一个取值：开启多点连接会改变音频模式，选择其他音频模式会关闭多点连接。以耳机回报的状态为准。"
+  en: "On this model, multipoint is one of the audio modes: turning it on changes the audio mode, and choosing another audio mode turns it off. What the earbuds report is what counts."
 "audio.aacSbc":
   zh-CN: "AAC / SBC"
   en: "AAC / SBC"

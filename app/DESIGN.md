@@ -21,8 +21,8 @@ horizontally.
 - **The object:** one connected device (a `ModelView` from the registry). Screens: 设备列表 → one device with three
   sections (主页, 更多设置, 诊断).
 - **Everything is driven by the model**, never by a model id: a control exists when `ModelView.capabilities` has it,
-  its options are `ModelView`'s lists. The one derived rule is the LDAC / multipoint coupling (`rose/model.ts`,
-  `audioMultipointCoupled`), read from the shape of the options until the registry has a flag.
+  its options are `ModelView`'s lists. The audio-mode / multipoint coupling notice follows
+  `ModelView.audioMultipointCoupled` (`rose/model.ts`, `audioMultipointCoupled`).
 - **State has one owner.** The session lives in Rust. The UI mirrors it (`rose/store.ts`) and owns only the write in
   flight per capability. A control shows the value the device *reported*, never the value just written.
 - **Honesty about writes.** A write is pending, then one of: confirmed (the device reported the value), mismatch (it

@@ -46,6 +46,7 @@ const BASE: ModelSpec = ModelSpec {
     thresholds: &[],
     init_query_ids: &[],
     seen_in: &["3.8.0"],
+    audio_multipoint_coupled: false,
 };
 
 const SPP: &str = "0cf12d31-fac3-4553-bd80-d6832e7b3931";

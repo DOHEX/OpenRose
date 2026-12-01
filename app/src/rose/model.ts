@@ -37,13 +37,9 @@ export function minFirmware(model: ModelView | null | undefined, cap: Cap): numb
 }
 
 /**
- * Whether the model keeps one state for the audio mode and multipoint: choosing LDAC turns multipoint off and
- * turning multipoint on selects AAC/SBC (the i3 and i5 `08 81` byte). The registry has no flag for it, so this is
- * read from the shape RoseLink gives such configurations: the ZT family, both controls, and exactly the audio modes AAC/SBC and LDAC.
- * Proposal: a `ModelSpec` flag from RoseLink's `useAudioModeNotMulDeviceMode`.
+ * Whether the UI explains the coupling: the registry's `audioMultipointCoupled` (multipoint is a value of the audio-mode
+ * byte) on a model that shows both controls. A model with only the multipoint switch has nothing to explain.
  */
 export function audioMultipointCoupled(model: ModelView | null | undefined): boolean {
-  if (!model || model.family !== "zt" || !offers(model, "multipoint") || !offers(model, "audioMode")) return false;
-  const names = model.audioModes.map((o) => o.name).sort();
-  return names.length === 2 && names[0] === "aacSbc" && names[1] === "ldac";
+  return model?.audioMultipointCoupled === true && offers(model, "multipoint") && offers(model, "audioMode");
 }

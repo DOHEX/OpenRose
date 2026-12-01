@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
+use std::time::Instant;
 
 use rose_proto::BatteryCell;
 use rose_session::{Battery, Reported, TouchSlotKey, Values};
@@ -44,10 +45,13 @@ fn list<T: Debug>(v: &[T]) -> (Value, String) {
     (json!(items), items.join(", "))
 }
 
-fn cell(c: &Option<BatteryCell>) -> (Value, String) {
+/// `snapshot` is when the battery report arrived; a cell reported earlier
+/// (RS Common V2 keeps the last valid case reading) is marked cached.
+fn cell(c: &Option<Reported<BatteryCell>>, snapshot: Instant) -> (Value, String) {
     match c {
         None => (Value::Null, "-".to_owned()),
-        Some(c) => {
+        Some(Reported { value: c, at }) => {
+            let cached = *at < snapshot;
             let mut text = c.percent.map_or("?".to_owned(), |p| format!("{p}%"));
             if c.charging == Some(true) {
                 text.push_str(" charging");
@@ -55,12 +59,16 @@ fn cell(c: &Option<BatteryCell>) -> (Value, String) {
             if c.in_case == Some(true) {
                 text.push_str(" in case");
             }
+            if cached {
+                text.push_str(" (cached)");
+            }
             (
                 json!({
                     "raw": c.raw,
                     "percent": c.percent,
                     "charging": c.charging,
                     "in_case": c.in_case,
+                    "cached": cached,
                 }),
                 text,
             )
@@ -68,10 +76,10 @@ fn cell(c: &Option<BatteryCell>) -> (Value, String) {
     }
 }
 
-fn battery(b: &Battery) -> (Value, String) {
-    let (l, lt) = cell(&b.left);
-    let (r, rt) = cell(&b.right);
-    let (c, ct) = cell(&b.case);
+fn battery(b: &Battery, snapshot: Instant) -> (Value, String) {
+    let (l, lt) = cell(&b.left, snapshot);
+    let (r, rt) = cell(&b.right, snapshot);
+    let (c, ct) = cell(&b.case, snapshot);
     (json!({ "left": l, "right": r, "case": c }), format!("L {lt}, R {rt}, case {ct}"))
 }
 
@@ -87,7 +95,10 @@ fn slots(m: &BTreeMap<TouchSlotKey, u8>) -> (Value, String) {
 /// Every reported value, in a fixed order; unreported capabilities are absent.
 pub fn rows(v: &Values) -> Vec<Row> {
     let mut o = Vec::new();
-    put(&mut o, "battery", &v.battery, battery);
+    if let Some(b) = &v.battery {
+        let (json, text) = battery(&b.value, b.at);
+        o.push(Row { name: "battery", json, text });
+    }
     put(&mut o, "firmware", &v.firmware, |f| {
         (json!({ "display": f.display, "number": f.number }), f.display.clone())
     });

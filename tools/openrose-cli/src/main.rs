@@ -227,11 +227,8 @@ async fn bring_up(t: &Target) -> Res<Up> {
     let connected = rose_platform::connect(&address, model).await?;
     let rose_platform::Connected { link, handle, .. } = connected;
 
-    // On the current-thread runtime the session task cannot run before the
-    // first await below, so subscribing here sees the handshake TX too.
     let t0 = Instant::now();
-    let session = rose_session::start(model, link);
-    let mut rx = session.log();
+    let (session, mut rx) = rose_session::start(model, link);
     let logs = Arc::new(Mutex::new(Vec::new()));
     let lagged = Arc::new(AtomicU64::new(0));
     let (sink, miss) = (logs.clone(), lagged.clone());

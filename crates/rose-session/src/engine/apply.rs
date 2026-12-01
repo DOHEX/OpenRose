@@ -42,16 +42,17 @@ pub(crate) fn apply_event(
 ) -> bool {
     match event {
         Event::Battery { left, right, case } => {
-            let mut next = Battery { left: *left, right: *right, case: *case };
+            let cell = |c: Option<_>| c.map(|value| Reported { value, at });
+            let mut next = Battery { left: cell(*left), right: cell(*right), case: cell(*case) };
             // RoseLink V2 shows its cached case reading when the current frame
             // has no valid case byte (rs-common-v2.md 电池与仓缓存). Other
-            // families replace the whole snapshot. The kept cell is the older
-            // report's, so `at` of the snapshot overstates its freshness.
+            // families replace the whole snapshot. The kept cell keeps its own
+            // `at`, so consumers can tell it is older than the snapshot.
             if model.family == Family::RsCommonV2
                 && !model.single_battery
-                && next.case.is_some_and(|c| c.percent.is_none())
+                && next.case.is_some_and(|c| c.value.percent.is_none())
                 && let Some(old) = values.battery.as_ref().and_then(|b| b.value.case)
-                && old.percent.is_some()
+                && old.value.percent.is_some()
             {
                 next.case = Some(old);
             }
@@ -275,6 +276,7 @@ mod tests {
         thresholds: &[],
         init_query_ids: &[],
         seen_in: &[],
+        audio_multipoint_coupled: false,
     };
 
     fn model(family: Family) -> ModelSpec {
@@ -328,7 +330,7 @@ mod tests {
 
     #[test]
     fn v2_keeps_cached_case_cell_others_replace() {
-        let at = Instant::now();
+        let (t1, t2) = (Instant::now(), Instant::now() + std::time::Duration::from_secs(5));
         let fresh = Event::Battery {
             left: Some(cell(0x50, Some(80))),
             right: Some(cell(0x50, Some(80))),
@@ -341,17 +343,21 @@ mod tests {
         };
         let m = model(Family::RsCommonV2);
         let mut v = Values::default();
-        apply_event(&m, &mut v, &fresh, at);
-        apply_event(&m, &mut v, &stale, at);
-        let b = v.battery.unwrap().value;
-        assert_eq!(b.left.unwrap().percent, Some(79));
-        assert_eq!(b.case.unwrap().percent, Some(64));
+        apply_event(&m, &mut v, &fresh, t1);
+        apply_event(&m, &mut v, &stale, t2);
+        let b = v.battery.unwrap();
+        assert_eq!(b.at, t2);
+        let left = b.value.left.unwrap();
+        assert_eq!((left.value.percent, left.at), (Some(79), t2));
+        let case = b.value.case.unwrap();
+        assert_eq!((case.value.percent, case.at), (Some(64), t1));
 
         let m = model(Family::Zt);
         let mut v = Values::default();
-        apply_event(&m, &mut v, &fresh, at);
-        apply_event(&m, &mut v, &stale, at);
-        assert_eq!(v.battery.unwrap().value.case.unwrap().percent, None);
+        apply_event(&m, &mut v, &fresh, t1);
+        apply_event(&m, &mut v, &stale, t2);
+        let case = v.battery.unwrap().value.case.unwrap();
+        assert_eq!((case.value.percent, case.at), (None, t2));
     }
 
     #[test]

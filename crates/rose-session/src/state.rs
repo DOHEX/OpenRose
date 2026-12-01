@@ -21,17 +21,20 @@ pub enum Phase {
 }
 
 /// The last reported value of one capability.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reported<T> {
     pub value: T,
     pub at: Instant,
 }
 
+/// One battery report. Each cell carries when the device reported it: an RS
+/// Common V2 case cell kept from an earlier report keeps that report's `at`,
+/// older than the snapshot's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Battery {
-    pub left: Option<BatteryCell>,
-    pub right: Option<BatteryCell>,
-    pub case: Option<BatteryCell>,
+    pub left: Option<Reported<BatteryCell>>,
+    pub right: Option<Reported<BatteryCell>>,
+    pub case: Option<Reported<BatteryCell>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

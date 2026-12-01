@@ -105,7 +105,10 @@ async fn sleep_until_opt(deadline: Option<Instant>) {
     }
 }
 
-pub(crate) fn spawn(model: &'static ModelSpec, link: Link) -> SessionHandle {
+pub(crate) fn spawn(
+    model: &'static ModelSpec,
+    link: Link,
+) -> (SessionHandle, broadcast::Receiver<LogEntry>) {
     let (requests_tx, requests_rx) = mpsc::channel(REQUEST_QUEUE);
     let (state_tx, state_rx) = watch::channel(DeviceState {
         model,
@@ -113,10 +116,10 @@ pub(crate) fn spawn(model: &'static ModelSpec, link: Link) -> SessionHandle {
         values: Values::default(),
         pending: Vec::new(),
     });
-    let (log_tx, _) = broadcast::channel(LOG_CAPACITY);
-    let engine = Engine::new(model, state_tx, log_tx.clone(), requests_rx);
+    let (log_tx, log_rx) = broadcast::channel(LOG_CAPACITY);
+    let engine = Engine::new(model, state_tx, log_tx, requests_rx);
     tokio::spawn(engine.run(link));
-    SessionHandle { requests: requests_tx, state: state_rx, log: log_tx }
+    (SessionHandle { requests: requests_tx, state: state_rx }, log_rx)
 }
 
 struct Engine {
@@ -206,9 +209,8 @@ impl Engine {
             self.next_round = Some(Instant::now() + REQUERY_INTERVAL);
         }
         // Models that need the host clock get it right after the handshake.
-        // The standard library has no local time zone, so this is UTC.
         if self.model.has(Capability::TimeSync)
-            && let Ok(frames) = self.codec.encode(&Command::SyncTime(clock::utc_now()))
+            && let Ok(frames) = self.codec.encode(&Command::SyncTime(clock::local_now()))
         {
             for frame in frames {
                 self.queue.push_back(Job { frame, delay_ms: 0, tag: Tag::Internal });

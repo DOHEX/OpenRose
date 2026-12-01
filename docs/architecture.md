@@ -385,12 +385,14 @@ NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编�
 - 连接方式：最初用 `Device1.Connect`，会把经典音频链路一起连上，耳机每次都播报"connected"，经典与 LE 链路互相干扰，BlueZ 订阅通知卡在 `In Progress`。现改为通过 `org.bluez.Bearer.LE1` 只连 BLE（BlueZ 5.81+，本机 5.87；没有该接口时退回 `Device1.Connect`），断开前先取消订阅，断开也只断 LE；用户确认耳机不再播报。
 - 连续连接失败：`LE1.Connect` 在链路刚建立时就返回，有 GATT 缓存时特征立即可见，但在 `Device1.ServicesResolved` 变为 true 之前写入会报 `Not connected`。只在 LE 链路原本未连接时出现，所以表现为间隔很短的连续连接失败。现在连接后等待 `ServicesResolved`（最多 10 s）再绑定；修复后连续 5 次读取全部 `Loaded`，未再触发首帧重绑。
 
-待处理的接口改进：
+接口改进（2026-12-01 完成）：
 
-| 问题 | 建议 |
+| 问题 | 处理 |
 |---|---|
-| `start()` 返回后才订阅日志，握手最早几帧可能漏记 | `start()` 返回首个日志接收端，或日志带回放缓冲 |
-| 时间同步发送 UTC，不是本地时间 | 由平台传入本地时间提供者 |
-| V2 缓存的盒电量沿用新回包的时间戳 | 电量单元带各自的时间戳或 `cached` 标记 |
-| i5 音频模式与多点耦合由应用推断 | `ModelSpec` 增加耦合标志 |
-| btleplug 在本机 BlueZ 下读不到 RSSI | 待查 |
+| `start()` 返回后才订阅日志，握手最早几帧可能漏记 | `start()` 返回 `(SessionHandle, 日志接收端)`，接收端在会话任务启动前订阅，会话结束时关闭；`SessionHandle::log()` 删除 |
+| 时间同步发送 UTC，不是本地时间 | 会话用 `chrono::Local` 取本地时间（Linux、Android、Apple、Windows 都支持），不另设平台接口 |
+| V2 缓存的盒电量沿用新回包的时间戳 | `Battery` 每个电量单元是 `Reported<BatteryCell>`，保留的盒电量带原回包的 `at`；命令行在早于本次回包的单元后标 `(cached)`，JSON 带 `cached` 字段 |
+| i5 音频模式与多点耦合由应用推断 | `ModelSpec::audio_multipoint_coupled`，即 RoseLink `useAudioModeNotMulDeviceMode`。Blutter 配置里显式传 `true` 的 9 个型号：EARFREE_I5、EARFREE_I3、SPORTFREE、OPENLINK、OPENFUN、OPENFREE、CERAMICS_X、CERAMICS_X_7034、EXPLORER（构造函数默认 `false`）。研究 JSON 没有控件参数，所以清单写在 xtask 里并注明证据。应用只在同时有音频模式和多点两项时显示联动提示，文案不再写死 LDAC / AAC |
+| btleplug 在本机 BlueZ 下读不到 RSSI | 原因：BlueZ 停止扫描时会清掉 `Device1.RSSI`，而扫描结果是在 `stop_scan` 之后读的。现在先读设备列表再停止扫描 |
+
+新发现（未处理）：F8 解码器从不发出 `Event::Multipoint`，但 CERAMICS_X、CERAMICS_X_7034、EXPLORER 都有 `Capability::Multipoint`。这三款的多点状态应等于音频模式为 7（RoseLink `_checkValueIsOn`：`audioMode == audioModeIsMulDeviceValue`，默认 7），现在会一直显示"未回报"，补查也会用满 4 轮。没有实机数据。
