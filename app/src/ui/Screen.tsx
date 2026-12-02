@@ -14,6 +14,8 @@ export interface ScreenProps {
   onBackPress?: () => void;
   /** Whether the owning tab is active (default true); hides inactive desktop headers from the header host. */
   active?: boolean;
+  /** A pushed page: the system tab bar leaves with the push and returns with the pop (iOS and Android). */
+  hidesBottomBarWhenPushed?: boolean;
   children?: JSX.Element;
 }
 
@@ -29,6 +31,7 @@ export function Screen(props: ScreenProps) {
       headerRight={systemHeader ? props.trailing : undefined}
       headerStyle={header.headerStyle}
       testID={props.testID}
+      hidesBottomBarWhenPushed={props.hidesBottomBarWhenPushed}
       popOnBack={props.popOnBack}
       onBackPress={props.onBackPress}
       header={

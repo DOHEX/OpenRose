@@ -485,6 +485,20 @@ test("adaptive shell switches between sidebar on wide desktop and bottom bar on 
   expect(compact.app.shows("id:sidebar")).toBe(false);
 });
 
+test("dragging the sidebar's edge keeps the width after release and across tabs", async () => {
+  const { app } = await start();
+  await app.waitFor("id:list");
+  const before = app.layout("id:sidebar")!.width;
+  await app.drag("role:adjustable", { x: 80, y: 0 });
+  const dragged = app.layout("id:sidebar")!.width;
+  expect(dragged).toBe(before + 80);
+  // A dropped resize springs back on a later turn: it must not.
+  expect(await until(() => app.layout("id:sidebar")!.width !== dragged, 200)).toBe(false);
+  await app.press("id:nav-settings");
+  await app.waitFor("text:语言");
+  expect(app.layout("id:sidebar")!.width).toBe(dragged);
+});
+
 test("compact bottom bar hides on pushed subpages and returns on back", async () => {
   const { app } = await startCompact();
   await app.waitFor("text:EarFeel-i5");

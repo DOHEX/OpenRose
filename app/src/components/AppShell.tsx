@@ -1,8 +1,16 @@
-import { horizontalSizeClass, platform, Text, View } from "nsh";
+import { horizontalSizeClass, platform, signal, Text, View } from "nsh";
 import { isAvailable as isDesktopAvailable, titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { isAvailable as isMobileAvailable, TabBar, type TabBarItem } from "nsh/mobile";
-import { NavStack, Pressable, Separator } from "shadcn-nsh";
+import {
+  NavStack,
+  Pressable,
+  ResizablePanel,
+  ResizablePanelGroup,
+  Separator,
+  SplitView,
+  SplitViewSidebar,
+} from "shadcn-nsh";
 import { colors, surface } from "shadcn-nsh/theme";
 import {
   activeStackDepth,
@@ -12,6 +20,7 @@ import {
   selectTab,
   settingsStack,
   showingDevice,
+  sidebarStack,
   tabs,
   type Tab,
 } from "../nav";
@@ -54,81 +63,102 @@ function navItems(): NavItem[] {
   ];
 }
 
-function Sidebar() {
-  const items = () => navItems();
-  const chromeBg = () => surface("chrome").style.backgroundColor ?? colors.background;
+/** The sidebar's header on the desktops and the web: the app's mark, clear of the window controls, a drag region. */
+function SidebarHeader() {
   return (
     <View
-      testID="sidebar"
-      class="w-56 shrink-0"
+      desktop={{ windowDrag: true }}
       style={{
-        backgroundColor: chromeBg(),
-        borderEndWidth: 0.5,
-        borderEndColor: colors.line,
+        backgroundColor: surface("chrome").style.backgroundColor ?? colors.background,
+        borderBottomWidth: 0.5,
+        borderBottomColor: colors.line,
       }}
     >
       <View
-        desktop={{ windowDrag: true }}
+        class="flex-row items-center gap-2"
         style={{
-          backgroundColor: chromeBg(),
-          borderBottomWidth: 0.5,
-          borderBottomColor: colors.line,
+          height: Math.max(44, isDesktopAvailable ? titleBar().height : 44),
+          paddingLeft: (isDesktopAvailable ? titleBar().left : 0) + 12,
+          paddingRight: 12,
         }}
       >
-        <View
-          class="flex-row items-center gap-2"
-          style={{
-            height: Math.max(44, isDesktopAvailable ? titleBar().height : 44),
-            paddingLeft: (isDesktopAvailable ? titleBar().left : 0) + 12,
-            paddingRight: 12,
-          }}
-        >
-          <AppIcon name="headphones" size="md" tone="primary" />
-          <Text class="text-sm font-semibold text-foreground">{t("app.name")}</Text>
-        </View>
+        <AppIcon name="headphones" size="md" tone="primary" />
+        <Text class="text-sm font-semibold text-foreground">{t("app.name")}</Text>
       </View>
-      <View role="tablist" accessibilityLabel={t("tab.label")} class="flex-1 gap-1 px-2 py-2">
-        <Each of={items()} key={(item) => item.id}>
-          {(item) => {
-            const selected = () => activeTab() === item().id;
-            return (
-              <Pressable
-                testID={`nav-${item().id}`}
-                role="tab"
-                selected={selected()}
-                class="rounded-(--radius) px-2.5 py-2"
-                style={selected() ? { backgroundColor: colors.accent } : undefined}
-                onPress={() => selectTab(item().id)}
-              >
-                <View class="flex-row items-center gap-2.5">
-                  <View class="size-5 items-center justify-center">
-                    <AppIcon name={item().icon} size="sm" tone={selected() ? "primary" : "muted"} />
-                  </View>
-                  <Text class={`text-sm font-medium ${selected() ? "text-primary" : "text-foreground"}`}>
-                    {item().label}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          }}
-        </Each>
-      </View>
-      <If when={showingDevice()}>
-        <Separator />
-        <Pressable
-          testID="sidebar-device"
-          class="m-2 rounded-(--radius) px-2.5 py-2"
-          onPress={() => selectTab("device")}
-        >
-          <View class="gap-1">
-            <Text class="truncate text-xs font-medium text-foreground">
-              {model()?.displayName ?? t("app.name")}
-            </Text>
-            <View class="flex-row">
-              <PhaseBadge />
-            </View>
+    </View>
+  );
+}
+
+/** The sidebar column at regular widths: the top-level tabs, and the shown device below them. */
+function SidebarStack() {
+  return (
+    <NavStack state={sidebarStack} testID="stack-sidebar">
+      {() => (
+        <SplitViewSidebar testID="sidebar" title={t("app.name")} header={<SidebarHeader />}>
+          <View role="tablist" accessibilityLabel={t("tab.label")} class="flex-1 gap-1 px-2 py-2">
+            <Each of={navItems()} key={(item) => item.id}>
+              {(item) => {
+                const selected = () => activeTab() === item().id;
+                return (
+                  <Pressable
+                    testID={`nav-${item().id}`}
+                    role="tab"
+                    selected={selected()}
+                    class="rounded-(--radius) px-2.5 py-2"
+                    style={selected() ? { backgroundColor: colors.accent } : undefined}
+                    onPress={() => selectTab(item().id)}
+                  >
+                    <View class="flex-row items-center gap-2.5">
+                      <View class="size-5 items-center justify-center">
+                        <AppIcon name={item().icon} size="sm" tone={selected() ? "primary" : "muted"} />
+                      </View>
+                      <Text class={`text-sm font-medium ${selected() ? "text-primary" : "text-foreground"}`}>
+                        {item().label}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              }}
+            </Each>
           </View>
-        </Pressable>
+          <If when={showingDevice()}>
+            <Separator />
+            <Pressable
+              testID="sidebar-device"
+              class="m-2 rounded-(--radius) px-2.5 py-2"
+              onPress={() => selectTab("device")}
+            >
+              <View class="gap-1">
+                <Text class="truncate text-xs font-medium text-foreground">
+                  {model()?.displayName ?? t("app.name")}
+                </Text>
+                <View class="flex-row">
+                  <PhaseBadge />
+                </View>
+              </View>
+            </Pressable>
+          </If>
+        </SplitViewSidebar>
+      )}
+    </NavStack>
+  );
+}
+
+/**
+ * The iOS split's detail column: the active tab's stack alone. The split adopts the first stack it
+ * finds in the column, so the other tabs' stacks are not mounted; their routes stay in `nav`.
+ */
+function DetailStack() {
+  return (
+    <View class="min-h-0 min-w-0 flex-1">
+      <If when={activeTab() === "device"}>
+        <DeviceStack />
+      </If>
+      <If when={activeTab() === "diagnostics"}>
+        <DiagnosticsStack />
+      </If>
+      <If when={activeTab() === "settings"}>
+        <SettingsStack />
       </If>
     </View>
   );
@@ -187,7 +217,6 @@ function BottomBar() {
         testID="tab-bar"
         items={mobileItems()}
         selectedIndex={tabs.indexOf(activeTab())}
-        hidden={activeStackDepth() > 1}
         onChange={({ index }) => {
           const next = tabs[index];
           if (next) selectTab(next);
@@ -218,31 +247,31 @@ function DeviceStack() {
             );
           case "devices":
             return (
-              <Screen active={isActive()} title={t("list.switchTitle")}>
+              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("list.switchTitle")}>
                 <DeviceListView />
               </Screen>
             );
           case "touch":
             return (
-              <Screen active={isActive()} title={t("more.touch")}>
+              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("more.touch")}>
                 <TouchSettingsPage />
               </Screen>
             );
           case "sound":
             return (
-              <Screen active={isActive()} title={t("more.sound")}>
+              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("more.sound")}>
                 <SoundSettingsPage />
               </Screen>
             );
           case "wear":
             return (
-              <Screen active={isActive()} title={t("more.wear")}>
+              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("more.wear")}>
                 <WearSettingsPage />
               </Screen>
             );
           case "find":
             return (
-              <Screen active={isActive()} title={t("more.find")}>
+              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("more.find")}>
                 <FindSettingsPage />
               </Screen>
             );
@@ -276,28 +305,73 @@ function SettingsStack() {
   );
 }
 
-/** Adaptive application shell: persistent sidebar at regular widths (≥600pt), bottom tab bar on compact widths. */
-export function AppShell() {
-  const regular = () => horizontalSizeClass() === "regular";
+/** Every tab's stack stays mounted; the inactive ones are `display: none`, keeping their pages' state. */
+function TabStacks() {
   return (
-    <View class="flex-1 bg-background" style={{ flexDirection: regular() ? "row" : "column" }}>
-      <If when={regular()}>
-        <Sidebar />
-      </If>
-      <View class="min-h-0 min-w-0 flex-1">
-        <View class="flex-1" style={{ display: activeTab() === "device" ? "flex" : "none" }}>
-          <DeviceStack />
-        </View>
-        <View class="flex-1" style={{ display: activeTab() === "diagnostics" ? "flex" : "none" }}>
-          <DiagnosticsStack />
-        </View>
-        <View class="flex-1" style={{ display: activeTab() === "settings" ? "flex" : "none" }}>
-          <SettingsStack />
-        </View>
+    <View class="min-h-0 min-w-0 flex-1">
+      <View class="flex-1" style={{ display: activeTab() === "device" ? "flex" : "none" }}>
+        <DeviceStack />
       </View>
-      <If when={!regular()}>
-        <BottomBar />
-      </If>
+      <View class="flex-1" style={{ display: activeTab() === "diagnostics" ? "flex" : "none" }}>
+        <DiagnosticsStack />
+      </View>
+      <View class="flex-1" style={{ display: activeTab() === "settings" ? "flex" : "none" }}>
+        <SettingsStack />
+      </View>
     </View>
+  );
+}
+
+/** Compact widths: the tab stacks over a bottom tab bar. */
+function CompactShell() {
+  return (
+    <View class="flex-1 bg-background">
+      <TabStacks />
+      <BottomBar />
+    </View>
+  );
+}
+
+/** The sidebar's width the user dragged to, kept while the shell switches between widths. */
+const sidebarWidth = signal(224);
+
+/**
+ * Regular widths off iOS: the sidebar beside the tab stacks, its edge dragged to resize it. Not
+ * `SplitView`: there (nsh 0.7.2–0.8.0) its dock area is controlled and drops the user's resize, so a
+ * dragged column springs back (longbridge/nsh#3943). Back to `SplitView` once that is fixed.
+ */
+function ResizableShell() {
+  return (
+    <ResizablePanelGroup class="flex-1 bg-background">
+      <ResizablePanel
+        fixed
+        size={sidebarWidth()}
+        minSize={180}
+        maxSize={360}
+        onResize={({ size }) => sidebarWidth.set(size)}
+      >
+        <SidebarStack />
+      </ResizablePanel>
+      <ResizablePanel>
+        <TabStacks />
+      </ResizablePanel>
+    </ResizablePanelGroup>
+  );
+}
+
+/**
+ * Adaptive application shell. Regular widths (≥600pt): the sidebar beside the tabs, a `SplitView` on
+ * iOS (`UISplitViewController`), resizable panels elsewhere. Compact widths: the tab stacks over a
+ * bottom tab bar.
+ */
+export function AppShell() {
+  return (
+    <If when={horizontalSizeClass() === "regular"} else={<CompactShell />}>
+      {platform.os === "ios" ? (
+        <SplitView class="flex-1" sidebar={<SidebarStack />} detail={<DetailStack />} />
+      ) : (
+        <ResizableShell />
+      )}
+    </If>
   );
 }

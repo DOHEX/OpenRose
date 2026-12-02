@@ -17,6 +17,8 @@ export type DeviceRoute =
 
 export type DiagnosticsRoute = { id: "root" };
 export type SettingsRoute = { id: "root" };
+/** The sidebar column's one page, beside the active tab's stack at regular widths. */
+export type SidebarRoute = { id: "root" };
 
 const currentTab = signal<Tab>("device");
 // A surface opened onto an already-running session starts on the connected device home.
@@ -25,6 +27,7 @@ const showingDeviceSignal = signal<boolean>(state().link === "connecting" || sta
 export const deviceStack = createNavStack<DeviceRoute>([{ id: "root" }]);
 export const diagnosticsStack = createNavStack<DiagnosticsRoute>([{ id: "root" }]);
 export const settingsStack = createNavStack<SettingsRoute>([{ id: "root" }]);
+export const sidebarStack = createNavStack<SidebarRoute>([{ id: "root" }]);
 
 /** Active top-level tab. */
 export const activeTab: Accessor<Tab> = () => currentTab();
