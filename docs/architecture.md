@@ -685,8 +685,12 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 - **跨网络**：从发出 claim 到电脑回 `Releasing` 0.37–0.61 s，和局域网相近；耗时主要在蓝牙（电脑放手约 0.7–0.8 s，手机连上 1.47–1.89 s，手机放手 0.27–0.29 s），所以跨网络并不比局域网慢。iroh 走的是打洞直连还是中继，日志里看不出来；手机上还开着代理 VPN（`tun0`），它也可能在中间转发。
 - **验收进度**：第 9 节阶段 4 要求的"局域网和跨网络各切换 20 次"已在 `2303305` 上完成，两组都是 20/20。
 - **切换结果通知**（2026-12-02 验收通过）：打开手机通知后互切 3 个来回共 6 次，每次两端都弹出结果通知。手机（通知 id 3，渠道 `connection`，8 s 后消失）显示「已从 cachyos-x8664 切到本机 · 3.0–6.8 秒」和「已切到 cachyos-x8664」，切走后常驻通知退回「流转待命」；Linux 的 `org.freedesktop.Notifications.Notify` 6 次都抓到，「已切到 Xiaomi 14」和「已从 Xiaomi 14 切到本机 · 2.5–3.5 秒」。遗留：Linux 通知的应用名是 `nsh`（NSH `Notifications.show` 的行为），手机通知图标仍是安卓默认图标。
-- **网络切换后找不到对端**（验收中发现）：跨网络测试后手机从 5G 切回 Wi‑Fi，同一个 App 进程从此解析不了 `dns.iroh.link`（IPv4/IPv6 都超时），claim 时对端一律 `unreachable or silent`，手机以为没人持有耳机，直接连接 8 s 超时，3 次全失败；重启 App 后恢复。
+- **网络切换后找不到对端**（验收中发现，`a95e7a4` 修复）：跨网络测试后手机从 5G 切回 Wi‑Fi，同一个 App 进程从此解析不了 `dns.iroh.link`（IPv4/IPv6 都超时），claim 时对端一律 `unreachable or silent`，手机以为没人持有耳机，直接连接 8 s 超时，3 次全失败；重启 App 后恢复。原因有两层：
+  - Android 不让原生代码看到网络变化，iroh 一直用旧网络的 socket 和 DNS 服务器。现在 `RoseHost` 注册默认网络回调，经 `nativeNetworkChanged` → `handoff::network_changed` → `Net::network_change` 调用 iroh 的 `Endpoint::network_change()`（重绑 socket、重置 DNS）。Wi‑Fi 断开和恢复时各收到一次回调。
+  - 只修第一层时，切换后第一次 claim 仍失败：手机复用 5G 时建的 QUIC 连接，Claim 送到了 Linux，Linux 也放手了，但回复走旧路径丢失，手机 5 s 后当作无人持有直接连接（Linux 日志 `restored: false`）。所以 `Net::network_change` 同时关闭缓存的连接，下一次对话重新拨号。
+  - 实机（小米 14，同一个进程不重启）：Wi‑Fi 下 2 个来回，再"关 Wi‑Fi 走 5G → 开 Wi‑Fi"重复两次、每种网络各 2 个来回，共 **20/20**，每次换网后的第一次 claim 都成功（修复前 0/3）。
+- **Android → Linux 变慢**（未查明）：修复验证时 Android → Linux 为 4.0–5.6 s，下午同一局域网是平均 1.90 s。手机放手仍是 0.28–0.32 s，dbus 显示 Linux 的 `BREDR1.Connected` 在 claim 后约 3.9 s 才变为 true，慢在 Linux 连经典链路这一步；这次修复不在 Linux 上执行，Linux 连接代码也没改。怀疑和耳机电量低（左 22%、右 18%）有关，未验证。
 
-检查（最新，`2303305`）：`cargo clippy --workspace --all-targets -- -D warnings`、`app/ext/openrose` host 与 `aarch64-linux-android` clippy 无警告；`cargo test -p rose-handoff`（10/10）与 `cargo test -p rose-handoff --test net -- --ignored`（`A->B` 与 `B->A`，`ea33bc5` 时跑过）通过；`app/ext/openrose` Rust 单元测试 16/16（含配对二维码 luma 解码回环）通过；`nsh check` 与 `nsh test` **57/57**（`ea33bc5` 时跑过，此后只改了 Rust）；`nsh package --target android --abi arm64-v8a` 打包安装通过。
+检查（最新，`a95e7a4`）：`cargo clippy --workspace --all-targets -- -D warnings`、`app/ext/openrose` 的 `aarch64-linux-android` clippy 无警告（host clippy 在 `2303305` 时跑过，本次只加了 Android 专用代码和 `net.rs`）；`cargo test -p rose-handoff`（10/10）通过，`--test net -- --ignored`（`A->B` 与 `B->A`）在 `ea33bc5` 时跑过；`app/ext/openrose` Rust 单元测试 16/16（`2303305`）；`nsh check` 与 `nsh test` **57/57**（`ea33bc5` 时跑过，此后没改 TSX）；`:rose-host:assembleRelease` 与 `nsh package --target android --abi arm64-v8a` 打包安装通过。
 
-还没做：修复网络切换后找不到对端；Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。
+还没做：查明 Android → Linux 变慢；Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。
