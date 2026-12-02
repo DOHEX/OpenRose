@@ -249,6 +249,19 @@ pub enum HandoffKind {
     Failed,
 }
 
+/// Why this host's claim failed (`HandoffEventView.failure`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PropEnum)]
+pub enum HandoffFailure {
+    /// This host or `peer` was in another handoff.
+    Busy,
+    /// `peer` kept the headphone.
+    Refused,
+    /// This host could not connect; `ok` is the previous host's attempt to connect again.
+    Connect,
+    /// This host could not read its own audio link.
+    Audio,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

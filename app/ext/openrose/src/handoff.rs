@@ -22,8 +22,10 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::hub::hub;
-use crate::names::HandoffKind;
-use crate::view::{HandoffEventView, HandoffView, PeerView, model_by_key, model_key};
+use crate::names::{HandoffFailure, HandoffKind};
+use crate::view::{
+    HandoffEventView, HandoffInvite, HandoffView, HeadphoneView, PeerView, model_by_key, model_key,
+};
 
 const FILE: &str = "handoff.json";
 
@@ -234,7 +236,10 @@ fn publish() {
                     name: p.name.clone(),
                 })
                 .collect(),
-            headphone: saved.headphone.as_ref().map(|hp| hp.address.clone()),
+            headphone: saved.headphone.as_ref().map(|hp| HeadphoneView {
+                address: hp.address.clone(),
+                model_key: hp.model.clone(),
+            }),
             claiming: h.claiming.load(Ordering::SeqCst),
             last: lock(&h.last).clone(),
             error: None,
@@ -265,43 +270,45 @@ fn record(h: &Handoff, make: impl FnOnce(u32) -> HandoffEventView) {
     publish();
 }
 
+/// A move of `kind` with nothing else known yet.
+fn blank(seq: u32, kind: HandoffKind) -> HandoffEventView {
+    HandoffEventView {
+        seq,
+        kind,
+        peer: None,
+        release_ms: None,
+        connect_ms: None,
+        ok: None,
+        failure: None,
+        message: None,
+    }
+}
+
 fn on_event(event: Event) {
     let Some(h) = HANDOFF.get() else { return };
     match event {
         Event::In(s) => {
             let peer = s.from.map(|p| peer_name(h, p));
             record(h, |seq| HandoffEventView {
-                seq,
-                kind: HandoffKind::In,
                 peer,
                 release_ms: Some(ms(s.release)),
                 connect_ms: Some(ms(s.connect)),
-                ok: None,
-                message: None,
+                ..blank(seq, HandoffKind::In)
             });
         }
         Event::Out { to, .. } => {
             let peer = Some(peer_name(h, to));
             record(h, |seq| HandoffEventView {
-                seq,
-                kind: HandoffKind::Out,
                 peer,
-                release_ms: None,
-                connect_ms: None,
-                ok: None,
-                message: None,
+                ..blank(seq, HandoffKind::Out)
             });
         }
         Event::Restored { peer, ok, .. } => {
             let peer = Some(peer_name(h, peer));
             record(h, |seq| HandoffEventView {
-                seq,
-                kind: HandoffKind::Restored,
                 peer,
-                release_ms: None,
-                connect_ms: None,
                 ok: Some(ok),
-                message: None,
+                ..blank(seq, HandoffKind::Restored)
             });
         }
     }
@@ -335,9 +342,24 @@ pub(crate) fn remember(address: &str, model: &'static ModelSpec) {
     publish();
 }
 
-/// A pairing code for another host, valid 10 minutes, once.
-pub(crate) async fn invite() -> Result<String, String> {
-    Ok(running()?.net.invite().await.to_string())
+/// A pairing code for another host, valid 10 minutes, once, with its QR matrix.
+pub(crate) async fn invite() -> Result<HandoffInvite, String> {
+    let code = running()?.net.invite().await.to_string();
+    // The code carries every address of the host (several hundred characters): the lowest
+    // error correction keeps the matrix small enough to scan from a screen.
+    let qr = qrcode::QrCode::with_error_correction_level(&code, qrcode::EcLevel::L)
+        .map_err(|e| format!("QR code: {e}"))?;
+    let size = u32::try_from(qr.width()).map_err(|e| e.to_string())?;
+    let modules = qr
+        .to_colors()
+        .into_iter()
+        .map(|c| c == qrcode::Color::Dark)
+        .collect();
+    Ok(HandoffInvite {
+        code,
+        size,
+        modules,
+    })
 }
 
 /// Pairs with the host whose code this is; both are in the group afterwards.
@@ -424,22 +446,25 @@ pub(crate) async fn claim() -> Result<(), String> {
             Ok(())
         }
         Err(error) => {
-            let (peer, ok) = match &error {
-                ClaimError::Busy(peer) => (*peer, None),
-                ClaimError::Refused { peer, .. } => (Some(*peer), None),
-                ClaimError::Connect { from, restored, .. } => (*from, *restored),
-                ClaimError::Audio(_) | ClaimError::Stopped => (None, None),
+            let (peer, ok, failure) = match &error {
+                ClaimError::Busy(peer) => (*peer, None, Some(HandoffFailure::Busy)),
+                ClaimError::Refused { peer, .. } => {
+                    (Some(*peer), None, Some(HandoffFailure::Refused))
+                }
+                ClaimError::Connect { from, restored, .. } => {
+                    (*from, *restored, Some(HandoffFailure::Connect))
+                }
+                ClaimError::Audio(_) => (None, None, Some(HandoffFailure::Audio)),
+                ClaimError::Stopped => (None, None, None),
             };
             let peer = peer.map(|p| peer_name(h, p));
             let message = error.to_string();
             record(h, |seq| HandoffEventView {
-                seq,
-                kind: HandoffKind::Failed,
                 peer,
-                release_ms: None,
-                connect_ms: None,
                 ok,
+                failure,
                 message: Some(message.clone()),
+                ..blank(seq, HandoffKind::Failed)
             });
             Err(message)
         }

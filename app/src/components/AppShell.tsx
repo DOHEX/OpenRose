@@ -28,6 +28,7 @@ import { AppSettings } from "../pages/AppSettings";
 import { DeviceHeaderActions, DeviceHome } from "../pages/DeviceHome";
 import { DeviceListView } from "../pages/DeviceList";
 import { Diagnostics } from "../pages/Diagnostics";
+import { HandoffPairPage } from "../pages/HandoffPair";
 import { FindSettingsPage, SoundSettingsPage, TouchSettingsPage, WearSettingsPage } from "../pages/MoreSettings";
 import { model } from "../rose/store";
 import { AppIcon, Screen, type IconName } from "../ui";
@@ -294,13 +295,25 @@ function DiagnosticsStack() {
 }
 
 function SettingsStack() {
+  const isActive = () => activeTab() === "settings";
   return (
     <NavStack state={settingsStack} testID="stack-settings">
-      {() => (
-        <Screen active={activeTab() === "settings"} title={t("settings.title")}>
-          <AppSettings />
-        </Screen>
-      )}
+      {(route) => {
+        switch (route.id) {
+          case "root":
+            return (
+              <Screen active={isActive()} title={t("settings.title")}>
+                <AppSettings />
+              </Screen>
+            );
+          case "pair":
+            return (
+              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("handoff.pairTitle")}>
+                <HandoffPairPage />
+              </Screen>
+            );
+        }
+      }}
     </NavStack>
   );
 }

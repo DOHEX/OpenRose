@@ -566,3 +566,220 @@ test("the app opens on the device when a session is already running", async () =
   expect(app.shows("id:battery")).toBe(true);
   expect(world.calls.scan).toBe(0);
 });
+
+test("handoff card appears on the scan list only with a headphone and peers, and claiming moves to the device home", async () => {
+  const noPeers = createWorld();
+  noPeers.snapshot = {
+    ...noPeers.snapshot,
+    rev: 2,
+    handoff: {
+      name: "ThinkPad",
+      id: "host-1",
+      peers: [],
+      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5" },
+      claiming: false,
+    },
+  };
+  const alone = await start(noPeers);
+  await alone.app.waitFor("id:list");
+  expect(alone.app.shows("id:handoff-card")).toBe(false);
+
+  const world = createWorld();
+  let finishClaim!: () => void;
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: {
+      name: "ThinkPad",
+      id: "host-1",
+      peers: [{ id: "p1", name: "Xiaomi 14" }],
+      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5" },
+      claiming: false,
+      last: { seq: 1, kind: "out", peer: "Xiaomi 14" },
+    },
+  };
+  world.handoffClaimAnswer = () =>
+    new Promise<void>((resolve) => {
+      finishClaim = () => {
+        world.update({
+          ...world.connectTo,
+          handoff: {
+            ...world.snapshot.handoff!,
+            claiming: false,
+            last: { seq: 2, kind: "in", peer: "Xiaomi 14", releaseMs: 400, connectMs: 1100 },
+          },
+        });
+        resolve();
+      };
+    });
+
+  const { app } = await start(world);
+  await app.waitFor("id:handoff-card");
+  expect(app.shows("text:EarFeel-i5")).toBe(true);
+  expect(app.shows("text:已切到 Xiaomi 14")).toBe(true);
+
+  const claiming = app.press("id:handoff-claim");
+  expect(await until(() => world.calls.handoffClaim === 1)).toBe(true);
+  finishClaim();
+  await claiming;
+  await app.waitFor("id:home");
+
+  // Already connected to the remembered headphone: opening the switch-device scan list hides the handoff card.
+  await app.press("id:switch-device-button");
+  await app.waitFor("id:devices");
+  expect(app.shows("id:handoff-card")).toBe(false);
+});
+
+test("handoff last-move status localizes each outcome and hides raw English details", async () => {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: {
+      name: "ThinkPad",
+      id: "host-1",
+      peers: [{ id: "p1", name: "Xiaomi 14" }],
+      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5" },
+      claiming: false,
+      last: {
+        seq: 1,
+        kind: "failed",
+        peer: "Xiaomi 14",
+        ok: true,
+        failure: "connect",
+        message: "raw english bluez error should stay hidden",
+      },
+    },
+  };
+  const { app } = await start(world);
+  await app.waitFor("id:handoff-last-failed");
+  expect(app.shows("text:本机未能连上耳机，已退回 Xiaomi 14")).toBe(true);
+  expect(app.shows("text:raw english bluez error should stay hidden")).toBe(false);
+
+  // A new claim failure with higher seq replaces the status line.
+  world.handoffClaimAnswer = () => {
+    world.update({
+      handoff: {
+        ...world.snapshot.handoff!,
+        last: { seq: 2, kind: "failed", peer: "Xiaomi 14", failure: "refused", message: "peer refused" },
+      },
+    });
+    throw new Error("peer refused");
+  };
+  await app.press("id:handoff-claim");
+  await app.waitFor("text:Xiaomi 14 未释放耳机");
+  expect(app.shows("text:peer refused")).toBe(false);
+});
+
+test("settings handoff card shows this device, lists peers and confirms before removing one", async () => {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: {
+      name: "ThinkPad X1",
+      id: "host-1",
+      peers: [{ id: "p1", name: "Xiaomi 14" }],
+      claiming: false,
+    },
+  };
+  const { app } = await start(world);
+  await app.press("id:nav-settings");
+  await app.waitFor("id:settings-handoff");
+  expect(app.shows("text:ThinkPad X1")).toBe(true);
+  expect(app.shows("id:handoff-peer-p1")).toBe(true);
+
+  // Cancelling keeps the peer.
+  app.onDialog(() => "取消");
+  await app.press("id:handoff-remove-p1");
+  expect(world.calls.handoffForget).toEqual([]);
+  expect(app.shows("id:handoff-peer-p1")).toBe(true);
+
+  // Confirming removes the peer and shows the empty hint.
+  app.onDialog(() => "移除");
+  await app.press("id:handoff-remove-p1");
+  await app.waitFor("id:handoff-empty");
+  expect(world.calls.handoffForget).toEqual(["p1"]);
+  expect(app.shows("id:handoff-peer-p1")).toBe(false);
+});
+
+test("add device page shows QR code, copies and refreshes it, validates locally and pairs", async () => {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: { name: "ThinkPad X1", id: "host-1", peers: [], claiming: false },
+  };
+  const { app } = await startCompact(world);
+  await app.press("id:tab-settings");
+  await app.waitFor("id:handoff-add");
+  expect(app.shows("id:tab-bar")).toBe(true);
+
+  await app.press("id:handoff-add");
+  await app.waitFor("id:pair-qr");
+  expect(app.shows("id:tab-bar")).toBe(false);
+  expect(world.calls.handoffInvite).toBe(1);
+
+  // Copy puts the code on the clipboard and switches the button label.
+  await app.press("id:pair-copy");
+  expect(app.clipboard()).toBe("openrose-pair:self-1");
+  await app.waitFor("text:已复制");
+
+  // Paste reads the clipboard into the field; submitting our own code is rejected locally.
+  await app.press("id:pair-paste");
+  expect(app.value("id:pair-code-input")).toBe("openrose-pair:self-1");
+  await app.press("id:pair-submit");
+  await app.waitFor("text:这是本机的配对码，请粘贴另一台设备的配对码。");
+  expect(world.calls.handoffPair).toEqual([]);
+
+  // Refresh asks for a new code and resets the copied label.
+  await app.press("id:pair-refresh");
+  await app.waitUntil(() => world.calls.handoffInvite === 2);
+  await app.waitFor("text:复制");
+
+  // Invalid code is rejected locally without calling Rust.
+  await app.clear("id:pair-code-input");
+  await app.type("id:pair-code-input", "not-a-code");
+  await app.press("id:pair-submit");
+  await app.waitFor("id:pair-code-error");
+  expect(world.calls.handoffPair).toEqual([]);
+
+  // Valid peer code pairs, shows confirmation, clears input, and appears in settings on back.
+  await app.clear("id:pair-code-input");
+  await app.type("id:pair-code-input", "openrose-pair:remote-ticket");
+  await app.press("id:pair-submit");
+  await app.waitFor("id:pair-result-ok");
+  expect(world.calls.handoffPair).toEqual(["openrose-pair:remote-ticket"]);
+  expect(app.shows("text:已与 Xiaomi 14 配对")).toBe(true);
+  expect(app.value("id:pair-code-input")).toBe("");
+
+  await app.press("id:back");
+  await app.waitFor("id:handoff-peer-peer-paired");
+  expect(app.shows("id:tab-bar")).toBe(true);
+});
+
+test("add device page switches the code card in place when the other device pairs using it", async () => {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: { name: "ThinkPad X1", id: "host-1", peers: [], claiming: false },
+  };
+  const { app } = await start(world);
+  await app.press("id:nav-settings");
+  await app.waitFor("id:handoff-add");
+  await app.press("id:handoff-add");
+  await app.waitFor("id:pair-qr");
+
+  // Another device pairs using our code; the next refresh/push brings the new peer into snapshot.
+  world.handoffInviteAnswer = () => {
+    world.update({
+      handoff: { ...world.snapshot.handoff!, peers: [{ id: "p-remote", name: "Pixel 9" }] },
+    });
+    return { code: "openrose-pair:self-2", size: 5, modules: new Array<boolean>(25).fill(true) };
+  };
+  await app.press("id:pair-refresh");
+  await app.waitFor("id:pair-remote-paired");
+  expect(app.shows("text:已与 Pixel 9 配对")).toBe(true);
+  expect(app.shows("id:pair-qr")).toBe(false);
+});

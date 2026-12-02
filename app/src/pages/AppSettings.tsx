@@ -2,6 +2,7 @@ import { appInfo, locale, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Card, CardContent, CardHeader, CardTitle, Separator } from "shadcn-nsh";
 import { Choice } from "../components/Choice";
+import { HandoffControl } from "../components/HandoffControl";
 import { NotifyControl } from "../components/NotifyControl";
 import { chooseLanguage, languages, type Language } from "../i18n";
 import { AppIcon, Page } from "../ui";
@@ -26,6 +27,7 @@ export function AppSettings() {
         </CardContent>
       </Card>
       <NotifyControl />
+      <HandoffControl />
       <Card testID="about">
         <CardHeader>
           <CardTitle>{t("about.title")}</CardTitle>

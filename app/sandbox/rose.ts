@@ -6,8 +6,12 @@ import {
   type Cap,
   type CommandArg,
   type CommandKind,
+  type HandoffEventView,
+  type HandoffInvite,
+  type HandoffView,
   type LogLine,
   type LogView,
+  type PeerView,
   type ScanView,
   type Snapshot,
   type ValuesView,
@@ -81,6 +85,34 @@ function rebind(slots: ValuesView["touchActions"], c: CommandArg): ValuesView["t
   return (slots ?? []).map((s) => (s.side === c.side && s.gesture === c.gesture ? { ...s, action: c.value ?? s.action } : s));
 }
 
+/** Builds a synthetic QR-shaped matrix (finder patterns + deterministic modules) for sandbox previews. */
+function fakeQr(seed: number, size = 29): boolean[] {
+  const grid = new Array<boolean>(size * size).fill(false);
+  const set = (r: number, c: number, dark: boolean) => {
+    if (r >= 0 && r < size && c >= 0 && c < size) grid[r * size + c] = dark;
+  };
+  const finder = (or: number, oc: number) => {
+    for (let r = -1; r <= 7; r++) {
+      for (let c = -1; c <= 7; c++) {
+        const border = r === -1 || r === 7 || c === -1 || c === 7;
+        const outer = r === 0 || r === 6 || c === 0 || c === 6;
+        const inner = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+        set(or + r, oc + c, !border && (outer || inner));
+      }
+    }
+  };
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const hash = ((r * 31 + c * 17 + seed * 13) ^ (r * c + seed * 7)) & 7;
+      grid[r * size + c] = hash < 4;
+    }
+  }
+  finder(0, 0);
+  finder(0, size - 7);
+  finder(size - 7, 0);
+  return grid;
+}
+
 /** The stand-in and the call that shows a scene through it. */
 export function createSandboxRose(first: Scene): { rose: typeof real; show(scene: Scene): void } {
   let scene = first;
@@ -95,6 +127,21 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   // A connect or a write that a newer scene replaced must not land.
   let epoch = 0;
+  let inviteSeq = 0;
+  let peerSeq = 1;
+  let handoffSeq = 1;
+  let handoffPeers: PeerView[] = [{ id: "peer-xiaomi-14", name: "Xiaomi 14" }];
+  let handoffClaiming = false;
+  let handoffLast: HandoffEventView | null = { seq: 1, kind: "out", peer: "Xiaomi 14" };
+  const handoffView = (): HandoffView => ({
+    name: "ThinkPad X1",
+    id: "sandbox-host-01",
+    peers: handoffPeers,
+    headphone: { address: ADDRESS, modelKey: scene.modelKey },
+    claiming: handoffClaiming,
+    last: handoffLast,
+    error: null,
+  });
 
   const setSnapshot = (next: Omit<Snapshot, "rev">) => {
     snapshot = { ...next, rev: ++rev };
@@ -126,10 +173,10 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
   const snapshotOf = (stage: Stage): Omit<Snapshot, "rev"> => {
     const model = real.model(scene.modelKey);
     const values = model ? valuesFor(model, scene.preset) : {};
-    const device = { address: ADDRESS, modelKey: scene.modelKey, pending: [] as Cap[], companion: null };
+    const device = { address: ADDRESS, modelKey: scene.modelKey, pending: [] as Cap[], companion: null, handoff: handoffView() };
     switch (stage) {
       case "list":
-        return { link: "idle", values: {}, pending: [] };
+        return { link: "idle", values: {}, pending: [], handoff: handoffView() };
       case "connecting":
         return { ...device, link: "connecting", phase: null, values: {} };
       case "handshaking":
@@ -218,17 +265,38 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     },
     setLanguage: () => {},
     setConnectionPrompt: () => {},
-    handoffInvite: async () => {
-      throw new Error("the sandbox has no handoff");
+    handoffInvite: async (): Promise<HandoffInvite> => {
+      await sleep(200);
+      const n = ++inviteSeq;
+      return { code: `openrose-pair:sandbox-ticket-${n}`, size: 29, modules: fakeQr(n, 29) };
     },
-    handoffPair: async () => {
-      throw new Error("the sandbox has no handoff");
+    handoffPair: async (_code: string): Promise<PeerView> => {
+      await sleep(400);
+      const peer: PeerView = { id: `peer-sandbox-${++peerSeq}`, name: `MacBook Pro ${peerSeq}` };
+      handoffPeers = [...handoffPeers, peer];
+      setSnapshot({ ...snapshot, handoff: handoffView() });
+      return peer;
     },
-    handoffForget: async () => {
-      throw new Error("the sandbox has no handoff");
+    handoffForget: async (id: string) => {
+      handoffPeers = handoffPeers.filter((p) => p.id !== id);
+      setSnapshot({ ...snapshot, handoff: handoffView() });
     },
     handoffClaim: async () => {
-      throw new Error("the sandbox has no handoff");
+      const mine = ++epoch;
+      handoffClaiming = true;
+      setSnapshot({ ...snapshot, handoff: handoffView() });
+      await sleep(600);
+      if (epoch !== mine) return;
+      handoffClaiming = false;
+      handoffLast = {
+        seq: ++handoffSeq,
+        kind: "in",
+        peer: handoffPeers[0]?.name ?? null,
+        releaseMs: 420,
+        connectMs: 980,
+      };
+      logSession();
+      setSnapshot(snapshotOf("loaded"));
     },
     send: async (command: CommandArg): Promise<WriteReport> => {
       const effect = effects[command.kind ?? "setNoiseMode"];

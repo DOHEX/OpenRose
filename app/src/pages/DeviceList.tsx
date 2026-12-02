@@ -19,6 +19,7 @@ import {
   Separator,
   Skeleton,
 } from "shadcn-nsh";
+import { HandoffCard } from "../components/HandoffCard";
 import { PhaseBadge } from "../components/PhaseBadge";
 import { openDevice } from "../nav";
 import { modelFor } from "../rose/model";
@@ -92,6 +93,7 @@ export function DeviceListView() {
   const scanning = () => scanState().scanning;
   return (
     <Page testID="devices">
+      <HandoffCard />
       <If when={progress() === "failed"}>
         <Alert variant="destructive" testID="connect-failed">
           <AppIcon name="circle-x" size="sm" tone="destructive" />

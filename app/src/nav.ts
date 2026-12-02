@@ -16,7 +16,7 @@ export type DeviceRoute =
   | { id: "find" };
 
 export type DiagnosticsRoute = { id: "root" };
-export type SettingsRoute = { id: "root" };
+export type SettingsRoute = { id: "root" } | { id: "pair" };
 /** The sidebar column's one page, beside the active tab's stack at regular widths. */
 export type SidebarRoute = { id: "root" };
 
@@ -107,4 +107,10 @@ export function leaveDevice() {
 export function pushDevice(route: Exclude<DeviceRoute, { id: "root" }>) {
   currentTab.set("device");
   deviceStack.push(route);
+}
+
+/** Pushes a level-2 page onto the Settings tab's stack. */
+export function pushSettings(route: Exclude<SettingsRoute, { id: "root" }>) {
+  currentTab.set("settings");
+  settingsStack.push(route);
 }

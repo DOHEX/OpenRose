@@ -26,4 +26,9 @@ export const enter = {
       delay: Math.min(index, stagger.cap) * stagger.step,
       easing: "easeOut",
     }) satisfies MotionSpec,
+  swap: {
+    keyframes: { opacity: [0, 1], scale: [0.5, 1] },
+    duration: duration.base,
+    easing: "easeOut",
+  } satisfies MotionSpec,
 };

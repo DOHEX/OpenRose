@@ -29,13 +29,13 @@ pub use command::{CommandArg, CommandKind};
 pub use hub::WriteReport;
 pub use names::{
     BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, FindTargetName, GestureName,
-    HandoffKind, LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia, SideName,
-    SpatialContentName, SpatialModeName, ValidationLevel, WriteResult,
+    HandoffFailure, HandoffKind, LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia,
+    SideName, SpatialContentName, SpatialModeName, ValidationLevel, WriteResult,
 };
 pub use view::{
-    BatteryView, CellView, FirmwareView, HandoffEventView, HandoffView, LogLine, LogView,
-    ModelView, OptionView, PeerView, ScanDevice, ScanView, SlotAction, SlotView, Snapshot,
-    ThresholdView, ValidationView, ValuesView,
+    BatteryView, CellView, FirmwareView, HandoffEventView, HandoffInvite, HandoffView,
+    HeadphoneView, LogLine, LogView, ModelView, OptionView, PeerView, ScanDevice, ScanView,
+    SlotAction, SlotView, Snapshot, ThresholdView, ValidationView, ValuesView,
 };
 
 /// What TSX imports from `openrose`.
@@ -242,8 +242,8 @@ impl Rose {
     }
 
     /// Handoff: a pairing code for another device of the user to scan or paste
-    /// (`openrose-pair:…`). Valid 10 minutes, for one device.
-    pub async fn handoff_invite() -> Result<String, String> {
+    /// (`openrose-pair:…`), with its QR matrix. Valid 10 minutes, for one device.
+    pub async fn handoff_invite() -> Result<HandoffInvite, String> {
         let hub = hub::hub();
         hub.run(handoff::invite()).await.unwrap_or_else(|e| Err(format!("invite task: {e}")))
     }

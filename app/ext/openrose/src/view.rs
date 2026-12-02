@@ -11,9 +11,9 @@ use rose_proto::{BatteryCell, ModelSpec, OptionValue};
 use rose_session::{Battery, DeviceState, Firmware, LogEntry, TouchSlotKey, Values};
 
 use crate::names::{
-    BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, GestureName, HandoffKind,
-    LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia, SideName, SpatialContentName,
-    SpatialModeName, ValidationLevel,
+    BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, GestureName, HandoffFailure,
+    HandoffKind, LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia, SideName,
+    SpatialContentName, SpatialModeName, ValidationLevel,
 };
 use crate::validation;
 
@@ -441,8 +441,8 @@ pub struct HandoffView {
     pub id: String,
     /// The other hosts of the group.
     pub peers: Vec<PeerView>,
-    /// The headphone a claim moves (the last one this host connected), by address.
-    pub headphone: Option<String>,
+    /// The headphone a claim moves: the last one this host connected.
+    pub headphone: Option<HeadphoneView>,
     /// A claim of this host is running.
     pub claiming: bool,
     /// The last move this host took part in.
@@ -456,6 +456,25 @@ pub struct HandoffView {
 pub struct PeerView {
     pub id: String,
     pub name: String,
+}
+
+/// The headphone handoff moves.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct HeadphoneView {
+    pub address: String,
+    /// Pass it to `Rose.model`.
+    pub model_key: String,
+}
+
+/// A pairing invitation (`Rose.handoffInvite`): the code and its QR matrix.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct HandoffInvite {
+    /// `openrose-pair:…`, what another device scans or pastes.
+    pub code: String,
+    /// The QR code's width in modules.
+    pub size: u32,
+    /// Its modules row by row, `true` dark.
+    pub modules: Vec<bool>,
 }
 
 /// One move of the headphone, as this host saw it.
@@ -473,7 +492,9 @@ pub struct HandoffEventView {
     /// `restored`, and `failed` when the previous host answered: whether it has the
     /// headphone again.
     pub ok: Option<bool>,
-    /// `failed`: why.
+    /// `failed`: why, for the user; `message` has the details.
+    pub failure: Option<HandoffFailure>,
+    /// `failed`: what went wrong, in English.
     pub message: Option<String>,
 }
 

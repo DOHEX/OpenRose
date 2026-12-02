@@ -34,6 +34,7 @@ import circle_x from "../../assets/icons/circle-x.svg";
 import arrow_left from "../../assets/icons/arrow-left.svg";
 import signal from "../../assets/icons/signal.svg";
 import layout from "../../assets/icons/layout.svg";
+import plus from "../../assets/icons/plus.svg";
 
 /** Every icon of the app by name. */
 export const icons = {
@@ -72,6 +73,7 @@ export const icons = {
   "arrow-left": arrow_left,
   "signal": signal,
   "layout": layout,
+  "plus": plus,
 } as const;
 
 /** The name of an icon of the family. */

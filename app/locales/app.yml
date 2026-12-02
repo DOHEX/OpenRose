@@ -831,3 +831,153 @@ _version: 2
 "list.others":
   zh-CN: "其他蓝牙设备 · %{count}"
   en: "Other Bluetooth devices · %{count}"
+"handoff.title":
+  zh-CN: "流转"
+  en: "Handoff"
+"handoff.pairTitle":
+  zh-CN: "添加设备"
+  en: "Add device"
+"handoff.claim":
+  zh-CN: "切到本机"
+  en: "Switch here"
+"handoff.inFromDuration":
+  zh-CN: "已从 %{peer} 切到本机 · %{seconds} 秒"
+  en: "Switched from %{peer} · %{seconds} s"
+"handoff.inFrom":
+  zh-CN: "已从 %{peer} 切到本机"
+  en: "Switched from %{peer}"
+"handoff.inDuration":
+  zh-CN: "已切到本机 · %{seconds} 秒"
+  en: "Switched here · %{seconds} s"
+"handoff.in":
+  zh-CN: "已切到本机"
+  en: "Switched here"
+"handoff.outTo":
+  zh-CN: "已切到 %{peer}"
+  en: "Switched to %{peer}"
+"handoff.out":
+  zh-CN: "已切到其他设备"
+  en: "Switched to another device"
+"handoff.restoredOk":
+  zh-CN: "%{peer} 未能连上，耳机已回到本机"
+  en: "%{peer} couldn't connect; back on this device"
+"handoff.restoredFailed":
+  zh-CN: "%{peer} 未能连上，本机也未恢复连接"
+  en: "%{peer} couldn't connect, and this device couldn't reconnect"
+"handoff.failedBusyPeer":
+  zh-CN: "%{peer} 正在切换中，请稍后再试"
+  en: "%{peer} is already switching; try again shortly"
+"handoff.failedBusy":
+  zh-CN: "正在切换中，请稍后再试"
+  en: "Another switch is in progress; try again shortly"
+"handoff.failedRefusedPeer":
+  zh-CN: "%{peer} 未释放耳机"
+  en: "%{peer} kept the headphones"
+"handoff.failedRefused":
+  zh-CN: "对方未释放耳机"
+  en: "The other device kept the headphones"
+"handoff.failedConnectRestored":
+  zh-CN: "本机未能连上耳机，已退回 %{peer}"
+  en: "Couldn't connect here; returned to %{peer}"
+"handoff.failedConnectLost":
+  zh-CN: "本机未能连上耳机，%{peer} 也未恢复连接"
+  en: "Couldn't connect here, and %{peer} couldn't reconnect"
+"handoff.failedConnect":
+  zh-CN: "本机未能连上耳机"
+  en: "Couldn't connect the headphones here"
+"handoff.failedAudio":
+  zh-CN: "无法读取本机蓝牙音频状态"
+  en: "Couldn't read this device's Bluetooth audio state"
+"handoff.failedOther":
+  zh-CN: "未能切到本机"
+  en: "Couldn't switch here"
+"handoff.thisDevice":
+  zh-CN: "本机"
+  en: "This device"
+"handoff.emptyHint":
+  zh-CN: "配对另一台设备后，可在设备间一键切换耳机。"
+  en: "Pair another device to move the headphones between them in one tap."
+"handoff.addDevice":
+  zh-CN: "添加设备…"
+  en: "Add device…"
+"handoff.remove":
+  zh-CN: "移除"
+  en: "Remove"
+"handoff.removeLabel":
+  zh-CN: "移除 %{name}"
+  en: "Remove %{name}"
+"handoff.removeTitle":
+  zh-CN: "移除「%{name}」？"
+  en: "Remove “%{name}”?"
+"handoff.removeBody":
+  zh-CN: "移除后，本机不再响应这台设备的流转请求。"
+  en: "This device will stop accepting handoff requests from it."
+"handoff.removeFailed":
+  zh-CN: "未能移除设备"
+  en: "Couldn't remove device"
+"handoff.unavailable":
+  zh-CN: "流转服务未启动"
+  en: "Handoff unavailable"
+"handoff.myCodeTitle":
+  zh-CN: "本机配对码"
+  en: "This device's code"
+"handoff.myCodeHint":
+  zh-CN: "在另一台设备上扫码或粘贴此码，10 分钟内有效，仅可使用一次。"
+  en: "Scan or paste this code on your other device. Valid once for 10 minutes."
+"handoff.qrLabel":
+  zh-CN: "本机配对二维码"
+  en: "Pairing QR code"
+"handoff.copy":
+  zh-CN: "复制"
+  en: "Copy"
+"handoff.copied":
+  zh-CN: "已复制"
+  en: "Copied"
+"handoff.refreshCode":
+  zh-CN: "换一个"
+  en: "New code"
+"handoff.inviteFailed":
+  zh-CN: "无法生成配对码"
+  en: "Couldn't create pairing code"
+"handoff.pairedFromOther":
+  zh-CN: "已与 %{name} 配对"
+  en: "Paired with %{name}"
+"handoff.pairedFromOtherHint":
+  zh-CN: "两台设备现在属于同一组，可以直接切换耳机。"
+  en: "Both devices are now in the same group and can hand off headphones."
+"handoff.pairOtherTitle":
+  zh-CN: "粘贴另一台设备的配对码"
+  en: "Paste another device's code"
+"handoff.pairOtherHint":
+  zh-CN: "用系统扫码读取对方二维码，或复制对方的配对码后粘贴到下方。"
+  en: "Scan the other device's QR code with your camera, or copy and paste its code below."
+"handoff.codePlaceholder":
+  zh-CN: "openrose-pair:…"
+  en: "openrose-pair:…"
+"handoff.codeLabel":
+  zh-CN: "配对码"
+  en: "Pairing code"
+"handoff.paste":
+  zh-CN: "粘贴"
+  en: "Paste"
+"handoff.pair":
+  zh-CN: "配对"
+  en: "Pair"
+"handoff.invalidCode":
+  zh-CN: "不是有效的配对码，请重新扫码或粘贴。"
+  en: "Not a valid pairing code. Scan or paste it again."
+"handoff.ownCode":
+  zh-CN: "这是本机的配对码，请粘贴另一台设备的配对码。"
+  en: "That's this device's own code. Paste the other device's code."
+"handoff.clipboardEmpty":
+  zh-CN: "剪贴板里没有内容"
+  en: "Clipboard is empty"
+"handoff.pairFailed":
+  zh-CN: "配对失败"
+  en: "Pairing failed"
+"handoff.pairFailedHint":
+  zh-CN: "请确认对方仍在配对页，且两台设备都已联网。"
+  en: "Make sure the other device is still on this screen and both are online."
+"handoff.pairedWith":
+  zh-CN: "已与 %{name} 配对"
+  en: "Paired with %{name}"

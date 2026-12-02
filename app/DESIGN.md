@@ -32,6 +32,20 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
   the island on, how long it stays (30 秒 / 1 分钟 / 5 分钟 / 1 小时). The app owns both (`src/prompt.ts`,
   `Storage`) and hands them to the platform at start and on each change. Off, the notification still exists (the
   foreground service needs it) but stays quiet in the shade. 系统原生弹窗 comes with model spoofing (phase 5).
+- **Handoff** (`docs/architecture.md` §7). The object is *the headphones*, which one of the user's devices holds; the
+  group of devices is how they move. Primary task: bring the headphones to this device. Secondary: pair a device,
+  remove one.
+  - **设备 tab, scan list:** a 流转 card leads the page when this device knows a headphone (`handoff.headphone`, the
+    last one it connected) and has paired devices: the headphone's name, `切到本机` (busy while the claim runs), and
+    the last move under it (`handoff.last`: moved here from X in n s / moved to X / X could not connect and it came
+    back / why the claim failed). Connecting here switches the tab to the device home on its own (`followNav`).
+  - **设置 tab:** a 流转 card: this device's name, the paired devices (each removable after a confirmation), and
+    `添加设备…`, which pushes the pairing page. With no paired device, one line says what pairing gives.
+  - **添加设备 page:** this device's code as a QR code (`Canvas`, drawn from `Rose.handoffInvite`'s matrix) with
+    `复制` and `换一个`, and a field for another device's code (`粘贴`, `配对`). A phone has no scanner in the app: it
+    scans the computer's code with the system's scanner and pastes the text. The code is too long to type, so typing
+    is not offered as a path. When the other device pairs with the shown code, the page says so in place.
+  - Failures name what happened (`handoff.last.failure`), never the English details, which stay in the log.
 - **State has one owner.** The session lives in Rust. The UI mirrors it (`rose/store.ts`) and owns only the write in
   flight per capability. A control shows the value the device *reported*, never the value just written.
 - **Honesty about writes.** A write is pending, then one of: confirmed (the device reported the value), mismatch (it
@@ -97,6 +111,37 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 | Island time row appears / leaves with the switch | `LayoutAnimation.easeInEaseOut()` for that update: the rows below glide, the row fades, `base` | Instant |
 | Island time selection moves | `Tabs` sliding selection, `base` | Instant |
 | Card appears when the platform reports the system | None: the snapshot arrives with the first frame of the page | Same |
+
+### Handoff: 流转 card on the scan list
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| `切到本机` pressed | `shadcn-nsh` `Button` press scale, `fast`, soft settle | No scale |
+| Claim running | `Button` `busy`: the label stays, a spinner takes the leading slot | Spinner rests |
+| Last move changes (a new `last.seq`) | The status line rises 4pt and fades in (`motion.enter.rise`, `fast`, ease-out), keyed by `seq` | Instant |
+| Card appears / leaves (headphone learnt, connected here) | None: it follows the snapshot; connecting here leaves the list for the device home through `followNav` | Same |
+
+### Handoff: 流转 card in settings
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| `添加设备…` row pressed / hovered | `Pressable` wash (`instant`), then the `NavStack` push | Wash instant |
+| Remove button pressed | `IconButton` press scale 0.95, `fast` | No scale |
+| Removal confirmed | Native `AlertDialog`; then `LayoutAnimation.easeInEaseOut()` for that update: the row leaves, rows below glide, `base` | Instant |
+| A device joins (paired here or from the other side) | Its row rises 8pt and fades in (`motion.enter.row(0)`, `slow`, ease-out) | Instant |
+
+### Handoff: 添加设备 page
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Page opens | `NavStack` push | Platform default |
+| Code loading | A square `Skeleton` the size of the code, pulsing | Static |
+| Code arrives / `换一个` | The QR code rises 4pt and fades in over the skeleton's place (`motion.enter.rise`), keyed by the code | Instant |
+| `复制` → `已复制` (2 s, then back) | Glyph swap copy → check and label change, `base` (`Button` content swap) | Instant |
+| `配对` running | `Button` `busy` | Spinner rests |
+| Code rejected before sending (not a pairing code) | The field shakes once (`Input` `reject`) and edges in the danger tone | No shake, edge only |
+| Pairing result (paired / failed) | An `Alert` rises 4pt and fades in (`motion.enter.rise`) | Instant |
+| Paired from the other side while the code shows | The code card's content swaps to the paired state, rising in (`motion.enter.rise`) | Instant |
 
 ### Sandbox palette
 

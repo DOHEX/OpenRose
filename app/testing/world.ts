@@ -4,8 +4,10 @@
 import type {
   Cap,
   CommandArg,
+  HandoffInvite,
   LogLine,
   LogView,
+  PeerView,
   ScanDevice,
   ScanView,
   Snapshot,
@@ -83,11 +85,23 @@ export interface World {
     companion: boolean[];
     batterySettings: number;
     language: string[];
+    handoffInvite: number;
+    handoffPair: string[];
+    handoffForget: string[];
+    handoffClaim: number;
   };
   /** What the system answers a companion request with: the association it ends up with. */
   companionAnswer: (on: boolean) => boolean;
   /** What the user picks in the battery settings: whether the battery saver still restricts the app afterwards. */
   batterySettingsAnswer: () => boolean;
+  /** What `Rose.handoffInvite` returns. */
+  handoffInviteAnswer: () => Promise<HandoffInvite> | HandoffInvite;
+  /** What `Rose.handoffPair` does. */
+  handoffPairAnswer: (code: string) => Promise<PeerView> | PeerView;
+  /** What `Rose.handoffForget` does. */
+  handoffForgetAnswer: (id: string) => Promise<void> | void;
+  /** What `Rose.handoffClaim` does. */
+  handoffClaimAnswer: () => Promise<void> | void;
   /** Sends that wait for the test to answer them. */
   pendingSends: PendingSend[];
   /** Replaces the snapshot, with a higher revision. */
@@ -95,15 +109,61 @@ export interface World {
 }
 
 export function createWorld(): World {
+  let inviteSeq = 0;
   const world: World = {
     snapshot: snapshotOf(1),
     scan: { rev: 1, scanning: false, scans: 0, devices: [] },
     log: { rev: 1, total: 0, lines: [] },
     found: [i5Device, strangerDevice],
     connectTo: { link: "connected", address: I5_ADDRESS, modelKey: "EARFREE_I5", phase: "loaded", values: i5Values },
-    calls: { scan: 0, connect: [], disconnect: 0, refresh: [], send: [], companion: [], batterySettings: 0, language: [] },
+    calls: {
+      scan: 0,
+      connect: [],
+      disconnect: 0,
+      refresh: [],
+      send: [],
+      companion: [],
+      batterySettings: 0,
+      language: [],
+      handoffInvite: 0,
+      handoffPair: [],
+      handoffForget: [],
+      handoffClaim: 0,
+    },
     companionAnswer: (on) => on,
     batterySettingsAnswer: () => false,
+    handoffInviteAnswer: () => {
+      const n = ++inviteSeq;
+      return { code: `openrose-pair:self-${n}`, size: 5, modules: new Array<boolean>(25).fill(true) };
+    },
+    handoffPairAnswer: () => {
+      const peer: PeerView = { id: "peer-paired", name: "Xiaomi 14" };
+      const current = world.snapshot.handoff;
+      if (current) {
+        world.update({ handoff: { ...current, peers: [...current.peers, peer] } });
+      }
+      return peer;
+    },
+    handoffForgetAnswer: (id) => {
+      const current = world.snapshot.handoff;
+      if (current) {
+        world.update({ handoff: { ...current, peers: current.peers.filter((p) => p.id !== id) } });
+      }
+    },
+    handoffClaimAnswer: () => {
+      const current = world.snapshot.handoff;
+      const nextSeq = (current?.last?.seq ?? 0) + 1;
+      world.update({
+        ...world.connectTo,
+        handoff: current
+          ? {
+              ...current,
+              claiming: false,
+              last: { seq: nextSeq, kind: "in", peer: current.peers[0]?.name ?? null, releaseMs: 400, connectMs: 1100 },
+            }
+          : undefined,
+      });
+    },
     pendingSends: [],
     update(over) {
       world.snapshot = { ...world.snapshot, ...over, rev: world.snapshot.rev + 1 };
@@ -158,6 +218,22 @@ export function stubs(world: World) {
           world.calls.send.push(command);
           world.pendingSends.push({ command, resolve });
         }),
+      "Rose.handoffInvite": async () => {
+        world.calls.handoffInvite++;
+        return await world.handoffInviteAnswer();
+      },
+      "Rose.handoffPair": async (code: string) => {
+        world.calls.handoffPair.push(code);
+        return await world.handoffPairAnswer(code);
+      },
+      "Rose.handoffForget": async (id: string) => {
+        world.calls.handoffForget.push(id);
+        await world.handoffForgetAnswer(id);
+      },
+      "Rose.handoffClaim": async () => {
+        world.calls.handoffClaim++;
+        await world.handoffClaimAnswer();
+      },
     },
   };
 }

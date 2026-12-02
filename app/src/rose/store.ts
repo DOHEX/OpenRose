@@ -2,7 +2,7 @@
 // them in signals (Rust pushes through `onState` / `onScan` / `onLog`) and keeps only what is the UI's own:
 // the write in flight per capability and the outcome the user has not yet seen away.
 import { batch, computed, signal, type Accessor } from "nsh";
-import type { Cap, LogView, ScanView, Snapshot, ValuesView, WriteReport } from "openrose";
+import type { Cap, HandoffInvite, LogView, PeerView, ScanView, Snapshot, ValuesView, WriteReport } from "openrose";
 import { Rose } from "./native";
 import { capabilityOf, toArg, type Command } from "./commands";
 import { modelFor } from "./model";
@@ -218,6 +218,67 @@ export async function setCompanion(on: boolean): Promise<string | null> {
 export async function openBatterySettings(): Promise<string | null> {
   try {
     await Rose.openBatterySettings();
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  } finally {
+    await resync();
+  }
+}
+
+// --------------------------------------------------------------- handoff
+
+const claimingLocal = signal(false);
+
+/** True while a handoff claim is running on this host (either locally initiated or reported by Rust). */
+export const handoffClaiming: Accessor<boolean> = () => claimingLocal() || state().handoff?.claiming === true;
+
+/** Moves the remembered headphone to this host. Resolves with why it could not, or null; details also appear in `state().handoff.last`. */
+export async function handoffClaim(): Promise<string | null> {
+  claimingLocal.set(true);
+  try {
+    await Rose.handoffClaim();
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  } finally {
+    claimingLocal.set(false);
+    await resync();
+  }
+}
+
+/** Creates a single-use pairing code and QR matrix, valid for 10 minutes. */
+export async function handoffInvite(): Promise<
+  { invite: HandoffInvite; error: null } | { invite: null; error: string }
+> {
+  try {
+    const invite = await Rose.handoffInvite();
+    return { invite, error: null };
+  } catch (e) {
+    return { invite: null, error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    await resync();
+  }
+}
+
+/** Pairs with the host whose pairing code this is. */
+export async function handoffPair(
+  code: string,
+): Promise<{ peer: PeerView; error: null } | { peer: null; error: string }> {
+  try {
+    const peer = await Rose.handoffPair(code);
+    return { peer, error: null };
+  } catch (e) {
+    return { peer: null, error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    await resync();
+  }
+}
+
+/** Removes a paired device from this host's handoff group. Resolves with why it could not, or null. */
+export async function handoffForget(id: string): Promise<string | null> {
+  try {
+    await Rose.handoffForget(id);
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
