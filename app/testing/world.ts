@@ -89,6 +89,7 @@ export interface World {
     handoffPair: string[];
     handoffForget: string[];
     handoffClaim: number;
+    handoffScanQr: number;
   };
   /** What the system answers a companion request with: the association it ends up with. */
   companionAnswer: (on: boolean) => boolean;
@@ -102,6 +103,8 @@ export interface World {
   handoffForgetAnswer: (id: string) => Promise<void> | void;
   /** What `Rose.handoffClaim` does. */
   handoffClaimAnswer: () => Promise<void> | void;
+  /** What `Rose.handoffScanQr` returns. */
+  handoffScanQrAnswer: () => Promise<string | null> | string | null;
   /** Sends that wait for the test to answer them. */
   pendingSends: PendingSend[];
   /** Replaces the snapshot, with a higher revision. */
@@ -129,6 +132,7 @@ export function createWorld(): World {
       handoffPair: [],
       handoffForget: [],
       handoffClaim: 0,
+      handoffScanQr: 0,
     },
     companionAnswer: (on) => on,
     batterySettingsAnswer: () => false,
@@ -164,6 +168,7 @@ export function createWorld(): World {
           : undefined,
       });
     },
+    handoffScanQrAnswer: () => "openrose-pair:scanned-ticket",
     pendingSends: [],
     update(over) {
       world.snapshot = { ...world.snapshot, ...over, rev: world.snapshot.rev + 1 };
@@ -233,6 +238,10 @@ export function stubs(world: World) {
       "Rose.handoffClaim": async () => {
         world.calls.handoffClaim++;
         await world.handoffClaimAnswer();
+      },
+      "Rose.handoffScanQr": async () => {
+        world.calls.handoffScanQr++;
+        return await world.handoffScanQrAnswer();
       },
     },
   };

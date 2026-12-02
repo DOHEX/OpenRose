@@ -17,6 +17,7 @@ import {
 } from "shadcn-nsh";
 import { BatteryCard } from "../components/BatteryCard";
 import { GameModeSetting } from "../components/ConnectionControl";
+import { HandoffCard } from "../components/HandoffCard";
 import { EqPresetSetting } from "../components/EqControl";
 import { NoiseControl } from "../components/NoiseControl";
 import { PhaseBadge } from "../components/PhaseBadge";
@@ -66,15 +67,18 @@ export function QuickPanel() {
             <If
               when={live()}
               else={
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <AppIcon name="headphones" size="lg" tone="muted" />
-                    </EmptyMedia>
-                    <EmptyTitle>{t("panel.notConnected")}</EmptyTitle>
-                    <EmptyDescription>{t("panel.notConnectedHint")}</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
+                <View class="gap-4">
+                  <HandoffCard />
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <AppIcon name="headphones" size="lg" tone="muted" />
+                      </EmptyMedia>
+                      <EmptyTitle>{t("panel.notConnected")}</EmptyTitle>
+                      <EmptyDescription>{t("panel.notConnectedHint")}</EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                </View>
               }
             >
               <BatteryCard />

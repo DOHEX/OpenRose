@@ -1,9 +1,10 @@
-import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, signal, Text, View } from "nsh";
+import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, effect, platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { HandoffInvite, PeerView } from "openrose";
 import { Alert, AlertDescription, AlertTitle, Button, Card, CardContent, CardHeader, CardTitle, Field, FieldError, Input, Skeleton } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
-import { handoffInvite, handoffPair, state } from "../rose/store";
+import { pendingPairCode } from "../rose/handoff";
+import { handoffInvite, handoffPair, handoffScanQr, state } from "../rose/store";
 import { AppIcon, motion, Page } from "../ui";
 
 const CODE_PREFIX = "openrose-pair:";
@@ -224,6 +225,32 @@ export function HandoffPairPage() {
     }
   };
 
+  const scanning = signal(false);
+
+  const scanCode = async () => {
+    if (scanning() || pairing()) return;
+    clearCodeError();
+    scanning.set(true);
+    const res = await handoffScanQr();
+    if (!alive) return;
+    scanning.set(false);
+    if (res.error) {
+      rejectCode(res.error.includes("permission") ? t("handoff.cameraDenied") : t("handoff.scanFailed"));
+      return;
+    }
+    if (!res.code) return;
+    code.set(res.code.trim());
+    void submitPair();
+  };
+
+  effect(() => {
+    const incoming = pendingPairCode();
+    if (!incoming) return;
+    pendingPairCode.set(null);
+    code.set(incoming);
+    void submitPair();
+  });
+
   void loadInvite();
 
   return (
@@ -327,7 +354,17 @@ export function HandoffPairPage() {
               </FieldError>
             </If>
           </Field>
-          <View class="flex-row items-center gap-2">
+          <View class="flex-row flex-wrap items-center gap-2">
+            <If when={platform.os === "android"}>
+              <Button
+                variant="secondary"
+                busy={scanning()}
+                testID="pair-scan"
+                onPress={() => void scanCode()}
+              >
+                {t("handoff.scan")}
+              </Button>
+            </If>
             <Button variant="secondary" testID="pair-paste" onPress={() => void pasteCode()}>
               {t("handoff.paste")}
             </Button>

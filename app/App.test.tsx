@@ -783,3 +783,84 @@ test("add device page switches the code card in place when the other device pair
   expect(app.shows("text:已与 Pixel 9 配对")).toBe(true);
   expect(app.shows("id:pair-qr")).toBe(false);
 });
+
+test("the quick panel offers handoff when disconnected with paired devices", async () => {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: {
+      name: "Xiaomi 14",
+      id: "host-phone",
+      peers: [{ id: "p-pc", name: "ThinkPad" }],
+      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5" },
+      claiming: false,
+    },
+  };
+  const app = await panel(world);
+  await app.waitFor("id:handoff-card");
+  await app.press("id:handoff-claim");
+  await app.waitFor("id:battery");
+  expect(world.calls.handoffClaim).toBe(1);
+});
+
+test("desktop stays running in the tray on window close while paired, and reopens on demand", async () => {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: {
+      name: "ThinkPad",
+      id: "host-pc",
+      peers: [{ id: "p-phone", name: "Xiaomi 14" }],
+      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5" },
+      claiming: false,
+    },
+  };
+  const { app } = await start(world);
+  await app.waitFor("id:handoff-card");
+
+  await app.window("main").pressClose();
+  expect(app.quit()).toBe(false);
+  expect(app.windowIds()).toEqual([]);
+
+  await app.reopen();
+  await app.waitFor("id:handoff-card");
+  expect(app.windowIds()).toEqual(["main"]);
+});
+
+test("opening an openrose-pair URL navigates to Add device and pairs automatically", async () => {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: { name: "Xiaomi 14", id: "host-phone", peers: [], claiming: false },
+  };
+  const { app } = await startCompact(world);
+  await app.waitFor("id:list");
+
+  await app.openWithUrl("openrose-pair:from-camera-link");
+  await app.waitFor("id:pair-result-ok");
+  expect(world.calls.handoffPair).toEqual(["openrose-pair:from-camera-link"]);
+  expect(app.shows("text:已与 Xiaomi 14 配对")).toBe(true);
+});
+
+test("on Android the add device page scans a QR code and pairs automatically", async () => {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: { name: "Xiaomi 14", id: "host-phone", peers: [], claiming: false },
+  };
+  const app = await open("./App.tsx", { modules: stubs(world), platform: "android", width: 820, height: 640 });
+  await app.waitFor("id:list");
+  await app.press("id:nav-settings");
+  await app.waitFor("id:handoff-add");
+  await app.press("id:handoff-add");
+  await app.waitFor("id:pair-scan");
+
+  await app.press("id:pair-scan");
+  await app.waitFor("id:pair-result-ok");
+  expect(world.calls.handoffScanQr).toBe(1);
+  expect(world.calls.handoffPair).toEqual(["openrose-pair:scanned-ticket"]);
+});

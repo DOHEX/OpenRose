@@ -10,15 +10,17 @@
 //! Java's methods are called on the object, never looked up by class name, so Rust threads
 //! need no class loader.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
-use jni::objects::{GlobalRef, JClass, JObject, JObjectArray, JString, JValue};
+use jni::objects::{GlobalRef, JByteBuffer, JClass, JObject, JObjectArray, JString, JValue};
+use jni::sys::jint;
 use jni::{JNIEnv, JavaVM};
+use tokio::sync::oneshot;
 
 use crate::command::{CommandArg, CommandKind};
 use crate::hub::hub;
-use crate::names::{LinkState, NoiseModeName};
-use crate::view::{CellView, Snapshot, model_by_key};
+use crate::names::{HandoffFailure, HandoffKind, LinkState, NoiseModeName};
+use crate::view::{CellView, HandoffView, Snapshot, model_by_key};
 
 struct Host {
     vm: JavaVM,
@@ -27,9 +29,13 @@ struct Host {
 
 static HOST: OnceLock<Host> = OnceLock::new();
 
+static SCAN_PENDING: Mutex<Option<oneshot::Sender<Option<String>>>> = Mutex::new(None);
 const ON_SNAPSHOT: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIIILjava/lang/String;)V";
+const ON_HANDOFF: &str =
+    "(ZLjava/lang/String;ZILjava/lang/String;Ljava/lang/String;IIILjava/lang/String;)V";
 const SET_COMPANION: &str =
     "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;";
+const OPEN_QR_SCANNER: &str = "()Ljava/lang/String;";
 const OPEN_BATTERY_SETTINGS: &str = "()Ljava/lang/String;";
 const SET_LANGUAGE: &str = "(Ljava/lang/String;)V";
 const SET_PROMPT: &str = "(ZI)V";
@@ -144,7 +150,76 @@ fn report(snapshot: &Snapshot) -> Result<(), String> {
             ],
         )
         .map(drop)
+    })?;
+    if let Some(handoff) = snapshot.handoff.as_ref() {
+        report_handoff(handoff)?;
+    }
+    Ok(())
+}
+
+/// Hands the handoff state to `RoseHost.onHandoff(...)`, which keeps the foreground service
+/// running while paired devices exist and posts transient notices for handoff outcomes.
+fn report_handoff(handoff: &HandoffView) -> Result<(), String> {
+    let standby = handoff.error.is_none() && !handoff.peers.is_empty();
+    let headphone_name = handoff.headphone.as_ref().map(|hp| {
+        model_by_key(&hp.model_key).map_or(hp.model_key.as_str(), |m| m.display_name)
+    });
+    let last = handoff.last.as_ref();
+    let last_seq = last.map_or(0, |e| i32::try_from(e.seq).unwrap_or(i32::MAX));
+    let last_kind = last.map(|e| handoff_kind_name(e.kind));
+    let last_peer = last.and_then(|e| e.peer.as_deref());
+    let last_release_ms = last
+        .and_then(|e| e.release_ms)
+        .map_or(-1, |ms| i32::try_from(ms).unwrap_or(i32::MAX));
+    let last_connect_ms = last
+        .and_then(|e| e.connect_ms)
+        .map_or(-1, |ms| i32::try_from(ms).unwrap_or(i32::MAX));
+    let last_ok = last.and_then(|e| e.ok).map_or(-1, i32::from);
+    let last_failure = last
+        .and_then(|e| e.failure)
+        .map(handoff_failure_name);
+    with_host(|env, host| {
+        let headphone_name = optional(env, headphone_name)?;
+        let last_kind = optional(env, last_kind)?;
+        let last_peer = optional(env, last_peer)?;
+        let last_failure = optional(env, last_failure)?;
+        env.call_method(
+            host,
+            "onHandoff",
+            ON_HANDOFF,
+            &[
+                JValue::Bool(u8::from(standby)),
+                JValue::Object(&headphone_name),
+                JValue::Bool(u8::from(handoff.claiming)),
+                JValue::Int(last_seq),
+                JValue::Object(&last_kind),
+                JValue::Object(&last_peer),
+                JValue::Int(last_release_ms),
+                JValue::Int(last_connect_ms),
+                JValue::Int(last_ok),
+                JValue::Object(&last_failure),
+            ],
+        )
+        .map(drop)
     })
+}
+
+fn handoff_kind_name(kind: HandoffKind) -> &'static str {
+    match kind {
+        HandoffKind::In => "in",
+        HandoffKind::Out => "out",
+        HandoffKind::Restored => "restored",
+        HandoffKind::Failed => "failed",
+    }
+}
+
+fn handoff_failure_name(failure: HandoffFailure) -> &'static str {
+    match failure {
+        HandoffFailure::Busy => "busy",
+        HandoffFailure::Refused => "refused",
+        HandoffFailure::Connect => "connect",
+        HandoffFailure::Audio => "audio",
+    }
 }
 
 fn optional<'local>(
@@ -231,6 +306,17 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeCycl
 ) {
     let hub = hub();
     hub.run(hub.cycle_noise());
+}
+
+/// `RoseHost.nativeHandoffClaim()`: the standby notification's "Switch here" button.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeHandoffClaim(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    hub().run(async {
+        let _ = crate::handoff::claim().await;
+    });
 }
 
 /// `RoseHost.nativeSetNoise(String mode)`: a noise mode by the name `noise_name` gives it, which
@@ -380,4 +466,105 @@ pub(crate) async fn notification_permission() -> Result<(), String> {
     } else {
         Err("notifications are not allowed for OpenRose".to_owned())
     }
+}
+
+/// Requests Android CAMERA permission and opens `QrScanActivity`, resolving with the decoded
+/// QR string or `None` when the user cancels.
+pub(crate) async fn scan_qr() -> Result<Option<String>, String> {
+    use nsh::permissions::{Permission, request};
+    let answers = request(&["android.permission.CAMERA"])
+        .await
+        .map_err(|e| format!("camera permission: {e}"))?;
+    if !answers.iter().all(|a| *a == Permission::Granted) {
+        return Err("camera permission denied".to_owned());
+    }
+    let (tx, rx) = oneshot::channel();
+    {
+        let mut guard = SCAN_PENDING
+            .lock()
+            .expect("scan channel mutex is never poisoned");
+        *guard = Some(tx);
+    }
+    let refused = with_host(|env, host| {
+        let answer = env
+            .call_method(host, "openQrScanner", OPEN_QR_SCANNER, &[])?
+            .l()?;
+        if answer.is_null() {
+            Ok(None)
+        } else {
+            Ok(Some(env.get_string(&JString::from(answer))?.into()))
+        }
+    })?;
+    if let Some(reason) = refused {
+        if let Ok(mut guard) = SCAN_PENDING.lock() {
+            let _ = guard.take();
+        }
+        return Err(reason);
+    }
+    Ok(rx.await.ok().flatten())
+}
+
+/// `RoseHost.nativeScanResult(String code)`: delivers the scanned QR string, or null on cancel.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeScanResult(
+    mut env: JNIEnv,
+    _class: JClass,
+    code: JString,
+) {
+    let value = if code.is_null() {
+        None
+    } else {
+        match env.get_string(&code) {
+            Ok(s) => Some(String::from(s)),
+            Err(_) => {
+                let _ = env.exception_clear();
+                None
+            }
+        }
+    };
+    if let Ok(mut guard) = SCAN_PENDING.lock()
+        && let Some(tx) = guard.take()
+    {
+        let _ = tx.send(value);
+    }
+}
+
+/// `QrScanActivity.nativeDecodeQr(ByteBuffer yPlane, int width, int height, int rowStride)`:
+/// decodes the first QR code in a direct Camera2 luma buffer, returning null if none found.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_dohex_openrose_android_QrScanActivity_nativeDecodeQr<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    buffer: JByteBuffer<'local>,
+    width: jint,
+    height: jint,
+    row_stride: jint,
+) -> JString<'local> {
+    let (Ok(w), Ok(h), Ok(stride)) = (
+        usize::try_from(width),
+        usize::try_from(height),
+        usize::try_from(row_stride),
+    ) else {
+        return JString::default();
+    };
+    let (Ok(ptr), Ok(cap)) = (
+        env.get_direct_buffer_address(&buffer),
+        env.get_direct_buffer_capacity(&buffer),
+    ) else {
+        let _ = env.exception_clear();
+        return JString::default();
+    };
+    if ptr.is_null() || cap == 0 {
+        return JString::default();
+    }
+    // SAFETY: Android's ImageReader Y plane ByteBuffer stays valid and pinned for the duration
+    // of this synchronous JNI call inside `try (Image image = ...)`.
+    let luma = unsafe { std::slice::from_raw_parts(ptr, cap) };
+    let Some(decoded) = crate::handoff::decode_qr_luma(luma, w, h, stride) else {
+        return JString::default();
+    };
+    env.new_string(decoded).unwrap_or_else(|_| {
+        let _ = env.exception_clear();
+        JString::default()
+    })
 }

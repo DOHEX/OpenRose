@@ -61,6 +61,8 @@ public final class RoseHost {
     static final int SERVICE_ID = 1;
     /** The notice of a control link that dropped while the audio link stayed, or a connect that failed. */
     private static final int ENDED_ID = 2;
+    /** The transient notice of a handoff outcome ("已从 X 切到本机", etc.). */
+    private static final int HANDOFF_ID = 3;
     private static final String CONNECTION_CHANNEL = "connection";
     /**
      * The same notification with the connection prompt off (docs/architecture.md 6.5): no
@@ -69,6 +71,8 @@ public final class RoseHost {
     private static final String QUIET_CHANNEL = "connection_quiet";
     /** How long the notice of an ended connection stays. */
     private static final long ENDED_SHOWN_MS = 10_000;
+    /** How long a handoff outcome notice stays. */
+    private static final long HANDOFF_SHOWN_MS = 8_000;
     /**
      * How long a lost control link waits before its notice: the headphones going back into the
      * case drop the control link and the audio link moments apart, in either order.
@@ -123,6 +127,11 @@ public final class RoseHost {
     private IXposedService xposed;
     /** The disguise state last published for the hooks ({@link RoseDisguise#STATE}). Main thread only. */
     private String published;
+    /** Handoff state mirrored from the hub, main thread only. */
+    private boolean handoffStandby;
+    private String handoffHeadphone;
+    private boolean handoffClaiming;
+    private int lastHandoffSeq;
 
     private RoseHost(Context app) {
         this.app = app;
@@ -204,17 +213,54 @@ public final class RoseHost {
         if (active(link)) {
             if (!wasActive) notifications.cancel(ENDED_ID);
             startService();
-            update();
+            update(!wasActive);
         } else {
             if (wasActive && link.equals("failed")) showEnded();
             if (wasActive && link.equals("lost")) {
                 String lost = address;
                 main.postDelayed(() -> endedAlone(lost), LOST_GRACE_MS);
             }
+            if (handoffStandby) {
+                startService();
+                update(wasActive);
+            } else {
+                shown = null;
+                app.stopService(new Intent(app, RoseService.class));
+            }
+        }
+        publishState();
+    }
+
+    /**
+     * Handoff state from the hub, on a Rust thread: keeps {@link RoseService} alive while
+     * paired devices exist so this phone answers claims in the background, and posts transient
+     * notices when a handoff completes or fails.
+     */
+    void onHandoff(boolean standby, String headphoneName, boolean claiming,
+                   int lastSeq, String lastKind, String lastPeer,
+                   int lastReleaseMs, int lastConnectMs, int lastOk, String lastFailure) {
+        main.post(() -> applyHandoff(standby, headphoneName, claiming,
+                lastSeq, lastKind, lastPeer, lastReleaseMs, lastConnectMs, lastOk, lastFailure));
+    }
+
+    private void applyHandoff(boolean standby, String headphoneName, boolean claiming,
+                              int lastSeq, String lastKind, String lastPeer,
+                              int lastReleaseMs, int lastConnectMs, int lastOk, String lastFailure) {
+        boolean wasStandby = handoffStandby;
+        handoffStandby = standby;
+        handoffHeadphone = headphoneName;
+        handoffClaiming = claiming;
+        if (needsService()) {
+            startService();
+            if (!active(link)) update(!wasStandby);
+        } else {
             shown = null;
             app.stopService(new Intent(app, RoseService.class));
         }
-        publishState();
+        if (lastSeq > lastHandoffSeq && lastKind != null) {
+            lastHandoffSeq = lastSeq;
+            showHandoffEvent(lastKind, lastPeer, lastReleaseMs, lastConnectMs, lastOk, lastFailure);
+        }
     }
 
     /**
@@ -237,21 +283,34 @@ public final class RoseHost {
      * the latest snapshot then.
      */
     private void update() {
-        if (updateQueued || !active(link)) return;
-        long wait = updated + MIN_UPDATE_MS - SystemClock.elapsedRealtime();
-        if (wait > 0) {
-            updateQueued = true;
-            main.postDelayed(() -> {
-                updateQueued = false;
-                update();
-            }, wait);
-            return;
+        update(false);
+    }
+
+    private void update(boolean force) {
+        if (!needsService()) return;
+        if (!force) {
+            if (updateQueued) return;
+            long wait = updated + MIN_UPDATE_MS - SystemClock.elapsedRealtime();
+            if (wait > 0) {
+                updateQueued = true;
+                main.postDelayed(() -> {
+                    updateQueued = false;
+                    update(false);
+                }, wait);
+                return;
+            }
         }
-        String now = title() + "\n" + text();
+        String now = active(link)
+                ? "active\n" + title() + "\n" + text() + "\n" + noise
+                : "standby\n" + handoffHeadphone + "\n" + handoffClaiming;
         if (now.equals(shown)) return;
         shown = now;
         updated = SystemClock.elapsedRealtime();
         notifications.notify(SERVICE_ID, serviceNotification());
+    }
+
+    private boolean needsService() {
+        return active(link) || handoffStandby;
     }
 
     private static boolean active(String link) {
@@ -321,6 +380,7 @@ public final class RoseHost {
      * and with the noise mode known it has the noise button.
      */
     Notification serviceNotification() {
+        if (!active(link)) return standbyNotification();
         Notification.Builder b = builder().setOngoing(true);
         RoseFocus.Content focus = new RoseFocus.Content();
         focus.title = title();
@@ -340,6 +400,108 @@ public final class RoseHost {
             RoseFocus.apply(app, b, focus);
         }
         return b.build();
+    }
+
+    /**
+     * The quiet ongoing notification while no headphone is connected here, kept up only when
+     * paired handoff peers exist so this device stays reachable in the background. Never uses
+     * the high-priority channel or HyperOS focus island.
+     */
+    private Notification standbyNotification() {
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(app, QUIET_CHANNEL)
+                : new Notification.Builder(app);
+        String title = handoffHeadphone != null
+                ? handoffHeadphone
+                : strings.getString(R.string.rose_handoff_title);
+        String text = strings.getString(
+                handoffClaiming ? R.string.rose_handoff_claiming : R.string.rose_handoff_standby);
+        b.setSmallIcon(R.drawable.rose_stat_headphones)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(panelIntent())
+                .setCategory(Notification.CATEGORY_SERVICE)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false);
+        if (handoffHeadphone != null && !handoffClaiming) {
+            b.addAction(claimAction());
+        }
+        return b.build();
+    }
+
+    private void showHandoffEvent(String kind, String peer, int releaseMs, int connectMs,
+                                  int ok, String failure) {
+        String body = formatHandoffEvent(kind, peer, releaseMs, connectMs, ok, failure);
+        if (body == null) return;
+        String channel = prompt() ? CONNECTION_CHANNEL : QUIET_CHANNEL;
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(app, channel)
+                : new Notification.Builder(app);
+        String title = handoffHeadphone != null ? handoffHeadphone : title();
+        notifications.notify(HANDOFF_ID, b.setSmallIcon(R.drawable.rose_stat_headphones)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setContentIntent(panelIntent())
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setTimeoutAfter(HANDOFF_SHOWN_MS)
+                .setAutoCancel(true)
+                .setShowWhen(false)
+                .build());
+    }
+
+    private String formatHandoffEvent(String kind, String peer, int releaseMs, int connectMs,
+                                      int ok, String failure) {
+        boolean hasPeer = peer != null && !peer.isEmpty();
+        switch (kind) {
+            case "in": {
+                boolean hasDuration = releaseMs >= 0 || connectMs >= 0;
+                String seconds = hasDuration
+                        ? String.format(Locale.US, "%.1f",
+                        (Math.max(releaseMs, 0) + Math.max(connectMs, 0)) / 1000.0)
+                        : null;
+                if (hasPeer && seconds != null) {
+                    return strings.getString(R.string.rose_handoff_in_from_duration, peer, seconds);
+                }
+                if (hasPeer) return strings.getString(R.string.rose_handoff_in_from, peer);
+                if (seconds != null) return strings.getString(R.string.rose_handoff_in_duration, seconds);
+                return strings.getString(R.string.rose_handoff_in);
+            }
+            case "out":
+                return hasPeer
+                        ? strings.getString(R.string.rose_handoff_out_to, peer)
+                        : strings.getString(R.string.rose_handoff_out);
+            case "restored":
+                return strings.getString(
+                        ok == 0 ? R.string.rose_handoff_restored_failed : R.string.rose_handoff_restored_ok,
+                        hasPeer ? peer : "");
+            case "failed":
+                if ("busy".equals(failure)) {
+                    return hasPeer
+                            ? strings.getString(R.string.rose_handoff_failed_busy_peer, peer)
+                            : strings.getString(R.string.rose_handoff_failed_busy);
+                }
+                if ("refused".equals(failure)) {
+                    return hasPeer
+                            ? strings.getString(R.string.rose_handoff_failed_refused_peer, peer)
+                            : strings.getString(R.string.rose_handoff_failed_refused);
+                }
+                if ("connect".equals(failure)) {
+                    if (hasPeer && ok == 1) {
+                        return strings.getString(R.string.rose_handoff_failed_connect_restored, peer);
+                    }
+                    if (hasPeer && ok == 0) {
+                        return strings.getString(R.string.rose_handoff_failed_connect_lost, peer);
+                    }
+                    return strings.getString(R.string.rose_handoff_failed_connect);
+                }
+                if ("audio".equals(failure)) {
+                    return strings.getString(R.string.rose_handoff_failed_audio);
+                }
+                return strings.getString(R.string.rose_handoff_failed_other);
+            default:
+                return null;
+        }
     }
 
     /** Whether a connection pops up, with the focus notification and the island where the system has them. */
@@ -436,6 +598,22 @@ public final class RoseHost {
     /** The noise button was pressed: Rust picks the next mode and sends it. */
     void cycleNoise() {
         nativeCycleNoise();
+    }
+
+    /** Moves the remembered headphone to this phone from the standby notification. */
+    private Notification.Action claimAction() {
+        Intent claim = new Intent(RoseNotificationReceiver.ACTION_HANDOFF_CLAIM)
+                .setClass(app, RoseNotificationReceiver.class);
+        PendingIntent intent = PendingIntent.getBroadcast(app, 1, claim,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Action.Builder(
+                Icon.createWithResource(app, R.drawable.rose_stat_headphones),
+                strings.getString(R.string.rose_action_claim), intent).build();
+    }
+
+    /** The standby notification's "Switch here" button was pressed. */
+    void handoffClaim() {
+        nativeHandoffClaim();
     }
 
     private String noiseLabel() {
@@ -675,6 +853,33 @@ public final class RoseHost {
         return null;
     }
 
+    /** The localized resources Context for the language picked in the app. */
+    Context localizedStrings() {
+        return strings;
+    }
+
+    /** Opens {@link QrScanActivity} for handoff QR pairing, from Rust. Returns null or why it cannot. */
+    String openQrScanner() {
+        Intent intent = new Intent(app, QrScanActivity.class);
+        main.post(() -> {
+            Activity activity = resumed;
+            Context from = activity != null ? activity : app;
+            if (activity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                from.startActivity(intent);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "failed to open QR scanner", e);
+                nativeScanResult(null);
+            }
+        });
+        return null;
+    }
+
+    /** Called by {@link QrScanActivity} with the decoded string, or null when cancelled. */
+    void onScanResult(String code) {
+        nativeScanResult(code);
+    }
+
     private static boolean same(AssociationInfo info, String address) {
         MacAddress mac = info.getDeviceMacAddress();
         return mac != null && mac.toString().equalsIgnoreCase(address);
@@ -816,6 +1021,8 @@ public final class RoseHost {
 
     private static native void nativeCycleNoise();
 
+    private static native void nativeHandoffClaim();
+
     private static native void nativeSetNoise(String mode);
 
     private static native void nativeSetFocus(int protocol);
@@ -823,4 +1030,6 @@ public final class RoseHost {
     private static native void nativeSetCompanions(String[] addresses);
 
     private static native void nativeSetBatteryRestricted(boolean restricted);
+
+    private static native void nativeScanResult(String code);
 }

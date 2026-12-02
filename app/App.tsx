@@ -1,10 +1,12 @@
-import { host, mount } from "nsh";
+import { cleanup, host, mount, signal, UrlScheme } from "nsh";
 import { Window } from "nsh/desktop";
 import { selectTheme } from "shadcn-nsh/theme";
 import apple from "shadcn-nsh/themes/apple";
 import { AppShell } from "./src/components/AppShell";
+import { initDesktop } from "./src/desktop";
 import { initLanguage } from "./src/i18n";
-import { followNav } from "./src/nav";
+import { followNav, openPair } from "./src/nav";
+import { pendingPairCode } from "./src/rose/handoff";
 import { initPrompt } from "./src/prompt";
 import { QuickPanel } from "./src/pages/QuickPanel";
 import { follow, synced } from "./src/rose/store";
@@ -18,12 +20,23 @@ mount(() => {
   initPrompt();
   follow();
   followNav();
+  const windowOpen = signal(true);
+  if (!host.params.panel) {
+    initDesktop(windowOpen);
+    const stopUrl = UrlScheme.on("open", ({ url }) => {
+      const trimmed = url.trim();
+      if (!trimmed.startsWith("openrose-pair:")) return;
+      pendingPairCode.set(trimmed);
+      openPair();
+    });
+    cleanup(stopUrl);
+  }
   return host.params.panel ? (
     <If when={synced()}>
       <QuickPanel />
     </If>
   ) : (
-    <Window id="main">
+    <Window id="main" open={windowOpen()} onOpenChange={({ open }) => windowOpen.set(open)}>
       {() => (
         <If when={synced()}>
           <AppShell />

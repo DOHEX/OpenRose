@@ -3,6 +3,9 @@
   "id": "io.github.dohex.openrose",
   "version": "0.1.0",
   "build": 1,
+  "schemes": [
+    "openrose-pair"
+  ],
   "theme": "theme.json",
   "window": {
     "title": "OpenRose",
@@ -22,6 +25,7 @@
   "capabilities": {
     "application": true,
     "clipboard": true,
+    "notifications": true,
     "windows": {
       "kinds": [
         "normal"

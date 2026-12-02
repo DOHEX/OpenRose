@@ -2,7 +2,7 @@ import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { HandoffEventView } from "openrose";
 import { Button, Card, CardContent, CardHeader, CardTitle, Separator } from "shadcn-nsh";
-import { modelFor } from "../rose/model";
+import { canClaimHandoff, formatHandoffEvent, handoffHeadphoneName } from "../rose/handoff";
 import { handoffClaim, handoffClaiming, state } from "../rose/store";
 import { AppIcon, motion, type IconName, type IconTone } from "../ui";
 function eventLook(event: HandoffEventView): { icon: IconName; tone: IconTone } {
@@ -20,38 +20,6 @@ function eventLook(event: HandoffEventView): { icon: IconName; tone: IconTone } 
   }
 }
 
-function formatEvent(event: HandoffEventView): string {
-  const peer = event.peer ?? undefined;
-  switch (event.kind) {
-    case "in": {
-      const hasDuration = event.releaseMs != null || event.connectMs != null;
-      const seconds = hasDuration ? (((event.releaseMs ?? 0) + (event.connectMs ?? 0)) / 1000).toFixed(1) : null;
-      if (peer && seconds) return t("handoff.inFromDuration", { peer, seconds });
-      if (peer) return t("handoff.inFrom", { peer });
-      if (seconds) return t("handoff.inDuration", { seconds });
-      return t("handoff.in");
-    }
-    case "out":
-      return peer ? t("handoff.outTo", { peer }) : t("handoff.out");
-    case "restored":
-      return t(event.ok === false ? "handoff.restoredFailed" : "handoff.restoredOk", { peer: peer ?? "" });
-    case "failed":
-      switch (event.failure) {
-        case "busy":
-          return peer ? t("handoff.failedBusyPeer", { peer }) : t("handoff.failedBusy");
-        case "refused":
-          return peer ? t("handoff.failedRefusedPeer", { peer }) : t("handoff.failedRefused");
-        case "connect":
-          if (peer && event.ok === true) return t("handoff.failedConnectRestored", { peer });
-          if (peer && event.ok === false) return t("handoff.failedConnectLost", { peer });
-          return t("handoff.failedConnect");
-        case "audio":
-          return t("handoff.failedAudio");
-        default:
-          return t("handoff.failedOther");
-      }
-  }
-}
 
 function LastMove(props: { event: HandoffEventView }) {
   const enter = createMotion({ enter: motion.enter.rise });
@@ -64,7 +32,7 @@ function LastMove(props: { event: HandoffEventView }) {
       class="flex-row items-center gap-2"
     >
       <AppIcon name={look().icon} size="sm" tone={look().tone} />
-      <Text class="min-w-0 flex-1 text-xs tabular-nums text-muted-foreground">{formatEvent(props.event)}</Text>
+      <Text class="min-w-0 flex-1 text-xs tabular-nums text-muted-foreground">{formatHandoffEvent(props.event)}</Text>
     </View>
   );
 }
@@ -87,22 +55,9 @@ export function HandoffCard() {
   const fallbackFailSeq = signal<number | null>(null);
   let localSeq = 0;
 
-  const handoff = () => state().handoff ?? null;
-  const headphone = () => handoff()?.headphone ?? null;
-  const connectedToIt = () => {
-    const hp = headphone();
-    return hp != null && state().address === hp.address && (state().link === "connecting" || state().link === "connected");
-  };
-  const visible = () => {
-    const h = handoff();
-    return h != null && !h.error && h.headphone != null && h.peers.length > 0 && !connectedToIt();
-  };
-  const headphoneName = () => {
-    const hp = headphone();
-    if (!hp) return "";
-    return modelFor(hp.modelKey)?.displayName ?? hp.modelKey;
-  };
-  const last = () => handoff()?.last ?? null;
+  const visible = () => canClaimHandoff(state());
+  const headphoneName = () => handoffHeadphoneName(state().handoff) ?? "";
+  const last = () => state().handoff?.last ?? null;
 
   const claim = async () => {
     fallbackFailSeq.set(null);

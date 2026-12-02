@@ -281,6 +281,10 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       handoffPeers = handoffPeers.filter((p) => p.id !== id);
       setSnapshot({ ...snapshot, handoff: handoffView() });
     },
+    handoffScanQr: async () => {
+      await sleep(300);
+      return "openrose-pair:sandbox-scanned";
+    },
     handoffClaim: async () => {
       const mine = ++epoch;
       handoffClaiming = true;

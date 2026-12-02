@@ -24,6 +24,8 @@ tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "m
 toml = "1"
 # The pairing code as a QR matrix; the app draws it (`Canvas`).
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
+# Decodes QR codes from Android camera luma frames (and host round-trip tests).
+rqrr = { version = "0.11", default-features = false }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # `nsh::permissions`: Android 12+ asks for the nearby-devices permissions. The app's host

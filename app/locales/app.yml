@@ -963,6 +963,15 @@ _version: 2
 "handoff.pair":
   zh-CN: "配对"
   en: "Pair"
+"handoff.scan":
+  zh-CN: "扫码"
+  en: "Scan QR"
+"handoff.cameraDenied":
+  zh-CN: "需要相机权限才能扫码"
+  en: "Camera permission is needed to scan QR codes"
+"handoff.scanFailed":
+  zh-CN: "无法打开相机扫码"
+  en: "Couldn't open the camera to scan"
 "handoff.invalidCode":
   zh-CN: "不是有效的配对码，请重新扫码或粘贴。"
   en: "Not a valid pairing code. Scan or paste it again."
@@ -981,3 +990,21 @@ _version: 2
 "handoff.pairedWith":
   zh-CN: "已与 %{name} 配对"
   en: "Paired with %{name}"
+"tray.claimNamed":
+  zh-CN: "将 %{name} 切到本机"
+  en: "Switch %{name} here"
+"tray.open":
+  zh-CN: "打开 OpenRose"
+  en: "Open OpenRose"
+"tray.quit":
+  zh-CN: "退出"
+  en: "Quit"
+"tray.left":
+  zh-CN: "左 %{percent}%"
+  en: "L %{percent}%"
+"tray.right":
+  zh-CN: "右 %{percent}%"
+  en: "R %{percent}%"
+"tray.case":
+  zh-CN: "盒 %{percent}%"
+  en: "Case %{percent}%"

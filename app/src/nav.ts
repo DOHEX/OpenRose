@@ -114,3 +114,9 @@ export function pushSettings(route: Exclude<SettingsRoute, { id: "root" }>) {
   currentTab.set("settings");
   settingsStack.push(route);
 }
+
+/** Opens the Settings → Add device screen without stacking a duplicate if already there. */
+export function openPair() {
+  currentTab.set("settings");
+  if (settingsStack.routes().at(-1)?.id !== "pair") settingsStack.push({ id: "pair" });
+}

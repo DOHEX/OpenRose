@@ -55,7 +55,7 @@ pub struct Rose;
 impl Rose {
     /// The version of this module's API; it grows when members are added.
     pub fn api_version() -> u32 {
-        6
+        7
     }
 
     /// What the registry says about a model: capabilities, options and verification levels.
@@ -244,6 +244,8 @@ impl Rose {
     /// Handoff: a pairing code for another device of the user to scan or paste
     /// (`openrose-pair:…`), with its QR matrix. Valid 10 minutes, for one device.
     pub async fn handoff_invite() -> Result<HandoffInvite, String> {
+        #[cfg(target_os = "android")]
+        let _ = android::notification_permission().await;
         let hub = hub::hub();
         hub.run(handoff::invite()).await.unwrap_or_else(|e| Err(format!("invite task: {e}")))
     }
@@ -251,6 +253,8 @@ impl Rose {
     /// Handoff: pairs with the device whose pairing code this is. Both devices are in the
     /// group afterwards (`state().handoff.peers`).
     pub async fn handoff_pair(code: String) -> Result<PeerView, String> {
+        #[cfg(target_os = "android")]
+        let _ = android::notification_permission().await;
         let hub = hub::hub();
         hub.run(handoff::pair(code)).await.unwrap_or_else(|e| Err(format!("pair task: {e}")))
     }
@@ -261,11 +265,27 @@ impl Rose {
         hub.run(handoff::forget(id)).await.unwrap_or_else(|e| Err(format!("forget task: {e}")))
     }
 
+
+    /// Handoff: opens the mobile camera QR scanner and resolves with the decoded pairing code,
+    /// or `None` if cancelled. Rejects on platforms without an in-app scanner or when camera
+    /// permission is denied.
+    pub async fn handoff_scan_qr() -> Result<Option<String>, String> {
+        #[cfg(target_os = "android")]
+        {
+            android::scan_qr().await
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            Err("QR scanning is only available on mobile".to_owned())
+        }
+    }
     /// Handoff: moves the headphone (`state().handoff.headphone`) to this device: the device
     /// holding it releases it, then this one connects. Resolves when the move ended; how it
     /// went is `state().handoff.last` too. Rejects with the reason.
     pub async fn handoff_claim() -> Result<(), String> {
         hub::bluetooth_permission().await?;
+        #[cfg(target_os = "android")]
+        let _ = android::notification_permission().await;
         let hub = hub::hub();
         hub.run(handoff::claim()).await.unwrap_or_else(|e| Err(format!("claim task: {e}")))
     }
