@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use log::{info, warn};
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, timeout};
@@ -108,7 +109,8 @@ async fn run<A: AudioLink, N: Network>(
             },
             conv = incoming.recv(), if listening => match conv {
                 None => listening = false,
-                Some((_, conv)) if busy => {
+                Some((peer, conv)) if busy => {
+                    info!("claim from {peer}: busy with another handoff");
                     tokio::spawn(async move { let _ = conv.tx.send(Msg::Busy).await; });
                 }
                 Some((peer, conv)) => {
@@ -132,22 +134,37 @@ async fn claim<A: AudioLink, N: Network>(
     device: &str,
 ) -> Result<Claimed, ClaimError> {
     if ctx.audio.holding(device).await.map_err(ClaimError::Audio)? {
+        info!("claim {device}: already holding it");
         return Ok(Claimed::AlreadyHere);
     }
     let started = Instant::now();
+    info!("claim {device}: asking {} peers", peers.len());
     let holder = match find_holder(ctx, peers, device).await? {
-        None => None,
-        Some((peer, mut conv)) => match timeout(ctx.release, conv.rx.recv()).await {
-            Ok(Some(Msg::Released)) => Some((peer, conv)),
-            Ok(Some(Msg::Refused { reason })) => return Err(ClaimError::Refused { peer, reason }),
-            // Dropping the conversation makes the holder connect again.
-            _ => {
-                let reason = "did not release in time".to_owned();
-                return Err(ClaimError::Refused { peer, reason });
+        None => {
+            info!("claim {device}: no peer holds it");
+            None
+        }
+        Some((peer, mut conv)) => {
+            info!("claim {device}: {peer} releasing after {} ms", ms(started.elapsed()));
+            match timeout(ctx.release, conv.rx.recv()).await {
+                Ok(Some(Msg::Released)) => Some((peer, conv)),
+                Ok(Some(Msg::Refused { reason })) => {
+                    warn!("claim {device}: {peer} refused: {reason}");
+                    return Err(ClaimError::Refused { peer, reason });
+                }
+                // Dropping the conversation makes the holder connect again.
+                answer => {
+                    warn!("claim {device}: {peer} did not release in time ({answer:?})");
+                    let reason = "did not release in time".to_owned();
+                    return Err(ClaimError::Refused { peer, reason });
+                }
             }
-        },
+        }
     };
     let release = started.elapsed();
+    if let Some((peer, _)) = &holder {
+        info!("claim {device}: {peer} released after {} ms", ms(release));
+    }
     let connecting = Instant::now();
     let acquired = match timeout(ctx.acquire, ctx.audio.acquire(device)).await {
         Ok(r) => r,
@@ -157,16 +174,18 @@ async fn claim<A: AudioLink, N: Network>(
     let from = holder.as_ref().map(|(p, _)| *p);
     match (acquired, holder) {
         (Ok(()), holder) => {
+            info!("claim {device}: connected in {} ms", ms(connect));
             if let Some((_, conv)) = holder {
                 let _ = conv.tx.send(Msg::Done).await;
             }
             Ok(Claimed::Switched(Switched { device: device.to_owned(), from, release, connect }))
         }
         (Err(reason), holder) => {
+            warn!("claim {device}: connect failed after {} ms: {reason}", ms(connect));
             // A timed-out attempt may still be paging the headphone.
             let _ = timeout(ctx.release, ctx.audio.release(device)).await;
             let mut restored = None;
-            if let Some((_, mut conv)) = holder {
+            if let Some((peer, mut conv)) = holder {
                 let failed = Msg::Failed { reason: reason.clone() };
                 if conv.tx.send(failed).await.is_ok()
                     && let Ok(Some(Msg::Restored { ok })) =
@@ -174,10 +193,15 @@ async fn claim<A: AudioLink, N: Network>(
                 {
                     restored = Some(ok);
                 }
+                warn!("claim {device}: {peer} restored: {restored:?}");
             }
             Err(ClaimError::Connect { from, reason, restored })
         }
     }
+}
+
+fn ms(d: Duration) -> u128 {
+    d.as_millis()
 }
 
 /// Asks every peer at once; returns the holder's conversation as soon as one
@@ -202,11 +226,18 @@ async fn find_holder<A: AudioLink, N: Network>(
     }
     let mut busy = None;
     while let Some(joined) = asks.join_next().await {
-        let Ok((peer, Some((answer, conv)))) = joined else { continue };
+        let Ok((peer, answer)) = joined else { continue };
+        let Some((answer, conv)) = answer else {
+            info!("claim {device}: {peer} unreachable or silent");
+            continue;
+        };
         match answer {
             Msg::Releasing => return Ok(Some((peer, conv))),
-            Msg::Busy => busy = Some(peer),
-            _ => {}
+            Msg::Busy => {
+                info!("claim {device}: {peer} busy");
+                busy = Some(peer);
+            }
+            answer => info!("claim {device}: {peer} answered {answer:?}"),
         }
     }
     match busy {
@@ -225,39 +256,49 @@ async fn serve<A: AudioLink, N: Network>(
     let Ok(Some(Msg::Claim { device })) = timeout(ctx.answer, conv.rx.recv()).await else {
         return;
     };
+    info!("claim from {peer} for {device}");
     match ctx.audio.holding(&device).await {
         Ok(true) => {}
         Ok(false) => {
+            info!("claim from {peer}: not holding {device}");
             let _ = conv.tx.send(Msg::NotHolding).await;
             return;
         }
         Err(reason) => {
+            warn!("claim from {peer}: cannot check {device}: {reason}");
             let _ = conv.tx.send(Msg::Refused { reason }).await;
             return;
         }
     }
     if conv.tx.send(Msg::Releasing).await.is_err() {
+        warn!("claim from {peer}: gone before release");
         return;
     }
+    let started = Instant::now();
     let released = match timeout(ctx.release, ctx.audio.release(&device)).await {
         Ok(r) => r,
         Err(_) => Err(format!("timed out after {:?}", ctx.release)),
     };
     if let Err(reason) = released {
-        reconnect(ctx, &device).await;
+        let ok = reconnect(ctx, &device).await;
+        warn!("claim from {peer}: release of {device} failed: {reason}; reconnected: {ok}");
         let _ = conv.tx.send(Msg::Refused { reason }).await;
         return;
     }
+    info!("claim from {peer}: released {device} in {} ms", ms(started.elapsed()));
     let answer = match conv.tx.send(Msg::Released).await {
         Ok(()) => timeout(ctx.acquire + ctx.answer, conv.rx.recv()).await.ok().flatten(),
         Err(_) => None,
     };
     if let Some(Msg::Done) = answer {
+        info!("claim from {peer}: took {device}");
         let _ = ctx.events.send(Event::Out { device, to: peer });
         return;
     }
     // `Failed`, or the claimer went silent or away.
+    warn!("claim from {peer}: answered {answer:?} after release; connecting {device} again");
     let ok = reconnect(ctx, &device).await;
+    warn!("claim from {peer}: restored {device}: {ok}");
     let _ = conv.tx.send(Msg::Restored { ok }).await;
     let _ = ctx.events.send(Event::Restored { device, peer, ok });
 }

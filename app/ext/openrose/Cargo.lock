@@ -2721,6 +2721,7 @@ name = "openrose"
 version = "0.1.0"
 dependencies = [
  "jni 0.21.1",
+ "log",
  "nsh-core",
  "nsh-platform-android",
  "qrcode",
@@ -3197,6 +3198,7 @@ name = "rose-handoff"
 version = "0.1.0"
 dependencies = [
  "iroh",
+ "log",
  "serde",
  "serde_json",
  "tokio",

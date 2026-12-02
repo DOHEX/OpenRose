@@ -7,13 +7,14 @@
 //! desktop from the first surface (NSH's data directory).
 //!
 //! The control session follows the audio link (7.2): releasing ends this host's session
-//! before the link goes down; acquiring starts it once the link is up. On Android the
+//! while the link goes down; acquiring starts it once the link is up. On Android the
 //! system's presence events start and end it too; `Hub::connect_model` ignores a second
 //! connect to the same device.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::time::Instant;
 
 use rose_handoff::net::{Bound, Net, Paired, Ticket, generate_secret};
 use rose_handoff::{AudioLink, ClaimError, Claimed, Config, Event, PeerId};
@@ -491,6 +492,9 @@ fn follow_audio(address: &str) {
     });
 }
 
+/// How long a release waits for a control connect in flight to come up and go down again.
+const SETTLE: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// This host's audio link, through `rose-platform`, with the control session following it.
 struct HubAudio;
 
@@ -502,28 +506,68 @@ impl AudioLink for HubAudio {
     }
 
     async fn release(&self, device: &str) -> Result<(), String> {
+        let started = Instant::now();
         // Before the link goes down, or the sound server moves the stream to the speakers. A
         // host without a media service still releases.
-        let _ = rose_platform::pause_playback().await;
+        let paused = rose_platform::pause_playback().await;
+        let paused_at = started.elapsed();
+        // The control session (LE) and the audio link (Classic) go down together: the claimer
+        // pages the headphone only after both, and the LE teardown is the slower one.
         let hub = hub();
-        if hub
-            .snapshot()
-            .address
-            .is_some_and(|a| a.eq_ignore_ascii_case(device))
-        {
-            hub.disconnect().await;
-        }
-        rose_platform::disconnect_audio(device)
-            .await
-            .map_err(|e| e.to_string())
+        let control = async {
+            let ours = hub
+                .snapshot()
+                .address
+                .is_some_and(|a| a.eq_ignore_ascii_case(device));
+            if ours {
+                hub.disconnect().await;
+            }
+            (ours, started.elapsed())
+        };
+        let audio = async {
+            let down = rose_platform::disconnect_audio(device).await;
+            (down, started.elapsed())
+        };
+        let ((control, control_at), (down, audio_at)) = tokio::join!(control, audio);
+        // A control connect still in flight (the one acquiring started) cannot be cancelled:
+        // BlueZ keeps an LE connect pending while the Classic link is up and completes it as
+        // soon as that link is down, taking the headphone from the claimer. Its connect sees it
+        // was superseded and takes the link down again; the claimer pages after that.
+        let settled = match tokio::time::timeout(SETTLE, hub.settled()).await {
+            Ok(()) => "settled",
+            Err(_) => "connect still in flight",
+        };
+        let paused = paused.map_or_else(|e| e.to_string(), |n| n.to_string());
+        log::info!(
+            "release {device}: paused {paused} at {} ms, control {} at {} ms, audio down at {} ms, \
+             {} at {} ms",
+            paused_at.as_millis(),
+            if control { "ended" } else { "none" },
+            control_at.as_millis(),
+            audio_at.as_millis(),
+            settled,
+            started.elapsed().as_millis(),
+        );
+        down.map_err(|e| e.to_string())
     }
 
     async fn acquire(&self, device: &str) -> Result<(), String> {
-        rose_platform::connect_audio(device)
-            .await
-            .map_err(|e| e.to_string())?;
+        let started = Instant::now();
+        if let Err(e) = rose_platform::connect_audio(device).await {
+            log::warn!(
+                "acquire {device}: failed after {} ms: {e}",
+                started.elapsed().as_millis()
+            );
+            return Err(e.to_string());
+        }
+        let up_at = started.elapsed();
         // The link is up: a sink that never shows is the sound server's business.
-        let _ = rose_platform::route_audio_output(device).await;
+        let routed = rose_platform::route_audio_output(device).await;
+        log::info!(
+            "acquire {device}: audio up at {} ms, output routed {routed:?} at {} ms",
+            up_at.as_millis(),
+            started.elapsed().as_millis(),
+        );
         follow_audio(device);
         Ok(())
     }

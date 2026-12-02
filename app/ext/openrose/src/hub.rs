@@ -69,6 +69,9 @@ pub(crate) struct Hub {
     snapshot: watch::Sender<Snapshot>,
     scan: watch::Sender<ScanView>,
     log: watch::Sender<LogView>,
+    /// Platform connects in flight. A superseded one still brings the link up before it
+    /// takes it down again ([`Hub::settled`]).
+    connecting: watch::Sender<u32>,
     inner: Mutex<Inner>,
 }
 
@@ -154,6 +157,7 @@ static HUB: LazyLock<Hub> = LazyLock::new(|| {
         snapshot: watch::Sender::new(compose_snapshot(&inner, 0)),
         scan: watch::Sender::new(inner.scan.clone()),
         log: watch::Sender::new(log_view(&inner)),
+        connecting: watch::Sender::new(0),
         inner: Mutex::new(inner),
     }
 });
@@ -340,6 +344,7 @@ impl Hub {
             inner.epoch
         };
 
+        let settling = Settling::start(self);
         let connected = match rose_platform::connect(&address, model).await {
             Ok(connected) => connected,
             Err(e) => return self.fail(epoch, e.to_string()),
@@ -374,6 +379,7 @@ impl Hub {
                 // Disconnected (or reconnected elsewhere) while the platform was working.
                 session.close().await;
                 handle.disconnect().await;
+                drop(settling);
                 Err("superseded by another connect or disconnect".to_owned())
             }
         }
@@ -409,6 +415,11 @@ impl Hub {
             active.session.close().await;
             active.handle.disconnect().await;
         }
+    }
+
+    /// Returns once no platform connect is in flight, a superseded one included.
+    pub(crate) async fn settled(&self) {
+        let _ = self.connecting.subscribe().wait_for(|n| *n == 0).await;
     }
 
     // ------------------------------------------------------------ commands
@@ -498,6 +509,22 @@ impl Hub {
         inner.log.push_front(line);
         inner.log.truncate(LOG_LINES);
         self.publish_log(&mut inner);
+    }
+}
+
+/// Counts a platform connect as in flight until dropped (see [`Hub::connecting`]).
+struct Settling(&'static Hub);
+
+impl Settling {
+    fn start(hub: &'static Hub) -> Self {
+        hub.connecting.send_modify(|n| *n += 1);
+        Self(hub)
+    }
+}
+
+impl Drop for Settling {
+    fn drop(&mut self) {
+        self.0.connecting.send_modify(|n| *n -= 1);
     }
 }
 

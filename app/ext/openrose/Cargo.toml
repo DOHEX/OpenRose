@@ -16,6 +16,8 @@ rose-proto = { path = "../../../crates/rose-proto" }
 rose-registry = { path = "../../../crates/rose-registry" }
 rose-session = { path = "../../../crates/rose-session" }
 rose-platform = { path = "../../../crates/rose-platform" }
+# Handoff steps and their timing (the release and acquire of the audio link).
+log = "0.4"
 # `handoff.json`: the host's key, its group and the headphone handoff moves.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
