@@ -648,4 +648,13 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 
 实机（Xiaomi 14，安装后用户同意结束 `com.android.bluetooth`，系统 8 s 内重启了它）：LSPosed 日志出现 `audio link control installed`。用 root 发同样的广播（root 能通过权限检查）：连接返回 `result=0`，广播后约 1.36 s A2DP 连上，dumpsys 显示该设备为 `ACTIVE`；断开返回 `result=0`，约 0.12 s 内 HFP 和 A2DP 都断开；未发布的地址返回 `-2`；用 shell uid（没有该权限）发送时，Hook 日志里没有对应记录，耳机也没被连上。App 一侧的有序广播和 Rust 轮询只编译通过，没有实机跑过，要等 hub 接线后才有调用方。
 
-还没做：App 接线（hub 持有节点；`AudioLink` 的 release 要结束控制会话；密钥和设备组的保存）、流转页和配对界面、托盘、通知文案、两端互切与跨网络实测。
+**App 接线**（2026-12-02，`app/ext/openrose/src/handoff.rs`）：
+
+- **启动**：每个进程启动一次流转节点，跑在 hub 的 runtime 上。Android 由 `RoseHost.start` 调 `nativeStartHandoff(filesDir, 设备名)`，所以系统在没有界面的情况下唤起进程时，也能回应其他设备的 Claim；设备名取"设置 → 关于手机"里的名字，取不到就用 `Build.MODEL`。桌面由第一个界面的 `Rose.follow()` 启动，目录用 NSH 的数据目录，设备名用主机名。
+- **状态文件** `handoff.json`（权限 0600，先写临时文件再改名）：本机密钥、设备组（id 和名字），以及 claim 要搬的耳机。耳机取本机最近一次连上的那副：`Hub::connect_model` 连上后调 `remember` 记下地址和型号；流转还没启动时先记在内存里，启动后补写。
+- **AudioLink 适配**：release 依次暂停播放、结束本机的控制会话（`hub.disconnect`）、断开音频；acquire 先连音频，再设为默认输出，然后不等待地启动控制会话（`hub.connect_model`）。Android 的在场事件也会启动或结束会话，`connect_model` 遇到同一地址会直接跳过。
+- **TSX 接口**（API 版本 6）：`handoffInvite`、`handoffPair(code)`、`handoffForget(id)`、`handoffClaim()`；状态在 `Snapshot.handoff`（本机名字和 id、设备组、耳机、是否正在 claim、最近一次流转 `last`，以及启动失败时的原因），随 `onState` 推送。`last.kind` 有四种：`in` 切到本机、`out` 已切走、`restored` 对方没连上而本机已连回、`failed` 本机 claim 失败；`in` 带释放和连接的耗时，供 20 次实测统计。
+
+检查：`app/ext/openrose` 在 Linux 和 aarch64-linux-android 上 clippy 无警告；`nsh check` 通过；`nsh test` 47/47 通过（沙盒里的假 `Rose` 补了四个方法，调用时报"沙盒没有流转"）。另用一次性测试在临时目录里真实启动了流转：`Snapshot.handoff` 出现，`handoff.json` 权限是 600，生成了配对码，用本机自己的码配对被拒，没有耳机时 claim 返回"先在本机连一次耳机"。测完删掉了这个测试。配对码带上了本机所有地址（IPv4、IPv6、虚拟网卡），有 400 多个字符，二维码放得下，但手输不现实，所以配对界面只做扫码和粘贴。
+
+还没做：流转页和配对界面（手机和电脑互切的实测要靠它们来配对）、托盘、通知文案、Android 开启流转后保持前台服务、两端互切与跨网络实测。

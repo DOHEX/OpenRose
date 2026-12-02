@@ -235,6 +235,20 @@ pub enum SeenVia {
     Cache,
 }
 
+/// What the last handoff on this host did (`HandoffView.last`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PropEnum)]
+pub enum HandoffKind {
+    /// The headphone moved here (`peer` had it, or nobody did).
+    In,
+    /// This host released the headphone and `peer` connected it.
+    Out,
+    /// This host released the headphone for `peer`, which could not connect; `ok` is this
+    /// host's attempt to connect again.
+    Restored,
+    /// This host's claim failed; `message` says why.
+    Failed,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -23,7 +23,8 @@ use tokio::task::JoinHandle;
 use crate::command::{CommandArg, CommandKind, next_noise_mode};
 use crate::names::{Cap, LinkState, NoiseModeName, WriteResult};
 use crate::view::{
-    LogLine, LogView, ScanDevice, ScanView, Snapshot, model_by_key, scan_model_key, seen_via,
+    HandoffView, LogLine, LogView, ScanDevice, ScanView, Snapshot, model_by_key, scan_model_key,
+    seen_via,
 };
 
 /// How many log lines the UI keeps.
@@ -59,6 +60,8 @@ struct Inner {
     /// What the system shows of the connection notification beyond the plain one (see
     /// `Snapshot::island`); `None` where nothing.
     island: Option<bool>,
+    /// Handoff on this host, once it started (`crate::handoff`).
+    handoff: Option<HandoffView>,
 }
 
 pub(crate) struct Hub {
@@ -144,6 +147,7 @@ static HUB: LazyLock<Hub> = LazyLock::new(|| {
         companions: None,
         battery_restricted: None,
         island: None,
+        handoff: None,
     };
     Hub {
         runtime,
@@ -237,6 +241,13 @@ impl Hub {
             p if p >= 3 => Some(true),
             _ => None,
         };
+        self.publish_snapshot(&mut inner);
+    }
+
+    /// Handoff's state changed (`crate::handoff`).
+    pub(crate) fn set_handoff(&self, view: HandoffView) {
+        let mut inner = self.lock();
+        inner.handoff = Some(view);
         self.publish_snapshot(&mut inner);
     }
 
@@ -354,6 +365,9 @@ impl Hub {
                 Some(handle)
             }
         };
+        if current.is_none() {
+            crate::handoff::remember(&address, model);
+        }
         match current {
             None => Ok(()),
             Some(handle) => {
@@ -528,6 +542,7 @@ fn compose_snapshot(inner: &Inner, rev: u32) -> Snapshot {
     };
     snapshot.battery_restricted = inner.battery_restricted;
     snapshot.island = inner.island;
+    snapshot.handoff = inner.handoff.clone();
     snapshot
 }
 

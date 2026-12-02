@@ -218,6 +218,18 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     },
     setLanguage: () => {},
     setConnectionPrompt: () => {},
+    handoffInvite: async () => {
+      throw new Error("the sandbox has no handoff");
+    },
+    handoffPair: async () => {
+      throw new Error("the sandbox has no handoff");
+    },
+    handoffForget: async () => {
+      throw new Error("the sandbox has no handoff");
+    },
+    handoffClaim: async () => {
+      throw new Error("the sandbox has no handoff");
+    },
     send: async (command: CommandArg): Promise<WriteReport> => {
       const effect = effects[command.kind ?? "setNoiseMode"];
       const mine = epoch;

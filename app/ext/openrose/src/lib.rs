@@ -15,6 +15,7 @@
 #[cfg(target_os = "android")]
 mod android;
 mod command;
+mod handoff;
 mod hub;
 mod names;
 mod validation;
@@ -28,12 +29,13 @@ pub use command::{CommandArg, CommandKind};
 pub use hub::WriteReport;
 pub use names::{
     BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, FindTargetName, GestureName,
-    LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia, SideName, SpatialContentName,
-    SpatialModeName, ValidationLevel, WriteResult,
+    HandoffKind, LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia, SideName,
+    SpatialContentName, SpatialModeName, ValidationLevel, WriteResult,
 };
 pub use view::{
-    BatteryView, CellView, FirmwareView, LogLine, LogView, ModelView, OptionView, ScanDevice,
-    ScanView, SlotAction, SlotView, Snapshot, ThresholdView, ValidationView, ValuesView,
+    BatteryView, CellView, FirmwareView, HandoffEventView, HandoffView, LogLine, LogView,
+    ModelView, OptionView, PeerView, ScanDevice, ScanView, SlotAction, SlotView, Snapshot,
+    ThresholdView, ValidationView, ValuesView,
 };
 
 /// What TSX imports from `openrose`.
@@ -53,7 +55,7 @@ pub struct Rose;
 impl Rose {
     /// The version of this module's API; it grows when members are added.
     pub fn api_version() -> u32 {
-        5
+        6
     }
 
     /// What the registry says about a model: capabilities, options and verification levels.
@@ -102,8 +104,14 @@ impl Rose {
 
     /// Delivers the three feeds (`onState`, `onScan`, `onLog`) to this surface's listeners,
     /// for as long as the surface runs: call it once per surface, after listening, and do not
-    /// wait for it. A second call on the same surface resolves at once.
+    /// wait for it. A second call on the same surface resolves at once. On the desktop the
+    /// first call also starts handoff (`state().handoff`), with its state in the app's data
+    /// directory.
     pub async fn follow() {
+        #[cfg(not(target_os = "android"))]
+        if let Some(dir) = data_dir() {
+            handoff::start(dir, handoff::desktop_name());
+        }
         hub::follow().await;
     }
 
@@ -231,5 +239,34 @@ impl Rose {
             let _ = (on, island_timeout);
             Ok(())
         }
+    }
+
+    /// Handoff: a pairing code for another device of the user to scan or paste
+    /// (`openrose-pair:…`). Valid 10 minutes, for one device.
+    pub async fn handoff_invite() -> Result<String, String> {
+        let hub = hub::hub();
+        hub.run(handoff::invite()).await.unwrap_or_else(|e| Err(format!("invite task: {e}")))
+    }
+
+    /// Handoff: pairs with the device whose pairing code this is. Both devices are in the
+    /// group afterwards (`state().handoff.peers`).
+    pub async fn handoff_pair(code: String) -> Result<PeerView, String> {
+        let hub = hub::hub();
+        hub.run(handoff::pair(code)).await.unwrap_or_else(|e| Err(format!("pair task: {e}")))
+    }
+
+    /// Handoff: removes a device from this device's group.
+    pub async fn handoff_forget(id: String) -> Result<(), String> {
+        let hub = hub::hub();
+        hub.run(handoff::forget(id)).await.unwrap_or_else(|e| Err(format!("forget task: {e}")))
+    }
+
+    /// Handoff: moves the headphone (`state().handoff.headphone`) to this device: the device
+    /// holding it releases it, then this one connects. Resolves when the move ended; how it
+    /// went is `state().handoff.last` too. Rejects with the reason.
+    pub async fn handoff_claim() -> Result<(), String> {
+        hub::bluetooth_permission().await?;
+        let hub = hub::hub();
+        hub.run(handoff::claim()).await.unwrap_or_else(|e| Err(format!("claim task: {e}")))
     }
 }

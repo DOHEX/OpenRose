@@ -11,9 +11,9 @@ use rose_proto::{BatteryCell, ModelSpec, OptionValue};
 use rose_session::{Battery, DeviceState, Firmware, LogEntry, TouchSlotKey, Values};
 
 use crate::names::{
-    BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, GestureName, LinkState, LogKind,
-    NoiseModeName, PromptLanguageName, SeenVia, SideName, SpatialContentName, SpatialModeName,
-    ValidationLevel,
+    BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, GestureName, HandoffKind,
+    LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia, SideName, SpatialContentName,
+    SpatialModeName, ValidationLevel,
 };
 use crate::validation;
 
@@ -428,6 +428,53 @@ pub struct Snapshot {
     /// (`setConnectionPrompt`): `true` the super island and focus notification (HyperOS 3+),
     /// `false` the focus notification only (HyperOS 2). Absent where it is a plain notification.
     pub island: Option<bool>,
+    /// Handoff on this host: its group and the last move; absent until it started.
+    pub handoff: Option<HandoffView>,
+}
+
+/// Handoff on this host (`docs/architecture.md` 7).
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct HandoffView {
+    /// This host's name, as paired hosts show it.
+    pub name: String,
+    /// This host's key (hex), its id in the group.
+    pub id: String,
+    /// The other hosts of the group.
+    pub peers: Vec<PeerView>,
+    /// The headphone a claim moves (the last one this host connected), by address.
+    pub headphone: Option<String>,
+    /// A claim of this host is running.
+    pub claiming: bool,
+    /// The last move this host took part in.
+    pub last: Option<HandoffEventView>,
+    /// Why handoff could not start (the network); the rest is empty then.
+    pub error: Option<String>,
+}
+
+/// A host of the group.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct PeerView {
+    pub id: String,
+    pub name: String,
+}
+
+/// One move of the headphone, as this host saw it.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct HandoffEventView {
+    /// Increases with every move, so TSX can tell a new one from the same.
+    pub seq: u32,
+    pub kind: HandoffKind,
+    /// The other host's name (its id when it is not in the group); absent when no host held
+    /// the headphone.
+    pub peer: Option<String>,
+    /// `in`: from the claim to the release; `in` / `failed`: this host's connect, in ms.
+    pub release_ms: Option<u32>,
+    pub connect_ms: Option<u32>,
+    /// `restored`, and `failed` when the previous host answered: whether it has the
+    /// headphone again.
+    pub ok: Option<bool>,
+    /// `failed`: why.
+    pub message: Option<String>,
 }
 
 impl Snapshot {
@@ -451,6 +498,7 @@ impl Snapshot {
             companion: None,
             battery_restricted: None,
             island: None,
+            handoff: None,
         }
     }
 
@@ -473,6 +521,7 @@ impl Snapshot {
             companion: None,
             battery_restricted: None,
             island: None,
+            handoff: None,
             pending: state.pending.iter().map(|c| (*c).into()).collect(),
         }
     }

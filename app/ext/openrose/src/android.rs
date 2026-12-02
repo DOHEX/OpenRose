@@ -86,6 +86,23 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeStar
     });
 }
 
+/// `RoseHost.nativeStartHandoff(dir, name)`: once per process, with the app's files
+/// directory and the device's name, so handoff answers claims with no screen open.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeStartHandoff(
+    mut env: JNIEnv,
+    _class: JClass,
+    dir: JString,
+    name: JString,
+) {
+    let read = |env: &mut JNIEnv, s: &JString| env.get_string(s).map(String::from);
+    let (Ok(dir), Ok(name)) = (read(&mut env, &dir), read(&mut env, &name)) else {
+        let _ = env.exception_clear();
+        return;
+    };
+    crate::handoff::start(dir.into(), name);
+}
+
 /// Hands one snapshot to `RoseHost.onSnapshot(link, address, modelKey, modelName, left,
 /// right, case, charging, noise)`; a battery slot the device did not report is -1, and
 /// `charging` has bit 0 for the left earbud, bit 1 for the right one and bit 2 for the case.

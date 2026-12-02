@@ -156,6 +156,13 @@ public final class RoseHost {
         instance.reportCompanions();
         instance.reportBattery();
         nativeSetFocus(RoseFocus.protocol(app));
+        nativeStartHandoff(app.getFilesDir().getAbsolutePath(), deviceName(app));
+    }
+
+    /** The name the user gave the phone (Settings → About), else its model. */
+    private static String deviceName(Context app) {
+        String name = Settings.Global.getString(app.getContentResolver(), Settings.Global.DEVICE_NAME);
+        return name == null || name.isEmpty() ? Build.MODEL : name;
     }
 
     static RoseHost get() {
@@ -800,6 +807,8 @@ public final class RoseHost {
     // ------------------------------------------------------------- native
 
     private static native void nativeStart(RoseHost host);
+
+    private static native void nativeStartHandoff(String dir, String name);
 
     private static native void nativeConnect(String address, String modelKey);
 
