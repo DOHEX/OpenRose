@@ -3,6 +3,18 @@
   "id": "io.github.dohex.openrose",
   "version": "0.1.0",
   "build": 1,
+  "icon": {
+    "macos": "assets/app-icon/icon.png",
+    "linux": "assets/app-icon/icon.png",
+    "windows": "assets/app-icon/icon.png",
+    "ios": "assets/app-icon/icon-mobile.png",
+    "web": "assets/app-icon/icon-mobile.png",
+    "android": {
+      "foreground": "assets/app-icon/android-foreground.png",
+      "background": "assets/app-icon/android-background.png",
+      "monochrome": "assets/app-icon/android-monochrome.png"
+    }
+  },
   "schemes": [
     "openrose-pair"
   ],
