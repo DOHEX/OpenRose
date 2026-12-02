@@ -683,8 +683,10 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 - **修复**（`2303305`）：`release` 先暂停播放，再同时结束控制会话（LE）和断开经典链路，之后最多等 5 s，让被取代的控制连接连上并自己断开（`Hub::settled`），然后才回 `Released`。手机作为 A 时放手从约 2.5 s 降到 0.27–0.30 s；Linux 作为 A 从 `Releasing` 到 `Released` 为 0.7–1.2 s。第一版无限期等待，结果超过 12 s 的释放时限，同一测试只有 6/10，所以改成有上限。
 - **日志**：`rose-handoff` 记录每一步及耗时（问了哪些对端、谁放手、放手和连接各多久、失败、回滚），`release` / `acquire` 记录暂停、控制会话、音频断开和连上、输出切换的时间点。成功记 `info`，失败和回滚记 `warn`。Android 在 logcat `nsh` 标签下可见；Linux 开发版（`nsh run`）只显示 `warn` 及以上，打包版用 `RUST_LOG` 才能看到 `info`。
 - **跨网络**：从发出 claim 到电脑回 `Releasing` 0.37–0.61 s，和局域网相近；耗时主要在蓝牙（电脑放手约 0.7–0.8 s，手机连上 1.47–1.89 s，手机放手 0.27–0.29 s），所以跨网络并不比局域网慢。iroh 走的是打洞直连还是中继，日志里看不出来；手机上还开着代理 VPN（`tun0`），它也可能在中间转发。
-- **验收进度**：第 9 节阶段 4 要求的"局域网和跨网络各切换 20 次"已在 `2303305` 上完成，两组都是 20/20。"切换结果在通知中显示"这一条还没验收：手机上 OpenRose 的通知被关闭（`importance=NONE`），Linux 的系统通知这几轮也没有核对。
+- **验收进度**：第 9 节阶段 4 要求的"局域网和跨网络各切换 20 次"已在 `2303305` 上完成，两组都是 20/20。
+- **切换结果通知**（2026-12-02 验收通过）：打开手机通知后互切 3 个来回共 6 次，每次两端都弹出结果通知。手机（通知 id 3，渠道 `connection`，8 s 后消失）显示「已从 cachyos-x8664 切到本机 · 3.0–6.8 秒」和「已切到 cachyos-x8664」，切走后常驻通知退回「流转待命」；Linux 的 `org.freedesktop.Notifications.Notify` 6 次都抓到，「已切到 Xiaomi 14」和「已从 Xiaomi 14 切到本机 · 2.5–3.5 秒」。遗留：Linux 通知的应用名是 `nsh`（NSH `Notifications.show` 的行为），手机通知图标仍是安卓默认图标。
+- **网络切换后找不到对端**（验收中发现）：跨网络测试后手机从 5G 切回 Wi‑Fi，同一个 App 进程从此解析不了 `dns.iroh.link`（IPv4/IPv6 都超时），claim 时对端一律 `unreachable or silent`，手机以为没人持有耳机，直接连接 8 s 超时，3 次全失败；重启 App 后恢复。
 
 检查（最新，`2303305`）：`cargo clippy --workspace --all-targets -- -D warnings`、`app/ext/openrose` host 与 `aarch64-linux-android` clippy 无警告；`cargo test -p rose-handoff`（10/10）与 `cargo test -p rose-handoff --test net -- --ignored`（`A->B` 与 `B->A`，`ea33bc5` 时跑过）通过；`app/ext/openrose` Rust 单元测试 16/16（含配对二维码 luma 解码回环）通过；`nsh check` 与 `nsh test` **57/57**（`ea33bc5` 时跑过，此后只改了 Rust）；`nsh package --target android --abi arm64-v8a` 打包安装通过。
 
-还没做：切换结果通知的验收（先在手机上打开 OpenRose 通知，再核对两端的结果通知）；Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。
+还没做：修复网络切换后找不到对端；Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。
