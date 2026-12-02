@@ -388,12 +388,12 @@ sequenceDiagram
 实现在 `crates/rose-handoff`，2026-12-02：
 
 - **节点**：`start(audio, net, incoming, config)` 返回 `Handle`，提供 `claim(device)` 和 `events()`。每台设备同一时刻只参与一次流转，无论是作为 B 还是 A；这期间收到的 Claim 一律回 `Busy`。B 把 Claim 发给组内所有设备，一旦有设备回 `Releasing`，就不再等其他设备（连不上的和不回答的设备不会拖慢切换）；如果没有设备持有，B 直接连接。
-- **接口**：`AudioLink` 有三个方法：`holding` 查是否持有音频，`release` 依次暂停播放、结束控制会话、断开，`acquire` 连接并设为默认输出。`Network` 只有一个方法 `open(peer)`，返回一个有序的消息对话。测试用的是假实现：假耳机按 12.6 的实测行为建模，同一时刻只能连一台，被占用时其他设备连不上；网络在内存里转发。
+- **接口**：`AudioLink` 有三个方法：`holding` 查是否持有音频，`release` 先暂停播放，再同时结束控制会话和断开音频，最后等进行中的控制连接收尾（最多 5 s，见 12.6），`acquire` 连接并设为默认输出。`Network` 只有一个方法 `open(peer)`，返回一个有序的消息对话。测试用的是假实现：假耳机按 12.6 的实测行为建模，同一时刻只能连一台，被占用时其他设备连不上；网络在内存里转发。
 - **超时**：首个回答 5 s，A 释放 12 s，B 连接 8 s，A 等 Done 的时间是"连接超时 + 5 s"，B 等 Restored 15 s。对话中断（例如 B 的进程退出）按 Failed 处理，A 会重新连回。
 - **事件**：`In(Switched)` 表示已切到本机，带上一个持有者和"释放 / 连接"的耗时；`Out` 表示已切走；`Restored` 表示对方没连上，本机已重新连回。通知文案（「已从 X 切到本机」）由这些事件生成。
 - **仲裁**：第一期只有手动触发，所以先到的请求先处理，后到的回 `Busy`。时间戳、优先级和冷却时间留到第二期自动流转时再加。
 - **控制连接跟随音频**：BLE 控制会话由当前持有音频的设备掌握，它通过流转网络把电量等状态广播给组内其他设备。i5 同时只接受一个 BLE 控制连接（12.4），所以这条限制保留。
-- **i5 的音频链路行为**（2026-12-02 实测，见 12.6）：一端持有音频时，另一端的 `Device1.Connect` 失败（`br-connection-busy`），i5 不会被抢走，所以 B 必须等 `Released` 之后再连。任一端手动断开后，30–40 s 内 i5 不回连任何一端，所以第一期 A 释放时不做"锁定禁止回连"，只断开；如果以后观察到宿主自己回连（例如 Android 的自动重连），再加锁定。
+- **i5 的音频链路行为**（2026-12-02 实测，见 12.6）：一端持有音频时，另一端的 `Device1.Connect` 失败（`br-connection-busy`），i5 不会被抢走，所以 B 必须等 `Released` 之后再连。任一端手动断开后，30–40 s 内 i5 不回连任何一端，所以第一期 A 释放时不做"锁定禁止回连"，只断开；如果以后观察到宿主自己回连（例如 Android 的自动重连），再加锁定。例外是 A 自己挂着的 LE 连接：Linux 持有经典链路时，BlueZ 的 `Bearer.LE1.Connect` 会一直挂起，经典链路一断就立刻连上，把 i5 从 B 手里抢走，而 `LE1.Disconnect` 和 `Device1.Disconnect` 都取消不了它。所以 A 要等这条连接连上再断开后才回 `Released`。
 - **触发方式**：第一期只做手动触发，入口有托盘、全局快捷键、通知 Action、快捷面板、融合设备中心。第二期加入自动触发：本机开始播放、来电、用户在本机上操作时。
 - 切换结果通过第 6 节的通知显示，例如「已从 MacBook 切到本机」。
 
@@ -668,8 +668,20 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 
 - **Android BR/EDR ACL 滞留**：首次从 Android 切向 Linux 失败（`br-connection-page-timeout`），定位为仅调 `disconnectAllEnabledProfiles` 后，i5 与系统 `GattService` 的 GATT-over-BR/EDR L2CAP 通道仍拉住 `[ACL BR/EDR:Y]`。在 `BluetoothAudioLink` 断开 profile 后追加断开 BR/EDR ACL（HyperOS 经 `AdapterService.disconnectAllAcl` 触发 `btm_acl: disconnect_acl [BT_TRANSPORT_BR_EDR]`），并在 `crates/rose-platform/src/android.rs` 收到 `AUDIO_NONE` 后等待 250 ms。
 - **iroh QUIC 连接复用不对称**：首次从 Linux 切回 Android 5 s 超时，定位为 `crates/rose-handoff/src/net.rs` 仅在入站连接上启动 `accept_bi()`，出站连接被缓存复用后无法接受对端反向打开的双向流。已为出站连接同样启动 `serve_streams`，并在入站缓存中替换已关闭的旧连接；`crates/rose-handoff/tests/net.rs` 补充了 `B -> A` 反向流转回归测试。
-- **连续双向实测（同一局域网，5 轮共 10 次）**：**10/10 全部成功**。Linux → Android **5/5**，平均 **3.16 s**（2.97–3.31 s），Android 自动切回活跃通知 / 超级岛；Android → Linux **5/5**，平均 **2.10 s**（1.64–2.66 s，PipeWire A2DP sink 就绪另需 0.28–1.34 s），Android 每次均彻底断到 `[ACL BR/EDR:N]` 并退回 `connection_quiet` 待机通知。若前一次切到 Linux 的 `route_audio_output` 尚未结束即立即在手机端抢回，节点按设计返回 `Busy`。
+- **连续双向实测（5 轮共 10 次）**：**10/10 全部成功**。Linux → Android **5/5**，平均 **3.16 s**（2.97–3.31 s），Android 自动切回活跃通知 / 超级岛；Android → Linux **5/5**，平均 **2.10 s**（1.64–2.66 s，PipeWire A2DP sink 就绪另需 0.28–1.34 s），Android 每次均彻底断到 `[ACL BR/EDR:N]` 并退回 `connection_quiet` 待机通知。若前一次切到 Linux 的 `route_audio_output` 尚未结束即立即在手机端抢回，节点按设计返回 `Busy`。事后核对网络：当时手机连的是校园 Wi‑Fi（`10.103.x`），电脑在 ImmortalWrt 路由后（`192.168.1.x`），两端不在同一局域网。
 
-检查（最新）：`cargo clippy --workspace --all-targets -- -D warnings`、`app/ext/openrose` host 与 `aarch64-linux-android` clippy 无警告；`cargo test -p rose-handoff`（10/10）与 `cargo test -p rose-handoff --test net -- --ignored`（`A->B` 与 `B->A`）通过；`app/ext/openrose` Rust 单元测试 16/16（含配对二维码 luma 解码回环）通过；`nsh check` 与 `nsh test` **57/57** 通过；`nsh package --target android --abi arm64-v8a` 打包安装通过。
+**20 次稳定性统计**（2026-12-02，每次切换后间隔 3 s；计时由电脑轮询两端蓝牙状态，用手机 logcat 的"收到 claim → A2DP 可用"复核过）：
 
-还没做：局域网 20 次与跨网络 20 次流转稳定性统计（阶段 4 验收）；Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。
+| 网络 | 代码 | Linux → Android | Android → Linux（蓝牙连上 / PipeWire 输出就绪） |
+|---|---|---|---|
+| 跨子网（同上，手机走校园网） | `ea33bc5` | 10/10，平均 4.99 s（3.13–6.29 s） | 10/10，平均 2.22 s（1.60–3.20 s）/ 2.60 s |
+| 同一局域网（两端都连 ImmortalWrt） | `ea33bc5` | 8/10，平均 4.02 s（3.28–5.40 s） | 8/8，平均 3.02 s（1.72–9.72 s）/ 3.29 s |
+| 同一局域网 | `2303305` | **10/10**，平均 **3.56 s**（2.56–4.84 s） | **10/10**，平均 **1.90 s**（1.52–3.20 s）/ 2.26 s |
+
+- **失败原因**：两次失败都是手机收到 claim 后连耳机，连续报 `PAGE_TIMEOUT`，最后 Linux 连回。补上流转日志后查明：Linux 拿到耳机后会在后台启动控制会话，而 BlueZ 在经典链路连着时 `LE1.Connect` 一直挂起；Linux 一放手，这条 LE 连接马上连上 i5，和手机抢耳机。这也解释了之前看到的"Linux 放手后约 0.45 s LE 又连上"。
+- **修复**（`2303305`）：`release` 先暂停播放，再同时结束控制会话（LE）和断开经典链路，之后最多等 5 s，让被取代的控制连接连上并自己断开（`Hub::settled`），然后才回 `Released`。手机作为 A 时放手从约 2.5 s 降到 0.27–0.30 s；Linux 作为 A 从 `Releasing` 到 `Released` 为 0.7–1.2 s。第一版无限期等待，结果超过 12 s 的释放时限，同一测试只有 6/10，所以改成有上限。
+- **日志**：`rose-handoff` 记录每一步及耗时（问了哪些对端、谁放手、放手和连接各多久、失败、回滚），`release` / `acquire` 记录暂停、控制会话、音频断开和连上、输出切换的时间点。成功记 `info`，失败和回滚记 `warn`。Android 在 logcat `nsh` 标签下可见；Linux 开发版（`nsh run`）只显示 `warn` 及以上，打包版用 `RUST_LOG` 才能看到 `info`。
+
+检查（最新，`2303305`）：`cargo clippy --workspace --all-targets -- -D warnings`、`app/ext/openrose` host 与 `aarch64-linux-android` clippy 无警告；`cargo test -p rose-handoff`（10/10）与 `cargo test -p rose-handoff --test net -- --ignored`（`A->B` 与 `B->A`，`ea33bc5` 时跑过）通过；`app/ext/openrose` Rust 单元测试 16/16（含配对二维码 luma 解码回环）通过；`nsh check` 与 `nsh test` **57/57**（`ea33bc5` 时跑过，此后只改了 Rust）；`nsh package --target android --abi arm64-v8a` 打包安装通过。
+
+还没做：跨网络 20 次流转稳定性统计（阶段 4 验收，需要手机改用移动数据）；Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。另外手机上 OpenRose 的通知目前被关闭（`importance=NONE`），待机通知和结果通知不会显示。
