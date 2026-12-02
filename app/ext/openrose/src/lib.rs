@@ -53,13 +53,18 @@ pub struct Rose;
 impl Rose {
     /// The version of this module's API; it grows when members are added.
     pub fn api_version() -> u32 {
-        4
+        5
     }
 
     /// What the registry says about a model: capabilities, options and verification levels.
     /// Absent for an unknown key. Keys come from `Snapshot.modelKey` and `ScanDevice.modelKey`.
     pub fn model(key: String) -> Option<ModelView> {
         view::model_by_key(&key).map(ModelView::of)
+    }
+
+    /// Every registered model, in the registry's order: for tools that show each model's screens.
+    pub fn models() -> Vec<ModelView> {
+        rose_registry::MODELS.iter().map(ModelView::of).collect()
     }
 
     /// The connection and the device's reported state right now.

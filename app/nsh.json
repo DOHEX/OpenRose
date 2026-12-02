@@ -7,8 +7,8 @@
   "window": {
     "title": "OpenRose",
     "defaultSize": {
-      "width": 460,
-      "height": 800
+      "width": 820,
+      "height": 640
     },
     "minSize": {
       "width": 340,

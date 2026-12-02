@@ -48,6 +48,57 @@ _version: 2
 "section.diagnostics":
   zh-CN: "诊断"
   en: "Diagnostics"
+"tab.label":
+  zh-CN: "主导航"
+  en: "Main navigation"
+"tab.device":
+  zh-CN: "设备"
+  en: "Device"
+"tab.diagnostics":
+  zh-CN: "诊断"
+  en: "Diagnostics"
+"tab.settings":
+  zh-CN: "设置"
+  en: "Settings"
+"list.switchTitle":
+  zh-CN: "切换设备"
+  en: "Switch device"
+"menu.switchDevice":
+  zh-CN: "切换设备"
+  en: "Switch device"
+"more.touch":
+  zh-CN: "触控与手势"
+  en: "Touch & gestures"
+"more.sound":
+  zh-CN: "声音与提示音"
+  en: "Sound & prompts"
+"more.wear":
+  zh-CN: "佩戴与麦克风"
+  en: "Wearing & microphone"
+"more.find":
+  zh-CN: "查找设备"
+  en: "Find device"
+"diag.emptyTitle":
+  zh-CN: "未连接设备"
+  en: "No device connected"
+"diag.emptyBody":
+  zh-CN: "连接耳机后，这里会显示验证等级和原始报文。"
+  en: "Connect headphones to see verification levels and the raw log."
+"diag.goDevice":
+  zh-CN: "前往设备"
+  en: "Go to Device"
+"settings.title":
+  zh-CN: "设置"
+  en: "Settings"
+"about.title":
+  zh-CN: "关于"
+  en: "About"
+"about.version":
+  zh-CN: "版本"
+  en: "Version"
+"about.description":
+  zh-CN: "ROSE / ROSESELSA 耳机开源配套应用"
+  en: "Open-source companion app for ROSE / ROSESELSA headphones"
 "panel.title":
   zh-CN: "快捷面板"
   en: "Quick panel"
@@ -294,6 +345,51 @@ _version: 2
 "eq.LIGHT":
   zh-CN: "轻柔"
   en: "Light"
+"eq.Rock":
+  zh-CN: "摇滚"
+  en: "Rock"
+"eq.BASS":
+  zh-CN: "低音"
+  en: "Bass"
+"eq.BALANCE":
+  zh-CN: "均衡"
+  en: "Balance"
+"eq.BASS+":
+  zh-CN: "低音+"
+  en: "Bass+"
+"eq.eq-bass-loudness-boost":
+  zh-CN: "等响低音增强"
+  en: "Equal-loudness bass boost"
+"eq.eq_custom_EAP_i7":
+  zh-CN: "欧美流行"
+  en: "Pop"
+"eq.eq_custom_HIFI_01":
+  zh-CN: "器乐大师"
+  en: "Hi-Fi"
+"eq.eq_custom_HIFI_i7":
+  zh-CN: "原声再现"
+  en: "Hi-Fi"
+"eq.eq_custom_LIGHT_01":
+  zh-CN: "经典调音"
+  en: "Classic Style"
+"eq.eq_custom_LIGHT_i7":
+  zh-CN: "日系甜美"
+  en: "J-Pop"
+"eq.eq_custom_POPS_01":
+  zh-CN: "弱水经典"
+  en: "Pop"
+"eq.eq_custom_POPS_i7":
+  zh-CN: "弱水经典"
+  en: "ROSESELSA Classic"
+"eq.eq_custom_ROCK_01":
+  zh-CN: "澎湃律动"
+  en: "Rock"
+"eq.eq_custom_ROCK_i7":
+  zh-CN: "古典乐器"
+  en: "Classical"
+"eq.first_angle_game_eq_1":
+  zh-CN: "战术调律"
+  en: "Tactical Tuning"
 "connection.title":
   zh-CN: "连接与音频"
   en: "Connection and audio"
@@ -324,6 +420,27 @@ _version: 2
 "audio.ldac":
   zh-CN: "LDAC"
   en: "LDAC"
+"audio.lhdc":
+  zh-CN: "LHDC"
+  en: "LHDC"
+"audio.ldacLhdc":
+  zh-CN: "LDAC + LHDC"
+  en: "LDAC + LHDC"
+"audio.lc3":
+  zh-CN: "LC3"
+  en: "LC3"
+"audio.aptx":
+  zh-CN: "aptX"
+  en: "aptX"
+"audio.aptxHD":
+  zh-CN: "aptX HD"
+  en: "aptX HD"
+"audio.aptxAdaptive":
+  zh-CN: "aptX Adaptive"
+  en: "aptX Adaptive"
+"audio.mulDevice":
+  zh-CN: "多点连接"
+  en: "Multipoint"
 "touch.title":
   zh-CN: "触控"
   en: "Touch"
@@ -360,6 +477,9 @@ _version: 2
 "touch.touch-assistant":
   zh-CN: "语音助手"
   en: "Assistant"
+"touch.touch-game":
+  zh-CN: "游戏模式"
+  en: "Game mode"
 "tap.title":
   zh-CN: "敲击"
   en: "Tap"

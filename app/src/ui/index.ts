@@ -5,3 +5,4 @@ export { confirm } from "./confirm";
 export type { IconName } from "./icons";
 export * as motion from "./motion";
 export { Page } from "./Page";
+export { Screen, type ScreenProps } from "./Screen";

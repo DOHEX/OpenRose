@@ -7,6 +7,7 @@ export const languages = ["zh-CN", "en"] as const;
 export type Language = (typeof languages)[number];
 
 const KEY = "language";
+let revision = 0;
 
 /** Shows the app, and what the platform shows for it (Android: the notifications), in `language`. */
 function apply(language: Language) {
@@ -15,15 +16,25 @@ function apply(language: Language) {
 }
 
 /** Shows the app in the language the user picked last, Chinese on first run. */
-export async function initLanguage() {
-  const saved = await Storage.getItem(KEY);
-  apply(saved === "en" ? "en" : "zh-CN");
+export function initLanguage() {
+  const rev = revision;
+  setLocale("zh-CN");
+  void Storage.getItem(KEY)
+    .then((saved) => {
+      if (revision !== rev) return;
+      apply(saved === "en" ? "en" : "zh-CN");
+    })
+    .catch(() => {
+      if (revision !== rev) return;
+      apply("zh-CN");
+    });
 }
 
 /** Switches the language and remembers it. */
 export function chooseLanguage(language: Language) {
+  revision += 1;
   apply(language);
-  void Storage.setItem(KEY, language);
+  void Storage.setItem(KEY, language).catch(() => {});
 }
 
 /** The text of `prefix.name`; RoseLink names the translation lacks (a new model's option) show as they are. */

@@ -1,0 +1,237 @@
+// The sandbox's stand-in for the nshm: it answers the app's calls as Rust would, from a scene the sandbox sets
+// (a model, a session stage, a variant of the reported values, how writes end). `Rose.model` and `Rose.models` stay
+// the real registry. Not shipped: only `Sandbox.tsx` installs it.
+import {
+  Rose as real,
+  type Cap,
+  type CommandArg,
+  type CommandKind,
+  type LogLine,
+  type LogView,
+  type ScanView,
+  type Snapshot,
+  type ValuesView,
+  type WriteReport,
+  type WriteResult,
+} from "openrose";
+import { valuesFor, type Preset } from "./values";
+
+/** Where the session stands. */
+export type Stage = "list" | "connecting" | "handshaking" | "responding" | "loaded" | "lost" | "failed";
+export const stages: readonly Stage[] = ["list", "connecting", "handshaking", "responding", "loaded", "lost", "failed"];
+
+/** How the sandbox's writes end. */
+export type Outcome = Extract<WriteResult, "confirmed" | "mismatch" | "unconfirmed" | "transport">;
+export const outcomes: readonly Outcome[] = ["confirmed", "mismatch", "unconfirmed", "transport"];
+
+export interface Scene {
+  modelKey: string;
+  stage: Stage;
+  preset: Preset;
+  outcome: Outcome;
+}
+
+const ADDRESS = "D1:02:03:04:14:87";
+
+/** The capability a command writes and the value the device reports once it took it. */
+const effects: Record<CommandKind, { cap: Cap; apply: (v: ValuesView, c: CommandArg) => ValuesView }> = {
+  setNoiseMode: { cap: "noiseMode", apply: (v, c) => ({ ...v, noiseMode: c.mode }) },
+  setAncLevel: { cap: "ancLevel", apply: (v, c) => ({ ...v, ancLevel: c.value }) },
+  setTransparencyLevel: { cap: "transparencyLevel", apply: (v, c) => ({ ...v, transparencyLevel: c.value }) },
+  setAncCycle: { cap: "ancCycle", apply: (v, c) => ({ ...v, ancCycle: c.modes }) },
+  setEqPreset: { cap: "eqPreset", apply: (v, c) => ({ ...v, eqPreset: c.value }) },
+  setCustomEq: { cap: "customEq", apply: (v, c) => ({ ...v, customEq: c.gains }) },
+  setBassBoost: { cap: "bassBoost", apply: (v, c) => ({ ...v, bassBoost: c.value }) },
+  setGameMode: { cap: "gameMode", apply: (v, c) => ({ ...v, gameMode: c.enabled }) },
+  setMultipoint: { cap: "multipoint", apply: (v, c) => ({ ...v, multipoint: c.enabled }) },
+  setAudioMode: { cap: "audioMode", apply: (v, c) => ({ ...v, audioMode: c.value }) },
+  setTouchEnabled: { cap: "touchEnabled", apply: (v, c) => ({ ...v, touchEnabled: c.enabled }) },
+  setTouchAction: {
+    cap: "touchActions",
+    apply: (v, c) => ({ ...v, touchActions: rebind(v.touchActions, c) }),
+  },
+  setEarDetection: { cap: "earDetection", apply: (v, c) => ({ ...v, earDetection: c.enabled }) },
+  setPromptVolume: { cap: "promptVolume", apply: (v, c) => ({ ...v, promptVolume: c.value }) },
+  setPromptLanguage: { cap: "promptLanguage", apply: (v, c) => ({ ...v, promptLanguage: c.language }) },
+  findDevice: {
+    cap: "findDevice",
+    apply: (v, c) => ({
+      ...v,
+      findLeft: c.target === "left" || c.target === "both",
+      findRight: c.target === "right" || c.target === "both",
+    }),
+  },
+  setGainLevel: { cap: "gainLevel", apply: (v, c) => ({ ...v, gainLevel: c.value }) },
+  setHearingProtection: { cap: "hearingProtection", apply: (v, c) => ({ ...v, hearingProtection: c.value }) },
+  setHideSearch: { cap: "hideSearch", apply: (v, c) => ({ ...v, hideSearch: c.enabled }) },
+  setSpatialAudio: { cap: "spatialAudio", apply: (v, c) => ({ ...v, spatialAudio: c.enabled }) },
+  setSpatialMode: { cap: "spatialAudio", apply: (v, c) => ({ ...v, spatialMode: c.spatialMode }) },
+  setSpatialContent: { cap: "spatialAudio", apply: (v, c) => ({ ...v, spatialContent: c.spatialContent }) },
+  setEarAdaptive: { cap: "earAdaptive", apply: (v, c) => ({ ...v, earAdaptive: c.enabled }) },
+  setTapEnabled: { cap: "tapControl", apply: (v, c) => ({ ...v, tapEnabled: c.enabled }) },
+  setTapAction: { cap: "tapControl", apply: (v, c) => ({ ...v, tapActions: rebind(v.tapActions, c) }) },
+  setIndependentMicActive: {
+    cap: "independentMic",
+    apply: (v, c) => ({ ...v, independentMicActive: c.enabled }),
+  },
+  setIndependentMicMode: { cap: "independentMic", apply: (v, c) => ({ ...v, independentMicMode: c.enabled }) },
+};
+
+function rebind(slots: ValuesView["touchActions"], c: CommandArg): ValuesView["touchActions"] {
+  return (slots ?? []).map((s) => (s.side === c.side && s.gesture === c.gesture ? { ...s, action: c.value ?? s.action } : s));
+}
+
+/** The stand-in and the call that shows a scene through it. */
+export function createSandboxRose(first: Scene): { rose: typeof real; show(scene: Scene): void } {
+  let scene = first;
+  let rev = 1;
+  let snapshot: Snapshot = { rev, link: "idle", values: {}, pending: [] };
+  let scan: ScanView = { rev, scanning: false, scans: 0, devices: [] };
+  let log: LogView = { rev, total: 0, lines: [] };
+  const stateListeners = new Set<(s: Snapshot) => void>();
+  const scanListeners = new Set<(s: ScanView) => void>();
+  const logListeners = new Set<(l: LogView) => void>();
+  // The app's TypeScript lib predates `Promise.withResolvers`.
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  // A connect or a write that a newer scene replaced must not land.
+  let epoch = 0;
+
+  const setSnapshot = (next: Omit<Snapshot, "rev">) => {
+    snapshot = { ...next, rev: ++rev };
+    stateListeners.forEach((l) => l(snapshot));
+  };
+  const setScan = (over: Partial<ScanView>) => {
+    scan = { ...scan, ...over, rev: ++rev };
+    scanListeners.forEach((l) => l(scan));
+  };
+  const addLog = (kind: LogLine["kind"], hex: string, note?: string) => {
+    const seq = log.total + 1;
+    log = { rev: ++rev, total: seq, lines: [{ seq, atMs: seq * 55, kind, hex, note }, ...log.lines].slice(0, 400) };
+    logListeners.forEach((l) => l(log));
+  };
+  const clearLog = () => {
+    log = { rev: ++rev, total: 0, lines: [] };
+    logListeners.forEach((l) => l(log));
+  };
+
+  const found = () => {
+    const model = real.model(scene.modelKey);
+    return [
+      { address: ADDRESS, name: model?.internalName ?? scene.modelKey, rssi: -48, seenVia: "advertisement" as const, modelKey: scene.modelKey },
+      { address: "B0:C2:11:5A:90:3E", name: "Bose Ultra 开放式耳机", rssi: null, seenVia: "cache" as const, modelKey: null },
+    ];
+  };
+
+  /** The snapshot of `stage` for the scene's model; the values follow the session as far as it got. */
+  const snapshotOf = (stage: Stage): Omit<Snapshot, "rev"> => {
+    const model = real.model(scene.modelKey);
+    const values = model ? valuesFor(model, scene.preset) : {};
+    const device = { address: ADDRESS, modelKey: scene.modelKey, pending: [] as Cap[], companion: null };
+    switch (stage) {
+      case "list":
+        return { link: "idle", values: {}, pending: [] };
+      case "connecting":
+        return { ...device, link: "connecting", phase: null, values: {} };
+      case "handshaking":
+        return { ...device, link: "connected", phase: "handshaking", values: {} };
+      case "responding":
+        return { ...device, link: "connected", phase: "responding", values: { firmware: values.firmware } };
+      case "loaded":
+        return { ...device, link: "connected", phase: "loaded", values };
+      case "lost":
+        return { ...device, link: "lost", phase: "closed", values, error: "the device closed the link" };
+      case "failed":
+        return { ...device, link: "failed", phase: null, values: {}, error: "the device did not answer in 10 s" };
+    }
+  };
+
+  const logSession = () => {
+    clearLog();
+    addLog("tx", "08ee000000010a000b");
+    addLog("rx", "09ff00000d0111000000010205f3");
+    addLog("rx", "09ff00000101011100000164620000ffe2");
+    addLog("undecoded", "0902a1b2c3d4e5", "unknown record, key 02a1");
+  };
+
+  const show = (next: Scene) => {
+    const onlyOutcome =
+      next.modelKey === scene.modelKey && next.stage === scene.stage && next.preset === scene.preset && rev > 1;
+    scene = next;
+    // Writes read the outcome when they end: the screen stays as it is.
+    if (onlyOutcome) return;
+    epoch += 1;
+    if (next.stage === "list") {
+      clearLog();
+      setScan({ scanning: false, scans: scan.scans + 1, devices: found(), error: null });
+    } else {
+      logSession();
+    }
+    setSnapshot(snapshotOf(next.stage));
+  };
+
+  const rose = {
+    apiVersion: () => real.apiVersion(),
+    model: (key: string) => real.model(key),
+    models: () => real.models(),
+    snapshot: () => snapshot,
+    scanResults: () => scan,
+    log: () => log,
+    onState: (l: (s: Snapshot) => void) => {
+      stateListeners.add(l);
+      return () => void stateListeners.delete(l);
+    },
+    onScan: (l: (s: ScanView) => void) => {
+      scanListeners.add(l);
+      return () => void scanListeners.delete(l);
+    },
+    onLog: (l: (v: LogView) => void) => {
+      logListeners.add(l);
+      return () => void logListeners.delete(l);
+    },
+    // The stand-in pushes to its listeners directly; nothing to deliver.
+    follow: async () => {},
+    scan: async () => {
+      setScan({ scanning: true, error: null });
+      await sleep(1200);
+      setScan({ scanning: false, scans: scan.scans + 1, devices: found() });
+    },
+    connect: async (address: string) => {
+      if (address !== ADDRESS) throw new Error("this device is not identified");
+      const mine = ++epoch;
+      logSession();
+      for (const stage of ["connecting", "handshaking", "responding", "loaded"] as const) {
+        if (epoch !== mine) return;
+        setSnapshot(snapshotOf(stage));
+        await sleep(600);
+      }
+    },
+    disconnect: async () => {
+      epoch += 1;
+      setSnapshot(snapshotOf("list"));
+    },
+    refresh: async () => {},
+    setCompanion: async () => {
+      throw new Error("the sandbox has no connection notification");
+    },
+    openBatterySettings: () => {
+      throw new Error("the sandbox has no battery settings");
+    },
+    setLanguage: () => {},
+    setConnectionPrompt: () => {},
+    send: async (command: CommandArg): Promise<WriteReport> => {
+      const effect = effects[command.kind ?? "setNoiseMode"];
+      const mine = epoch;
+      addLog("tx", "08ee0000000a0b01");
+      setSnapshot({ ...snapshot, pending: [effect.cap] });
+      await sleep(800);
+      if (epoch !== mine) return { result: "closed" };
+      const result = scene.outcome;
+      // A mismatch is the device reporting what it had; an unconfirmed write gets no report at all.
+      const values = result === "confirmed" ? effect.apply(snapshot.values, command) : snapshot.values;
+      if (result === "confirmed" || result === "mismatch") addLog("rx", "09ff0000000a0b01");
+      setSnapshot({ ...snapshot, pending: [], values });
+      return result === "transport" ? { result, message: "the write did not go out" } : { result };
+    },
+  };
+  return { rose: rose as typeof real, show };
+}

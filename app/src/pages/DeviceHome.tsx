@@ -1,17 +1,62 @@
-import { Text } from "nsh";
+import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Alert, AlertDescription, AlertTitle, Button } from "shadcn-nsh";
+import { Alert, AlertDescription, AlertTitle, Button, IconButton, Menu, MenuContent, MenuItem, MenuTrigger } from "shadcn-nsh";
 import { BackgroundGuide } from "../components/BackgroundGuide";
 import { BatteryCard } from "../components/BatteryCard";
 import { ConnectionControl } from "../components/ConnectionControl";
 import { EqControl } from "../components/EqControl";
 import { NoiseControl } from "../components/NoiseControl";
-import { NotifyControl } from "../components/NotifyControl";
-import { go } from "../nav";
-import { connect, model, progress, reported, state } from "../rose/store";
+import { PhaseBadge } from "../components/PhaseBadge";
+import { leaveDevice, openDiagnostics, pushDevice } from "../nav";
+import { connect, disconnect, model, progress, refresh, reported, state } from "../rose/store";
 import { AppIcon, Page } from "../ui";
+import { DeviceMoreCard } from "./MoreSettings";
 
-/** The device home: battery, noise control, EQ, game mode, audio and multipoint, from what the model offers. */
+/** Trailing actions in the Device Home header: connection phase, switch-device button, and device menu. */
+export function DeviceHeaderActions() {
+  return (
+    <View class="flex-row items-center gap-1">
+      <PhaseBadge />
+      <IconButton
+        variant="ghost"
+        accessibilityLabel={t("menu.switchDevice")}
+        testID="switch-device-button"
+        onPress={() => pushDevice({ id: "devices" })}
+      >
+        <AppIcon name="bluetooth" size="md" />
+      </IconButton>
+      <Menu>
+        <MenuTrigger>
+          <IconButton variant="ghost" accessibilityLabel={t("menu.device")} testID="device-menu-button">
+            <AppIcon name="ellipsis" size="md" />
+          </IconButton>
+        </MenuTrigger>
+        <MenuContent align="end" testID="device-menu">
+          <MenuItem
+            testID="menu-refresh"
+            onSelect={() =>
+              void refresh((model()?.capabilities ?? []).filter((c) => c !== "findDevice" && c !== "timeSync"))
+            }
+          >
+            {t("menu.refresh")}
+          </MenuItem>
+          <MenuItem
+            testID="menu-disconnect"
+            variant="destructive"
+            onSelect={() => {
+              leaveDevice();
+              void disconnect();
+            }}
+          >
+            {t("menu.disconnect")}
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    </View>
+  );
+}
+
+/** The device home: battery, noise control, EQ, connection & audio, more settings links, from what the model offers. */
 export function DeviceHome() {
   const firmware = reported("firmware");
   const untested = () => {
@@ -45,7 +90,7 @@ export function DeviceHome() {
           <AlertTitle>{t("home.untestedTitle")}</AlertTitle>
           <AlertDescription>
             <Text class="text-xs text-muted-foreground">{t("home.untestedBody")}</Text>
-            <Button size="sm" variant="outline" onPress={() => go("diagnostics")}>
+            <Button size="sm" variant="outline" onPress={() => openDiagnostics()}>
               {t("home.openDiagnostics")}
             </Button>
           </AlertDescription>
@@ -56,7 +101,7 @@ export function DeviceHome() {
       <NoiseControl />
       <EqControl />
       <ConnectionControl />
-      <NotifyControl />
+      <DeviceMoreCard />
       <If when={firmware()}>
         {(f) => (
           <Text class="px-1 text-xs text-muted-foreground" testID="firmware">

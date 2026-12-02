@@ -7,10 +7,21 @@ import { Rose } from "./native";
 import { capabilityOf, toArg, type Command } from "./commands";
 import { modelFor } from "./model";
 
-// `await` also takes what a test stand-in answers with (a promise) in place of Rust's plain value.
-const snapshot = signal<Snapshot>(await Rose.snapshot());
-const scanView = signal<ScanView>(await Rose.scanResults());
-const logView = signal<LogView>(await Rose.log());
+// Rust answers at once. A test stand-in answers with a promise: the store starts empty, `follow`'s `resync` applies
+// the answer and `synced` turns true then. No top-level `await`: the development bundle (hot updates) cannot hold one.
+let firstReadPending = false;
+function settled<T>(value: T | Promise<T>, empty: T): T {
+  if (!(value instanceof Promise)) return value;
+  firstReadPending = true;
+  return empty;
+}
+const snapshot = signal<Snapshot>(settled(Rose.snapshot(), { rev: 0, link: "idle", values: {}, pending: [] }));
+const scanView = signal<ScanView>(settled(Rose.scanResults(), { rev: 0, scanning: false, scans: 0, devices: [] }));
+const logView = signal<LogView>(settled(Rose.log(), { rev: 0, total: 0, lines: [] }));
+const firstRead = signal(!firstReadPending);
+
+/** The store holds Rust's state: at once with Rust, after the first `resync` with a stand-in that answers later. */
+export const synced: Accessor<boolean> = firstRead;
 
 function applySnapshot(next: Snapshot) {
   if (next.rev > snapshot().rev) snapshot.set(next);
@@ -39,6 +50,7 @@ export function follow() {
 async function resync() {
   applySnapshot(await Rose.snapshot());
   applyScan(await Rose.scanResults());
+  if (!firstRead()) firstRead.set(true);
 }
 
 /** The connection and the device's reported values. */

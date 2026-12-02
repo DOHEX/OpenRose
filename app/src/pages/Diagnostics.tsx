@@ -10,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -23,6 +24,7 @@ import {
 import type { Tone } from "shadcn-nsh/theme";
 import { colors } from "shadcn-nsh/theme";
 import { named } from "../i18n";
+import { selectTab, showingDevice } from "../nav";
 import { followLog, logState, model, reported, state } from "../rose/store";
 import { AppIcon, Page } from "../ui";
 
@@ -193,28 +195,55 @@ function Log() {
   );
 }
 
+function DiagnosticsEmpty() {
+  return (
+    <Page testID="diagnostics-empty">
+      <Card>
+        <CardContent>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <AppIcon name="activity" size="lg" tone="muted" />
+              </EmptyMedia>
+              <EmptyTitle>{t("diag.emptyTitle")}</EmptyTitle>
+              <EmptyDescription>{t("diag.emptyBody")}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="default" testID="diag-go-device" onPress={() => selectTab("device")}>
+                {t("diag.goDevice")}
+              </Button>
+            </EmptyContent>
+          </Empty>
+        </CardContent>
+      </Card>
+    </Page>
+  );
+}
+
 /** Diagnostics: verification level per capability, and the raw TX/RX log with the undecoded records. */
 export function Diagnostics() {
   const view = signal<View_>("validation");
   return (
-    <View class="flex-1" testID="diagnostics">
-      <View class="items-center px-4 pt-3">
-        <View class="w-full max-w-xl">
-          <Tabs value={view()} onValueChange={(value) => view.set(value as View_)}>
-            <TabsList fill testID="diag-view" accessibilityLabel={t("diag.view")}>
-              <TabsTrigger value="validation" class="flex-1">
-                {t("diag.levels")}
-              </TabsTrigger>
-              <TabsTrigger value="log" class="flex-1">
-                {t("diag.log")}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+    <If when={showingDevice()} else={<DiagnosticsEmpty />}>
+      <View class="flex-1" testID="diagnostics">
+        <View class="items-center px-4 pt-3">
+          <View class="w-full max-w-xl">
+            <Tabs value={view()} onValueChange={(value) => view.set(value as View_)}>
+              <TabsList fill testID="diag-view" accessibilityLabel={t("diag.view")}>
+                <TabsTrigger value="validation" class="flex-1">
+                  {t("diag.levels")}
+                </TabsTrigger>
+                <TabsTrigger value="log" class="flex-1">
+                  {t("diag.log")}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </View>
         </View>
+        <If when={view() === "validation"} else={<Log />}>
+          <Validation />
+        </If>
       </View>
-      <If when={view() === "validation"} else={<Log />}>
-        <Validation />
-      </If>
-    </View>
+    </If>
   );
 }

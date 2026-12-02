@@ -1,22 +1,107 @@
-import { signal } from "nsh";
+import { effect, signal, untracked, type Accessor } from "nsh";
+import { createNavStack } from "shadcn-nsh";
 import { state } from "./rose/store";
 
-/** The screens. `devices` is the root; the other three are the sections of one device. */
-export type Route = "devices" | "home" | "more" | "diagnostics";
+/** The three top-level tabs. */
+export type Tab = "device" | "diagnostics" | "settings";
+export const tabs: readonly Tab[] = ["device", "diagnostics", "settings"];
 
-// A surface opened onto a session already running (the service connected it) starts on that device.
-const current = signal<Route>(state().link === "connecting" || state().link === "connected" ? "home" : "devices");
-const direction = signal<"forward" | "back" | "none">("none");
+/** Routes inside the Device tab's NavStack. */
+export type DeviceRoute =
+  | { id: "root" }
+  | { id: "devices" }
+  | { id: "touch" }
+  | { id: "sound" }
+  | { id: "wear" }
+  | { id: "find" };
 
-/** The screen shown. */
-export const route = () => current();
-/** Which way the last navigation went, for the entrance motion. */
-export const navDirection = () => direction();
+export type DiagnosticsRoute = { id: "root" };
+export type SettingsRoute = { id: "root" };
 
-/** Shows a screen. Going to the device from the list is forward, back to the list is back, sections are siblings. */
-export function go(next: Route) {
-  const from = current();
-  if (from === next) return;
-  direction.set(from === "devices" ? "forward" : next === "devices" ? "back" : "none");
-  current.set(next);
+const currentTab = signal<Tab>("device");
+// A surface opened onto an already-running session starts on the connected device home.
+const showingDeviceSignal = signal<boolean>(state().link === "connecting" || state().link === "connected");
+
+export const deviceStack = createNavStack<DeviceRoute>([{ id: "root" }]);
+export const diagnosticsStack = createNavStack<DiagnosticsRoute>([{ id: "root" }]);
+export const settingsStack = createNavStack<SettingsRoute>([{ id: "root" }]);
+
+/** Active top-level tab. */
+export const activeTab: Accessor<Tab> = () => currentTab();
+
+/** Whether the Device root currently shows the active device rather than the scan list. */
+export const showingDevice: Accessor<boolean> = () => showingDeviceSignal();
+
+/** Depth of the active tab's navigation stack. */
+export function activeStackDepth(): number {
+  switch (currentTab()) {
+    case "device":
+      return deviceStack.routes().length;
+    case "diagnostics":
+      return diagnosticsStack.routes().length;
+    case "settings":
+      return settingsStack.routes().length;
+  }
+}
+
+/**
+ * Synchronizes navigation with the Rust session link state.
+ * Call once inside `mount()` so the effect lives inside the app's reactive root.
+ */
+export function followNav() {
+  let prevLink = state().link;
+  effect(() => {
+    const link = state().link;
+    if (link === prevLink) return;
+    prevLink = link;
+    if (link === "idle") {
+      showingDeviceSignal.set(false);
+      deviceStack.popToRoot();
+    } else if ((link === "connecting" || link === "connected") && !untracked(showingDeviceSignal)) {
+      showingDeviceSignal.set(true);
+    }
+  });
+}
+
+/** Switches to a top-level tab, or pops its stack back to root if already active. */
+export function selectTab(tab: Tab) {
+  if (currentTab() === tab) {
+    switch (tab) {
+      case "device":
+        deviceStack.popToRoot();
+        break;
+      case "diagnostics":
+        diagnosticsStack.popToRoot();
+        break;
+      case "settings":
+        settingsStack.popToRoot();
+        break;
+    }
+    return;
+  }
+  currentTab.set(tab);
+}
+
+/** Opens the Diagnostics tab. */
+export function openDiagnostics() {
+  selectTab("diagnostics");
+}
+
+/** Shows the connected device at the root of the Device tab. */
+export function openDevice() {
+  showingDeviceSignal.set(true);
+  currentTab.set("device");
+  deviceStack.popToRoot();
+}
+
+/** Returns the Device tab root to the scan list and clears any pushed subpages. */
+export function leaveDevice() {
+  showingDeviceSignal.set(false);
+  deviceStack.popToRoot();
+}
+
+/** Pushes a level-2 page onto the Device tab's stack. */
+export function pushDevice(route: Exclude<DeviceRoute, { id: "root" }>) {
+  currentTab.set("device");
+  deviceStack.push(route);
 }

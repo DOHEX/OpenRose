@@ -1,0 +1,137 @@
+// The sandbox's palette (Ctrl+K, ⌘K on macOS): every registered model, the session stage, a variant of the reported
+// values, how writes end, the language and the appearance. Choosing one shows it at once and closes the palette.
+import { keymap, setColorScheme, signal } from "nsh";
+import type { CommandItem } from "nsh/base";
+import { Rose as real, type EarTypeName, type FamilyName } from "openrose";
+import { Command, CommandEmpty, Dialog, DialogContent } from "shadcn-nsh";
+import { chooseLanguage, languages, type Language } from "../src/i18n";
+import { clearWrite } from "../src/rose/store";
+import { firstScene, sandbox } from "./install";
+import { outcomes, stages, type Outcome, type Scene, type Stage } from "./rose";
+import { presets, type Preset } from "./values";
+
+type Scheme = "light" | "dark" | "system";
+const schemes: readonly Scheme[] = ["light", "dark", "system"];
+
+const familyLabels: Record<FamilyName, string> = { f8: "F8", zt: "ZT", rsCommon: "RS Common", rsCommonV2: "RS Common V2" };
+const earLabels: Record<EarTypeName, string> = { tws: "入耳", head: "头戴" };
+const stageLabels: Record<Stage, string> = {
+  list: "扫描列表",
+  connecting: "连接中",
+  handshaking: "握手中",
+  responding: "读取中",
+  loaded: "已加载",
+  lost: "连接断开",
+  failed: "连接失败",
+};
+const presetLabels: Record<Preset, string> = { typical: "典型数值", lowBattery: "低电量 · 充电中", unreported: "数值未回报" };
+const outcomeLabels: Record<Outcome, string> = {
+  confirmed: "写入：已确认",
+  mismatch: "写入：回报不符",
+  unconfirmed: "写入：未确认",
+  transport: "写入：发送失败",
+};
+const languageLabels: Record<Language, string> = { "zh-CN": "中文", en: "English" };
+const schemeLabels: Record<Scheme, string> = { light: "浅色", dark: "深色", system: "跟随系统" };
+
+// Grouped by family, then form factor, in the registry's order within a group: a group's items must be adjacent.
+const familyOrder: readonly FamilyName[] = ["f8", "zt", "rsCommon", "rsCommonV2"];
+const models = real
+  .models()
+  .map((model, index) => ({ model, index }))
+  .sort(
+    (a, b) =>
+      familyOrder.indexOf(a.model.family) - familyOrder.indexOf(b.model.family) ||
+      a.model.earType.localeCompare(b.model.earType) ||
+      a.index - b.index,
+  )
+  .map(({ model }) => model);
+
+// Several registry ids share a RoseLink name (`CERAMICS-X`): those show their id, branches their prefix.
+const nameCount = new Map<string, number>();
+for (const m of models) nameCount.set(m.displayName, (nameCount.get(m.displayName) ?? 0) + 1);
+
+/** Shows the sandbox's first scene, binds the palette's key and draws the palette. Render once, in the window. */
+export function SandboxPicker() {
+  const scene = signal<Scene>(firstScene);
+  const scheme = signal<Scheme>("system");
+  const language = signal<Language>("zh-CN");
+  const open = signal(false);
+  // Each opening starts from an empty search.
+  const query = signal("");
+  const setOpen = (next: boolean) => {
+    if (next) query.set("");
+    open.set(next);
+  };
+  sandbox.show(firstScene);
+  keymap.bind("mod+k", () => setOpen(!open()));
+  console.log(`sandbox: ${keymap.label("mod+k")} 打开选择器（型号、阶段、数值、写入结果、语言、外观）`);
+
+  const items = (): CommandItem[] => {
+    const now = scene();
+    return [
+      ...models.map((m) => ({
+        id: `model:${m.key}`,
+        label: m.branch
+          ? `${m.displayName} (${m.branch})`
+          : nameCount.get(m.displayName)! > 1
+            ? `${m.displayName} (${m.id})`
+            : m.displayName,
+        keywords: [m.id, m.internalName, m.key],
+        group: `${familyLabels[m.family]} · ${earLabels[m.earType]}`,
+        checked: m.key === now.modelKey,
+      })),
+      ...stages.map((s) => ({ id: `stage:${s}`, label: stageLabels[s], group: "阶段", checked: s === now.stage })),
+      ...presets.map((p) => ({ id: `preset:${p}`, label: presetLabels[p], group: "数值", checked: p === now.preset })),
+      ...outcomes.map((o) => ({ id: `outcome:${o}`, label: outcomeLabels[o], group: "写入", checked: o === now.outcome })),
+      ...languages.map((l) => ({ id: `language:${l}`, label: languageLabels[l], group: "语言", checked: l === language() })),
+      ...schemes.map((s) => ({ id: `scheme:${s}`, label: schemeLabels[s], group: "外观", checked: s === scheme() })),
+    ];
+  };
+
+  const choose = (id: string) => {
+    const split = id.indexOf(":");
+    const kind = id.slice(0, split);
+    const value = id.slice(split + 1);
+    open.set(false);
+    if (kind === "language") {
+      language.set(value as Language);
+      chooseLanguage(value as Language);
+      return;
+    }
+    if (kind === "scheme") {
+      scheme.set(value as Scheme);
+      setColorScheme(value as Scheme);
+      return;
+    }
+    const next: Scene = { ...scene() };
+    if (kind === "model") next.modelKey = value;
+    else if (kind === "stage") next.stage = value as Stage;
+    else if (kind === "preset") next.preset = value as Preset;
+    else next.outcome = value as Outcome;
+    // A real session only changes through a connect, which forgets the outcomes shown; a new scene does the same.
+    if (kind !== "outcome") for (const cap of real.model(scene().modelKey)?.capabilities ?? []) clearWrite(cap);
+    scene.set(next);
+    sandbox.show(next);
+  };
+
+  return (
+    <Dialog open={open()} onOpenChange={(e) => setOpen(e.open)}>
+      <DialogContent width={460}>
+        <Command
+          items={items()}
+          query={query()}
+          onQueryChange={(e) => query.set(e.query)}
+          autoFocus
+          placeholder="搜索型号或设置"
+          listClass="max-h-96"
+          accessibilityLabel="Sandbox"
+          searchAccessibilityLabel="搜索型号或设置"
+          empty={<CommandEmpty label="没有匹配项" />}
+          onSelect={(e) => choose(e.id)}
+          onCancel={() => setOpen(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}

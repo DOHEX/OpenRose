@@ -12,22 +12,11 @@ export const calm = () => reduceMotion();
 /** Staggered entrance of the first rows of a list. */
 export const stagger = { step: 50, cap: 10 } as const;
 
-/** Entrance motions for screen transitions, status results, and list rows. */
+/** Entrance motions for alerts, status results, and list rows. */
 export const enter = {
-  fade: { keyframes: { opacity: [0, 1] }, duration: duration.base, easing: "easeOut" } satisfies MotionSpec,
   rise: {
     keyframes: { opacity: [0, 1], translateY: [distance.label, 0] },
     duration: duration.fast,
-    easing: "easeOut",
-  } satisfies MotionSpec,
-  forward: {
-    keyframes: { opacity: [0, 1], translateX: [distance.item, 0] },
-    duration: duration.base,
-    easing: "easeOut",
-  } satisfies MotionSpec,
-  back: {
-    keyframes: { opacity: [0, 1], translateX: [-distance.item, 0] },
-    duration: duration.base,
     easing: "easeOut",
   } satisfies MotionSpec,
   row: (index: number) =>

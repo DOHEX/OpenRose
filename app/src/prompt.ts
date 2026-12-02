@@ -14,6 +14,8 @@ export type IslandTimeout = (typeof islandTimeouts)[number];
 const PROMPT = "connectionPrompt";
 const TIMEOUT = "islandTimeout";
 const DEFAULT_TIMEOUT: IslandTimeout = 60;
+let promptRev = 0;
+let timeoutRev = 0;
 
 /** Whether a connection pops up. */
 export const promptOn = signal(true);
@@ -25,23 +27,34 @@ function apply() {
 }
 
 /** Hands the platform the choice the user made last; on by default, with the island for a minute. */
-export async function initPrompt() {
-  const [on, timeout] = await Promise.all([Storage.getItem(PROMPT), Storage.getItem(TIMEOUT)]);
-  promptOn.set(on !== "off");
-  islandTimeout.set(islandTimeouts.find((t) => String(t) === timeout) ?? DEFAULT_TIMEOUT);
-  apply();
+export function initPrompt() {
+  const pRev = promptRev;
+  const tRev = timeoutRev;
+  void Promise.all([Storage.getItem(PROMPT), Storage.getItem(TIMEOUT)])
+    .then(([on, timeout]) => {
+      if (promptRev === pRev) promptOn.set(on !== "off");
+      if (timeoutRev === tRev) {
+        islandTimeout.set(islandTimeouts.find((t) => String(t) === timeout) ?? DEFAULT_TIMEOUT);
+      }
+      if (promptRev === pRev || timeoutRev === tRev) apply();
+    })
+    .catch(() => {
+      if (promptRev === pRev && timeoutRev === tRev) apply();
+    });
 }
 
 /** Turns the connection prompt on or off and remembers it. */
 export function choosePrompt(on: boolean) {
+  promptRev += 1;
   promptOn.set(on);
-  void Storage.setItem(PROMPT, on ? "on" : "off");
+  void Storage.setItem(PROMPT, on ? "on" : "off").catch(() => {});
   apply();
 }
 
 /** Sets how long the island stays and remembers it. */
 export function chooseIslandTimeout(seconds: IslandTimeout) {
+  timeoutRev += 1;
   islandTimeout.set(seconds);
-  void Storage.setItem(TIMEOUT, String(seconds));
+  void Storage.setItem(TIMEOUT, String(seconds)).catch(() => {});
   apply();
 }

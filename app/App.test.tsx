@@ -2,6 +2,11 @@ import { expect, open, test } from "nsh/test";
 import { I5_ADDRESS, createWorld, i5Values, logLine, pressHolding, stubs, until, type World } from "./testing/world";
 
 async function start(world: World = createWorld()) {
+  const app = await open("./App.tsx", { modules: stubs(world), platform: "linux", width: 820, height: 640 });
+  return { app, world };
+}
+
+async function startCompact(world: World = createWorld()) {
   const app = await open("./App.tsx", { modules: stubs(world), platform: "linux", width: 460, height: 800 });
   return { app, world };
 }
@@ -203,27 +208,43 @@ test("battery tells unavailable, invalid and zero apart", async () => {
 
 test("more settings: touch slots, prompt volume, ear detection, the ANC cycle and find device", async () => {
   const { app, world } = await connected();
-  await app.press("role:tab[更多设置]");
-  await app.waitFor("id:more");
+  expect(app.shows("id:more-card")).toBe(true);
+  await app.press("id:more-touch");
+  await app.waitFor("id:sub-touch");
   expect(app.shows("id:slot-left-single")).toBe(true);
   expect(app.count("id:touch >> role:combobox")).toBe(8);
-  expect(app.shows("id:prompt-volume")).toBe(true);
-  expect(app.shows("id:toggle-setEarDetection")).toBe(true);
   expect(app.shows("id:cycle-anc")).toBe(true);
-  // Find device is the one i5 capability no device has read: experimental.
-  expect(app.shows("id:experimental-findDevice")).toBe(true);
-  expect(app.count("text:实验性")).toBe(1);
+  await app.press("id:back");
+  await app.waitFor("id:home");
+
+  await app.press("id:more-sound");
+  await app.waitFor("id:sub-sound");
+  expect(app.shows("id:prompt-volume")).toBe(true);
+  await app.press("id:back");
+  await app.waitFor("id:home");
+
+  await app.press("id:more-wear");
+  await app.waitFor("id:sub-wear");
+  expect(app.shows("id:toggle-setEarDetection")).toBe(true);
   // A toggle sends its command.
   const held = await pressHolding(app, world, "id:toggle-setEarDetection");
   expect(held.write.command).toEqual({ kind: "setEarDetection", enabled: false });
   expect(await until(() => app.shows("id:write-earDetection-pending"))).toBe(true);
   held.write.resolve({ result: "unconfirmed" });
   await held.done;
+  await app.press("id:back");
+  await app.waitFor("id:home");
+
+  await app.press("id:more-find");
+  await app.waitFor("id:sub-find");
+  // Find device is the one i5 capability no device has read: experimental.
+  expect(app.shows("id:experimental-findDevice")).toBe(true);
+  expect(app.count("text:实验性")).toBe(1);
 });
 
 test("find device asks before ringing", async () => {
   const { app, world } = await connected();
-  await app.press("role:tab[更多设置]");
+  await app.press("id:more-find");
   await app.waitFor("id:find");
   app.onDialog(() => "开始响铃");
   const held = await pressHolding(app, world, "id:find-left");
@@ -245,7 +266,7 @@ test("diagnostics: verification levels and the raw log with undecoded records", 
     ],
   };
   const { app } = await connected(world);
-  await app.press("role:tab[诊断]");
+  await app.press("id:nav-diagnostics");
   await app.waitFor("id:diagnostics");
   expect(app.shows("text:EARFREE-i5")).toBe(true);
   expect(app.shows("id:level-noiseMode")).toBe(true);
@@ -258,6 +279,16 @@ test("diagnostics: verification levels and the raw log with undecoded records", 
   await app.press("role:tab[未解码]");
   expect(app.shows("text:0901020304")).toBe(true);
   expect(app.shows("text:09ff00000101011100000164620000ffe2")).toBe(false);
+});
+
+test("diagnostics shows an empty state before connecting and links to the device tab", async () => {
+  const { app } = await start();
+  await app.waitFor("id:list");
+  await app.press("id:nav-diagnostics");
+  await app.waitFor("id:diagnostics-empty");
+  expect(app.shows("text:未连接设备")).toBe(true);
+  await app.press("id:diag-go-device");
+  await app.waitFor("id:devices");
 });
 
 test("a lost link says so and can reconnect", async () => {
@@ -291,16 +322,20 @@ test("disconnecting from the device menu returns to the list", async () => {
   expect(world.calls.disconnect).toBe(1);
 });
 
-test("the language menu switches to English and back, and the notifications follow", async () => {
+test("the language setting switches to English and back, and the notifications follow", async () => {
   const { app, world } = await start();
   await app.waitFor("id:list");
-  await app.press("id:language-menu");
-  await app.press("id:language-en");
+  await app.press("id:nav-settings");
+  await app.waitFor("id:settings");
+  await app.press("id:language-choice >> role:tab[English]");
+  await app.waitFor("text:Language");
+  expect(app.shows("text:About")).toBe(true);
+  await app.press("id:nav-device");
   await app.waitFor("text:Nearby devices");
   expect(app.shows("text:Other Bluetooth devices · 1")).toBe(true);
-  await app.press("id:language-menu");
-  await app.press("id:language-zh-CN");
-  await app.waitFor("text:附近的设备");
+  await app.press("id:nav-settings");
+  await app.press("id:language-choice >> role:tab[简体中文]");
+  await app.waitFor("text:语言");
   // First run is Chinese; each pick reaches Rose for what the platform shows outside the app.
   expect(world.calls.language).toEqual(["zh-CN", "en", "zh-CN"]);
 });
@@ -309,8 +344,8 @@ test("keyboard: Tab reaches the scan button and the device row, Enter presses th
   const { app, world } = await start();
   await app.waitFor("id:list");
   expect(world.calls.scan).toBe(1);
-  // Tab order is visual order: the language menu, the scan button, then the first device.
-  for (let i = 0; i < 2; i++) await app.keyboard.press("tab");
+  // Tab order is visual order: the 3 sidebar tabs, the scan button, then the first device.
+  for (let i = 0; i < 4; i++) await app.keyboard.press("tab");
   await app.keyboard.press("enter");
   await app.waitUntil(() => world.calls.scan === 2);
   await app.keyboard.press("tab");
@@ -321,7 +356,7 @@ test("keyboard: Tab reaches the scan button and the device row, Enter presses th
 
 test("sections share one spine: equal left edges and widths down the home", async () => {
   const { app } = await connected();
-  const boxes = ["battery", "noise", "eq", "connection"].map((id) => app.layout(`id:${id}`));
+  const boxes = ["battery", "noise", "eq", "connection", "more-card"].map((id) => app.layout(`id:${id}`));
   for (const box of boxes) expect(box).not.toBeNull();
   const [first, ...rest] = boxes as NonNullable<(typeof boxes)[number]>[];
   for (const box of rest) {
@@ -336,32 +371,37 @@ test("sections share one spine: equal left edges and widths down the home", asyn
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
 });
 
-test("on a phone the title bar and the page keep clear of the safe area", async () => {
+test("on a phone the page keeps clear of the safe area and shows the bottom tab bar", async () => {
   // Landscape: status bar on top, a cutout on the left, the gesture bar below. Narrower than the readable column, so
   // the column fills the width and only the insets keep it off the edges.
   const inset = { top: 30, left: 40, right: 20, bottom: 24 };
   const width = 560;
   const app = await open("./App.tsx", { modules: stubs(createWorld()), platform: "android", width, height: 420, safeArea: inset });
   await app.waitFor("text:EarFeel-i5");
+  expect(app.shows("text:诊断")).toBe(true);
+  expect(app.shows("text:设置")).toBe(true);
   const row = app.layout("id:device-" + I5_ADDRESS)!;
   expect(row.x).toBeGreaterThanOrEqual(inset.left + 16);
   expect(row.x + row.width).toBeLessThanOrEqual(width - inset.right - 16);
 
   await app.press("id:device-" + I5_ADDRESS);
   await app.waitFor("id:home");
-  const back = app.layout("id:back")!;
-  expect(back.y).toBeGreaterThanOrEqual(inset.top);
-  expect(back.x).toBeGreaterThanOrEqual(inset.left + 8);
+  const battery = app.layout("id:battery")!;
+  expect(battery.x).toBeGreaterThanOrEqual(inset.left + 16);
+  expect(battery.x + battery.width).toBeLessThanOrEqual(width - inset.right - 16);
 });
 
-test("the connection notification switch shows only where the platform has one, and follows the system's answer", async () => {
+test("the connection notification switch shows in settings only where the platform has one, and follows the system's answer", async () => {
   // Desktop: the snapshot carries no companion state, so there is no switch.
   const desktop = await connected();
+  await desktop.app.press("id:nav-settings");
+  await desktop.app.waitFor("id:settings");
   expect(desktop.app.shows("id:companion")).toBe(false);
 
   const world = createWorld();
   world.connectTo = { ...world.connectTo, companion: false };
   const { app } = await connected(world);
+  await app.press("id:nav-settings");
   await app.waitFor("id:companion");
   expect(app.accessibility("id:companion")?.checked).toBe("false");
   await app.press("id:companion");
@@ -381,28 +421,33 @@ test("where the battery saver freezes the app, the home guides the user to its b
   // Desktop: no battery state, so neither the guide nor the row shows.
   const desktop = await connected();
   expect(desktop.app.shows("id:background-guide")).toBe(false);
+  await desktop.app.press("id:nav-settings");
+  await desktop.app.waitFor("id:settings");
   expect(desktop.app.shows("id:background")).toBe(false);
 
   const world = createWorld();
   world.connectTo = { ...world.connectTo, batteryRestricted: true };
   const { app } = await connected(world);
   await app.waitFor("id:background-guide");
-  expect(app.shows("id:background-settings")).toBe(true);
   // The user leaves the settings with the restriction still on: the guide stays.
   world.batterySettingsAnswer = () => true;
   await app.press("id:background-open");
   expect(await until(() => world.calls.batterySettings === 1)).toBe(true);
   expect(app.shows("id:background-guide")).toBe(true);
-  // Then sets it to no restrictions, from the card: the guide and the button go, the row says so.
+  // Then sets it to no restrictions, from the notification card in App Settings: the guide and the button go, the row says so.
+  await app.press("id:nav-settings");
+  await app.waitFor("id:background-settings");
   world.batterySettingsAnswer = () => false;
   await app.press("id:background-settings");
-  await app.waitUntil(() => !app.shows("id:background-guide"));
+  await app.waitUntil(() => !app.shows("id:background-settings"));
   expect(world.calls.batterySettings).toBe(2);
-  expect(app.shows("id:background-settings")).toBe(false);
   expect(app.shows("text:省电策略为无限制，通知会持续更新")).toBe(true);
+  await app.press("id:nav-device");
+  await app.waitFor("id:home");
+  expect(app.shows("id:background-guide")).toBe(false);
 });
 
-test("the battery guide, once dismissed, stays away while the card keeps the setting", async () => {
+test("the battery guide, once dismissed, stays away while settings keep the row", async () => {
   const world = createWorld();
   world.connectTo = { ...world.connectTo, batteryRestricted: true };
   const { app } = await connected(world);
@@ -416,14 +461,50 @@ test("the battery guide, once dismissed, stays away while the card keeps the set
   const reopened = await open("./App.tsx", {
     modules: stubs(again),
     platform: "linux",
-    width: 460,
-    height: 800,
+    width: 820,
+    height: 640,
     storage: { batteryGuideDismissed: "1" },
   });
   await reopened.waitFor("text:EarFeel-i5");
   await reopened.press("id:device-" + I5_ADDRESS);
-  await reopened.waitFor("id:background-settings");
+  await reopened.waitFor("id:home");
   expect(reopened.shows("id:background-guide")).toBe(false);
+  await reopened.press("id:nav-settings");
+  await reopened.waitFor("id:background-settings");
+});
+
+test("adaptive shell switches between sidebar on wide desktop and bottom bar on compact windows", async () => {
+  const wide = await start();
+  await wide.app.waitFor("id:list");
+  expect(wide.app.shows("id:sidebar")).toBe(true);
+  expect(wide.app.shows("id:tab-bar")).toBe(false);
+
+  const compact = await startCompact();
+  await compact.app.waitFor("id:list");
+  expect(compact.app.shows("id:tab-bar")).toBe(true);
+  expect(compact.app.shows("id:sidebar")).toBe(false);
+});
+
+test("compact bottom bar hides on pushed subpages and returns on back", async () => {
+  const { app } = await startCompact();
+  await app.waitFor("text:EarFeel-i5");
+  await app.press("id:device-" + I5_ADDRESS);
+  await app.waitFor("id:home");
+  expect(app.shows("id:tab-bar")).toBe(true);
+  await app.press("id:more-touch");
+  await app.waitFor("id:sub-touch");
+  expect(app.shows("id:tab-bar")).toBe(false);
+  await app.press("id:back");
+  await app.waitFor("id:home");
+  expect(app.shows("id:tab-bar")).toBe(true);
+});
+
+test("switching devices from the device home opens the scan list and back returns", async () => {
+  const { app } = await connected();
+  await app.press("id:switch-device-button");
+  await app.waitFor("id:devices");
+  await app.press("id:back");
+  await app.waitFor("id:home");
 });
 
 async function panel(world: World) {
@@ -440,8 +521,9 @@ test("the quick panel shows the connected device's controls and hands the full a
   const app = await panel(world);
   await app.waitFor("id:battery");
   for (const id of ["battery", "noise", "eq-preset", "game-mode"]) expect(app.shows(`id:${id}`)).toBe(true);
-  // The panel is not the app: no section tabs, no device list.
-  expect(app.shows("id:sections")).toBe(false);
+  // The panel is not the app: no navigation chrome, no device list.
+  expect(app.shows("id:sidebar")).toBe(false);
+  expect(app.shows("id:tab-bar")).toBe(false);
   expect(app.shows("id:list")).toBe(false);
 
   // A setting written from the panel goes to the same session.
