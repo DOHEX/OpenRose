@@ -23,6 +23,12 @@ public final class RoseModule extends XposedModule {
                 case "com.android.systemui":
                     SystemUiFocus.install(this, param.getDefaultClassLoader());
                     break;
+                case "com.xiaomi.bluetooth":
+                    XiaomiHeadset.install(this, param.getDefaultClassLoader(), new Disguise(this));
+                    break;
+                case "com.milink.service":
+                    MilinkHeadset.install(this, param.getDefaultClassLoader(), new Disguise(this));
+                    break;
                 default:
                     break;
             }

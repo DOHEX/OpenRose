@@ -183,8 +183,8 @@ flowchart LR
 
 融合设备中心（`com.milink.service`）对第三方耳机会显示卡片、电量、查找铃声，**不支持降噪**：`ThirdPartyHeadsetStrategy.getAncState` 固定返回 -1，`setAncStateBlock` 固定返回 205；它也不读 tag ≥4。所以按层分两条路线：
 
-- **第三方路线**（识别、电量）：在 `com.android.bluetooth` 里伪造一条 i5 上报的 `+XIAOMI` 事件（tag 2 + tag 1），不改任何小米代码的返回值。系统卡片和融合设备中心的电量都由小米自己的代码产生。**已选定先做这条**（2026-12-01）。
-- **伪装路线**（降噪等指令）：沿用 OppoPods 的做法，把 i5 伪装成 MiTWS，在 `IMiuiHeadsetService` 的 binder 和 milink 的 `AncBatteryController` 上改返回值、截获指令。改动面大，放最后做，作为可选层。
+- **第三方路线**（识别、电量）：在 `com.android.bluetooth` 里伪造一条 i5 上报的 `+XIAOMI` 事件（tag 2 + tag 1），不改任何小米代码的返回值。**已放弃**（2026-12-02）：milink 只认写死的第三方 deviceId 白名单（索尼 `01013E04`、`01014000`–`01014003`，漫步者 `01014004`，`yg.b` 的 `r` / `u` 两张表），不在表里的设备 `isSupportEarphone` 为假、融合设备中心不出卡片；在表里就显示索尼或漫步者的图标。而且一旦上报过 tag 2，xbt 会写下 `third_party_type<地址>`，milink 随后优先走第三方策略，降噪就没了，两条路线不能共用一个地址。
+- **伪装路线**（识别、电量、降噪）：把 i5 伪装成小米耳机，**已采用**（2026-12-02），设计见 5.2。
 
 | 层 | Hook 点（OS4 名称，jadx） | 混淆 | DexKit 特征 | OS3 对照 |
 |---|---|---|---|---|
@@ -198,7 +198,55 @@ flowchart LR
 | 流转入口 | `com.miui.circulate.api.protocol.headset.HeadsetServiceClient.circulateService(List, List, CirculateParam)` → `HeadsetClient.circulateStart/circulateEnd` | 否 | 类名 | 外部调用方没有追（阶段 4 再看） |
 | 焦点通知权限 | 见 6.4 | | | |
 
-[待验证] 第三方路线下，`com.xiaomi.bluetooth` 自己的连接弹窗 / 超级岛（`MiuiBluetoothNotification.showConnectedToast`）会不会出现。它影响 6.5 的"系统原生弹窗"选项。
+测试机不是"内存精简"机型（`settings get global mibt_memory_trim` 为 null，xbt 按 0 处理），`THIRD_PARTY_HEADSET_ENABLE` = 1。第三方路线下的小米弹窗没有再验证（路线已放弃）。
+
+### 5.2 小米耳机伪装（2026-12-02）
+
+App 把要伪装的地址和当前状态发布给 Hook，Hook 在 `com.xiaomi.bluetooth`（下称 xbt）和 `com.milink.service`（milink）里让这些地址成为一副小米耳机。耳机仍然只有 OpenRose 前台服务一个控制连接：小米自己会对"小米耳机"发起的控制连接（MMA，走 BLE GATT 或 SPP）全部拦掉，从不打开。
+
+```mermaid
+flowchart LR
+  APP[OpenRose 前台服务] -->|LSPosed 远端偏好 disguise| XBT[xbt Hook]
+  APP -->|同上| ML[milink Hook]
+  XBT -->|refreshStatus 回调| SET[设置·耳机页]
+  XBT -->|checkSupport 等 binder| ML
+  ML -->|MMACallback| CARD[融合设备中心 / 控制中心卡片]
+  XBT -->|SET_NOISE 广播，带发送方身份| APP
+  ML -->|同上| APP
+```
+
+**伪装型号**：`01010906`（K76s，云端名"Redmi AirDots 3 Pro 原神版"）。它在 xbt 国内区的支持列表 `f4992d` 里，云端 `show_new_notification=true`；milink 里属于 `yg.b.i()`（小米耳机），降噪能力为 7（关闭 / 降噪 / 通透），不在 `f()`（只有降噪）、`g()`（空间音频）、`q()`（P75）、`a()`（截获降噪上报）里，所以没有空间音频、HD 音频等特殊分支。OppoPods 用的 `01010607`（Xiaomi Buds 3 Pro，K73）会进空间音频和 HD 音频分支，不用。型号由 App 发布（`RoseDisguise.DEVICE_ID`），以后可做成可选。
+
+**App → Hook**：远端偏好组 `disguise`（`RoseDisguise`）：`addresses`（与 `wake/addresses` 相同的已知地址）、`device_id`、`state`（`地址,左,右,盒,降噪`，电量为小米字节：百分比、最高位为充电、255 为未上报；降噪为 0 关 / 1 降噪 / 2 通透 / -1 未知，i5 的抗风噪等都算 1）。`RoseHost` 在每个快照后比较，变了才写；没连接时写空串。Hook 用 `getRemotePreferences` 的变更监听拿到更新后立即推送。Rust 的快照多传一个充电位掩码（`onSnapshot` 的 `charging`）。
+
+**Hook → App**：系统界面选了降噪模式时，Hook 发显式广播 `io.github.dohex.openrose.action.SET_NOISE`（`FLAG_RECEIVER_REGISTERED_ONLY | FLAG_RECEIVER_FOREGROUND`），`BroadcastOptions.setShareIdentityEnabled(true)`。App 运行时注册的接收器用 `getSentFromPackage()` 只认 `com.xiaomi.bluetooth` / `com.milink.service`（Android 14+；这两个进程没有可要求的权限），地址是当前连接的设备时调 `nativeSetNoise`。新模式由下一次快照经 `state` 回到系统界面。
+
+**xbt Hook**（`xposed/XiaomiHeadset`，类名、方法名均未混淆）：
+
+| Hook 点 | 对伪装地址的处理 |
+|---|---|
+| `android.app.SharedPreferencesImpl.getString` | xbt 所有读 `DeviceIdCached` 的地方（`s1.c.j`、`BluetoothEdr` 直接读等）都经这里。键为前缀 + 地址时内存应答：`saved` → deviceId，`feature` → `000000000000000010000000`（OppoPods 的值，第 21 位头部追踪为 0），`third_party_type` → 空，`BATTERY_LEVEL_CACHED_CONFIG` → `L,R,C`，`ANC_CACHED_CONFIG` → 模式，`ANC_LEVEL_CACHED_CONFIG` → `0000;0102;0200`。不写文件，关掉模块即恢复。`checkSupport`、`isMiTWS`、`checkIsMiTWS`（还要云端标志）、`getCachedInfos`（109）都由此成立 |
+| `MiuiMMAService.registerMMAService`（两个重载） | 不执行：xbt 的 MMA 连接都经这里 |
+| `HeadsetBinder.connect` / `getDeviceConfig` / `getCommonConfig` | 不执行（后两个经 msg 124 发 MMA 查询，没有连接判断） |
+| `HeadsetBinder.changeAncMode(int, dev)` / `changeAncLevel(String "MMLL", dev)` | 取模式发给 App，不执行原方法；档位不传 |
+| `HeadsetBinder.setCommonCommand` | 120（插件页）→ `"false"`，走原生页面；102（佩戴）→ `"1"`，否则设置页和 milink 都拒绝切降噪 |
+| `MiuiBluetoothNotification.showConnectedToast` | 不执行：小米自己的连接弹窗不出（6.5） |
+| 状态变化时 | `BluetoothHeadsetService.mBluetoothHeadsetService.mWorkHandler.callbackAll`：地址键 16 字段 `L,R,C,,,,,MMLL,,,,,,,,`（模式在第 7 位，字段数不对设置页直接丢弃），以及 `FIRST_INFOS<地址>` = `模式|档位表|L,R,C|` |
+
+**milink Hook**（`xposed/MilinkHeadset`，SDK 和 headset runtime 都未混淆）。milink 的身份（`getDeviceId`、`checkIsMiTWS`、佩戴）经 binder 问 xbt，已由上表成立；电量和降噪来自它自己的 MMA 连接，在这里应答：
+
+| Hook 点 | 对伪装地址的处理 |
+|---|---|
+| `MxBluetoothManager.registerCallback` | 记下 manager（`AncBatteryController` 每个实例都 new 一个，不是单例） |
+| `MxBluetoothManager.connectMma` / `disconnectMma` | 返回 1，经 `mCallbackProxy.onConnectMmaStateChanged(dev, true/false)` 报告；`AncBatteryController` 只在 `pendingConnectMmaAddress` 等于该地址时建模型，它在调 `connectMma` 前已设好。连上后接着报一次电量和模式 |
+| `MxBluetoothManager.getAncState` | 返回发布的模式（否则 -1，`setAncStateBlock` 直接 207） |
+| `AncBatteryController.getHeadsetPropertyBlock` | 用 `batteryChange` 喂发布的电量，返回 100（原方法发 MMA 查询后等 5 s 超时，返回 202） |
+| `AncBatteryController.setAncStateBlock(dev, 0/1/2)` | 发给 App，返回 100（跳过佩戴、能力检查和 5 s 等待） |
+| 状态变化时 | 对每个记下的 manager 调 `mCallbackProxy.onBatteryLevel(dev, [L,R,C])` 和 `onReportAncState(dev, 模式)`，代理会投递到 manager 自己的线程 |
+
+空间音频：`ProfileContext.getAudioSpatialEffectState` 对不在 `q()` 里的型号直接返回 -1，不会走 `getMiAudioEffect` 的 5 s 等待，不用 Hook。milink 包有多个进程（主进程、`:core`、`:audio`、`com.milink.runtime` 等），作用域按包，所有进程都会装 Hook；headset runtime 实测在 `:core`。
+
+不做：设置里的小米耳机页（`com.android.settings`）能打开、能显示电量、能切三种模式，但它的降噪四档（第 1 档 / 轻度 / 均衡 / 深度，`0103/0101/0100/0102`）和通透两档（人声增强 / 通透，`0201/0200`）与 i5 的档位（降噪 1/3/5、通透 1/3/5、抗风噪）不一一对应，页面上档位始终显示 `0102` / `0200`。用户认为这个页面用不上，以融合设备中心卡片为准（2026-12-02），档位映射不做。
 
 ## 6. 连接通知、超级岛与快捷面板
 
@@ -287,7 +335,7 @@ HyperOS 4 上的判断链（2026-12-01 反编译，第 1 条已实测）：
 
 型号伪装生效后，系统可能会自己弹出小米耳机的连接弹窗或超级岛，和我们的通知重复。设置里提供「连接提示」选项：OpenRose 超级岛（默认）/ 系统原生弹窗 / 关闭。默认选 OpenRose，是因为它不依赖伪装。
 
-会话靠前台服务维持，Android 要求前台服务一直挂着通知，所以 OpenRose 的通知不能不发。「关闭」的含义是：通知改用静默渠道 `connection_quiet`（`IMPORTANCE_LOW`），不弹出、不加焦点通知和岛的字段，只留在通知栏，内容和「切换降噪」按钮照旧。「系统原生弹窗」对 OpenRose 一侧的效果与「关闭」相同，区别只在伪装层是否放行小米自己的弹窗，所以等第 5 步的伪装做完再加这一项，现在只有「超级岛 / 关闭」两项。
+会话靠前台服务维持，Android 要求前台服务一直挂着通知，所以 OpenRose 的通知不能不发。「关闭」的含义是：通知改用静默渠道 `connection_quiet`（`IMPORTANCE_LOW`），不弹出、不加焦点通知和岛的字段，只留在通知栏，内容和「切换降噪」按钮照旧。「系统原生弹窗」对 OpenRose 一侧的效果与「关闭」相同，区别只在伪装层是否放行小米自己的弹窗。伪装已做（5.2），但现在伪装层对伪装地址一律不放行小米的弹窗（`showConnectedToast`），这一项还没加，现在只有「超级岛 / 关闭」两项。
 
 现行实现（2026-12-01）：设备主页「通知」卡片里，在系统有焦点通知时（`Snapshot.island` 不为空，由 `RoseHost` 启动时报告 `notification_focus_protocol`）显示「连接时弹出超级岛」（HyperOS 2 为「焦点通知」）开关，打开且有岛时再显示「超级岛停留时间」。两个值由 TSX 持有（`app/src/prompt.ts`，`Storage`），启动时和每次修改时经 `Rose.setConnectionPrompt(on, islandTimeout)`（API 版本 4）交给 `RoseHost.setPrompt`，后者存进 SharedPreferences，供界面之前就被系统拉起的进程使用，并立即重发通知。
 
@@ -506,7 +554,7 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 
 **LSPosed 模块与唤醒**（2026-12-01）：
 
-- 模块并进 `android/rose-host`（libxposed API 102，`compileOnly`）。入口 `xposed/RoseModule`；`META-INF/xposed/` 下 `minApiVersion=102`，静态作用域为 5 节表里的 4 个包，目前只在 `com.android.bluetooth` 里装 Hook。所有 Hook 用 `ExceptionMode.PROTECTIVE`，装不上就记日志跳过。
+- 模块并进 `android/rose-host`（libxposed API 102，`compileOnly`）。入口 `xposed/RoseModule`；`META-INF/xposed/` 下 `minApiVersion=102`，静态作用域为 5 节表里的 4 个包，按包分发：`com.android.bluetooth`（唤醒）、`com.android.systemui`（焦点通知）、`com.xiaomi.bluetooth` 和 `com.milink.service`（伪装，5.2）。所有 Hook 用 `ExceptionMode.PROTECTIVE`，装不上就记日志跳过。
 - **唤醒**（`xposed/BluetoothWake`）：Hook `AdapterService.handleProfileConnectionStateChange` 的返回之后。只看 HFP / A2DP，而且只看 App 发布过的地址。连上时显式广播给 `RoseWakeReceiver`（清单里声明，要求发送方持有 `BLUETOOTH_PRIVILEGED`），附带 `Util.getTempBroadcastBundle()`，这是蓝牙栈给自己广播用的前台服务临时白名单（蓝牙 App 持有 `START_FOREGROUND_SERVICES_FROM_BACKGROUND`）。断开时用 `FLAG_RECEIVER_REGISTERED_ONLY` 发，只送达正在运行的进程（`RoseHost` 运行时注册），App 再查音频链路，两个 profile 都断了才结束会话。
 - **地址白名单**：App 经 libxposed 的远端偏好发布，组 `wake`、键 `addresses`，内容是"地址 → 型号"表里的全部地址；只有新型号写入时才更新。LSPosed 在 App 的 uid 变为活跃时，调用 authority 为 `<applicationId>.XposedService` 的 provider 递交服务 binder。App 没用 `io.github.libxposed:service`，因为它含 record，nsh 打包不了（4.1）；改为自己的 `RoseXposedProvider`，直接调 `interface` aar 里的 `IXposedService.requestRemotePreferences` / `updateRemotePreferences`，diff 格式与 libxposed 的 `RemotePreferences` 相同。
 
@@ -538,3 +586,19 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 未做：我们的小岛（电量环）没有实际看到，因为没有构造出优先级更高的岛挤压我们的情况；没装模块时的降级（应为普通通知，按代码推断）和 Live Update 路线（6.4）没有实测。
 
 **「连接提示」设置**（2026-12-01，见 6.5）实机：卡片在浅色、深色下都正常；选「5 分钟」后通知里 `islandTimeout` 立即变为 300；关掉开关后通知立即换到 `connection_quiet`、去掉 `miui.focus.param`，停留时间一行收起；关着时耳机入盒再取出，用户确认没有弹出、没有岛，通知栏里有普通通知；再打开恢复 `connection` 渠道，停留时间保留 300。
+
+**小米耳机伪装**（2026-12-02，设计见 5.2）实机（同上设备；装包后结束 xbt 和 milink 各进程，由系统重启）：
+
+| 项 | 结果 |
+|---|---|
+| Hook 装入 | LSPosed 日志 `(com.xiaomi.bluetooth) xiaomi headset disguise installed`，milink 的 `com.milink.service`、`:core`、`:audio`、`:provider`、`com.milink.runtime` 等各一条 `milink headset disguise installed` |
+| 发布 | `modules_config.db` 出现 `disguise / device_id`、`addresses`、`state` |
+| 设置·耳机页 | 打开是小米原生耳机页（`MIUI_HEADSET_SUPPORT` = `01010906,…`），电量 98% / 99% / 盒"-"，与 App 一致；初始模式由 `getCachedInfos` 得到；在页里切降噪 / 关闭 / 通透，xbt 日志 `noise mode … sent to the app`，App `com.xiaomi.bluetooth sets the noise mode … to …`，耳机切换 |
+| 设置页实时更新 | 第一版推送少一个逗号（15 个字段），设置页丢弃，只有重进才更新；已改为 16 字段，改后没有再在设置页实测 |
+| 融合设备中心卡片 | 用户确认：电量与 OpenRose 一致；在卡片里切换模式耳机跟着切；卡片开着时从 OpenRose 通知切换，卡片即时更新 |
+| 控制连接 | 整段日志里没有对 i5 的 `registerMMAService`、`checkAndConnect`、`connectGatt`、`connectBleDevice`、`connectSppDevice`、`MMA_CONNECTION_FAILED` |
+| 指令延迟 | 广播第一版走后台队列，发出到 App 收到约 0.5 s；加 `FLAG_RECEIVER_FOREGROUND` 后约 1 ms |
+
+未做：设置页的档位映射（5.2 末）；「系统原生弹窗」选项（6.5）；伪装型号可选；小米连接弹窗被拦后有没有其他系统弹窗冒出来，没专门看；模块关闭后 xbt 是否残留状态（按设计不写文件，未实测）。
+
+构建注意：mise 的 `nsh` latest 已是 0.8.0，而 crate 依赖 0.7.2，`nsh package` 会拒绝；本次用 `mise exec github:longbridge/nsh@0.7.2 -- nsh package --target android` 打包。升级到 0.8.0 是单独的工作。

@@ -4,8 +4,9 @@
 //! [`Java_io_github_dohex_openrose_android_RoseHost_nativeStart`]. From then on every
 //! snapshot of the hub goes to `RoseHost.onSnapshot`, which starts and stops the
 //! foreground service and draws the notifications. The other way round, the service
-//! connects a remembered device (`nativeConnect`) and the host reports the companion
-//! associations (`nativeSetCompanions`) and the battery saver (`nativeSetBatteryRestricted`).
+//! connects a remembered device (`nativeConnect`), switches the noise mode the system's own
+//! headphone screens asked for (`nativeSetNoise`, through the LSPosed hooks) and reports the
+//! companion associations (`nativeSetCompanions`) and the battery saver (`nativeSetBatteryRestricted`).
 //! Java's methods are called on the object, never looked up by class name, so Rust threads
 //! need no class loader.
 
@@ -14,6 +15,7 @@ use std::sync::OnceLock;
 use jni::objects::{GlobalRef, JClass, JObject, JObjectArray, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 
+use crate::command::{CommandArg, CommandKind};
 use crate::hub::hub;
 use crate::names::{LinkState, NoiseModeName};
 use crate::view::{CellView, Snapshot, model_by_key};
@@ -25,7 +27,7 @@ struct Host {
 
 static HOST: OnceLock<Host> = OnceLock::new();
 
-const ON_SNAPSHOT: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;)V";
+const ON_SNAPSHOT: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIIILjava/lang/String;)V";
 const SET_COMPANION: &str =
     "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;";
 const OPEN_BATTERY_SETTINGS: &str = "()Ljava/lang/String;";
@@ -85,7 +87,8 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeStar
 }
 
 /// Hands one snapshot to `RoseHost.onSnapshot(link, address, modelKey, modelName, left,
-/// right, case, noise)`; a battery slot the device did not report is -1.
+/// right, case, charging, noise)`; a battery slot the device did not report is -1, and
+/// `charging` has bit 0 for the left earbud, bit 1 for the right one and bit 2 for the case.
 fn report(snapshot: &Snapshot) -> Result<(), String> {
     let model_name = snapshot
         .model_key
@@ -97,6 +100,10 @@ fn report(snapshot: &Snapshot) -> Result<(), String> {
     let left = percent(battery.and_then(|b| b.left.as_ref()));
     let right = percent(battery.and_then(|b| b.right.as_ref()));
     let case = percent(battery.and_then(|b| b.case.as_ref()));
+    let charges = |cell: Option<&CellView>| cell.and_then(|c| c.charging).unwrap_or(false);
+    let charging = i32::from(charges(battery.and_then(|b| b.left.as_ref())))
+        | i32::from(charges(battery.and_then(|b| b.right.as_ref()))) << 1
+        | i32::from(charges(battery.and_then(|b| b.case.as_ref()))) << 2;
     with_host(|env, host| {
         let link = JObject::from(env.new_string(link_name(snapshot.link))?);
         let address = optional(env, snapshot.address.as_deref())?;
@@ -115,6 +122,7 @@ fn report(snapshot: &Snapshot) -> Result<(), String> {
                 JValue::Int(left),
                 JValue::Int(right),
                 JValue::Int(case),
+                JValue::Int(charging),
                 JValue::Object(&noise),
             ],
         )
@@ -153,6 +161,14 @@ fn noise_name(mode: NoiseModeName) -> &'static str {
         NoiseModeName::DeepAnc => "deepAnc",
         NoiseModeName::DynamicAnc => "dynamicAnc",
     }
+}
+
+/// The mode `noise_name` gives this name.
+fn noise_by_name(name: &str) -> Option<NoiseModeName> {
+    use NoiseModeName::*;
+    [Anc, Normal, Transparency, Wind, AutoAnc, DeepAnc, DynamicAnc]
+        .into_iter()
+        .find(|mode| noise_name(*mode) == name)
 }
 
 /// `RoseHost.nativeConnect(address, modelKey)`: connects a device the host remembers,
@@ -198,6 +214,30 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeCycl
 ) {
     let hub = hub();
     hub.run(hub.cycle_noise());
+}
+
+/// `RoseHost.nativeSetNoise(String mode)`: a noise mode by the name `noise_name` gives it, which
+/// the system's headphone screens picked (the hooks forward it). The new mode arrives as
+/// snapshots once the device reports it; an unknown name or a mode the model lacks does nothing.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeSetNoise(
+    mut env: JNIEnv,
+    _class: JClass,
+    mode: JString,
+) {
+    let Ok(name) = env.get_string(&mode).map(String::from) else {
+        let _ = env.exception_clear();
+        return;
+    };
+    let Some(mode) = noise_by_name(&name) else {
+        return;
+    };
+    let hub = hub();
+    hub.run(hub.send(CommandArg {
+        kind: Some(CommandKind::SetNoiseMode),
+        mode: Some(mode),
+        ..CommandArg::default()
+    }));
 }
 
 /// `RoseHost.nativeSetCompanions(String[] addresses)`: the devices the app is the

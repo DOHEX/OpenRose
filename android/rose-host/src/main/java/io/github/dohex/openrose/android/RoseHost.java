@@ -110,6 +110,8 @@ public final class RoseHost {
     private String address;
     private String modelName;
     private int left = -1, right = -1, box = -1;
+    /** Bit 0 left, bit 1 right, bit 2 case. */
+    private int charging;
     private String noise;
     /** A device the system said appeared, until the hub reports its connection. */
     private String expecting;
@@ -125,6 +127,8 @@ public final class RoseHost {
     private Boolean batteryRestricted;
     /** The LSPosed framework's service, while the module is enabled. Main thread only. */
     private IXposedService xposed;
+    /** The disguise state last published for the hooks ({@link RoseDisguise#STATE}). Main thread only. */
+    private String published;
 
     private RoseHost(Context app) {
         this.app = app;
@@ -142,6 +146,12 @@ public final class RoseHost {
         // The hook in com.android.bluetooth tells a running process that an audio link dropped.
         app.registerReceiver(new RoseWakeReceiver(), new IntentFilter(RoseWakeReceiver.ACTION_AUDIO_DROPPED),
                 RoseWakeReceiver.PERMISSION, null, Context.RECEIVER_EXPORTED);
+        // The disguise hooks forward the noise mode a system screen picked. Their processes hold
+        // no permission to require, so the sender's package is checked; Android 14 tells it.
+        if (Build.VERSION.SDK_INT >= 34) {
+            app.registerReceiver(new NoiseFromSystem(), new IntentFilter(RoseDisguise.ACTION_SET_NOISE),
+                    null, null, Context.RECEIVER_EXPORTED);
+        }
     }
 
     /** Called once, by {@link RoseInitProvider}, after the native library is loaded. */
@@ -163,15 +173,16 @@ public final class RoseHost {
     /**
      * A new snapshot of the hub, on a Rust thread. {@code link} is idle, connecting,
      * connected, lost or failed; a battery slot the device did not report is -1;
-     * {@code noise} is the noise mode's name as TSX has it, or null.
+     * {@code charging} has bit 0 for the left earbud, bit 1 for the right one, bit 2 for the
+     * case; {@code noise} is the noise mode's name as TSX has it, or null.
      */
     void onSnapshot(String link, String address, String modelKey, String modelName,
-                    int left, int right, int box, String noise) {
-        main.post(() -> apply(link, address, modelKey, modelName, left, right, box, noise));
+                    int left, int right, int box, int charging, String noise) {
+        main.post(() -> apply(link, address, modelKey, modelName, left, right, box, charging, noise));
     }
 
     private void apply(String link, String address, String modelKey, String modelName,
-                       int left, int right, int box, String noise) {
+                       int left, int right, int box, int charging, String noise) {
         if (expecting != null) {
             // The hub's snapshot from before the connect asked for it.
             if (link.equals("idle")) return;
@@ -184,6 +195,7 @@ public final class RoseHost {
         this.left = left;
         this.right = right;
         this.box = box;
+        this.charging = charging;
         this.noise = noise;
         if (link.equals("connected") && address != null && modelKey != null) {
             rememberModel(address, modelKey);
@@ -201,6 +213,7 @@ public final class RoseHost {
             shown = null;
             app.stopService(new Intent(app, RoseService.class));
         }
+        publishState();
     }
 
     /**
@@ -262,7 +275,7 @@ public final class RoseHost {
                 return;
             }
             if (active(link)) return;
-            apply("connecting", upper, modelKey, modelName, -1, -1, -1, null);
+            apply("connecting", upper, modelKey, modelName, -1, -1, -1, 0, null);
             expecting = upper;
             nativeConnect(upper, modelKey);
         });
@@ -726,34 +739,86 @@ public final class RoseHost {
                 return;
             }
             xposed = service;
+            published = null;
             publishKnown();
+            publishState();
         });
     }
 
     /**
-     * Hands the hooks the addresses of the devices whose model is known, those they wake the app
-     * for, when that changed. The diff is the one libxposed's {@code RemotePreferences} commits.
+     * Hands the hooks the addresses of the devices whose model is known: those they wake the app
+     * for, and those they disguise as a Xiaomi headset ({@link RoseDisguise}).
+     */
+    private void publishKnown() {
+        HashSet<String> addresses = new HashSet<>(models.getAll().keySet());
+        HashMap<String, Object> wake = new HashMap<>();
+        wake.put(RoseWakeReceiver.ADDRESSES, addresses);
+        if (publish(RoseWakeReceiver.PREFS, wake)) Log.i(TAG, "LSPosed hooks wake for " + addresses);
+        HashMap<String, Object> disguise = new HashMap<>();
+        disguise.put(RoseDisguise.ADDRESSES, addresses);
+        disguise.put(RoseDisguise.DEVICE_ID, RoseDisguise.DEFAULT_DEVICE_ID);
+        publish(RoseDisguise.PREFS, disguise);
+    }
+
+    /**
+     * Hands the disguise hooks the connected device's battery and noise mode, in Xiaomi's
+     * encodings, when they changed; an empty state with none connected.
+     */
+    private void publishState() {
+        String state = !link.equals("connected") || address == null ? "" : new RoseDisguise.State(address,
+                RoseDisguise.xiaomiBattery(left, (charging & 1) != 0),
+                RoseDisguise.xiaomiBattery(right, (charging & 2) != 0),
+                RoseDisguise.xiaomiBattery(box, (charging & 4) != 0),
+                RoseDisguise.xiaomiNoise(noise)).encode();
+        if (xposed == null || state.equals(published)) return;
+        HashMap<String, Object> put = new HashMap<>();
+        put.put(RoseDisguise.STATE, state);
+        publish(RoseDisguise.PREFS, put);
+        published = state;
+    }
+
+    /**
+     * Writes the values in {@code put} that differ from the hooks' remote preferences of
+     * {@code group}, the diff libxposed's {@code RemotePreferences} commits; true when it wrote any.
      */
     @SuppressWarnings("unchecked")
-    private void publishKnown() {
-        if (xposed == null) return;
-        HashSet<String> addresses = new HashSet<>(models.getAll().keySet());
+    private boolean publish(String group, HashMap<String, Object> put) {
+        if (xposed == null) return false;
         try {
-            Bundle current = xposed.requestRemotePreferences(RoseWakeReceiver.PREFS);
+            Bundle current = xposed.requestRemotePreferences(group);
             Object map = current == null ? null : current.getSerializable("map");
-            if (map instanceof Map && addresses.equals(((Map<String, Object>) map).get(RoseWakeReceiver.ADDRESSES))) {
-                return;
+            if (map instanceof Map) {
+                Map<String, Object> now = (Map<String, Object>) map;
+                put.entrySet().removeIf(e -> e.getValue().equals(now.get(e.getKey())));
             }
-            HashMap<String, Object> put = new HashMap<>();
-            put.put(RoseWakeReceiver.ADDRESSES, addresses);
+            if (put.isEmpty()) return false;
             Bundle diff = new Bundle();
             diff.putBoolean("clear", false);
             diff.putSerializable("delete", new HashSet<String>());
             diff.putSerializable("put", put);
-            xposed.updateRemotePreferences(RoseWakeReceiver.PREFS, diff);
-            Log.i(TAG, "LSPosed hooks wake for " + addresses);
+            xposed.updateRemotePreferences(group, diff);
+            return true;
         } catch (RemoteException | RuntimeException e) {
             Log.w(TAG, "LSPosed remote preferences", e);
+            return false;
+        }
+    }
+
+    /**
+     * A disguise hook says a system screen (headphone settings, device center) picked a noise
+     * mode for the connected device. Only the hooked Xiaomi packages are heard (Android 14+
+     * names the sender); a mode the model lacks is dropped by the hub.
+     */
+    private final class NoiseFromSystem extends android.content.BroadcastReceiver {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String sender = getSentFromPackage();
+            if (sender == null || !java.util.Arrays.asList(RoseDisguise.SENDERS).contains(sender)) return;
+            String target = intent.getStringExtra(RoseDisguise.EXTRA_ADDRESS);
+            String mode = intent.getStringExtra(RoseDisguise.EXTRA_MODE);
+            if (target == null || mode == null) return;
+            Log.i(TAG, sender + " sets the noise mode of " + target + " to " + mode);
+            if (link.equals("connected") && target.equalsIgnoreCase(address)) nativeSetNoise(mode);
         }
     }
 
@@ -780,6 +845,8 @@ public final class RoseHost {
     private static native void nativeDisconnect();
 
     private static native void nativeCycleNoise();
+
+    private static native void nativeSetNoise(String mode);
 
     private static native void nativeSetFocus(int protocol);
 
