@@ -20,6 +20,8 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.drawable.Icon;
 import android.net.MacAddress;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -166,6 +168,14 @@ public final class RoseHost {
         instance.reportBattery();
         nativeSetFocus(RoseFocus.protocol(app));
         nativeStartHandoff(app.getFilesDir().getAbsolutePath(), deviceName(app));
+        // iroh cannot see network changes from native code on Android: a process that moved
+        // between Wi-Fi and mobile data kept the old sockets and DNS servers and reached no peer.
+        app.getSystemService(ConnectivityManager.class)
+                .registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
+                    @Override public void onAvailable(Network network) {
+                        nativeNetworkChanged();
+                    }
+                });
     }
 
     /** The name the user gave the phone (Settings → About), else its model. */
@@ -1014,6 +1024,8 @@ public final class RoseHost {
     private static native void nativeStart(RoseHost host);
 
     private static native void nativeStartHandoff(String dir, String name);
+
+    private static native void nativeNetworkChanged();
 
     private static native void nativeConnect(String address, String modelKey);
 

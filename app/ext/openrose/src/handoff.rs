@@ -420,6 +420,18 @@ async fn set_peers(h: &Handoff, peers: Vec<PeerId>) {
     publish();
 }
 
+/// The host's default network changed (Android reports it; iroh cannot see it there). Until
+/// told, the endpoint keeps the old network's sockets and DNS servers and reaches no peer. A
+/// no-op before handoff runs.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn network_changed() {
+    let Some(h) = HANDOFF.get() else { return };
+    hub().run(async move {
+        h.net.network_change().await;
+        log::info!("network changed: endpoint told");
+    });
+}
+
 /// Moves the headphone to this host. The move shows in `Snapshot.handoff.last`.
 pub(crate) async fn claim() -> Result<(), String> {
     let h = running()?;

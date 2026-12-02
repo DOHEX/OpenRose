@@ -245,6 +245,20 @@ impl Net {
         self.inner.endpoint.close().await;
     }
 
+    /// Tells the endpoint the host's network changed: it rebinds its sockets, resets its DNS
+    /// resolver and finds its addresses again. Android does not let native code see network
+    /// changes, so its Java host reports them; elsewhere iroh notices on its own.
+    ///
+    /// Cached connections are closed too: one made on the old network still carried this
+    /// host's frames to the peer, but the peer's answers went down the old path and were lost
+    /// (seen moving from mobile data to Wi-Fi). The next conversation dials again.
+    pub async fn network_change(&self) {
+        self.inner.endpoint.network_change().await;
+        for (_, conn) in self.inner.conns.lock().await.drain() {
+            conn.close(0u32.into(), b"network changed");
+        }
+    }
+
     /// A live connection to `peer`: the cached one, or a new one.
     async fn connection(&self, peer: PeerId, fresh: bool) -> Result<Connection, String> {
         let mut conns = self.inner.conns.lock().await;

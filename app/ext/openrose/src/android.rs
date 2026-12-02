@@ -319,6 +319,15 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeHand
     });
 }
 
+/// `RoseHost.nativeNetworkChanged()`: the default network changed (Wi‑Fi ⇄ mobile data).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeNetworkChanged(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    crate::handoff::network_changed();
+}
+
 /// `RoseHost.nativeSetNoise(String mode)`: a noise mode by the name `noise_name` gives it, which
 /// the system's headphone screens picked (the hooks forward it). The new mode arrives as
 /// snapshots once the device reports it; an unknown name or a mode the model lacks does nothing.
