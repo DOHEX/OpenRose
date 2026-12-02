@@ -369,28 +369,38 @@ sequenceDiagram
   participant B as 目标 B
   participant A as 持有者 A
   participant H as 耳机
-  B->>A: Claim(nonce, 时间戳)
-  A->>A: 仲裁通过 → 暂停播放
-  A->>H: 断开 A2DP/HFP，锁定禁止回连
+  B->>A: Claim(device)（同时发给组内所有设备）
+  A-->>B: Releasing（不持有的设备答 NotHolding，正在流转中的答 Busy）
+  A->>A: 暂停播放，结束控制会话
+  A->>H: 断开经典音频链路
   A-->>B: Released
-  B->>H: 主动连接
+  B->>H: 主动连接，设为默认输出
   alt 成功
-    H-->>B: 已连接
-    B->>A: Done（A 解除锁定）
-  else 超时（默认 8 s，待实测）
-    B->>A: Failed → A 重新连回
+    B->>A: Done
+  else 失败或超时（8 s）
+    B->>H: 取消连接
+    B->>A: Failed
+    A->>H: 重新连接
+    A-->>B: Restored(ok)
   end
 ```
 
-- **仲裁**：按"时间戳 + 设备优先级"决定，并设冷却时间，避免几台设备来回抢。
-- **控制连接跟随音频**：BLE 控制会话由当前持有音频的设备掌握，它通过流转网络把电量等状态广播给组内其他设备。[待验证] i5 是否支持多个设备同时建立 BLE 连接；如果支持，可以取消这条限制。
+实现在 `crates/rose-handoff`，2026-12-02：
+
+- **节点**：`start(audio, net, incoming, config)` 返回 `Handle`，提供 `claim(device)` 和 `events()`。每台设备同一时刻只参与一次流转，无论是作为 B 还是 A；这期间收到的 Claim 一律回 `Busy`。B 把 Claim 发给组内所有设备，一旦有设备回 `Releasing`，就不再等其他设备（连不上的和不回答的设备不会拖慢切换）；如果没有设备持有，B 直接连接。
+- **接口**：`AudioLink` 有三个方法：`holding` 查是否持有音频，`release` 依次暂停播放、结束控制会话、断开，`acquire` 连接并设为默认输出。`Network` 只有一个方法 `open(peer)`，返回一个有序的消息对话。测试用的是假实现：假耳机按 12.6 的实测行为建模，同一时刻只能连一台，被占用时其他设备连不上；网络在内存里转发。
+- **超时**：首个回答 5 s，A 释放 12 s，B 连接 8 s，A 等 Done 的时间是"连接超时 + 5 s"，B 等 Restored 15 s。对话中断（例如 B 的进程退出）按 Failed 处理，A 会重新连回。
+- **事件**：`In(Switched)` 表示已切到本机，带上一个持有者和"释放 / 连接"的耗时；`Out` 表示已切走；`Restored` 表示对方没连上，本机已重新连回。通知文案（「已从 X 切到本机」）由这些事件生成。
+- **仲裁**：第一期只有手动触发，所以先到的请求先处理，后到的回 `Busy`。时间戳、优先级和冷却时间留到第二期自动流转时再加。
+- **控制连接跟随音频**：BLE 控制会话由当前持有音频的设备掌握，它通过流转网络把电量等状态广播给组内其他设备。i5 同时只接受一个 BLE 控制连接（12.4），所以这条限制保留。
+- **i5 的音频链路行为**（2026-12-02 实测，见 12.6）：一端持有音频时，另一端的 `Device1.Connect` 失败（`br-connection-busy`），i5 不会被抢走，所以 B 必须等 `Released` 之后再连。任一端手动断开后，30–40 s 内 i5 不回连任何一端，所以第一期 A 释放时不做"锁定禁止回连"，只断开；如果以后观察到宿主自己回连（例如 Android 的自动重连），再加锁定。
 - **触发方式**：第一期只做手动触发，入口有托盘、全局快捷键、通知 Action、快捷面板、融合设备中心。第二期加入自动触发：本机开始播放、来电、用户在本机上操作时。
 - 切换结果通过第 6 节的通知显示，例如「已从 MacBook 切到本机」。
 
 ### 7.3 组网：iroh
 
-- **传输**：iroh（Rust，基于 QUIC）。同一局域网内直连，跨网络时 NAT 打洞，打洞失败再走中继。
-- **身份与配对**：每台设备有一个 ed25519 密钥。首次配对时扫二维码交换公钥，组成设备组，不需要账号系统。
+- **传输**：iroh 1.5（Rust，基于 QUIC），预设 `presets::N0`。只凭公钥拨号：n0 的 DNS 发现和中继负责找路径，同一局域网内直连，跨网络时先尝试 NAT 打洞，打洞失败再走中继。每次流转对话是一条 QUIC 双向流，传带长度前缀的 JSON 消息（ALPN `openrose/handoff/1`）；只接受组内成员的连接，到同一台设备的连接会复用。
+- **身份与配对**：每台设备有一个 ed25519 密钥（32 字节，由 App 保存），它的公钥就是设备 ID。配对用一次性票据，ALPN `openrose/pair/1`：发起方生成 `openrose-pair:<公钥><16 字节密钥>;r=<中继>;i=<地址>…` 并显示成二维码，有效 10 分钟，只能用一次；扫码方直接拨票据里的地址（不用等发起方的 DNS 记录，没有外网的局域网也能配对），双方交换名字后互相加入设备组。不需要账号系统。
 - **中继**：开发阶段用 n0 的公共中继，发布时自己部署 `iroh-relay`。
 - **约束**：iOS 进入后台后收不到请求；桌面端要常驻托盘；Android 开启流转后要保持前台服务。切换延迟主要来自蓝牙重连。
 
@@ -430,7 +440,7 @@ sequenceDiagram
 | 49 个配置里只有 i5 有实机数据 | 验证分级；"实验性"标记；提供原始报文日志，方便用户反馈 |
 | Windows 主动连接和释放音频依赖非公开路径 | Windows 在流转中先只做"释放方"，验证通过后再升级 |
 | HyperOS 更新导致 Hook 点失效 | 按特征定位，按版本维护特征表，失败时静默退出；通知和面板不依赖 Hook，照常可用 |
-| i5 的多设备 BLE 连接和被释放后的回连行为未知 | 阶段 2 / 4 实测，结果回写第 7 节 |
+| i5 被释放后的回连行为在更长时间、或入盒再出盒时未知 | 12.6 已测 30–40 s 内不回连；更长时间和入盒再出盒的情况，在阶段 4 实测时观察，结果回写第 7 节 |
 | 焦点通知权限 Hook 失效（插件的鉴权位置随 SystemUI 插件版本变化） | 判断链见 6.4；备选 Live Update 或由 `com.xiaomi.bluetooth` 代发；最坏情况降级为普通通知 |
 | 小米系统"自启动"管控拦截唤醒 | 增强模式由系统进程拉起；普通模式下引导用户授权 |
 | HyperOS 冻结只有前台服务的进程：服务启动 3 s 后 SmartPower 判为 idle，GreezeManager 冻结整个 uid，Rust 线程停住，通知不再更新（2026-12-01 实测） | 普通模式下首次使用引导用户把省电策略设为"无限制"（已实现，见 12.4；实测解除）；增强模式由 LSPosed 模块免冻结 [待验证]；保持 BLE 连接时系统是否自动免冻结 [待验证] |
@@ -602,3 +612,40 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 未做：设置页的档位映射（5.2 末）；「系统原生弹窗」选项（6.5）；伪装型号可选；小米连接弹窗被拦后有没有其他系统弹窗冒出来，没专门看；模块关闭后 xbt 是否残留状态（按设计不写文件，未实测）。
 
 构建注意：mise 的 `nsh` latest 已是 0.8.0，而 crate 依赖 0.7.2，`nsh package` 会拒绝；本次用 `mise exec github:longbridge/nsh@0.7.2 -- nsh package --target android` 打包。升级到 0.8.0 是单独的工作。
+
+### 12.6 阶段 4：流转（进行中）
+
+**实机摸底**（2026-12-02，电脑 BlueZ 5.88，手机 Xiaomi 14，i5 固件 125；两端都已配对，电脑上 Trusted）：
+
+| 项 | 结果 |
+|---|---|
+| 手机持有音频（A2DP + HFP，正在播放）时，电脑 `Device1.Connect` | 失败：`bluetoothctl connect` 25 s 无结果；`busctl … Connect` 返回 `br-connection-busy`，bluetoothd 日志 `Unable to get Hands-Free Voice gateway SDP record: Host is down`。手机连接不受影响。推断 i5 当时多点关闭 |
+| 手机在设置里断开后 | 15:51:00.3 断开，之后 40 s 内 i5 没有回连手机或电脑 |
+| 电脑从空闲连接 | `Device1.Connect` 0.80 s 返回，PipeWire 出现 `bluez_card.D1_02_03_04_14_87` |
+| 电脑 `Device1.Disconnect` 后 | 0.72 s 返回，之后 30 s 内 i5 没有回连任何一端 |
+| 手机从空闲连接（用户在设置里点连接） | HFP 1.01 s、A2DP 1.34 s 后连上（从 `CONNECTING` 到 `CONNECTED`） |
+
+按此推算，一次切换在蓝牙上的耗时下限约为 A 断开 0.7 s 加 B 连接 0.8–1.3 s。
+
+**Linux 常驻**：用 NSH 桌面 App 的托盘常驻（用户决定）。NSH 0.7.2 的 Linux 平台有托盘（`nsh-platform-linux` 的 `tray.rs`）和系统通知（`notifications.rs`），窗口隐藏后应用可以继续运行（`nsh-core` 的 `runtime/desktop.rs`）；还没有实机验证。
+
+**音频链路：Linux**（2026-12-02）：`rose-platform` 新增 `audio_connected`、`connect_audio`、`disconnect_audio`、`pause_playback`、`route_audio_output`；命令行新增 `openrose audio status|connect|release <地址>`。
+
+- 连接和断开都通过 `org.bluez.Bearer.BREDR1`，只动经典链路，不碰 LE 控制连接（与 4.2 的 `Bearer.LE1` 对称）。没有这个接口的 BlueZ 退回 `Device1.Connect` / `Disconnect`，断开时会连 LE 一起断。
+- 释放前通过 MPRIS 暂停所有处于 `Playing` 的播放器，避免声音转到扬声器外放。
+- 连接后把耳机设为默认输出：本机用户以前手动选过默认输出（PipeWire 的 `default.configured.audio.sink` 是内置声卡），WirePlumber 不会因为新出现的蓝牙输出设备而切过去，连上 6 s 后声音仍然从扬声器出来。现在的做法是用 `pw-dump` 按 `api.bluez5.address` 找到 `Audio/Sink`（最多等 5 s），再执行 `wpctl set-default`，效果和在声音设置里手动选耳机一样。耳机断开后 PipeWire 退回其他输出，耳机再连上时会切回耳机。麦克风（默认输入）不动，免得 A2DP 被降级成 HFP。
+
+实机：手机断开后，`audio connect` 用 0.41–0.57 s 连上链路，加上切换输出共 0.91 s，用户确认声音从耳机出来；`audio release` 0.73–0.74 s，浏览器从 `Playing` 变为 `Paused`，用户确认扬声器没有外放。
+
+**流转核心 `rose-handoff`**（2026-12-02，设计见 7.2、7.3）：`cargo test -p rose-handoff` 共 10 项通过。其中 9 项用假耳机和内存网络，覆盖：正常切换、无持有者时直接连、本机已持有、B 连接失败后 A 连回、B 连接卡住超时后 A 连回、B 在 `Released` 后消失、两台设备同时抢（一台成功、另一台 `Busy`）、连不上和不回答的设备不拖慢切换、本机正在流转时再次请求；另 1 项是票据的文本往返。做过反向验证：把 A 的"重新连回"改成直接失败，3 项测试变红。真实网络测试（`--ignored`，需要外网）在同一台机器上起两个 iroh 端点：扫票据配对，第二次使用同一票据被拒，然后经 iroh 完成一次切换。`aarch64-linux-android` 的 clippy 通过（ring 用 NDK 的 clang 编译）。
+
+**音频链路：Android**（2026-12-02）：`rose-platform` 的 Android 后端实现了 Linux 那 5 个函数。
+
+- **状态**：A2DP / HFP 的 profile 代理从 `RoseHost` 移到新类 `RoseAudioLink`（`RoseHost` 判断"音频是否一起断了"时也调用它）。区分三种状态：A2DP 已连、只连了 HFP、都没连。`connect_audio` 等 A2DP 连上为止，最多 10 s；`disconnect_audio` 等两个链路都断开，最多 5 s；中间每 100 ms 查一次。
+- **连接 / 断开**：需要 `BLUETOOTH_PRIVILEGED`，所以交给 LSPosed 在 `com.android.bluetooth` 里执行（`xposed/BluetoothAudioLink`）。`AdapterService.onCreate` 之后，在它里面注册一个接收器，要求发送方持有 App 声明的 signature 级权限 `<applicationId>.permission.AUDIO_LINK`，然后调用 `connectAllEnabledProfiles` / `disconnectAllEnabledProfiles`（也就是 `BluetoothDevice.connect()` / `disconnect()` 走的路径；HyperOS 的断开方法比 AOSP 多一个 reason 参数，用反射兼容两种签名）。只处理 App 发布过的地址（与唤醒共用 `wake / addresses`）。App 发有序广播，读取结果码：0 表示栈已受理；没有任何接收器回答说明模块没生效，返回"在 LSPosed 启用并重启蓝牙"的提示；`-2` 表示地址未发布；`-3` 表示 Hook 调用失败。
+- **暂停**：如果有音乐在播放，`AudioManager.dispatchMediaKeyEvent` 发一次 `KEYCODE_MEDIA_PAUSE`。
+- **输出**：Android 会自动把新连上的 A2DP 设备设为活动设备，`route_audio_output` 直接返回 true（实测见下）。
+
+实机（Xiaomi 14，安装后用户同意结束 `com.android.bluetooth`，系统 8 s 内重启了它）：LSPosed 日志出现 `audio link control installed`。用 root 发同样的广播（root 能通过权限检查）：连接返回 `result=0`，广播后约 1.36 s A2DP 连上，dumpsys 显示该设备为 `ACTIVE`；断开返回 `result=0`，约 0.12 s 内 HFP 和 A2DP 都断开；未发布的地址返回 `-2`；用 shell uid（没有该权限）发送时，Hook 日志里没有对应记录，耳机也没被连上。App 一侧的有序广播和 Rust 轮询只编译通过，没有实机跑过，要等 hub 接线后才有调用方。
+
+还没做：App 接线（hub 持有节点；`AudioLink` 的 release 要结束控制会话；密钥和设备组的保存）、流转页和配对界面、托盘、通知文案、两端互切与跨网络实测。

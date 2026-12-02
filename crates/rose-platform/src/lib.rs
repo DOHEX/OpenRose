@@ -134,3 +134,37 @@ pub async fn connect(address: &str, model: &'static ModelSpec) -> Result<Connect
     let (link, handle) = imp::connect(address, model).await?;
     Ok(Connected { address: address.to_owned(), model, link, handle: DeviceHandle(handle) })
 }
+
+/// Whether this host holds the device's Classic audio link (A2DP / HFP).
+pub async fn audio_connected(address: &str) -> Result<bool> {
+    imp::audio_connected(address).await
+}
+
+/// Brings up the device's Classic audio link to this host, leaving any LE
+/// control link alone. Fails while another host holds the audio link: with
+/// multipoint off the i5 does not answer a second host (`docs/architecture.md`
+/// 12.6).
+pub async fn connect_audio(address: &str) -> Result<()> {
+    imp::connect_audio(address).await
+}
+
+/// Takes the device's Classic audio link to this host down, leaving any LE
+/// control link alone where the stack allows it.
+pub async fn disconnect_audio(address: &str) -> Result<()> {
+    imp::disconnect_audio(address).await
+}
+
+/// Pauses this host's media playback before the audio link is released, so
+/// a playing stream is not moved to the speakers. Returns how many players
+/// were paused.
+pub async fn pause_playback() -> Result<usize> {
+    imp::pause_playback().await
+}
+
+/// Makes the device this host's default audio output once its audio link is
+/// up: a default output the user picked earlier otherwise keeps playing
+/// (PipeWire on Linux). Waits up to 5 s for the output to appear; returns
+/// false if it did not.
+pub async fn route_audio_output(address: &str) -> Result<bool> {
+    imp::route_output(address).await
+}

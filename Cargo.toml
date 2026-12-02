@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/rose-handoff",
     "crates/rose-platform",
     "crates/rose-proto",
     "crates/rose-registry",

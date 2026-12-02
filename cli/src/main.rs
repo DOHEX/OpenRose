@@ -55,6 +55,23 @@ enum Cmd {
         #[command(subcommand)]
         what: SetCmd,
     },
+    /// Show, connect, or release this host's Classic audio link (A2DP / HFP)
+    /// to a paired device; the LE control link is left alone.
+    Audio {
+        action: AudioCmd,
+        /// Device address (AA:BB:CC:DD:EE:FF).
+        address: String,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum AudioCmd {
+    /// Whether this host holds the audio link.
+    Status,
+    /// Bring the audio link up to this host.
+    Connect,
+    /// Pause playback, then take the audio link down.
+    Release,
 }
 
 #[derive(Args)]
@@ -496,7 +513,53 @@ async fn run(cli: Cli) -> Res<ExitCode> {
         }
         Cmd::Read(t) => cmd_read(t, cli.log, cli.json).await,
         Cmd::Set { target, what } => cmd_set(target, what, cli.log, cli.json).await,
+        Cmd::Audio { action, address } => cmd_audio(*action, address, cli.json).await,
     }
+}
+
+async fn cmd_audio(action: AudioCmd, address: &str, json: bool) -> Res<ExitCode> {
+    let started = Instant::now();
+    let mut paused = None;
+    let mut routed = None;
+    match action {
+        AudioCmd::Status => {}
+        AudioCmd::Connect => {
+            rose_platform::connect_audio(address).await?;
+            let linked = started.elapsed().as_millis();
+            routed = Some((rose_platform::route_audio_output(address).await?, linked));
+        }
+        AudioCmd::Release => {
+            paused = Some(rose_platform::pause_playback().await?);
+            rose_platform::disconnect_audio(address).await?;
+        }
+    }
+    let ms = started.elapsed().as_millis();
+    let connected = rose_platform::audio_connected(address).await?;
+    if json {
+        let out = json!({
+            "address": address,
+            "connected": connected,
+            "paused": paused,
+            "routed": routed.map(|(r, _)| r),
+            "link_ms": routed.map(|(_, l)| l),
+            "ms": ms,
+        });
+        println!("{out}");
+    } else {
+        if let Some(n) = paused {
+            eprintln!("paused {n} player(s)");
+        }
+        if let Some((routed, linked)) = routed {
+            eprintln!("link up after {linked} ms");
+            let note = if routed { "made it the default output" } else { "no audio output appeared" };
+            eprintln!("{note}");
+        }
+        if !matches!(action, AudioCmd::Status) {
+            eprintln!("took {ms} ms");
+        }
+        println!("{address}: audio {}", if connected { "connected" } else { "disconnected" });
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 // A current-thread runtime is deliberate: see `bring_up`.

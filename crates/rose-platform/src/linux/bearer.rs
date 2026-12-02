@@ -1,101 +1,138 @@
-//! LE-only links through BlueZ's `org.bluez.Bearer.LE1` (BlueZ 5.81+).
+//! Per-bearer links through BlueZ's `org.bluez.Bearer.LE1` and
+//! `org.bluez.Bearer.BREDR1` (BlueZ 5.81+).
 //!
 //! `Device1.Connect` on a dual-mode headphone also brings up the Classic
 //! audio profiles: the earbuds announce "connected" each time, the audio
 //! route can move to this host, and the Classic and LE links fight (BlueZ logs
 //! "Device is already marked as connected" / "No matching connection").
 //! Control only needs GATT, so the LE bearer is connected and disconnected on
-//! its own and the user's audio link is left alone.
+//! its own and the user's audio link is left alone. The reverse holds for
+//! handoff: the audio link (BR/EDR: A2DP, HFP) moves between hosts while a
+//! control connection on LE is left to the session.
 
 use std::time::{Duration, Instant};
 
+use dbus::Path;
 use dbus::arg::{PropMap, prop_cast};
 use dbus::blocking::Connection;
 use dbus::blocking::stdintf::org_freedesktop_dbus::{ObjectManager, Properties};
-use dbus::Path;
 
 const BLUEZ: &str = "org.bluez";
 const DEVICE: &str = "org.bluez.Device1";
-const LE_BEARER: &str = "org.bluez.Bearer.LE1";
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Outcome of an LE bearer call.
-pub(super) enum Le {
-    Done,
-    /// This BlueZ has no `Bearer.LE1` for the device; the caller falls back.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Bearer {
+    Le,
+    BrEdr,
+}
+
+impl Bearer {
+    fn interface(self) -> &'static str {
+        match self {
+            Self::Le => "org.bluez.Bearer.LE1",
+            Self::BrEdr => "org.bluez.Bearer.BREDR1",
+        }
+    }
+}
+
+/// Outcome of a bearer call.
+pub(super) enum Outcome<T = ()> {
+    Done(T),
+    /// This BlueZ has no interface for the bearer; the caller falls back.
     Unsupported,
 }
 
-/// The device object path for `address`, and whether it exposes `Bearer.LE1`.
-fn device(conn: &Connection, address: &str) -> Result<Option<(Path<'static>, bool)>, String> {
+/// The device object path for `address`, and whether it exposes `bearer`'s interface.
+fn device(
+    conn: &Connection,
+    address: &str,
+    bearer: Bearer,
+) -> Result<Option<(Path<'static>, bool)>, String> {
     let root = conn.with_proxy(BLUEZ, "/", CALL_TIMEOUT);
     let objects = root.get_managed_objects().map_err(|e| e.to_string())?;
     for (path, ifaces) in objects {
-        let Some(props) = ifaces.get(DEVICE) else { continue };
+        let Some(props) = ifaces.get(DEVICE) else {
+            continue;
+        };
         let matches = prop_cast::<String>(props as &PropMap, "Address")
             .is_some_and(|a| a.eq_ignore_ascii_case(address));
         if matches {
-            return Ok(Some((path, ifaces.contains_key(LE_BEARER))));
+            return Ok(Some((path, ifaces.contains_key(bearer.interface()))));
         }
     }
     Ok(None)
 }
 
-fn call(address: String, method: &'static str) -> Result<Le, String> {
-    let conn = Connection::new_system().map_err(|e| format!("system bus: {e}"))?;
-    let Some((path, has_le)) = device(&conn, &address)? else {
-        return Err(format!("BlueZ has no device {address}"));
-    };
-    if !has_le {
-        return Ok(Le::Unsupported);
+fn device_path(
+    conn: &Connection,
+    address: &str,
+    bearer: Bearer,
+) -> Result<(Path<'static>, bool), String> {
+    device(conn, address, bearer)?.ok_or_else(|| format!("BlueZ has no device {address}"))
+}
+
+fn system() -> Result<Connection, String> {
+    Connection::new_system().map_err(|e| format!("system bus: {e}"))
+}
+
+fn call(bearer: Bearer, address: &str, method: &'static str) -> Result<Outcome, String> {
+    let conn = system()?;
+    let (path, has) = device_path(&conn, address, bearer)?;
+    if !has {
+        return Ok(Outcome::Unsupported);
     }
+    let iface = bearer.interface();
     let proxy = conn.with_proxy(BLUEZ, path, CALL_TIMEOUT);
-    match proxy.method_call::<(), _, _, _>(LE_BEARER, method, ()) {
-        Ok(()) => Ok(Le::Done),
-        // Connect on an LE link that is up, Disconnect on one that is down.
+    match proxy.method_call::<(), _, _, _>(iface, method, ()) {
+        Ok(()) => Ok(Outcome::Done(())),
+        // Connect on a link that is up, Disconnect on one that is down.
         Err(e)
             if matches!(
                 e.name(),
                 Some("org.bluez.Error.AlreadyConnected" | "org.bluez.Error.NotConnected")
             ) =>
         {
-            Ok(Le::Done)
+            Ok(Outcome::Done(()))
         }
-        Err(e) => Err(format!("{LE_BEARER}.{method}: {}", e.message().unwrap_or("failed"))),
+        Err(e) => Err(format!("{iface}.{method}: {}", e.message().unwrap_or("failed"))),
     }
 }
 
-async fn run(address: &str, method: &'static str) -> Result<Le, String> {
-    let address = address.to_owned();
-    tokio::task::spawn_blocking(move || call(address, method))
-        .await
-        .map_err(|e| format!("{LE_BEARER}.{method}: {e}"))?
+async fn blocking<T: Send + 'static>(
+    what: &'static str,
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tokio::task::spawn_blocking(f).await.map_err(|e| format!("{what}: {e}"))?
 }
 
-/// Connects the LE bearer and returns once BlueZ has attached its GATT client
-/// (`Device1.ServicesResolved`). `Connect` returns as soon as the link is up;
+async fn run(bearer: Bearer, address: &str, method: &'static str) -> Result<Outcome, String> {
+    let address = address.to_owned();
+    blocking(method, move || call(bearer, &address, method)).await
+}
+
+/// Connects `bearer`. For LE, returns once BlueZ has attached its GATT client
+/// (`Device1.ServicesResolved`): `Connect` returns as soon as the link is up;
 /// with a cached GATT database the characteristics are visible at once, but a
 /// write before `ServicesResolved` fails with `Not connected` (seen on the i5
-/// whenever the LE link was not already up).
-pub(super) async fn connect(address: &str) -> Result<Le, String> {
-    match run(address, "Connect").await? {
-        Le::Done => {}
-        Le::Unsupported => return Ok(Le::Unsupported),
+/// whenever the LE link was not already up). For BR/EDR, BlueZ connects every
+/// auto-connectable Classic profile (A2DP, HFP) before returning.
+pub(super) async fn connect(bearer: Bearer, address: &str) -> Result<Outcome, String> {
+    if let Outcome::Unsupported = run(bearer, address, "Connect").await? {
+        return Ok(Outcome::Unsupported);
     }
-    let address = address.to_owned();
-    tokio::task::spawn_blocking(move || wait_resolved(&address))
-        .await
-        .map_err(|e| format!("ServicesResolved: {e}"))??;
-    Ok(Le::Done)
+    if let Bearer::Le = bearer {
+        let address = address.to_owned();
+        blocking("ServicesResolved", move || wait_resolved(&address)).await?;
+    }
+    Ok(Outcome::Done(()))
 }
 
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn wait_resolved(address: &str) -> Result<(), String> {
-    let conn = Connection::new_system().map_err(|e| format!("system bus: {e}"))?;
-    let Some((path, _)) = device(&conn, address)? else {
-        return Err(format!("BlueZ has no device {address}"));
-    };
+    let conn = system()?;
+    let (path, _) = device_path(&conn, address, Bearer::Le)?;
     let proxy = conn.with_proxy(BLUEZ, path, CALL_TIMEOUT);
     let deadline = Instant::now() + RESOLVE_TIMEOUT;
     loop {
@@ -110,6 +147,54 @@ fn wait_resolved(address: &str) -> Result<(), String> {
     }
 }
 
-pub(super) async fn disconnect(address: &str) -> Result<Le, String> {
-    run(address, "Disconnect").await
+pub(super) async fn disconnect(bearer: Bearer, address: &str) -> Result<Outcome, String> {
+    run(bearer, address, "Disconnect").await
+}
+
+/// Whether `bearer` is connected. An address BlueZ does not know is not
+/// connected.
+pub(super) async fn connected(bearer: Bearer, address: &str) -> Result<Outcome<bool>, String> {
+    let address = address.to_owned();
+    blocking("Connected", move || {
+        let conn = system()?;
+        let Some((path, has)) = device(&conn, &address, bearer)? else {
+            return Ok(Outcome::Done(false));
+        };
+        if !has {
+            return Ok(Outcome::Unsupported);
+        }
+        let proxy = conn.with_proxy(BLUEZ, path, CALL_TIMEOUT);
+        let up: bool = proxy.get(bearer.interface(), "Connected").map_err(|e| e.to_string())?;
+        Ok(Outcome::Done(up))
+    })
+    .await
+}
+
+/// `Device1.Connect` / `Disconnect`, for BlueZ without per-bearer interfaces.
+pub(super) async fn device_call(address: &str, method: &'static str) -> Result<(), String> {
+    let address = address.to_owned();
+    blocking(method, move || {
+        let conn = system()?;
+        let (path, _) = device_path(&conn, &address, Bearer::BrEdr)?;
+        let proxy = conn.with_proxy(BLUEZ, path, CALL_TIMEOUT);
+        proxy
+            .method_call::<(), _, _, _>(DEVICE, method, ())
+            .map_err(|e| format!("{DEVICE}.{method}: {}", e.message().unwrap_or("failed")))
+    })
+    .await
+}
+
+/// `Device1.Connected`: any bearer. Fallback for [`connected`].
+pub(super) async fn device_connected(address: &str) -> Result<bool, String> {
+    let address = address.to_owned();
+    blocking("Connected", move || {
+        let conn = system()?;
+        let Some((path, _)) = device(&conn, &address, Bearer::BrEdr)? else {
+            return Ok(false);
+        };
+        conn.with_proxy(BLUEZ, path, CALL_TIMEOUT)
+            .get(DEVICE, "Connected")
+            .map_err(|e| e.to_string())
+    })
+    .await
 }

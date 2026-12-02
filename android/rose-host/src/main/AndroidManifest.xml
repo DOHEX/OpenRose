@@ -29,6 +29,12 @@
     <!-- Opens the battery request for the app (HyperOS: its 省电策略 page), so the battery saver
          does not freeze it in the background. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Lets the LSPosed hook in com.android.bluetooth take connect / disconnect requests for the
+         audio link (handoff) from OpenRose only: its receiver requires this permission. -->
+    <permission
+        android:name="${applicationId}.permission.AUDIO_LINK"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.AUDIO_LINK" />
 
     <uses-feature
         android:name="android.hardware.bluetooth_le"

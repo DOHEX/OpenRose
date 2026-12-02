@@ -72,7 +72,7 @@ final class BluetoothWake {
         }
     }
 
-    private static boolean knows(SharedPreferences known, String address) {
+    static boolean knows(SharedPreferences known, String address) {
         Set<String> addresses = known.getStringSet(RoseWakeReceiver.ADDRESSES, null);
         return addresses != null && addresses.contains(address);
     }

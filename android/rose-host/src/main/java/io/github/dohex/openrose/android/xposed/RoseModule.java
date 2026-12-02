@@ -18,7 +18,12 @@ public final class RoseModule extends XposedModule {
         try {
             switch (param.getPackageName()) {
                 case "com.android.bluetooth":
-                    BluetoothWake.install(this, param.getDefaultClassLoader());
+                    try {
+                        BluetoothWake.install(this, param.getDefaultClassLoader());
+                    } catch (ReflectiveOperationException e) {
+                        log(Log.ERROR, TAG, "audio link wake skipped", e);
+                    }
+                    BluetoothAudioLink.install(this, param.getDefaultClassLoader());
                     break;
                 case "com.android.systemui":
                     SystemUiFocus.install(this, param.getDefaultClassLoader());

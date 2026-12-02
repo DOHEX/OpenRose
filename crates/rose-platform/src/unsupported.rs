@@ -20,3 +20,23 @@ pub(crate) async fn scan(_duration: Duration) -> Result<Vec<Advert>> {
 pub(crate) async fn connect(_address: &str, _model: &'static ModelSpec) -> Result<(Link, Handle)> {
     Err(Error::Unsupported)
 }
+
+pub(crate) async fn audio_connected(_address: &str) -> Result<bool> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) async fn connect_audio(_address: &str) -> Result<()> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) async fn disconnect_audio(_address: &str) -> Result<()> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) async fn pause_playback() -> Result<usize> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) async fn route_output(_address: &str) -> Result<bool> {
+    Err(Error::Unsupported)
+}

@@ -1719,6 +1719,7 @@ dependencies = [
  "rose-proto",
  "rose-registry",
  "rose-session",
+ "serde_json",
  "tokio",
  "uuid",
 ]

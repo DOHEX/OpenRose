@@ -13,6 +13,8 @@
 
 #[path = "linux/bearer.rs"]
 mod bearer;
+#[path = "linux/media.rs"]
+mod media;
 
 use std::collections::HashSet;
 use std::pin::Pin;
@@ -33,6 +35,7 @@ use tokio::task::AbortHandle;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use uuid::Uuid;
 
+use bearer::{Bearer, Outcome};
 use crate::matching::{advert_hex, identify_device};
 use crate::{Advert, Error, Result, Source};
 
@@ -149,10 +152,10 @@ fn control_characteristics(
 /// Brings up the LE link only (see [`bearer`]); BlueZ without `Bearer.LE1`
 /// falls back to `Device1.Connect`, which also connects Classic profiles.
 async fn link_up(p: &Peripheral, address: &str) -> Result<()> {
-    match timeout(Duration::from_secs(35), bearer::connect(address)).await {
+    match timeout(Duration::from_secs(35), bearer::connect(Bearer::Le, address)).await {
         Err(_) => Err(Error::Timeout("LE connect (35 s)")),
-        Ok(Ok(bearer::Le::Done)) => Ok(()),
-        Ok(Ok(bearer::Le::Unsupported)) => timeout(Duration::from_secs(30), p.connect())
+        Ok(Ok(Outcome::Done(()))) => Ok(()),
+        Ok(Ok(Outcome::Unsupported)) => timeout(Duration::from_secs(30), p.connect())
             .await
             .map_err(|_| Error::Timeout("connect (30 s)"))?
             .map_err(|e| bt("connect", e)),
@@ -162,13 +165,65 @@ async fn link_up(p: &Peripheral, address: &str) -> Result<()> {
 
 /// Takes the LE link down, leaving a Classic audio link of this host alone.
 async fn link_down(p: &Peripheral, address: &str) {
-    match timeout(Duration::from_secs(10), bearer::disconnect(address)).await {
-        Ok(Ok(bearer::Le::Done)) => {}
+    match timeout(Duration::from_secs(10), bearer::disconnect(Bearer::Le, address)).await {
+        Ok(Ok(Outcome::Done(()))) => {}
         // No LE bearer API (or it failed): the whole device goes down.
         _ => {
             let _ = timeout(Duration::from_secs(10), p.disconnect()).await;
         }
     }
+}
+
+// ---------------------------------------------------------------- audio link
+
+const AUDIO_TIMEOUT: Duration = Duration::from_secs(35);
+
+pub(crate) async fn audio_connected(address: &str) -> Result<bool> {
+    match bearer::connected(Bearer::BrEdr, address).await.map_err(|e| bt("audio state", e))? {
+        Outcome::Done(up) => Ok(up),
+        Outcome::Unsupported => {
+            bearer::device_connected(address).await.map_err(|e| bt("audio state", e))
+        }
+    }
+}
+
+/// Connects the Classic bearer: BlueZ brings up every auto-connectable
+/// audio profile (A2DP, HFP). Without `Bearer.BREDR1` falls back to
+/// `Device1.Connect`.
+pub(crate) async fn connect_audio(address: &str) -> Result<()> {
+    let up = async {
+        match bearer::connect(Bearer::BrEdr, address).await? {
+            Outcome::Done(()) => Ok(()),
+            Outcome::Unsupported => bearer::device_call(address, "Connect").await,
+        }
+    };
+    timeout(AUDIO_TIMEOUT, up)
+        .await
+        .map_err(|_| Error::Timeout("audio connect (35 s)"))?
+        .map_err(|e| bt("audio connect", e))
+}
+
+/// Disconnects the Classic bearer, leaving an LE control link up. Without
+/// `Bearer.BREDR1` falls back to `Device1.Disconnect`, which drops LE too.
+pub(crate) async fn disconnect_audio(address: &str) -> Result<()> {
+    let down = async {
+        match bearer::disconnect(Bearer::BrEdr, address).await? {
+            Outcome::Done(()) => Ok(()),
+            Outcome::Unsupported => bearer::device_call(address, "Disconnect").await,
+        }
+    };
+    timeout(AUDIO_TIMEOUT, down)
+        .await
+        .map_err(|_| Error::Timeout("audio disconnect (35 s)"))?
+        .map_err(|e| bt("audio disconnect", e))
+}
+
+pub(crate) async fn pause_playback() -> Result<usize> {
+    media::pause_playback().await.map_err(|e| Error::Bluetooth(format!("media: {e}")))
+}
+
+pub(crate) async fn route_output(address: &str) -> Result<bool> {
+    media::route_output(address).await.map_err(|e| Error::Bluetooth(format!("media: {e}")))
 }
 
 /// Connects (again, while the control service is missing) and returns `(write, notify)`.

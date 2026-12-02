@@ -467,3 +467,91 @@ impl Handle {
         conns().remove(&self.token);
     }
 }
+
+// ---------------------------------------------------------------- audio link
+// The state comes from the profile proxies; connecting and disconnecting need
+// `BLUETOOTH_PRIVILEGED` and run in `com.android.bluetooth` through the LSPosed
+// module (`RoseAudioLink`, `xposed/BluetoothAudioLink`). The stack accepts a
+// request at once and changes the link later, so the state is polled.
+
+/// `RoseAudioLink.state` codes.
+const AUDIO_UNKNOWN: jint = -1;
+const AUDIO_NONE: jint = 0;
+const AUDIO_MEDIA: jint = 2;
+const AUDIO_POLL: Duration = Duration::from_millis(100);
+
+fn audio_state(address: &str) -> Result<jint> {
+    let state = with_env(|env, class| {
+        let address = env.new_string(address)?;
+        let args = [JValue::Object(&address)];
+        env.call_static_method(class, "audioLinkState", "(Ljava/lang/String;)I", &args)?.i()
+    })?;
+    if state == AUDIO_UNKNOWN {
+        return Err(Error::Bluetooth("the audio profiles are not available yet".into()));
+    }
+    Ok(state)
+}
+
+/// Asks the hook to connect or disconnect; returns once the stack accepted.
+async fn request_audio(address: &str, connect: bool) -> Result<()> {
+    let address = address.to_owned();
+    let answer = tokio::task::spawn_blocking(move || {
+        with_env(|env, class| {
+            let address = env.new_string(&address)?;
+            let args = [JValue::Object(&address), JValue::Bool(connect.into())];
+            call_checked(env, class, "audioLink", "(Ljava/lang/String;Z)Ljava/lang/String;", &args)
+        })
+    })
+    .await
+    .map_err(|e| bt("audio link", e))??;
+    answer.map_or(Ok(()), |why| Err(Error::Bluetooth(why)))
+}
+
+async fn wait_audio(
+    address: &str,
+    done: fn(jint) -> bool,
+    limit: Duration,
+    what: &'static str,
+) -> Result<()> {
+    let deadline = Instant::now() + limit;
+    loop {
+        if done(audio_state(address)?) {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(Error::Timeout(what));
+        }
+        sleep(AUDIO_POLL).await;
+    }
+}
+
+pub(crate) async fn audio_connected(address: &str) -> Result<bool> {
+    Ok(audio_state(address)? != AUDIO_NONE)
+}
+
+/// Done once the media link (A2DP) is up; the call link may follow.
+pub(crate) async fn connect_audio(address: &str) -> Result<()> {
+    if audio_state(address)? == AUDIO_MEDIA {
+        return Ok(());
+    }
+    request_audio(address, true).await?;
+    wait_audio(address, |s| s == AUDIO_MEDIA, Duration::from_secs(10), "audio connect (10 s)").await
+}
+
+pub(crate) async fn disconnect_audio(address: &str) -> Result<()> {
+    if audio_state(address)? == AUDIO_NONE {
+        return Ok(());
+    }
+    request_audio(address, false).await?;
+    wait_audio(address, |s| s == AUDIO_NONE, Duration::from_secs(5), "audio disconnect (5 s)").await
+}
+
+pub(crate) async fn pause_playback() -> Result<usize> {
+    let paused = with_env(|env, class| env.call_static_method(class, "pausePlayback", "()I", &[])?.i())?;
+    Ok(paused as usize)
+}
+
+/// Android makes a newly connected A2DP device the active output itself.
+pub(crate) async fn route_output(_address: &str) -> Result<bool> {
+    Ok(true)
+}

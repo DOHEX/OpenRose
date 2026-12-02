@@ -6,10 +6,6 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothManager;
-import android.bluetooth.BluetoothProfile;
 import android.companion.AssociationInfo;
 import android.companion.AssociationRequest;
 import android.companion.BluetoothDeviceFilter;
@@ -99,8 +95,6 @@ public final class RoseHost {
     private final SharedPreferences settings;
     /** The app's resources in the language the user picked in the app; main thread only. */
     private Context strings;
-    /** The audio profiles, to tell a control link that dropped alone; null until bound. Main thread only. */
-    private BluetoothProfile a2dp, headset;
     private final Handler main = new Handler(Looper.getMainLooper());
     /** The activity in front, for the companion confirmation. Main thread only. */
     private Activity resumed;
@@ -139,7 +133,7 @@ public final class RoseHost {
         createChannel();
         // The quiet channel of earlier builds.
         if (Build.VERSION.SDK_INT >= 26) notifications.deleteNotificationChannel("service");
-        openAudioProfiles();
+        RoseAudioLink.open(app);
         if (app instanceof Application) {
             ((Application) app).registerActivityLifecycleCallbacks(new Front());
         }
@@ -501,45 +495,12 @@ public final class RoseHost {
 
     // -------------------------------------------------------- audio link
 
-    private void openAudioProfiles() {
-        BluetoothManager manager = app.getSystemService(BluetoothManager.class);
-        BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
-        if (adapter == null) return;
-        BluetoothProfile.ServiceListener listener = new BluetoothProfile.ServiceListener() {
-            @Override
-            public void onServiceConnected(int profile, BluetoothProfile proxy) {
-                if (profile == BluetoothProfile.A2DP) a2dp = proxy;
-                else headset = proxy;
-            }
-
-            @Override
-            public void onServiceDisconnected(int profile) {
-                if (profile == BluetoothProfile.A2DP) a2dp = null;
-                else headset = null;
-            }
-        };
-        adapter.getProfileProxy(app, listener, BluetoothProfile.A2DP);
-        adapter.getProfileProxy(app, listener, BluetoothProfile.HEADSET);
-    }
-
     /**
      * Whether the device's audio link (A2DP or headset) is connected. Unknown counts as connected,
      * so that a loss is never hidden: no profile bound yet, or no permission to ask.
      */
     private boolean audioConnected(String address) {
-        if (a2dp == null && headset == null) return true;
-        try {
-            for (BluetoothProfile profile : new BluetoothProfile[] {a2dp, headset}) {
-                if (profile == null) continue;
-                for (BluetoothDevice device : profile.getConnectedDevices()) {
-                    if (device.getAddress().equalsIgnoreCase(address)) return true;
-                }
-            }
-            return false;
-        } catch (SecurityException e) {
-            Log.w(TAG, "audio link of " + address, e);
-            return true;
-        }
+        return RoseAudioLink.state(address) != RoseAudioLink.NONE;
     }
 
     // ---------------------------------------------------------- companion

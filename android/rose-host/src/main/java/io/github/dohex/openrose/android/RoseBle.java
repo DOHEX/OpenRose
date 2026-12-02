@@ -55,6 +55,28 @@ public final class RoseBle {
         return what + ": " + t;
     }
 
+    // ------------------------------------------------------------ audio link
+    // Handoff's Classic audio link, through RoseAudioLink: this class is the one Rust holds.
+
+    /** {@link RoseAudioLink#state}: 2 media, 1 call only, 0 none, -1 unknown. */
+    static int audioLinkState(String address) {
+        return RoseAudioLink.state(address);
+    }
+
+    /** {@link RoseAudioLink#request}; blocks up to 2 s. */
+    static String audioLink(String address, boolean connect) {
+        try {
+            return RoseAudioLink.request(address, connect);
+        } catch (Throwable t) {
+            return failure(connect ? "audio connect" : "audio disconnect", t);
+        }
+    }
+
+    /** {@link RoseAudioLink#pause}: 1 when something was playing. */
+    static int pausePlayback() {
+        return RoseAudioLink.pause() ? 1 : 0;
+    }
+
     // ------------------------------------------------------------------ scan
 
     /** Starts a low-latency scan with no filter; each result goes to {@link #onScan}. */
