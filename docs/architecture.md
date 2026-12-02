@@ -445,7 +445,7 @@ sequenceDiagram
 | 小米系统"自启动"管控拦截唤醒 | 增强模式由系统进程拉起；普通模式下引导用户授权 |
 | HyperOS 冻结只有前台服务的进程：服务启动 3 s 后 SmartPower 判为 idle，GreezeManager 冻结整个 uid，Rust 线程停住，通知不再更新（2026-12-01 实测） | 普通模式下首次使用引导用户把省电策略设为"无限制"（已实现，见 12.4；实测解除）；增强模式由 LSPosed 模块免冻结 [待验证]；保持 BLE 连接时系统是否自动免冻结 [待验证] |
 
-## 12. 当前进展（2026-12-01）
+## 12. 当前进展（2026-12-02）
 
 ### 12.1 阶段 0：NSH 技术验证
 
@@ -657,4 +657,19 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 
 检查：`app/ext/openrose` 在 Linux 和 aarch64-linux-android 上 clippy 无警告；`nsh check` 通过；`nsh test` 47/47 通过（沙盒里的假 `Rose` 补了四个方法，调用时报"沙盒没有流转"）。另用一次性测试在临时目录里真实启动了流转：`Snapshot.handoff` 出现，`handoff.json` 权限是 600，生成了配对码，用本机自己的码配对被拒，没有耳机时 claim 返回"先在本机连一次耳机"。测完删掉了这个测试。配对码带上了本机所有地址（IPv4、IPv6、虚拟网卡），有 400 多个字符，二维码放得下，但手输不现实，所以配对界面只做扫码和粘贴。
 
-还没做：流转页和配对界面（手机和电脑互切的实测要靠它们来配对）、托盘、通知文案、Android 开启流转后保持前台服务、两端互切与跨网络实测。
+**界面、托盘、Android 待机服务与扫码配对**（2026-12-02，API 版本 7）：
+
+- **界面**：设备列表加入流转卡片（`HandoffCard`，展示最近一次切入/切走/回滚/失败文案）；设置页加入流转管理卡片（`HandoffControl`，本机名、设备组列表、移除确认）；新增添加设备页（`HandoffPair`，生成并渲染本机配对二维码、复制/换一个、粘贴并本地校验，对端用此码配对后原位切为完成提示）；未连接耳机时的快捷面板同样展示流转卡片。
+- **桌面常驻与通知**（`app/src/desktop.ts`）：有已配对设备时启用 `Application.setQuitMode("explicit")`，关闭主窗口留在后台托盘（Noctalia StatusNotifier 实测可用；`nsh-platform-linux` 托盘图标按单色模板绘制，使用透明描边 SVG `icons.headphones`）；托盘菜单常驻「将 <型号> 切到本机」，流转结果通过系统通知提示。
+- **Android 待机与通知**（`RoseHost.java`、`RoseNotificationReceiver.java`）：已配对且记住耳机但未连接时，`RoseService` 保持在静默渠道 `connection_quiet` 运行（不弹超级岛），通知附带「切到本机」按钮；流转完成后发 8 s 自动消失的结果通知；`handoffInvite`、`handoffPair`、`handoffClaim` 在 Android 上均会申请 `POST_NOTIFICATIONS`。
+- **扫码与 URL scheme**：`app/nsh.json` 注册 `openrose-pair` scheme，系统扫码或外链拉起后自动跳至添加设备页并配对；Android 端同时提供应用内实时扫码（`Rose.handoffScanQr()`，Camera2 `ImageReader` 零拷贝传 Y 平面 `ByteBuffer` 给 Rust `rqrr` 解码，不引入 `image` crate），小米 14 实机扫描电脑屏幕二维码配对成功。
+
+**两端真机互切实测与修复**（2026-12-02，Linux `cachyos-x8664` BlueZ 5.88 ↔ 小米 14 HyperOS 4，ROSE EARFREE i5 固件 125）：
+
+- **Android BR/EDR ACL 滞留**：首次从 Android 切向 Linux 失败（`br-connection-page-timeout`），定位为仅调 `disconnectAllEnabledProfiles` 后，i5 与系统 `GattService` 的 GATT-over-BR/EDR L2CAP 通道仍拉住 `[ACL BR/EDR:Y]`。在 `BluetoothAudioLink` 断开 profile 后追加断开 BR/EDR ACL（HyperOS 经 `AdapterService.disconnectAllAcl` 触发 `btm_acl: disconnect_acl [BT_TRANSPORT_BR_EDR]`），并在 `crates/rose-platform/src/android.rs` 收到 `AUDIO_NONE` 后等待 250 ms。
+- **iroh QUIC 连接复用不对称**：首次从 Linux 切回 Android 5 s 超时，定位为 `crates/rose-handoff/src/net.rs` 仅在入站连接上启动 `accept_bi()`，出站连接被缓存复用后无法接受对端反向打开的双向流。已为出站连接同样启动 `serve_streams`，并在入站缓存中替换已关闭的旧连接；`crates/rose-handoff/tests/net.rs` 补充了 `B -> A` 反向流转回归测试。
+- **连续双向实测（同一局域网，5 轮共 10 次）**：**10/10 全部成功**。Linux → Android **5/5**，平均 **3.16 s**（2.97–3.31 s），Android 自动切回活跃通知 / 超级岛；Android → Linux **5/5**，平均 **2.10 s**（1.64–2.66 s，PipeWire A2DP sink 就绪另需 0.28–1.34 s），Android 每次均彻底断到 `[ACL BR/EDR:N]` 并退回 `connection_quiet` 待机通知。若前一次切到 Linux 的 `route_audio_output` 尚未结束即立即在手机端抢回，节点按设计返回 `Busy`。
+
+检查（最新）：`cargo clippy --workspace --all-targets -- -D warnings`、`app/ext/openrose` host 与 `aarch64-linux-android` clippy 无警告；`cargo test -p rose-handoff`（10/10）与 `cargo test -p rose-handoff --test net -- --ignored`（`A->B` 与 `B->A`）通过；`app/ext/openrose` Rust 单元测试 16/16（含配对二维码 luma 解码回环）通过；`nsh check` 与 `nsh test` **57/57** 通过；`nsh package --target android --abi arm64-v8a` 打包安装通过。
+
+还没做：局域网 20 次与跨网络 20 次流转稳定性统计（阶段 4 验收）；Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。
