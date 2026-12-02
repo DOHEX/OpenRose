@@ -65,6 +65,7 @@ openrose/
     rose-platform/     BleTransport + AudioLink 的 bluez / winrt / apple 实现
   app/                 NSH TSX 界面（nsh.json、shadcn-nsh Apple 主题、页面、DESIGN.md）
     ext/openrose/      NSH 模块，把核心能力暴露给 TSX；Android 上同时提供 JNI 入口
+  cli/                 命令行客户端（openrose）：扫描、读状态、改配置
   android/             Java 组件库（aar）：前台服务、快捷面板 Activity、
                        CompanionDeviceService、BLE GATT 封装、LSPosed 模块
   fixtures/            从 rose_reverse 提取的报文、期望状态向量、validation.toml

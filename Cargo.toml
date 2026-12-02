@@ -5,7 +5,7 @@ members = [
     "crates/rose-proto",
     "crates/rose-registry",
     "crates/rose-session",
-    "tools/openrose-cli",
+    "cli",
     "xtask",
 ]
 
