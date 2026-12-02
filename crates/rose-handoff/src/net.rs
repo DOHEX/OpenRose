@@ -261,6 +261,10 @@ impl Net {
             .await
             .map_err(|e| format!("connect {peer}: {e}"))?;
         conns.insert(peer, conn.clone());
+        drop(conns);
+        // The remote host reuses this connection for its own claims back to us, so accept
+        // bi-streams on outbound connections just like inbound ones.
+        tokio::spawn(serve_streams(self.inner.clone(), peer, conn.clone()));
         Ok(conn)
     }
 }
@@ -296,7 +300,7 @@ async fn accept_loop(inner: Arc<Inner>) {
             if conn.alpn() == PAIR_ALPN {
                 accept_pair(&inner, peer, conn).await;
             } else if inner.members.read().unwrap().contains(&peer) {
-                serve(&inner, peer, conn).await;
+                serve(inner, peer, conn).await;
             } else {
                 conn.close(1u32.into(), b"not in the group");
             }
@@ -306,8 +310,18 @@ async fn accept_loop(inner: Arc<Inner>) {
 
 /// Hands every stream a member opens to the node; the connection is also
 /// reused for this host's own conversations with the member.
-async fn serve(inner: &Inner, peer: PeerId, conn: Connection) {
-    inner.conns.lock().await.entry(peer).or_insert_with(|| conn.clone());
+async fn serve(inner: Arc<Inner>, peer: PeerId, conn: Connection) {
+    {
+        let mut conns = inner.conns.lock().await;
+        let replace = conns.get(&peer).is_none_or(|c| c.close_reason().is_some());
+        if replace {
+            conns.insert(peer, conn.clone());
+        }
+    }
+    serve_streams(inner, peer, conn).await;
+}
+
+async fn serve_streams(inner: Arc<Inner>, peer: PeerId, conn: Connection) {
     while let Ok((send, recv)) = conn.accept_bi().await {
         let (mine, theirs) = Conversation::pair();
         bridge(send, recv, theirs);

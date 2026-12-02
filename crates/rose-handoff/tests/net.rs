@@ -52,6 +52,7 @@ async fn pair_then_hand_off_over_iroh() {
     let node_b =
         rose_handoff::start(audio(b_id), b.net.clone(), b.incoming, Config::new(vec![a_id]));
     let mut a_events = node_a.events();
+    let mut b_events = node_b.events();
 
     let claimed = node_b.claim(DEVICE).await.unwrap();
 
@@ -59,7 +60,16 @@ async fn pair_then_hand_off_over_iroh() {
     assert_eq!(s.from, Some(a_id));
     assert_eq!(headphone.holder(), Some(b_id));
     assert_eq!(a_events.recv().await.unwrap(), Event::Out { device: DEVICE.into(), to: b_id });
-    eprintln!("release {:?}, connect {:?}", s.release, s.connect);
+    eprintln!("A->B: release {:?}, connect {:?}", s.release, s.connect);
+
+    // Reverse direction reuses the QUIC connection B opened to A: B must accept bi-streams on it.
+    let back = node_a.claim(DEVICE).await.unwrap();
+    let Claimed::Switched(s2) = back else { panic!("{back:?}") };
+    assert_eq!(s2.from, Some(b_id));
+    assert_eq!(headphone.holder(), Some(a_id));
+    assert_eq!(b_events.recv().await.unwrap(), Event::In(s));
+    assert_eq!(b_events.recv().await.unwrap(), Event::Out { device: DEVICE.into(), to: a_id });
+    eprintln!("B->A: release {:?}, connect {:?}", s2.release, s2.connect);
 
     a.net.close().await;
     b.net.close().await;

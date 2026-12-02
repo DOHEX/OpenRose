@@ -543,7 +543,10 @@ pub(crate) async fn disconnect_audio(address: &str) -> Result<()> {
         return Ok(());
     }
     request_audio(address, false).await?;
-    wait_audio(address, |s| s == AUDIO_NONE, Duration::from_secs(5), "audio disconnect (5 s)").await
+    wait_audio(address, |s| s == AUDIO_NONE, Duration::from_secs(5), "audio disconnect (5 s)").await?;
+    // Let the HCI BR/EDR ACL disconnect finish on the earbud before the peer starts paging it.
+    sleep(Duration::from_millis(250)).await;
+    Ok(())
 }
 
 pub(crate) async fn pause_playback() -> Result<usize> {
