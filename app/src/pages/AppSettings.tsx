@@ -1,12 +1,10 @@
-import { locale, Text, View } from "nsh";
+import { appInfo, locale, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Card, CardContent, CardHeader, CardTitle, Separator } from "shadcn-nsh";
 import { Choice } from "../components/Choice";
 import { NotifyControl } from "../components/NotifyControl";
 import { chooseLanguage, languages, type Language } from "../i18n";
 import { AppIcon, Page } from "../ui";
-
-const APP_VERSION = "0.1.0";
 
 /** App-wide settings: language, Android notification/background controls, and about info. */
 export function AppSettings() {
@@ -45,7 +43,7 @@ export function AppSettings() {
           <Separator />
           <View class="flex-row items-center justify-between gap-3">
             <Text class="text-sm text-foreground">{t("about.version")}</Text>
-            <Text class="text-sm tabular-nums text-muted-foreground">{APP_VERSION}</Text>
+            <Text class="text-sm tabular-nums text-muted-foreground">{appInfo().version ?? "—"}</Text>
           </View>
         </CardContent>
       </Card>
