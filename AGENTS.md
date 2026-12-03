@@ -11,7 +11,7 @@ Cross-platform client for ROSE / ROSESELSA headphones: Rust core crates (`crates
 
 ## Invariants and gotchas
 
-- **Generated registry**: edit `xtask/src/main.rs` and regenerate `crates/rose-registry/src/generated.rs` with `cargo xtask gen-registry` (reads `~/Projects/rose_reverse`). Run `cargo xtask gen-validation` when models or capabilities change.
+- **Generated registry**: edit `xtask/src/codegen.rs` and regenerate `crates/rose-registry/src/generated.rs` with `cargo xtask gen-registry` (reads `../rose_reverse` or `ROSE_REVERSE_DIR`). Run `cargo xtask gen-validation` when models or capabilities change.
 - **Truthful verification levels**: `fixtures/validation.toml` levels (`static` → `read` → `written` → `confirmed`) advance monotonically on real-hardware evidence only. Keep protocol ACK (`written`) distinct from read-back/observable effect (`confirmed`); UI marks `static` writes experimental.
 - **Model-driven UI and copy**: drive controls, option lists, and coupling notices in `app/` from `ModelView` capabilities and flags instead of branching on model IDs. Keep `app/locales/app.yml` complete in `zh-CN` (default) and `en`.
 - **Android library packaging**: write `android/rose-host` in standard Java 17 classes (avoid Kotlin and Java `record`s). `nsh package` ships no `kotlin-stdlib`, resolves no Maven transitives, and fails to dex `record` classes; copy any runtime AAR into `android/rose-host/build/outputs/aar/` and list it in `app/nsh.json` `android.libraries`.

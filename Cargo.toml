@@ -9,6 +9,14 @@ members = [
     "cli",
     "xtask",
 ]
+default-members = [
+    "crates/rose-handoff",
+    "crates/rose-platform",
+    "crates/rose-proto",
+    "crates/rose-registry",
+    "crates/rose-session",
+    "cli",
+]
 
 [workspace.package]
 edition = "2024"
@@ -20,3 +28,4 @@ rose-platform = { path = "crates/rose-platform" }
 rose-proto = { path = "crates/rose-proto" }
 rose-registry = { path = "crates/rose-registry" }
 rose-session = { path = "crates/rose-session" }
+clap = { version = "4", features = ["derive"] }

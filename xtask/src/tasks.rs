@@ -12,7 +12,8 @@ use crate::Result;
 /// (`--abi arm64-v8a`, `--run`, `--keystore …`).
 pub fn android(root: &Path, nsh_args: Vec<String>) -> Result<()> {
     let sdk = android_sdk()?;
-    let mut gradle = Command::new(root.join("android/gradlew"));
+    let gradlew = if cfg!(windows) { "android/gradlew.bat" } else { "android/gradlew" };
+    let mut gradle = Command::new(root.join(gradlew));
     gradle.arg(":rose-host:assembleRelease").current_dir(root.join("android"));
     let mut package = Command::new("nsh");
     package.args(["package", "--target", "android"]).args(&nsh_args).current_dir(root.join("app"));
@@ -27,8 +28,9 @@ pub fn android(root: &Path, nsh_args: Vec<String>) -> Result<()> {
 pub fn check(root: &Path) -> Result<()> {
     let ext = root.join("app/ext/openrose");
     let app = root.join("app");
+    let cargo_bin = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let cargo = |dir: &Path, args: &[&str]| {
-        let mut c = Command::new("cargo");
+        let mut c = Command::new(&cargo_bin);
         c.args(args).current_dir(dir);
         c
     };
@@ -37,9 +39,15 @@ pub fn check(root: &Path) -> Result<()> {
     // `ring` compiles C for the target, with the NDK's clang.
     if env::var_os("CC_aarch64_linux_android").is_none() {
         let bin = ndk_bin(&android_sdk()?)?;
+        let clang = if cfg!(windows) {
+            "aarch64-linux-android24-clang.cmd"
+        } else {
+            "aarch64-linux-android24-clang"
+        };
+        let ar = if cfg!(windows) { "llvm-ar.exe" } else { "llvm-ar" };
         android_lint
-            .env("CC_aarch64_linux_android", bin.join("aarch64-linux-android24-clang"))
-            .env("AR_aarch64_linux_android", bin.join("llvm-ar"));
+            .env("CC_aarch64_linux_android", bin.join(clang))
+            .env("AR_aarch64_linux_android", bin.join(ar));
     }
     let mut nsh_check = Command::new("nsh");
     nsh_check.arg("check").current_dir(&app);
@@ -81,10 +89,13 @@ fn android_sdk() -> Result<PathBuf> {
     if let Some(sdk) = env::var_os("ANDROID_HOME").or_else(|| env::var_os("ANDROID_SDK_ROOT")) {
         return Ok(sdk.into());
     }
-    let home = PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?);
     let sdk = match env::consts::OS {
-        "macos" => home.join("Library/Android/sdk"),
-        _ => home.join("Android/Sdk"),
+        "macos" => PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?)
+            .join("Library/Android/sdk"),
+        "windows" => PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?)
+            .join("Android/Sdk"),
+        _ => PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?)
+            .join("Android/Sdk"),
     };
     if !sdk.is_dir() {
         bail!("no Android SDK: set ANDROID_HOME (looked in {})", sdk.display());
@@ -112,6 +123,7 @@ fn ndk_bin(sdk: &Path) -> Result<PathBuf> {
     let host = match env::consts::OS {
         "linux" => "linux-x86_64",
         "macos" => "darwin-x86_64",
+        "windows" => "windows-x86_64",
         os => bail!("no NDK host tools known for {os}"),
     };
     Ok(ndk.join("toolchains/llvm/prebuilt").join(host).join("bin"))
