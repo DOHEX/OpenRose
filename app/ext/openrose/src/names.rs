@@ -262,6 +262,22 @@ pub enum HandoffFailure {
     Audio,
 }
 
+/// The control transport a session connected over (`Snapshot.transport`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PropEnum)]
+pub enum TransportName {
+    Gatt,
+    Spp,
+}
+
+impl From<rose_platform::ActiveTransport> for TransportName {
+    fn from(value: rose_platform::ActiveTransport) -> Self {
+        match value {
+            rose_platform::ActiveTransport::Gatt => Self::Gatt,
+            rose_platform::ActiveTransport::Spp => Self::Spp,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -13,7 +13,7 @@ use rose_session::{Battery, DeviceState, Firmware, LogEntry, TouchSlotKey, Value
 use crate::names::{
     BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, GestureName, HandoffFailure,
     HandoffKind, LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia, SideName,
-    SpatialContentName, SpatialModeName, ValidationLevel,
+    SpatialContentName, SpatialModeName, TransportName, ValidationLevel,
 };
 use crate::validation;
 
@@ -411,6 +411,8 @@ pub struct Snapshot {
     pub address: Option<String>,
     /// The device's model: pass it to `Rose.model`.
     pub model_key: Option<String>,
+    /// Which control transport the active connection uses (`gatt` or `spp`).
+    pub transport: Option<TransportName>,
     /// The session's phase, once a session runs.
     pub phase: Option<DevicePhase>,
     /// What the device reported.
@@ -523,6 +525,7 @@ impl Snapshot {
             error: error.map(str::to_owned),
             address: address.map(str::to_owned),
             model_key: model.map(model_key),
+            transport: None,
             phase: None,
             values: ValuesView::default(),
             pending: Vec::new(),
@@ -547,6 +550,7 @@ impl Snapshot {
             error: error.map(str::to_owned),
             address: address.map(str::to_owned),
             model_key: Some(model_key(state.model)),
+            transport: None,
             phase: Some(state.phase.into()),
             values: ValuesView::from(&state.values),
             companion: None,

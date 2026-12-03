@@ -21,7 +21,18 @@ mod imp;
 #[cfg(target_os = "android")]
 #[path = "android.rs"]
 mod imp;
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(target_os = "macos")]
+#[path = "macos.rs"]
+mod imp;
+#[cfg(target_os = "windows")]
+#[path = "windows.rs"]
+mod imp;
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "android",
+    target_os = "macos",
+    target_os = "windows"
+)))]
 #[path = "unsupported.rs"]
 mod imp;
 
@@ -85,18 +96,39 @@ pub struct Advert {
     pub source: Source,
 }
 
+/// Which control transport [`Platform::open_with`] should use.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ControlTransport {
+    /// BLE GATT first; falls back to Classic SPP when the model allows SPP
+    /// and this backend supports it.
+    #[default]
+    Auto,
+    /// BLE GATT only.
+    Gatt,
+    /// Classic RFCOMM / SPP only.
+    Spp,
+}
+
+/// The control transport a [`Connected`] session actually runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveTransport {
+    Gatt,
+    Spp,
+}
+
 /// What a backend can do; fixed for its lifetime. A method whose capability
 /// is missing fails with [`Error::Unsupported`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Capabilities {
-    /// Scan and open control channels.
+    /// Scan and open BLE GATT control channels.
     pub control: bool,
+    /// Open Classic RFCOMM / SPP control channels.
+    pub spp: bool,
     /// Tell, connect and disconnect the Classic audio link (handoff).
     pub audio_link: bool,
     /// Report audio link changes ([`Platform::audio_changes`]).
     pub audio_changes: bool,
 }
-
 /// The Classic audio link of the headphone at `mac` may have changed on this
 /// host: ask [`Platform::audio_connected`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,6 +176,8 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub struct Connected {
     pub device: DeviceId,
     pub model: &'static ModelSpec,
+    /// Which control transport this session actually connected over.
+    pub transport: ActiveTransport,
     /// Hand this to [`rose_session::start`]. Its `notifications` channel
     /// closes when the peripheral disconnects.
     pub link: Link,
@@ -183,7 +217,8 @@ trait Backend: Send + Sync {
         &'a self,
         device: &'a DeviceId,
         model: &'static ModelSpec,
-    ) -> BoxFuture<'a, Result<(Link, DeviceHandle)>>;
+        transport: ControlTransport,
+    ) -> BoxFuture<'a, Result<(Link, DeviceHandle, ActiveTransport)>>;
     fn audio_connected(&self, mac: Mac) -> BoxFuture<'_, Result<bool>>;
     fn connect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>>;
     fn disconnect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>>;
@@ -220,18 +255,27 @@ impl Platform {
         self.0.scan(duration).await
     }
 
-    /// Opens `device`'s control channel and binds `model`'s control endpoints
-    /// (the codec's `transport()`): GATT on every backend so far.
-    ///
-    /// The first frame the session writes is recovered once if the stack
-    /// reports the device as not connected (BlueZ can hold a stale GATT
-    /// cache): the writer reconnects, rebinds, and retries that frame. Later
-    /// writes are never retried.
+    /// Opens `device`'s control channel using [`ControlTransport::Auto`]
+    /// (BLE GATT first, falling back to SPP when supported by the model and
+    /// backend).
     pub async fn open(&self, device: &DeviceId, model: &'static ModelSpec) -> Result<Connected> {
-        let (link, handle) = self.0.open(device, model).await?;
-        Ok(Connected { device: device.clone(), model, link, handle })
+        self.open_with(device, model, ControlTransport::Auto).await
     }
 
+    /// Opens `device`'s control channel with an explicit transport policy.
+    ///
+    /// On GATT, the first frame the session writes is recovered once if BlueZ
+    /// reports the device as not connected (stale GATT cache). Later writes
+    /// are never retried.
+    pub async fn open_with(
+        &self,
+        device: &DeviceId,
+        model: &'static ModelSpec,
+        transport: ControlTransport,
+    ) -> Result<Connected> {
+        let (link, handle, active) = self.0.open(device, model, transport).await?;
+        Ok(Connected { device: device.clone(), model, transport: active, link, handle })
+    }
     /// Whether this host holds the headphone's Classic audio link (A2DP / HFP).
     pub async fn audio_connected(&self, mac: Mac) -> Result<bool> {
         self.0.audio_connected(mac).await
@@ -296,10 +340,11 @@ impl Backend for Native {
         &'a self,
         device: &'a DeviceId,
         model: &'static ModelSpec,
-    ) -> BoxFuture<'a, Result<(Link, DeviceHandle)>> {
+        transport: ControlTransport,
+    ) -> BoxFuture<'a, Result<(Link, DeviceHandle, ActiveTransport)>> {
         Box::pin(async move {
-            let (link, handle) = imp::connect(&device.control, model).await?;
-            Ok((link, DeviceHandle(Box::new(handle))))
+            let (link, handle, active) = imp::connect(device, model, transport).await?;
+            Ok((link, DeviceHandle(Box::new(handle)), active))
         })
     }
 

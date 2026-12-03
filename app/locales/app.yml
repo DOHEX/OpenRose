@@ -672,6 +672,15 @@ _version: 2
 "diag.address":
   zh-CN: "地址"
   en: "Address"
+"diag.transport":
+  zh-CN: "通道"
+  en: "Transport"
+"diag.transports.gatt":
+  zh-CN: "BLE GATT"
+  en: "BLE GATT"
+"diag.transports.spp":
+  zh-CN: "经典 SPP"
+  en: "Classic SPP"
 "diag.phase":
   zh-CN: "阶段"
   en: "Phase"

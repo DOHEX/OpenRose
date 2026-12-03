@@ -15,7 +15,8 @@
 mod bearer;
 #[path = "linux/media.rs"]
 mod media;
-
+#[path = "linux/spp.rs"]
+mod spp;
 use std::collections::HashSet;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -37,11 +38,13 @@ use uuid::Uuid;
 
 use bearer::{Bearer, Outcome};
 use crate::matching::{advert_hex, identify_device};
-use crate::{Advert, AudioChange, Capabilities, DeviceId, Error, Result, Source};
+use crate::{
+    ActiveTransport, Advert, AudioChange, Capabilities, ControlTransport, DeviceId, Error, Result,
+    Source,
+};
 
 pub(crate) const CAPABILITIES: Capabilities =
-    Capabilities { control: true, audio_link: true, audio_changes: true };
-
+    Capabilities { control: true, spp: true, audio_link: true, audio_changes: true };
 type Notifications = Pin<Box<dyn Stream<Item = ValueNotification> + Send>>;
 type Events = Pin<Box<dyn Stream<Item = CentralEvent> + Send>>;
 
@@ -182,11 +185,14 @@ async fn link_down(p: &Peripheral, address: &str) {
 const AUDIO_TIMEOUT: Duration = Duration::from_secs(35);
 
 pub(crate) async fn audio_connected(address: &str) -> Result<bool> {
-    match bearer::connected(Bearer::BrEdr, address).await.map_err(|e| bt("audio state", e))? {
-        Outcome::Done(up) => Ok(up),
-        Outcome::Unsupported => {
-            bearer::device_connected(address).await.map_err(|e| bt("audio state", e))
-        }
+    match bearer::audio_probe(address).await.map_err(|e| bt("audio state", e))? {
+        bearer::AudioProbe::Connected => Ok(true),
+        bearer::AudioProbe::Disconnected => Ok(false),
+        bearer::AudioProbe::BrEdrOnly => match media::has_bluez_audio_node(address).await {
+            Ok(has_audio) => Ok(has_audio),
+            // Non-PipeWire hosts fall back to checking whether this BR/EDR link is only our SPP.
+            Err(_) => Ok(!spp::is_connected(address)),
+        },
     }
 }
 
@@ -311,19 +317,56 @@ async fn find_peripheral(adapter: &Adapter, address: &str) -> Result<Peripheral>
     found.ok_or_else(|| Error::DeviceNotFound(address.to_owned()))
 }
 
-pub(crate) async fn connect(address: &str, model: &'static ModelSpec) -> Result<(Link, Handle)> {
+pub(crate) async fn connect(
+    device: &DeviceId,
+    model: &'static ModelSpec,
+    preference: ControlTransport,
+) -> Result<(Link, Handle, ActiveTransport)> {
+    let address = device.control.as_str();
     let transport = codec_for(model).transport();
-    let uuids = Uuids::parse(&transport)?;
+    match preference {
+        ControlTransport::Gatt => {
+            let (link, gatt) = connect_gatt(address, &transport).await?;
+            Ok((link, Handle::Gatt(gatt), ActiveTransport::Gatt))
+        }
+        ControlTransport::Spp => {
+            let uuid = transport
+                .spp_uuid
+                .ok_or_else(|| Error::Transport(format!("{} does not allow SPP", model.display_name)))?;
+            let (link, spp_handle) = spp::connect(address, uuid).await?;
+            Ok((link, Handle::Spp(spp_handle), ActiveTransport::Spp))
+        }
+        ControlTransport::Auto => match connect_gatt(address, &transport).await {
+            Ok((link, gatt)) => Ok((link, Handle::Gatt(gatt), ActiveTransport::Gatt)),
+            Err(gatt_err) => {
+                let Some(uuid) = transport.spp_uuid else {
+                    return Err(gatt_err);
+                };
+                match spp::connect(address, uuid).await {
+                    Ok((link, spp_handle)) => {
+                        Ok((link, Handle::Spp(spp_handle), ActiveTransport::Spp))
+                    }
+                    Err(spp_err) => Err(Error::Bluetooth(format!(
+                        "GATT failed ({gatt_err}); SPP fallback failed ({spp_err})"
+                    ))),
+                }
+            }
+        },
+    }
+}
+
+async fn connect_gatt(address: &str, transport: &Transport) -> Result<(Link, GattHandle)> {
+    let uuids = Uuids::parse(transport)?;
     let adapter = adapter().await?;
     let events = adapter.events().await.map_err(|e| bt("events", e))?;
     let peripheral = find_peripheral(&adapter, address).await?;
 
-    let handle = Handle {
+    let handle = GattHandle {
         peripheral: peripheral.clone(),
         address: address.to_owned(),
         pump: std::sync::Mutex::new(None),
     };
-    match bind(&peripheral, address, &uuids, &transport, events).await {
+    match bind(&peripheral, address, &uuids, transport, events).await {
         Ok((link, pump)) => {
             *handle.pump.lock().unwrap() = Some(pump);
             Ok((link, handle))
@@ -544,14 +587,28 @@ impl FrameWriter for Writer {
 
 // -------------------------------------------------------------- handle
 
-pub(crate) struct Handle {
+pub(crate) enum Handle {
+    Gatt(GattHandle),
+    Spp(spp::SppHandle),
+}
+
+impl Handle {
+    pub(crate) async fn disconnect(&self) {
+        match self {
+            Self::Gatt(h) => h.disconnect().await,
+            Self::Spp(h) => h.disconnect().await,
+        }
+    }
+}
+
+pub(crate) struct GattHandle {
     peripheral: Peripheral,
     address: String,
     pump: std::sync::Mutex<Option<AbortHandle>>,
 }
 
-impl Handle {
-    pub(crate) async fn disconnect(&self) {
+impl GattHandle {
+    async fn disconnect(&self) {
         // Stop notifications first: a notify session left open in bluetoothd
         // makes the next connection's `StartNotify` fail with `In Progress`.
         for c in self.peripheral.characteristics() {

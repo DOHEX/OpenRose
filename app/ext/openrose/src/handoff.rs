@@ -13,6 +13,7 @@
 //! platform reports an audio link change (`Platform::audio_changes`), and on every connect,
 //! claim and release of OpenRose's own.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -22,6 +23,7 @@ use rose_handoff::net::{Bound, Net, Ticket, generate_secret};
 use rose_handoff::{
     ClaimError, Claimed, Config, Event, GroupView, Headphone, Held, Host, ModelKey, PeerId, Roster,
 };
+use rose_platform::DeviceId;
 use rose_proto::ModelSpec;
 use rose_session::Mac;
 use serde::{Deserialize, Serialize};
@@ -44,8 +46,12 @@ struct Saved {
     /// The ed25519 secret, hex: the host's identity, kept for good.
     secret: String,
     roster: Roster,
-    /// The headphone this host connected last (its address): the one a claim moves.
+    /// The headphone this host connected last (its Classic MAC): the one a claim moves.
     headphone: Option<String>,
+    /// Host-local mapping from Classic MAC to BLE control handle (e.g. CoreBluetooth UUID
+    /// on macOS). Never synced into the group roster.
+    #[serde(default)]
+    control_ids: HashMap<String, String>,
 }
 
 struct Handoff {
@@ -61,7 +67,7 @@ struct Handoff {
 static HANDOFF: OnceLock<Handoff> = OnceLock::new();
 static STARTED: AtomicBool = AtomicBool::new(false);
 /// A headphone the hub connected before handoff was running.
-static EARLY: Mutex<Option<(Mac, &'static ModelSpec)>> = Mutex::new(None);
+static EARLY: Mutex<Option<(DeviceId, &'static ModelSpec)>> = Mutex::new(None);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock()
@@ -103,10 +109,31 @@ pub(crate) fn start(dir: PathBuf, name: String) {
 pub(crate) fn desktop_name() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname")
         .ok()
+        .or_else(posix_hostname)
         .or_else(|| std::env::var("COMPUTERNAME").ok())
         .map(|n| n.trim().to_owned())
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| "OpenRose".to_owned())
+}
+
+#[cfg(all(unix, not(target_os = "android")))]
+fn posix_hostname() -> Option<String> {
+    unsafe extern "C" {
+        fn gethostname(name: *mut std::ffi::c_char, len: usize) -> std::ffi::c_int;
+    }
+    let mut buf = [0u8; 256];
+    // SAFETY: `buf` is a writable stack buffer of length `buf.len()`.
+    let rc = unsafe { gethostname(buf.as_mut_ptr().cast(), buf.len()) };
+    if rc != 0 {
+        return None;
+    }
+    let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+    std::str::from_utf8(&buf[..end]).ok().map(str::to_owned)
+}
+
+#[cfg(all(not(unix), not(target_os = "android")))]
+fn posix_hostname() -> Option<String> {
+    None
 }
 
 async fn run(dir: &Path, name: String) -> Result<(), String> {
@@ -144,8 +171,8 @@ async fn run(dir: &Path, name: String) -> Result<(), String> {
         return Ok(());
     }
     let early = lock(&EARLY).take();
-    if let Some((mac, model)) = early {
-        remember_mac(mac, model);
+    if let Some((device, model)) = early {
+        remember(&device, model);
     }
     publish();
     publish_held();
@@ -207,6 +234,7 @@ fn load(dir: &Path, path: &Path) -> Result<Saved, String> {
         secret,
         roster: Roster::default(),
         headphone: None,
+        control_ids: HashMap::new(),
     };
     let saved = match std::fs::read(path) {
         Ok(bytes) => {
@@ -405,19 +433,19 @@ fn on_event(event: Event) {
 
 // ------------------------------------------------------------------ calls
 
-/// The hub connected `address` as `model`: the group learns the headphone, and a claim
-/// here moves it from now on. An address that is not a Classic address (an Apple peripheral
-/// id) cannot take part in handoff.
-pub(crate) fn remember(address: &str, model: &'static ModelSpec) {
-    match address.parse::<Mac>() {
-        Ok(mac) => remember_mac(mac, model),
-        Err(_) => log::info!("handoff: {address} is not a Bluetooth address; not in the group"),
-    }
-}
-
-fn remember_mac(mac: Mac, model: &'static ModelSpec) {
+/// The hub connected `device` as `model`: the group learns the headphone, and a claim
+/// here moves it from now on. A device without a known Classic address (`device.audio == None`,
+/// e.g. an unmatched Apple peripheral) cannot take part in handoff.
+pub(crate) fn remember(device: &DeviceId, model: &'static ModelSpec) {
+    let Some(mac) = device.audio else {
+        log::info!(
+            "handoff: {} has no Classic Bluetooth address; not in the group",
+            device.control
+        );
+        return;
+    };
     let Some(h) = HANDOFF.get() else {
-        *lock(&EARLY) = Some((mac, model));
+        *lock(&EARLY) = Some((device.clone(), model));
         return;
     };
     let headphone = Headphone {
@@ -425,11 +453,32 @@ fn remember_mac(mac: Mac, model: &'static ModelSpec) {
         name: model.display_name.to_owned(),
     };
     h.node.add_headphone(mac, headphone);
-    set_local(h, mac);
+    remember_local(h, mac, &device.control);
     publish_held();
     publish();
 }
 
+/// Persists `mac` as the headphone this host connected last, plus its host-local
+/// control handle when it differs from `mac` (e.g. CoreBluetooth UUID on macOS).
+fn remember_local(h: &Handoff, mac: Mac, control: &str) {
+    let mut saved = lock(&h.saved);
+    let address = mac.to_string();
+    let mut changed = false;
+    if saved.headphone.as_deref() != Some(address.as_str()) {
+        saved.headphone = Some(address.clone());
+        changed = true;
+    }
+    if !control.eq_ignore_ascii_case(&address)
+        && saved.control_ids.get(&address).map(String::as_str) != Some(control)
+    {
+        saved.control_ids.insert(address, control.to_owned());
+        changed = true;
+    }
+    if changed {
+        // A failed write keeps the state for this run; the next connect writes again.
+        let _ = write(&h.path, &saved);
+    }
+}
 /// Makes `mac` the headphone this host connected last.
 fn set_local(h: &Handoff, mac: Mac) {
     let mut saved = lock(&h.saved);
@@ -561,17 +610,39 @@ pub(crate) async fn claim() -> Result<(), String> {
 
 /// Starts the control session on the roster headphone at `mac`, without waiting.
 fn follow_audio(mac: Mac) {
-    let model = HANDOFF.get().and_then(|h| {
+    let Some(h) = HANDOFF.get() else { return };
+    let model = {
         let view = h.node.view();
         let view = view.borrow();
-        let hp = view.headphones.iter().find(|hp| hp.mac == mac)?;
-        hp.headphone.model.spec()
-    });
+        let hp = view.headphones.iter().find(|hp| hp.mac == mac);
+        hp.and_then(|hp| hp.headphone.model.spec())
+    };
     let Some(model) = model else { return };
+    let cached_control = lock(&h.saved).control_ids.get(&mac.to_string()).cloned();
     let hub = hub();
     hub.run(async move {
-        let _ = hub.connect_model(mac.to_string(), model).await;
+        let device = match cached_control {
+            Some(control) => DeviceId { control, audio: Some(mac) },
+            None => resolve_device_for_audio(hub, mac).await,
+        };
+        let _ = hub.connect_device(device, model).await;
     });
+}
+
+/// Resolves the `DeviceId` for `mac` when no cached host-local control ID exists.
+/// On macOS, a headphone learned from another group member has never had its
+/// CoreBluetooth UUID recorded locally, so a short scan finds it first.
+async fn resolve_device_for_audio(hub: &'static crate::hub::Hub, mac: Mac) -> DeviceId {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(found) = hub.platform().scan(std::time::Duration::from_secs(4)).await {
+            if let Some(a) = found.into_iter().find(|a| a.device.audio == Some(mac)) {
+                return a.device;
+            }
+        }
+    }
+    let _ = hub;
+    DeviceId { control: mac.to_string(), audio: Some(mac) }
 }
 
 /// How long a release waits for a control connect in flight to come up and go down again.
@@ -600,10 +671,9 @@ impl Host for HubAudio {
         // pages the headphone only after both, and the LE teardown is the slower one.
         let hub = hub();
         let control = async {
-            let ours = hub
-                .snapshot()
-                .address
-                .is_some_and(|a| a.eq_ignore_ascii_case(&device));
+            let ours = hub.active_device().is_some_and(|d| {
+                d.audio == Some(mac) || d.control.eq_ignore_ascii_case(&device)
+            });
             if ours {
                 hub.disconnect().await;
             }
@@ -695,8 +765,7 @@ pub(crate) fn decode_qr_luma(
 
 #[cfg(test)]
 mod tests {
-    use super::decode_qr_luma;
-
+    use super::{Roster, Saved, VERSION, decode_qr_luma};
     #[test]
     fn generated_pairing_qr_round_trips_through_luma_decoder() {
         let ticket = format!(
@@ -729,5 +798,24 @@ mod tests {
         }
         let decoded = decode_qr_luma(&luma, side, side, row_stride);
         assert_eq!(decoded.as_deref(), Some(ticket.as_str()));
+    }
+
+    #[test]
+    fn saved_state_defaults_control_ids_for_existing_v2_files() {
+        let json = serde_json::json!({
+            "version": VERSION,
+            "secret": "aa".repeat(32),
+            "roster": Roster::default(),
+            "headphone": "AA:BB:CC:DD:EE:FF"
+        });
+        let saved: Saved = serde_json::from_value(json).expect("v2 file without control_ids");
+        assert!(saved.control_ids.is_empty());
+        assert_eq!(saved.headphone.as_deref(), Some("AA:BB:CC:DD:EE:FF"));
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn desktop_name_is_non_empty() {
+        assert!(!super::desktop_name().trim().is_empty());
     }
 }

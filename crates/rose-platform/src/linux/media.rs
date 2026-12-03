@@ -80,3 +80,36 @@ pub(super) async fn route_output(address: &str) -> Result<bool, String> {
     let address = address.to_owned();
     tokio::task::spawn_blocking(move || route(&address)).await.map_err(|e| format!("route: {e}"))?
 }
+
+/// Whether PipeWire currently has any Bluetooth audio node (A2DP sink or HFP/HSP
+/// duplex/source/sink) for `address`. Used when BlueZ reports `Bearer.BREDR1`
+/// connected without A2DP objects, distinguishing HFP-only from pure SPP.
+fn bluez_audio_node_exists(address: &str) -> Result<bool, String> {
+    let out = Command::new("pw-dump").output().map_err(|e| format!("pw-dump: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("pw-dump: {}", out.status));
+    }
+    let objects: Vec<serde_json::Value> =
+        serde_json::from_slice(&out.stdout).map_err(|e| format!("pw-dump: {e}"))?;
+    Ok(objects.iter().any(|o| {
+        let Some(props) = o.pointer("/info/props") else {
+            return false;
+        };
+        let is_audio = props
+            .get("media.class")
+            .and_then(|v| v.as_str())
+            .is_some_and(|c| c.starts_with("Audio/"));
+        let same = props
+            .get("api.bluez5.address")
+            .and_then(|v| v.as_str())
+            .is_some_and(|a| a.eq_ignore_ascii_case(address));
+        is_audio && same
+    }))
+}
+
+pub(super) async fn has_bluez_audio_node(address: &str) -> Result<bool, String> {
+    let address = address.to_owned();
+    tokio::task::spawn_blocking(move || bluez_audio_node_exists(&address))
+        .await
+        .map_err(|e| format!("audio node: {e}"))?
+}

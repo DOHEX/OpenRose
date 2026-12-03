@@ -700,30 +700,69 @@ fn byte1_28_is_accepted_like_27() {
 }
 
 #[test]
-fn foreign_and_truncated_frames_are_malformed_not_dropped() {
+fn foreign_and_malformed_frames_are_reported_not_dropped() {
     let mut other = rx(tag::GAME_MODE, &[0x01]);
     other[1] = 0x29;
     assert_eq!(
         feed_one(&CERAMICS, &other),
-        Event::Malformed { raw: other.clone(), reason: "byte1 is neither 0x27 nor 0x28" }
+        Event::Malformed { raw: other.clone(), reason: "no F8 frame start" }
     );
-    assert!(matches!(feed_one(&CERAMICS, &[]), Event::Malformed { .. }));
-    assert!(matches!(feed_one(&CERAMICS, &[0x00]), Event::Malformed { .. }));
-    // Header without a type byte.
-    let short = [0x00, 0x27, 0x01, 0x00, 0x01];
+    assert!(feed(&CERAMICS, &[]).is_empty());
+    // Zero-length header is immediately invalid.
+    let zero_len = [0x00, 0x27, 0x01, 0x00, 0x00];
+    assert_eq!(
+        feed_one(&CERAMICS, &zero_len),
+        Event::Malformed { raw: zero_len.to_vec(), reason: "invalid F8 frame length" }
+    );
+    // Complete frame (LEN = 2) with no value byte for GAME_MODE.
+    let short = rx(tag::GAME_MODE, &[]);
     assert_eq!(
         feed_one(&CERAMICS, &short),
-        Event::Malformed { raw: short.to_vec(), reason: "no notification type byte" }
-    );
-    // Type known but value byte missing: one short of byte 7.
-    let cut = &rx(tag::GAME_MODE, &[0x01])[..7];
-    assert_eq!(
-        feed_one(&CERAMICS, cut),
         Event::Malformed {
-            raw: cut.to_vec(),
+            raw: short,
             reason: "frame too short for its notification type"
         }
     );
+}
+
+#[test]
+fn stream_reassembly_handles_splits_coalescing_junk_and_reset() {
+    let mut c = codec(&EXPLORER);
+    let game = rx(tag::GAME_MODE, &[0x01]);
+    let batt = rx(tag::BATTERY, &[0x5A, 0xD2, 0x32]);
+
+    // Split across reads, including splitting the 3-byte header.
+    assert!(c.feed(&game[..1]).is_empty());
+    assert!(c.feed(&game[1..2]).is_empty());
+    assert!(c.feed(&game[2..5]).is_empty());
+    assert_eq!(c.feed(&game[5..]), vec![Event::GameMode(true)]);
+
+    // Coalesced frames in one read and byte-by-byte.
+    let mut two = game.clone();
+    two.extend_from_slice(&batt);
+    let mut got = Vec::new();
+    for &b in &two {
+        got.extend(c.feed(&[b]));
+    }
+    assert_eq!(got.len(), 2);
+    assert_eq!(got[0], Event::GameMode(true));
+    assert!(matches!(got[1], Event::Battery { .. }));
+
+    // Leading junk before a valid frame is reported and resynchronized.
+    let mut junk = vec![0xDE, 0xAD];
+    junk.extend_from_slice(&game);
+    assert_eq!(
+        c.feed(&junk),
+        vec![
+            Event::Malformed { raw: vec![0xDE, 0xAD], reason: "bytes before F8 frame start" },
+            Event::GameMode(true),
+        ]
+    );
+
+    // reset() drops a buffered partial frame.
+    assert!(c.feed(&game[..4]).is_empty());
+    c.reset();
+    assert_eq!(c.feed(&game), vec![Event::GameMode(true)]);
 }
 
 #[test]
@@ -782,8 +821,8 @@ fn battery_marks_unavailable_and_out_of_range_values() {
         }
     );
     // Needs byte 9.
-    let cut = &rx(tag::BATTERY, &[0x5A, 0x5A, 0x5A])[..9];
-    assert!(matches!(feed_one(&CERAMICS_X, cut), Event::Malformed { .. }));
+    let cut = rx(tag::BATTERY, &[0x5A, 0x5A]);
+    assert!(matches!(feed_one(&CERAMICS_X, &cut), Event::Malformed { .. }));
 }
 
 #[test]
@@ -799,7 +838,7 @@ fn firmware_is_bytes_9_10_as_a_decimal_rendering_of_the_hex_integer() {
         );
     }
     assert!(matches!(
-        feed_one(&AGATE, &frame[..10]),
+        feed_one(&AGATE, &rx(tag::FIRMWARE, &[0x00, 0x00, 0x01])),
         Event::Malformed { .. }
     ));
 }
@@ -828,12 +867,9 @@ fn eq_has_a_second_branch_when_len_is_not_4() {
     // LEN = 5, 10 bytes: byte 8 is read whole, the trailing byte is ignored.
     let frame = [0x00, 0x27, 0x01, 0x00, 0x05, 0x04, 0x00, 0x00, 0x02, 0x00];
     assert_eq!(feed_one(&CERAMICS_X, &frame), Event::EqPreset(2));
-    // LEN = 4 with trailing data is the multi-digit `substring(17)` case: unmatched.
-    let odd = [0x00, 0x27, 0x01, 0x00, 0x04, 0x04, 0x00, 0x00, 0x02, 0x00];
-    assert_eq!(feed_one(&CERAMICS_X, &odd), unknown(&odd));
-    // Eight bytes cannot hold byte 8.
+    // Complete 8-byte frame (LEN = 3) cannot hold byte 8.
     assert!(matches!(
-        feed_one(&CERAMICS_X, &rx(tag::EQ, &[0x00, 0x01])[..8]),
+        feed_one(&CERAMICS_X, &rx(tag::EQ, &[0x00])),
         Event::Malformed { .. }
     ));
 }
@@ -855,8 +891,8 @@ fn agate_group_keys_use_the_compact_six_value_record() {
     for model in [&AGATE, &AGATE_X, &CERAMICS] {
         assert_eq!(feed_one(model, &frame), expected, "{}", model.id);
     }
-    // Twelve bytes lack byte 12: reported, not zero-filled.
-    assert!(matches!(feed_one(&AGATE, &frame[..12]), Event::Malformed { .. }));
+    // Twelve bytes (LEN = 7) lack byte 12: reported, not zero-filled.
+    assert!(matches!(feed_one(&AGATE, &rx(tag::KEYS, &[1, 2, 3, 4, 5])), Event::Malformed { .. }));
 }
 
 #[test]
@@ -892,8 +928,11 @@ fn ceramics_x_group_keys_read_eight_entries_consistent_with_the_ss_codes() {
         want.sort_by_key(|&(_, a)| a);
         assert_eq!(got, want, "{}", model.id);
     }
-    // Thirty bytes miss byte 30.
-    assert!(matches!(feed_one(&CERAMICS_X, &frame[..30]), Event::Malformed { .. }));
+    // Thirty bytes (LEN = 25) miss byte 30.
+    assert!(matches!(
+        feed_one(&CERAMICS_X, &rx(tag::KEYS, &payload[..payload.len() - 1])),
+        Event::Malformed { .. }
+    ));
     // An action above 9 is not a RoseLink code.
     let mut bad = frame.clone();
     bad[30] = 0x0A;

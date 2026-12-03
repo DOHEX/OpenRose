@@ -57,6 +57,10 @@ function Validation() {
     const phase = state().phase;
     return phase ? t(`diag.phases.${phase}`) : "—";
   };
+  const transportLabel = () => {
+    const transport = state().transport;
+    return transport ? t(`diag.transports.${transport}`) : "—";
+  };
   return (
     <Page testID="validation">
       <Card>
@@ -65,6 +69,8 @@ function Validation() {
         </CardHeader>
         <CardContent>
           <KeyValueRow label={t("diag.address")} value={state().address ?? "—"} selectable />
+          <Separator />
+          <KeyValueRow label={t("diag.transport")} value={transportLabel()} />
           <Separator />
           <KeyValueRow label={t("diag.phase")} value={phaseLabel()} />
           <Separator />

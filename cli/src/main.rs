@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use rose_platform::{Advert, DeviceHandle, DeviceId, Platform, Source};
+use rose_platform::{ActiveTransport, Advert, ControlTransport, DeviceHandle, DeviceId, Platform, Source};
 use rose_proto::adv::hex;
 use rose_proto::{Command, ModelSpec, NoiseMode};
 use rose_session::{LogEntry, Mac, Phase, SessionHandle, WriteOutcome};
@@ -74,6 +74,34 @@ enum AudioCmd {
     Release,
 }
 
+#[derive(Clone, Copy, Default, ValueEnum)]
+enum TransportArg {
+    /// BLE GATT first; fall back to SPP when the model and platform allow it.
+    #[default]
+    Auto,
+    /// BLE GATT only.
+    Gatt,
+    /// Classic RFCOMM / SPP only.
+    Spp,
+}
+
+impl From<TransportArg> for ControlTransport {
+    fn from(value: TransportArg) -> Self {
+        match value {
+            TransportArg::Auto => Self::Auto,
+            TransportArg::Gatt => Self::Gatt,
+            TransportArg::Spp => Self::Spp,
+        }
+    }
+}
+
+fn transport_name(t: ActiveTransport) -> &'static str {
+    match t {
+        ActiveTransport::Gatt => "gatt",
+        ActiveTransport::Spp => "spp",
+    }
+}
+
 #[derive(Args)]
 struct Target {
     /// Device address (AA:BB:CC:DD:EE:FF), or `auto` for the first ROSE
@@ -84,6 +112,9 @@ struct Target {
     /// `ID:branch` (e.g. EARFREE_I5).
     #[arg(long)]
     model: Option<String>,
+    /// Control transport to use (auto: GATT first, SPP fallback).
+    #[arg(long, value_enum, default_value_t = TransportArg::Auto)]
+    transport: TransportArg,
     /// Seconds to scan when looking the device up.
     #[arg(long, default_value_t = 8)]
     scan_secs: u64,
@@ -91,7 +122,6 @@ struct Target {
     #[arg(long, default_value_t = 15)]
     timeout: u64,
 }
-
 #[derive(Clone, Copy, ValueEnum)]
 enum OnOff {
     On,
@@ -198,22 +228,25 @@ fn parse_model(spec: &str) -> Res<&'static ModelSpec> {
     }
 }
 
-async fn resolve(t: &Target) -> Res<(String, &'static ModelSpec)> {
+async fn resolve(t: &Target) -> Res<(DeviceId, &'static ModelSpec)> {
     let forced = t.model.as_deref().map(parse_model).transpose()?;
     let auto = t.address.eq_ignore_ascii_case("auto");
     if let (Some(model), false) = (forced, auto) {
-        return Ok((t.address.clone(), model));
+        return Ok((DeviceId::from_address(t.address.clone()), model));
     }
     eprintln!("scanning for {} s…", t.scan_secs);
     let adverts = Platform::native().scan(Duration::from_secs(t.scan_secs)).await?;
+    let matches_target = |a: &Advert| {
+        auto || a.device.control.eq_ignore_ascii_case(&t.address)
+            || a.device.audio.is_some_and(|m| m.to_string().eq_ignore_ascii_case(&t.address))
+    };
     let pick = adverts.iter().find(|a| {
-        let wanted = auto || a.device.control.eq_ignore_ascii_case(&t.address);
-        wanted && a.model.is_some() && forced.is_none_or(|f| a.model.is_some_and(|m| m == f))
+        matches_target(a) && a.model.is_some() && forced.is_none_or(|f| a.model.is_some_and(|m| m == f))
     });
     match pick {
-        Some(a) => Ok((a.device.control.clone(), a.model.expect("filtered on model"))),
+        Some(a) => Ok((a.device.clone(), a.model.expect("filtered on model"))),
         None if auto => Err("no ROSE headphones found: take them out of the case, or pair them first".into()),
-        None => match adverts.iter().find(|a| a.device.control.eq_ignore_ascii_case(&t.address)) {
+        None => match adverts.iter().find(|a| matches_target(a)) {
             Some(a) => Err(format!(
                 "{} ({}) is not a known ROSE model; pass --model <ID> to force one",
                 a.device.control,
@@ -230,6 +263,7 @@ async fn resolve(t: &Target) -> Res<(String, &'static ModelSpec)> {
 struct Up {
     address: String,
     model: &'static ModelSpec,
+    transport: ActiveTransport,
     session: SessionHandle,
     handle: DeviceHandle,
     t0: Instant,
@@ -239,10 +273,13 @@ struct Up {
 }
 
 async fn bring_up(t: &Target) -> Res<Up> {
-    let (address, model) = resolve(t).await?;
+    let (device, model) = resolve(t).await?;
+    let address = device.control.clone();
     eprintln!("connecting to {address} ({})…", model.display_name);
-    let connected = Platform::native().open(&DeviceId::from_address(address.clone()), model).await?;
-    let rose_platform::Connected { link, handle, .. } = connected;
+    let connected = Platform::native()
+        .open_with(&device, model, t.transport.into())
+        .await?;
+    let rose_platform::Connected { transport, link, handle, .. } = connected;
 
     let t0 = Instant::now();
     let (session, mut rx) = rose_session::start(model, link);
@@ -260,7 +297,7 @@ async fn bring_up(t: &Target) -> Res<Up> {
             }
         }
     });
-    Ok(Up { address, model, session, handle, t0, logs, lagged, collector })
+    Ok(Up { address, model, transport, session, handle, t0, logs, lagged, collector })
 }
 
 impl Up {
@@ -335,6 +372,7 @@ fn print_scan(adverts: &[Advert], all: bool, json: bool) {
             .map(|a| {
                 json!({
                     "address": a.device.control,
+                    "audio_address": a.device.audio.map(|m| m.to_string()),
                     "name": a.name,
                     "rssi": a.rssi,
                     "manufacturer_hex": a.manufacturer_hex,
@@ -381,6 +419,7 @@ fn print_read(up: &Up, phase: Phase, timed_out: bool, show_log: bool, json: bool
         let mut out = json!({
             "model": model_json(up.model),
             "address": up.address,
+            "transport": transport_name(up.transport),
             "phase": phase_name(phase),
             "timed_out": timed_out,
             "pending": state.pending.iter().map(|c| format!("{c:?}")).collect::<Vec<_>>(),
@@ -394,10 +433,11 @@ fn print_read(up: &Up, phase: Phase, timed_out: bool, show_log: bool, json: bool
         println!("{out}");
         return;
     }
-    println!("model:   {} ({})", up.model.display_name, up.model.id);
-    println!("address: {}", up.address);
+    println!("model:     {} ({})", up.model.display_name, up.model.id);
+    println!("address:   {}", up.address);
+    println!("transport: {}", transport_name(up.transport));
     let note = if timed_out { " (timed out before every value arrived)" } else { "" };
-    println!("phase:   {}{note}", phase_name(phase));
+    println!("phase:     {}{note}", phase_name(phase));
     println!("values:");
     if rows.is_empty() {
         println!("  (none reported)");
@@ -477,6 +517,7 @@ async fn set_on(up: &Up, t: &Target, what: &SetCmd, show_log: bool, json: bool) 
         let mut out = json!({
             "model": model_json(up.model),
             "address": up.address,
+            "transport": transport_name(up.transport),
             "command": format!("{command:?}"),
             "outcome": outcome_name,
             "error": error,
@@ -487,8 +528,9 @@ async fn set_on(up: &Up, t: &Target, what: &SetCmd, show_log: bool, json: bool) 
         }
         println!("{out}");
     } else {
-        println!("command: {command:?}");
-        println!("outcome: {outcome_name}");
+        println!("transport: {}", transport_name(up.transport));
+        println!("command:   {command:?}");
+        println!("outcome:   {outcome_name}");
         if let Some(e) = &error {
             println!("error:   {e}");
         }

@@ -1002,25 +1002,49 @@ fn several_frames_in_one_notification_decode_in_wire_order() {
 }
 
 #[test]
-fn frames_without_a_terminator_or_with_a_wrong_length_still_decode() {
-    // RoseLink checks neither; the fields come from fixed offsets.
-    assert_eq!(feed(&SWIFT, "FF 00 02 0E 01"), vec![Event::GameMode(true)]);
-    // LL too large for the data, trailing AA present.
-    assert_eq!(feed(&SWIFT, "FF 00 09 0E 01 AA"), vec![Event::GameMode(true)]);
-    // LL too small: the rest of the notification is still one frame.
+fn stream_reassembly_handles_splits_coalescing_resync_and_reset() {
+    let mut c = codec(&SWIFT);
+    let game_on = bytes("FF 00 02 0E 01 AA");
+    let game_off = bytes("FF 00 02 0E 00 AA");
+
+    // Split across reads, including before the trailing AA.
+    assert!(c.feed(&game_on[..2]).is_empty());
+    assert!(c.feed(&game_on[2..5]).is_empty());
+    assert_eq!(c.feed(&game_on[5..]), vec![Event::GameMode(true)]);
+
+    // Byte-by-byte stream of two back-to-back frames.
+    let mut two = game_on.clone();
+    two.extend_from_slice(&game_off);
+    let mut got = Vec::new();
+    for &b in &two {
+        got.extend(c.feed(&[b]));
+    }
+    assert_eq!(got, vec![Event::GameMode(true), Event::GameMode(false)]);
+
+    // Back-to-back frame without AA splits when the next FF arrives.
     assert_eq!(
-        feed(&SWIFT, "FF 00 01 0C 5A 5B 4D AA"),
-        vec![Event::Battery {
-            left: None,
-            right: None,
-            case: Some(BatteryCell { raw: 0x4D, percent: Some(77), charging: None, in_case: None }),
-        }]
-    );
-    // Back-to-back frames without AA split on the next FF.
-    assert_eq!(
-        feed(&SWIFT, "FF 00 02 0E 01 FF 00 02 0E 00"),
+        c.feed(&bytes("FF 00 02 0E 01 FF 00 02 0E 00 AA")),
         vec![Event::GameMode(true), Event::GameMode(false)]
     );
+
+    // Bad length resynchronizes on a later valid frame.
+    let mut bad = bytes("FF 00 01 0C 5A 5B");
+    bad.extend_from_slice(&game_on);
+    assert_eq!(
+        c.feed(&bad),
+        vec![
+            Event::Malformed {
+                raw: bytes("FF 00 01 0C 5A 5B"),
+                reason: "discarded bytes before a valid frame",
+            },
+            Event::GameMode(true),
+        ]
+    );
+
+    // reset() drops a buffered half-frame.
+    assert!(c.feed(&game_on[..4]).is_empty());
+    c.reset();
+    assert_eq!(c.feed(&game_off), vec![Event::GameMode(false)]);
 }
 
 #[test]
@@ -1034,11 +1058,7 @@ fn undecodable_bytes_are_reported_not_dropped() {
             Event::GameMode(true),
         ]
     );
-    // Header cut short, empty body.
-    assert_eq!(
-        feed(&SWIFT, "FF 00"),
-        vec![Event::Malformed { raw: bytes("FF 00"), reason: "truncated frame header" }]
-    );
+    // Empty body.
     assert_eq!(
         feed(&SWIFT, "FF 00 00 AA"),
         vec![Event::Malformed { raw: bytes("FF 00 00 AA"), reason: "frame with empty body" }]

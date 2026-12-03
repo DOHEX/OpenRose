@@ -16,12 +16,15 @@ use dbus::Path;
 use dbus::arg::{PropMap, prop_cast};
 use dbus::blocking::Connection;
 use dbus::blocking::stdintf::org_freedesktop_dbus::{
-    ObjectManager, Properties, PropertiesPropertiesChanged,
+    ObjectManager, ObjectManagerInterfacesAdded, ObjectManagerInterfacesRemoved, Properties,
+    PropertiesPropertiesChanged,
 };
 use dbus::message::MatchRule;
 
 const BLUEZ: &str = "org.bluez";
 const DEVICE: &str = "org.bluez.Device1";
+const MEDIA_CONTROL: &str = "org.bluez.MediaControl1";
+const MEDIA_TRANSPORT: &str = "org.bluez.MediaTransport1";
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy)]
@@ -46,33 +49,83 @@ pub(super) enum Outcome<T = ()> {
     Unsupported,
 }
 
-/// Calls `changed` with the address of every device whose Classic link
-/// (`Bearer.BREDR1.Connected`, or `Device1.Connected` on BlueZ without
-/// per-bearer interfaces) changes, from a thread of its own, until `changed`
-/// returns false.
-pub(super) fn watch_classic(changed: impl Fn(String) -> bool + Send + 'static) -> Result<(), String> {
+/// Result of probing BlueZ for an active Classic audio link.
+pub(super) enum AudioProbe {
+    /// A2DP / MediaControl1 or MediaTransport1 is definitely up.
+    Connected,
+    /// BR/EDR is down (or device unknown); no Classic audio can be active.
+    Disconnected,
+    /// BR/EDR is connected without A2DP objects: could be HFP-only or SPP-only.
+    BrEdrOnly,
+}
+
+/// Calls `changed` with the address of every device whose Classic audio link
+/// (`MediaControl1.Connected`, `MediaTransport1` appearance/removal,
+/// `Bearer.BREDR1.Connected`, or `Device1.Connected`) changes, from a thread of
+/// its own, until `changed` returns false.
+pub(super) fn watch_classic(
+    changed: impl Fn(String) -> bool + Send + Sync + 'static,
+) -> Result<(), String> {
     let conn = system()?;
+    let changed = std::sync::Arc::new(changed);
     std::thread::Builder::new()
         .name("bluez-classic-watch".into())
         .spawn(move || {
-            let rule = MatchRule::new_signal("org.freedesktop.DBus.Properties", "PropertiesChanged")
-                .with_sender(BLUEZ);
             let running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+
+            let prop_rule =
+                MatchRule::new_signal("org.freedesktop.DBus.Properties", "PropertiesChanged")
+                    .with_sender(BLUEZ);
             let flag = running.clone();
-            let added = conn.add_match(rule, move |s: PropertiesPropertiesChanged, _, msg| {
-                let relevant = (s.interface_name == Bearer::BrEdr.interface()
-                    || s.interface_name == DEVICE)
-                    && s.changed_properties.contains_key("Connected");
-                if let (true, Some(address)) = (relevant, msg.path().and_then(|p| address_of(&p)))
-                    && !changed(address)
+            let cb = changed.clone();
+            let prop_added =
+                conn.add_match(prop_rule, move |s: PropertiesPropertiesChanged, _, msg| {
+                    let relevant = (s.interface_name == Bearer::BrEdr.interface()
+                        || s.interface_name == MEDIA_CONTROL
+                        || s.interface_name == DEVICE)
+                        && s.changed_properties.contains_key("Connected");
+                    if let (true, Some(address)) =
+                        (relevant, msg.path().and_then(|p| address_of(&p)))
+                        && !cb(address)
+                    {
+                        flag.store(false, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    true
+                });
+            if prop_added.is_err() {
+                return;
+            }
+
+            let added_rule =
+                MatchRule::new_signal("org.freedesktop.DBus.ObjectManager", "InterfacesAdded")
+                    .with_sender(BLUEZ);
+            let flag = running.clone();
+            let cb = changed.clone();
+            let _ = conn.add_match(added_rule, move |s: ObjectManagerInterfacesAdded, _, _| {
+                if s.interfaces.contains_key(MEDIA_TRANSPORT)
+                    && let Some(address) = address_of(&s.object)
+                    && !cb(address)
                 {
                     flag.store(false, std::sync::atomic::Ordering::SeqCst);
                 }
                 true
             });
-            if added.is_err() {
-                return;
-            }
+
+            let removed_rule =
+                MatchRule::new_signal("org.freedesktop.DBus.ObjectManager", "InterfacesRemoved")
+                    .with_sender(BLUEZ);
+            let flag = running.clone();
+            let cb = changed;
+            let _ = conn.add_match(removed_rule, move |s: ObjectManagerInterfacesRemoved, _, _| {
+                if s.interfaces.iter().any(|i| i == MEDIA_TRANSPORT)
+                    && let Some(address) = address_of(&s.object)
+                    && !cb(address)
+                {
+                    flag.store(false, std::sync::atomic::Ordering::SeqCst);
+                }
+                true
+            });
+
             while running.load(std::sync::atomic::Ordering::SeqCst) {
                 if conn.process(Duration::from_secs(1)).is_err() {
                     return;
@@ -83,9 +136,10 @@ pub(super) fn watch_classic(changed: impl Fn(String) -> bool + Send + 'static) -
         .map_err(|e| format!("watch thread: {e}"))
 }
 
-/// `AA:BB:CC:DD:EE:FF` from a device object path (`/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF`).
+/// `AA:BB:CC:DD:EE:FF` from a device or child object path
+/// (`/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF[/sep1/fd0]`).
 fn address_of(path: &Path) -> Option<String> {
-    let dev = path.rsplit('/').next()?.strip_prefix("dev_")?;
+    let dev = path.split('/').find_map(|seg| seg.strip_prefix("dev_"))?;
     (dev.len() == 17).then(|| dev.replace('_', ":"))
 }
 
@@ -295,21 +349,59 @@ pub(super) async fn disconnect(bearer: Bearer, address: &str) -> Result<Outcome,
     blocking("Disconnect", move || disconnect_inner(bearer, &address)).await
 }
 
-/// Whether `bearer` is connected. An address BlueZ does not know is not
-/// connected.
-pub(super) async fn connected(bearer: Bearer, address: &str) -> Result<Outcome<bool>, String> {
+/// Checks BlueZ's managed objects for an active Classic audio profile of
+/// `address`, distinguishing A2DP (`MediaControl1` / `MediaTransport1`) from a
+/// bare BR/EDR bearer (which might only carry SPP or HFP).
+pub(super) async fn audio_probe(address: &str) -> Result<AudioProbe, String> {
     let address = address.to_owned();
-    blocking("Connected", move || {
+    blocking("AudioProbe", move || {
         let conn = system()?;
-        let Some((path, has)) = device(&conn, &address, bearer)? else {
-            return Ok(Outcome::Done(false));
-        };
-        if !has {
-            return Ok(Outcome::Unsupported);
+        let root = conn.with_proxy(BLUEZ, "/", CALL_TIMEOUT);
+        let objects = root.get_managed_objects().map_err(|e| e.to_string())?;
+
+        let mut device_path: Option<String> = None;
+        let mut media_control_up = false;
+        let mut bredr_up = false;
+
+        for (path, ifaces) in &objects {
+            let Some(props) = ifaces.get(DEVICE) else {
+                continue;
+            };
+            let matches = prop_cast::<String>(props, "Address")
+                .is_some_and(|a| a.eq_ignore_ascii_case(&address));
+            if !matches {
+                continue;
+            }
+            device_path = Some(path.to_string());
+            media_control_up = ifaces
+                .get(MEDIA_CONTROL)
+                .and_then(|p| prop_cast::<bool>(p, "Connected"))
+                .copied()
+                .unwrap_or(false);
+            bredr_up = ifaces
+                .get(Bearer::BrEdr.interface())
+                .and_then(|p| prop_cast::<bool>(p, "Connected"))
+                .copied()
+                .unwrap_or_else(|| {
+                    prop_cast::<bool>(props, "Connected").copied().unwrap_or(false)
+                });
+            break;
         }
-        let proxy = conn.with_proxy(BLUEZ, path, CALL_TIMEOUT);
-        let up: bool = proxy.get(bearer.interface(), "Connected").map_err(|e| e.to_string())?;
-        Ok(Outcome::Done(up))
+
+        let Some(dev_path) = device_path else {
+            return Ok(AudioProbe::Disconnected);
+        };
+        if media_control_up {
+            return Ok(AudioProbe::Connected);
+        }
+        let prefix = format!("{dev_path}/");
+        let has_transport = objects
+            .iter()
+            .any(|(path, ifaces)| path.starts_with(&prefix) && ifaces.contains_key(MEDIA_TRANSPORT));
+        if has_transport {
+            return Ok(AudioProbe::Connected);
+        }
+        if bredr_up { Ok(AudioProbe::BrEdrOnly) } else { Ok(AudioProbe::Disconnected) }
     })
     .await
 }
@@ -332,17 +424,3 @@ pub(super) async fn device_call(address: &str, method: &'static str) -> Result<(
     .await
 }
 
-/// `Device1.Connected`: any bearer. Fallback for [`connected`].
-pub(super) async fn device_connected(address: &str) -> Result<bool, String> {
-    let address = address.to_owned();
-    blocking("Connected", move || {
-        let conn = system()?;
-        let Some((path, _)) = device(&conn, &address, Bearer::BrEdr)? else {
-            return Ok(false);
-        };
-        conn.with_proxy(BLUEZ, path, CALL_TIMEOUT)
-            .get(DEVICE, "Connected")
-            .map_err(|e| e.to_string())
-    })
-    .await
-}

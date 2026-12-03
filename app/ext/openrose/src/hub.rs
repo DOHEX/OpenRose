@@ -14,7 +14,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use nsh_core::prelude::*;
-use rose_platform::{DeviceHandle, DeviceId, Platform};
+use rose_platform::{ActiveTransport, DeviceHandle, DeviceId, Platform};
 use rose_proto::ModelSpec;
 use rose_session::{CommandError, DeviceState, LogEntry, Phase, SessionHandle, WriteOutcome};
 use tokio::sync::{broadcast, watch};
@@ -42,11 +42,13 @@ struct Inner {
     link: LinkState,
     error: Option<String>,
     address: Option<String>,
+    device: Option<DeviceId>,
     model: Option<&'static ModelSpec>,
+    transport: Option<ActiveTransport>,
     last_state: Option<DeviceState>,
     active: Option<Active>,
     scan: ScanView,
-    scanned: Vec<(String, Option<&'static ModelSpec>)>,
+    scanned: Vec<(DeviceId, Option<&'static ModelSpec>)>,
     log_start: Instant,
     log_total: u32,
     log_rev: u32,
@@ -181,7 +183,9 @@ impl Hub {
             link: LinkState::Idle,
             error: None,
             address: None,
+            device: None,
             model: None,
+            transport: None,
             last_state: None,
             active: None,
             scan: ScanView::default(),
@@ -230,6 +234,11 @@ impl Hub {
     /// The current snapshot, for TSX to read at start and after each call.
     pub(crate) fn snapshot(&self) -> Snapshot {
         self.snapshot.borrow().clone()
+    }
+
+    /// The active (or connecting) device's full identity, including its Classic MAC when known.
+    pub(crate) fn active_device(&self) -> Option<DeviceId> {
+        self.lock().device.clone()
     }
 
     /// Every snapshot from now on, for Rust observers (the Android host).
@@ -318,7 +327,7 @@ impl Hub {
         inner.scan.scanning = false;
         match result {
             Ok(found) => {
-                inner.scanned = found.iter().map(|a| (a.device.control.clone(), a.model)).collect();
+                inner.scanned = found.iter().map(|a| (a.device.clone(), a.model)).collect();
                 inner.scan.devices = found
                     .into_iter()
                     .map(|a| ScanDevice {
@@ -347,28 +356,43 @@ impl Hub {
 
     /// Connects to a device of the last scan and starts its session.
     pub(crate) async fn connect(&'static self, address: String) -> Result<(), String> {
-        let model = {
+        let (device, model) = {
             let inner = self.lock();
-            match inner.scanned.iter().find(|(a, _)| *a == address) {
+            match inner.scanned.iter().find(|(d, _)| d.control == address) {
                 None => return Err(format!("{address} is not in the last scan; scan first")),
                 Some((_, None)) => return Err(format!("{address} is not a registered ROSE model")),
-                Some((_, Some(model))) => *model,
+                Some((device, Some(model))) => (device.clone(), *model),
             }
         };
-        self.connect_model(address, model).await
+        self.connect_device(device, model).await
     }
 
     /// Connects to `address`, known to be `model`, and starts its session. Already
     /// connecting or connected to it, does nothing.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub(crate) async fn connect_model(
         &'static self,
         address: String,
         model: &'static ModelSpec,
     ) -> Result<(), String> {
+        self.connect_device(DeviceId::from_address(address), model).await
+    }
+
+    /// Connects to `device`, known to be `model`, and starts its session. Already
+    /// connecting or connected to the same device, does nothing.
+    pub(crate) async fn connect_device(
+        &'static self,
+        device: DeviceId,
+        model: &'static ModelSpec,
+    ) -> Result<(), String> {
         {
             let inner = self.lock();
             let busy = matches!(inner.link, LinkState::Connecting | LinkState::Connected);
-            if busy && inner.address.as_deref() == Some(address.as_str()) {
+            let same = inner.device.as_ref().is_some_and(|cur| {
+                cur.control.eq_ignore_ascii_case(&device.control)
+                    || (device.audio.is_some() && cur.audio == device.audio)
+            });
+            if busy && same {
                 return Ok(());
             }
         }
@@ -378,8 +402,10 @@ impl Hub {
             inner.epoch += 1;
             inner.link = LinkState::Connecting;
             inner.error = None;
-            inner.address = Some(address.clone());
+            inner.address = Some(device.control.clone());
+            inner.device = Some(device.clone());
             inner.model = Some(model);
+            inner.transport = None;
             inner.last_state = None;
             inner.log.clear();
             inner.log_total = 0;
@@ -390,12 +416,11 @@ impl Hub {
         };
 
         let settling = Settling::start(self);
-        let device = DeviceId::from_address(address.clone());
         let connected = match self.platform.open(&device, model).await {
             Ok(connected) => connected,
             Err(e) => return self.fail(epoch, e.to_string()),
         };
-        let rose_platform::Connected { link, handle, .. } = connected;
+        let rose_platform::Connected { transport, link, handle, .. } = connected;
 
         let (session, log) = rose_session::start(model, link);
         tokio::spawn(watch_state(self, epoch, session.state()));
@@ -406,6 +431,7 @@ impl Hub {
             let current = inner.epoch == epoch;
             if current {
                 inner.link = LinkState::Connected;
+                inner.transport = Some(transport);
                 inner.active = Some(Active {
                     session: session.clone(),
                     handle,
@@ -417,7 +443,7 @@ impl Hub {
             }
         };
         if current.is_none() {
-            crate::handoff::remember(&address, model);
+            crate::handoff::remember(&device, model);
         }
         match current {
             None => Ok(()),
@@ -451,7 +477,9 @@ impl Hub {
                 inner.link = LinkState::Idle;
                 inner.error = None;
                 inner.address = None;
+                inner.device = None;
                 inner.model = None;
+                inner.transport = None;
                 inner.last_state = None;
                 self.publish_snapshot(&mut inner);
             }
@@ -607,6 +635,7 @@ fn compose_snapshot(inner: &Inner, rev: u32) -> Snapshot {
         }
         _ => Snapshot::link_only(rev, inner.link, address, inner.model, error),
     };
+    snapshot.transport = inner.transport.map(Into::into);
     snapshot.companion = match (&inner.companions, address) {
         (Some(companions), Some(address)) => {
             Some(companions.iter().any(|c| c.eq_ignore_ascii_case(address)))

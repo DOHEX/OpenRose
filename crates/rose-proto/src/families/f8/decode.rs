@@ -12,14 +12,93 @@ use crate::{
     BatteryCell, Event, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side, TouchSlot,
 };
 
-pub(super) fn decode(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Vec<Event> {
-    if raw.len() < 2 {
-        return vec![malformed(raw, "shorter than the F8 header")];
+/// Upper bound for an unfinished F8 frame. Real frames are a few dozen bytes.
+const MAX_BUFFER: usize = 4096;
+
+#[derive(Default)]
+pub(super) struct Reassembler {
+    buf: Vec<u8>,
+}
+
+impl Reassembler {
+    pub(super) fn clear(&mut self) {
+        self.buf.clear();
     }
-    // `F8Receiver.process` accepts 0x27 and 0x28 alike (meaning unknown).
-    if raw[1] != 0x27 && raw[1] != 0x28 {
-        return vec![malformed(raw, "byte1 is neither 0x27 nor 0x28")];
+
+    pub(super) fn feed(&mut self, model: &ModelSpec, handler: Handler, chunk: &[u8]) -> Vec<Event> {
+        if chunk.is_empty() {
+            return Vec::new();
+        }
+        self.buf.extend_from_slice(chunk);
+        let mut events = Vec::new();
+        loop {
+            let Some(pos) = find_header(&self.buf) else {
+                let keep = trailing_prefix(&self.buf);
+                let discard = self.buf.len() - keep;
+                if discard > 0 {
+                    events.push(malformed(&self.buf.drain(..discard).collect::<Vec<_>>(), "no F8 frame start"));
+                }
+                return events;
+            };
+            if pos > 0 {
+                events.push(malformed(
+                    &self.buf.drain(..pos).collect::<Vec<_>>(),
+                    "bytes before F8 frame start",
+                ));
+            }
+            if self.buf.len() < 5 {
+                return events;
+            }
+            let body_len = usize::from(u16::from_be_bytes([self.buf[3], self.buf[4]]));
+            if body_len == 0 || 5 + body_len > MAX_BUFFER {
+                let drop_len = find_header(&self.buf[1..]).map_or(5, |p| p + 1);
+                events.push(malformed(
+                    &self.buf.drain(..drop_len).collect::<Vec<_>>(),
+                    "invalid F8 frame length",
+                ));
+                continue;
+            }
+            let total = 5 + body_len;
+            if self.buf.len() < total {
+                if self.buf.len() > MAX_BUFFER {
+                    events.push(malformed(
+                        &std::mem::take(&mut self.buf),
+                        "unterminated frame exceeds buffer limit",
+                    ));
+                }
+                return events;
+            }
+            events.extend(decode_one(model, handler, &self.buf[..total]));
+            self.buf.drain(..total);
+        }
     }
+}
+
+fn is_hdr0(b: u8) -> bool {
+    b == 0x00 || b == 0x02
+}
+
+fn is_hdr1(b: u8) -> bool {
+    b == 0x27 || b == 0x28
+}
+
+/// Index of the first complete 3-byte F8 header `(00|02) (27|28) 01`.
+fn find_header(buf: &[u8]) -> Option<usize> {
+    buf.windows(3).position(|w| is_hdr0(w[0]) && is_hdr1(w[1]) && w[2] == 0x01)
+}
+
+/// How many trailing bytes (0..=2) could begin an F8 header across chunks.
+fn trailing_prefix(buf: &[u8]) -> usize {
+    if buf.len() >= 2 && is_hdr0(buf[buf.len() - 2]) && is_hdr1(buf[buf.len() - 1]) {
+        2
+    } else if buf.last().copied().is_some_and(is_hdr0) {
+        1
+    } else {
+        0
+    }
+}
+
+fn decode_one(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Vec<Event> {
     if raw.len() < 6 {
         return vec![malformed(raw, "no notification type byte")];
     }

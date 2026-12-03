@@ -31,7 +31,7 @@ pub use hub::WriteReport;
 pub use names::{
     BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, FindTargetName, GestureName,
     HandoffFailure, HandoffKind, LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia,
-    SideName, SpatialContentName, SpatialModeName, ValidationLevel, WriteResult,
+    SideName, SpatialContentName, SpatialModeName, TransportName, ValidationLevel, WriteResult,
 };
 pub use view::{
     BatteryView, CellView, FirmwareView, HandoffEventView, HandoffInvite, HandoffView,

@@ -6,10 +6,11 @@
 //! * TX: `08 EE 00 00 00 | group | op | total length LE16 | payload | sum8`;
 //!   the length includes the checksum byte, the checksum is the low 8 bits of
 //!   the sum of every preceding byte.
-//! * RX: one notification is one report. The command key is bytes 5/6 and the
-//!   payload starts at byte 9. The RoseLink receiver does not check the RX
-//!   prefix, the length field or the trailing byte, and neither does this
-//!   codec; notifications are never concatenated or split.
+//! * RX: `09 FF 00 00 01 | group | op | total length LE16 | payload | sum8`.
+//!   Frames are reassembled across [`Codec::feed`] calls so byte-stream
+//!   transports (RFCOMM/SPP) work identically to GATT notifications. The i5
+//!   also emits a 10-byte empty `06 02` report whose length field says 14
+//!   while byte 9 holds a valid sum8; the framer accepts that quirk.
 //!
 //! Semantic values: enumerations are RoseLink app values (EQ, audio, touch
 //! action values equal the wire value except HeadFeel `ldacLhdc` = 8 on the
@@ -29,6 +30,9 @@ const WRITE: &str = "00007777-0000-1000-8000-00805f9b34fb";
 const NOTIFY: &str = "00008888-0000-1000-8000-00805f9b34fb";
 /// RoseLink's shared send queue gap (`ConnectManager.write`, non-OHOS).
 const WRITE_GAP_MS: u32 = 100;
+const RX_HEAD: [u8; 2] = [0x09, 0xFF];
+/// Upper bound for an unfinished frame. Real frames are a few dozen bytes.
+const MAX_BUFFER: usize = 4096;
 
 /// Models of the family; each one has its own Sender class and quirks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,12 +58,13 @@ impl Variant {
 /// Panics if `model.id` is not one of `EARFREE_I3`, `EARFREE_I5`, `HEADFREE`:
 /// the registry assigns the family, so a mismatch is a registry bug.
 pub fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
-    Box::new(ZtCodec { model, variant: Variant::of(model) })
+    Box::new(ZtCodec { model, variant: Variant::of(model), buf: Vec::new() })
 }
 
 struct ZtCodec {
     model: &'static ModelSpec,
     variant: Variant,
+    buf: Vec<u8>,
 }
 
 // ---------------------------------------------------------------- framing
@@ -449,12 +454,15 @@ fn unknown_one(raw: &[u8]) -> Vec<Event> {
 /// length field says 14, so the field is not trusted here). Setter keys (op
 /// bit 7 set) are acknowledgements; other empty reports are kept as unknown
 /// rather than flagged as truncated.
+fn sum8(bytes: &[u8]) -> u8 {
+    bytes.iter().fold(0u8, |a, b| a.wrapping_add(*b))
+}
+
 fn header_only(raw: &[u8]) -> Option<Event> {
     if raw.len() != 10 {
         return None;
     }
-    let sum = raw[..9].iter().fold(0u8, |a, b| a.wrapping_add(*b));
-    if sum != raw[9] {
+    if sum8(&raw[..9]) != raw[9] {
         return None;
     }
     Some(if raw[6] & 0x80 != 0 {
@@ -462,6 +470,40 @@ fn header_only(raw: &[u8]) -> Option<Event> {
     } else {
         unknown(raw)
     })
+}
+
+/// Length of a complete ZT RX frame at the start of `buf`, if present.
+fn frame_len(buf: &[u8]) -> Option<usize> {
+    if buf.len() < 10 || !buf.starts_with(&RX_HEAD) {
+        return None;
+    }
+    let declared = usize::from(u16::from_le_bytes([buf[7], buf[8]]));
+    if (10..=MAX_BUFFER).contains(&declared)
+        && buf.len() >= declared
+        && sum8(&buf[..declared - 1]) == buf[declared - 1]
+    {
+        return Some(declared);
+    }
+    // 10-byte empty report whose length field disagrees (e.g. i5 empty `06 02`
+    // with length 14): accept when the chunk ends at byte 10 or the next frame
+    // starts right after it.
+    if sum8(&buf[..9]) == buf[9] && (buf.len() == 10 || buf[10..].starts_with(&RX_HEAD)) {
+        return Some(10);
+    }
+    None
+}
+
+fn decode_frame(variant: Variant, raw: &[u8]) -> Vec<Event> {
+    if let Some(event) = header_only(raw) {
+        return vec![event];
+    }
+    match route(variant, raw[5], raw[6]) {
+        None => unknown_one(raw),
+        Some((min_len, _)) if raw.len() < min_len => {
+            vec![Event::Malformed { raw: raw.to_vec(), reason: "shorter than the fields this tag reads" }]
+        }
+        Some((_, handler)) => handler(variant, raw),
+    }
 }
 
 fn percent(raw: u8) -> Option<u8> {
@@ -756,28 +798,87 @@ impl Codec for ZtCodec {
         Ok(frames)
     }
 
-    /// One notification is one report; nothing is buffered across calls.
     fn feed(&mut self, chunk: &[u8]) -> Vec<Event> {
         if chunk.is_empty() {
             return Vec::new();
         }
-        if chunk.len() < 7 {
-            return vec![Event::Malformed { raw: chunk.to_vec(), reason: "shorter than the command key at bytes 5/6" }];
-        }
-        if let Some(event) = header_only(chunk) {
-            return vec![event];
-        }
-        match route(self.variant, chunk[5], chunk[6]) {
-            None => unknown_one(chunk),
-            Some((min_len, _)) if chunk.len() < min_len => {
-                vec![Event::Malformed { raw: chunk.to_vec(), reason: "shorter than the fields this tag reads" }]
+        self.buf.extend_from_slice(chunk);
+        let mut events = Vec::new();
+        loop {
+            match self.buf.windows(2).position(|w| w == RX_HEAD) {
+                None => {
+                    let keep = usize::from(self.buf.last() == Some(&RX_HEAD[0]));
+                    let discard = self.buf.len() - keep;
+                    if discard > 0 {
+                        events.push(Event::Malformed {
+                            raw: self.buf.drain(..discard).collect(),
+                            reason: "no 09 FF frame start",
+                        });
+                    }
+                    return events;
+                }
+                Some(0) => {}
+                Some(p) => {
+                    events.push(Event::Malformed {
+                        raw: self.buf.drain(..p).collect(),
+                        reason: "bytes before 09 FF frame start",
+                    });
+                }
             }
-            Some((_, handler)) => handler(self.variant, chunk),
+            if let Some(len) = frame_len(&self.buf) {
+                events.extend(decode_frame(self.variant, &self.buf[..len]));
+                self.buf.drain(..len);
+                continue;
+            }
+            // If a later 09 FF starts a valid frame, what precedes it is lost/corrupt.
+            let later = (2..self.buf.len())
+                .filter(|&p| self.buf[p..].starts_with(&RX_HEAD))
+                .find(|&p| frame_len(&self.buf[p..]).is_some());
+            if let Some(p) = later {
+                events.push(Event::Malformed {
+                    raw: self.buf.drain(..p).collect(),
+                    reason: "discarded bytes before a valid frame",
+                });
+                continue;
+            }
+            if self.buf.len() >= 10 {
+                let declared = usize::from(u16::from_le_bytes([self.buf[7], self.buf[8]]));
+                if !(10..=MAX_BUFFER).contains(&declared) && sum8(&self.buf[..9]) != self.buf[9] {
+                    let next = self.buf[2..].windows(2).position(|w| w == RX_HEAD).map(|p| p + 2);
+                    let drop_len = next.unwrap_or_else(|| {
+                        self.buf.len() - usize::from(self.buf.last() == Some(&RX_HEAD[0]))
+                    });
+                    events.push(Event::Malformed {
+                        raw: self.buf.drain(..drop_len).collect(),
+                        reason: "invalid ZT frame length",
+                    });
+                    if next.is_some() {
+                        continue;
+                    }
+                    return events;
+                }
+                if (10..=MAX_BUFFER).contains(&declared) && self.buf.len() >= declared {
+                    let next = self.buf[2..].windows(2).position(|w| w == RX_HEAD).map(|p| p + 2);
+                    let drop_len = next.unwrap_or(declared);
+                    events.push(Event::Malformed {
+                        raw: self.buf.drain(..drop_len).collect(),
+                        reason: "bad ZT frame checksum",
+                    });
+                    continue;
+                }
+            }
+            if self.buf.len() > MAX_BUFFER {
+                events.push(Event::Malformed {
+                    raw: std::mem::take(&mut self.buf),
+                    reason: "unterminated frame exceeds buffer limit",
+                });
+            }
+            return events;
         }
     }
 
     fn reset(&mut self) {
-        // No sequence numbers and no reassembly buffer.
+        self.buf.clear();
     }
 }
 
@@ -985,21 +1086,22 @@ mod tests {
             .collect()
     }
 
-    /// An RX notification shaped like the live captures (`09 ff 00 00 01 …`).
-    /// Length and checksum are not interpreted by the codec.
+    /// An RX notification shaped like the live captures (`09 ff 00 00 01 …`)
+    /// with valid total length and sum8 checksum.
     fn rx(group: u8, op: u8, payload: &[u8]) -> Vec<u8> {
         let mut v = vec![0x09, 0xFF, 0x00, 0x00, 0x01, group, op];
         v.extend_from_slice(&((payload.len() + 10) as u16).to_le_bytes());
         v.extend_from_slice(payload);
-        v.push(0x00);
+        v.push(sum8(&v));
         v
     }
 
-    /// Like [`rx`] but `tail` is everything from byte 9 to the end (the `0602`
-    /// match covers the last byte too).
+    /// Like [`rx`] but `tail` already includes the trailing checksum byte
+    /// (the `0602` match covers byte 13 too).
     fn rx_bare(group: u8, op: u8, tail: &[u8]) -> Vec<u8> {
-        let mut v = rx(group, op, tail);
-        v.pop();
+        let mut v = vec![0x09, 0xFF, 0x00, 0x00, 0x01, group, op];
+        v.extend_from_slice(&((9 + tail.len()) as u16).to_le_bytes());
+        v.extend_from_slice(tail);
         v
     }
 
@@ -1414,41 +1516,51 @@ mod tests {
     }
 
     #[test]
-    fn rx_checksum_and_length_fields_are_not_validated() {
+    fn rx_rejects_bad_checksum_and_invalid_length() {
         let mut c = codec(&I5);
-        // Live game-mode notification with a corrupted checksum and length.
-        let mut raw = hex("09ff00000106030b00011e");
-        *raw.last_mut().unwrap() ^= 0xFF;
-        raw[7] = 0x55;
-        raw[0] = 0x00;
-        assert_eq!(c.feed(&raw), [Event::GameMode(false)]);
-        // Extra trailing bytes are tolerated for fixed-offset tags.
-        let mut long = hex("09ff00000106030b00011e");
-        long.extend_from_slice(&[0xAA, 0xBB]);
-        assert_eq!(c.feed(&long), [Event::GameMode(false)]);
+        // Live game-mode notification with a corrupted checksum.
+        let mut bad_sum = hex("09ff00000106030b00011e");
+        *bad_sum.last_mut().unwrap() ^= 0xFF;
+        assert_eq!(
+            c.feed(&bad_sum),
+            [Event::Malformed { raw: bad_sum, reason: "bad ZT frame checksum" }]
+        );
+        // Impossible length (< 10) with non-matching header checksum.
+        let bad_len = hex("09ff0000010603050000");
+        assert_eq!(
+            c.feed(&bad_len),
+            [Event::Malformed { raw: bad_len, reason: "invalid ZT frame length" }]
+        );
+        // Trailing junk after a valid frame is reported, not silently dropped.
+        let mut with_junk = hex("09ff00000106030b00011e");
+        with_junk.extend_from_slice(&[0xAA, 0xBB]);
+        assert_eq!(
+            c.feed(&with_junk),
+            [
+                Event::GameMode(false),
+                Event::Malformed { raw: vec![0xAA, 0xBB], reason: "no 09 FF frame start" },
+            ]
+        );
     }
 
     #[test]
     fn battery_slots_and_charging_flags() {
         let mut c = codec(&I5);
         // Python test vector: left 100 charging, right 50, case 80.
-        let raw = hex("00 00 00 00 00 01 01 00 00 aa bb 64 32 01 00 50");
+        // Battery payload: left 100 charging, right 50, case 80.
+        let raw = rx(0x01, 0x01, &[0xAA, 0xBB, 0x64, 0x32, 0x01, 0x00, 0x50]);
         assert_eq!(
             c.feed(&raw),
             [Event::Battery { left: cell(100, Some(true)), right: cell(50, Some(false)), case: cell(80, None) }]
         );
         // FF case: no case data, not 0 %.
-        let mut ff = raw.clone();
-        ff[15] = 0xFF;
+        let ff = rx(0x01, 0x01, &[0xAA, 0xBB, 0x64, 0x32, 0x01, 0x00, 0xFF]);
         assert_eq!(
             c.feed(&ff),
             [Event::Battery { left: cell(100, Some(true)), right: cell(50, Some(false)), case: None }]
         );
         // 0 and out-of-range readings keep the wire byte but have no percent.
-        let mut odd = raw.clone();
-        odd[11] = 0;
-        odd[12] = 101;
-        odd[14] = 0x02;
+        let odd = rx(0x01, 0x01, &[0xAA, 0xBB, 0, 101, 0x01, 0x02, 0x50]);
         let Event::Battery { left, right, .. } = feed1(&mut c, &odd) else { panic!() };
         assert_eq!(left, Some(BatteryCell { raw: 0, percent: None, charging: Some(true), in_case: None }));
         assert_eq!(right, Some(BatteryCell { raw: 101, percent: None, charging: Some(true), in_case: None }));
@@ -1478,7 +1590,7 @@ mod tests {
         // zt.md: `9A 0B 0C` -> [10, 11, 12] -> "101112"; byte 12 is ignored.
         let mut c = codec(&I5);
         assert_eq!(
-            c.feed(&hex("0000000000 0d 01 0000 9a 0b 0c ff 00")),
+            c.feed(&rx(0x0D, 0x01, &[0x9A, 0x0B, 0x0C, 0xFF])),
             [Event::Firmware { raw: vec![10, 11, 12], display: "101112".into() }]
         );
     }
@@ -1497,14 +1609,14 @@ mod tests {
             let raw = rx_bare(0x06, 0x02, tail);
             assert_eq!(c.feed(&raw), [Event::NoiseMode(mode)]);
         }
-        // Wrong fifth byte, extra byte, mixed flags: kept as unknown, never
-        // downgraded to "normal".
-        for tail in [&[1u8, 0, 0, 0, 0x21][..], &[1, 0, 0, 0, 0x20, 0], &[1, 1, 0, 0, 0x20], &[0, 0, 0, 0, 0x20]] {
-            let raw = rx_bare(0x06, 0x02, tail);
+        // Extra byte or mixed/zero flags with valid checksums: kept as unknown,
+        // never downgraded to "normal".
+        for payload in [&[1u8, 0, 0, 0, 0x20][..], &[1, 1, 0, 0], &[0, 0, 0, 0]] {
+            let raw = rx(0x06, 0x02, payload);
             assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![6, 2], raw }]);
         }
-        // Shorter than the 5-byte tail.
-        let short = rx_bare(0x06, 0x02, &[1, 0, 0, 0]);
+        // Shorter than the 5-byte tail (valid 13-byte frame).
+        let short = rx(0x06, 0x02, &[1, 0, 0]);
         assert!(matches!(c.feed(&short)[..], [Event::Malformed { .. }]));
     }
 
@@ -1604,7 +1716,7 @@ mod tests {
         // Python test: flags 0,0,1,0,1,0,0 -> normal=True, wind=True.
         let mut c = codec(&I5);
         assert_eq!(
-            c.feed(&hex("0000000000 06 05 0000 01 00 01 00 00")),
+            c.feed(&rx(0x06, 0x05, &[0x01, 0x00, 0x01, 0x00])),
             [Event::AncCycle(vec![NoiseMode::Normal, NoiseMode::Wind])]
         );
         assert_eq!(c.feed(&rx(0x06, 0x05, &[0, 0, 0, 0])), [Event::AncCycle(vec![])]);
@@ -1638,8 +1750,8 @@ mod tests {
         assert_eq!(c.feed(&eq), [Event::CustomEq(vec![0, -1, 2, -6, -3, 5, 6, 0, 1, -1])]);
         // Custom EQ is not interpreted on i5.
         assert!(matches!(codec(&I5).feed(&eq)[..], [Event::Unknown { .. }]));
-        // Too short for ten gains.
-        assert!(matches!(c.feed(&eq[..19])[..], [Event::Malformed { .. }]));
+        // Too short for ten gains (valid 19-byte frame).
+        assert!(matches!(c.feed(&rx(0x02, 0x02, &[0; 9]))[..], [Event::Malformed { .. }]));
     }
 
     #[test]
@@ -1669,25 +1781,23 @@ mod tests {
     }
 
     #[test]
-    fn unknown_tags_and_truncated_reports_are_never_dropped() {
+    fn unknown_tags_and_short_reports_are_never_dropped() {
         let mut c = codec(&I5);
-        let raw = hex("00000000 00 ff ff 00");
+        let raw = rx(0xFF, 0xFF, &[0x01]);
         assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![0xFF, 0xFF], raw }]);
         // Shared-receiver branches with no known model use.
         for key in [(0x0C, 0x00), (0x0E, 0x06), (0x0B, 0x00)] {
             let raw = rx(key.0, key.1, &[0, 0, 0]);
             assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![key.0, key.1], raw }]);
         }
-        // Python tests: too short for the command bytes / for the tag.
+        // Non-ZT bytes are reported as malformed.
         assert!(matches!(c.feed(&[0x08])[..], [Event::Malformed { .. }]));
-        assert!(matches!(c.feed(&hex("00000000000101"))[..], [Event::Malformed { .. }]));
-        let live = hex("09ff00000101011100000164620000ffe2");
-        assert!(matches!(c.feed(&live[..15])[..], [Event::Malformed { .. }]));
         assert!(c.feed(&[]).is_empty());
-        // Malformed keeps the bytes.
+        // Complete frame shorter than the fields its tag reads.
+        let short_batt = rx(0x01, 0x01, &[0x00, 0x01, 0x64, 0x62, 0x00]);
         assert_eq!(
-            c.feed(&live[..15]),
-            [Event::Malformed { raw: live[..15].to_vec(), reason: "shorter than the fields this tag reads" }]
+            c.feed(&short_batt),
+            [Event::Malformed { raw: short_batt, reason: "shorter than the fields this tag reads" }]
         );
     }
 
@@ -1708,18 +1818,61 @@ mod tests {
     }
 
     #[test]
-    fn notifications_are_independent_and_reset_is_stateless() {
+    fn stream_reassembly_handles_splits_coalescing_quirk_resync_and_reset() {
         let mut c = codec(&I5);
-        let live = hex("09ff00000106030b00011e");
-        // Half a notification then the rest: no reassembly, each chunk stands alone.
-        assert!(matches!(c.feed(&live[..8])[..], [Event::Malformed { .. }]));
-        assert!(matches!(c.feed(&live[8..])[..], [Event::Malformed { .. }]));
+        let game = hex("09ff00000106030b00011e");
+        let eq = hex("09ff00000102010b000118");
+        let empty_noise = hex("09ff00000106020e001f");
+        let full_noise = hex("09ff00000106020e000100000020");
+
+        // Split across reads, including splitting the 09 FF header.
+        assert!(c.feed(&game[..1]).is_empty());
+        assert!(c.feed(&game[1..8]).is_empty());
+        assert_eq!(c.feed(&game[8..]), [Event::GameMode(false)]);
+
+        // Byte-by-byte stream of two back-to-back frames.
+        let mut combined = game.clone();
+        combined.extend_from_slice(&eq);
+        let mut got = Vec::new();
+        for &b in &combined {
+            got.extend(c.feed(&[b]));
+        }
+        assert_eq!(got, [Event::GameMode(false), Event::EqPreset(1)]);
+
+        // Coalesced i5 empty 06 02 quirk immediately followed by full 06 02.
+        let mut pair = empty_noise.clone();
+        pair.extend_from_slice(&full_noise);
+        assert_eq!(
+            c.feed(&pair),
+            [
+                Event::Unknown { key: vec![0x06, 0x02], raw: empty_noise },
+                Event::NoiseMode(NoiseMode::Anc),
+            ]
+        );
+
+        // Truncated frame followed by a valid frame resynchronizes.
+        let mut resync = game[..6].to_vec();
+        resync.extend_from_slice(&eq);
+        assert_eq!(
+            c.feed(&resync),
+            [
+                Event::Malformed { raw: game[..6].to_vec(), reason: "discarded bytes before a valid frame" },
+                Event::EqPreset(1),
+            ]
+        );
+
+        // reset() drops any buffered half-frame.
+        assert!(c.feed(&game[..5]).is_empty());
         c.reset();
-        assert_eq!(c.feed(&live), [Event::GameMode(false)]);
-        // Two reports in one read are one (first-tag) report, not split by TX length.
-        let mut two = live.clone();
-        two.extend_from_slice(&hex("09ff00000102010b000118"));
-        assert_eq!(c.feed(&two), [Event::GameMode(false)]);
+        assert_eq!(c.feed(&eq), [Event::EqPreset(1)]);
+
+        // Over-limit declared length is rejected immediately without unbounded buffering.
+        let mut big = vec![0x09, 0xFF, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x10];
+        big.resize(MAX_BUFFER + 1, 0x00);
+        assert!(matches!(
+            c.feed(&big)[..],
+            [Event::Malformed { reason: "invalid ZT frame length", .. }]
+        ));
     }
 
     #[test]

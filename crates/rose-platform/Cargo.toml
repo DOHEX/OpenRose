@@ -25,9 +25,47 @@ tokio = { version = "1", features = ["sync", "time", "rt", "macros", "test-util"
 btleplug = "0.13"
 dbus = "0.9"
 futures-util = "0.3"
+libc = "0.2"
 serde_json = "1"
+tokio = { version = "1", features = ["net"] }
 uuid = "1"
-
 [target.'cfg(target_os = "android")'.dependencies]
 # The version NSH's own Android crate links.
 jni = "0.21"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2 = "0.6"
+objc2-core-audio = "0.3"
+objc2-core-bluetooth = "0.3"
+objc2-core-foundation = "0.3"
+objc2-foundation = "0.3"
+objc2-io-bluetooth = "0.3"
+uuid = "1"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+uuid = "1"
+windows = { version = "0.62", features = [
+    "Devices_Bluetooth",
+    "Devices_Bluetooth_Advertisement",
+    "Devices_Bluetooth_GenericAttributeProfile",
+    "Devices_Bluetooth_Rfcomm",
+    "Devices_Enumeration",
+    "Foundation",
+    "Foundation_Collections",
+    "Media_Control",
+    "Networking_Sockets",
+    "Storage_Streams",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Devices_Properties",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_KernelStreaming",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+windows-core = "0.62"
+windows-future = "0.3"

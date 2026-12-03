@@ -44,65 +44,108 @@ const KEY_ACTIONS: [(Side, Gesture, usize); 6] = [
 const KEYS_LEFT_LEN: usize = 6;
 const KEYS_ALL_LEN: usize = 16;
 
-enum Split<'a> {
-    /// A record: bytes consumed from the chunk and its BODY (`TAG VALUE..`).
-    Record { consumed: usize, body: &'a [u8] },
-    Bad { consumed: usize, reason: &'static str },
+/// Upper bound for an unfinished frame. Real frames are at most ~259 bytes.
+const MAX_BUFFER: usize = 4096;
+
+#[derive(Default)]
+pub(super) struct Reassembler {
+    buf: Vec<u8>,
 }
 
-/// Cuts the first frame off `rest`, which starts with `FF`.
-///
-/// `LL` is trusted when it lands on an `AA` or on the next `FF` (or on the end
-/// of the chunk). Otherwise the rest of the notification is one frame, as in
-/// RoseLink, which never looks at `LL`.
-fn split(rest: &[u8]) -> Split<'_> {
-    if rest.len() < 3 {
-        return Split::Bad { consumed: rest.len(), reason: "truncated frame header" };
+impl Reassembler {
+    pub(super) fn clear(&mut self) {
+        self.buf.clear();
     }
-    let body_len = usize::from(rest[2]);
-    let body_end = 3 + body_len;
-    if body_len == 0 {
-        let consumed = if rest.get(3) == Some(&END) { 4 } else { 3 };
-        return Split::Bad { consumed, reason: "frame with empty body" };
-    }
-    match rest.get(body_end) {
-        Some(&END) => Split::Record { consumed: body_end + 1, body: &rest[3..body_end] },
-        Some(&START) => Split::Record { consumed: body_end, body: &rest[3..body_end] },
-        None if rest.len() == body_end => Split::Record { consumed: body_end, body: &rest[3..] },
-        _ => {
-            // Length byte disagrees with the data: one frame to the end of the chunk.
-            let end = if rest.last() == Some(&END) { rest.len() - 1 } else { rest.len() };
-            Split::Record { consumed: rest.len(), body: &rest[3..end.max(3)] }
+
+    pub(super) fn feed(&mut self, model: &ModelSpec, chunk: &[u8]) -> Vec<Event> {
+        if chunk.is_empty() {
+            return Vec::new();
+        }
+        self.buf.extend_from_slice(chunk);
+        let mut events = Vec::new();
+        loop {
+            match self.buf.iter().position(|&b| b == START) {
+                None => {
+                    if !self.buf.is_empty() {
+                        events.push(Event::Malformed {
+                            raw: std::mem::take(&mut self.buf),
+                            reason: "data before frame start (0xFF)",
+                        });
+                    }
+                    return events;
+                }
+                Some(0) => {}
+                Some(p) => {
+                    events.push(Event::Malformed {
+                        raw: self.buf.drain(..p).collect(),
+                        reason: "data before frame start (0xFF)",
+                    });
+                }
+            }
+            if self.buf.len() < 3 {
+                return events;
+            }
+            let body_len = usize::from(self.buf[2]);
+            if body_len == 0 {
+                if self.buf.len() < 4 {
+                    return events;
+                }
+                let consumed = if self.buf[3] == END { 4 } else { 3 };
+                events.push(Event::Malformed {
+                    raw: self.buf.drain(..consumed).collect(),
+                    reason: "frame with empty body",
+                });
+                continue;
+            }
+            let body_end = 3 + body_len;
+            if self.buf.len() <= body_end {
+                return events;
+            }
+            match self.buf[body_end] {
+                END => {
+                    let consumed = body_end + 1;
+                    let raw = self.buf[..consumed].to_vec();
+                    decode_record(model, &raw[3..body_end], &raw, &mut events);
+                    self.buf.drain(..consumed);
+                    continue;
+                }
+                START => {
+                    let raw = self.buf[..body_end].to_vec();
+                    decode_record(model, &raw[3..body_end], &raw, &mut events);
+                    self.buf.drain(..body_end);
+                    continue;
+                }
+                _ => {
+                    // Length byte disagrees with the delimiter: resync on a later valid frame.
+                    let later = (1..self.buf.len())
+                        .filter(|&p| self.buf[p] == START)
+                        .find(|&p| framed_at(&self.buf[p..]));
+                    if let Some(p) = later {
+                        events.push(Event::Malformed {
+                            raw: self.buf.drain(..p).collect(),
+                            reason: "discarded bytes before a valid frame",
+                        });
+                        continue;
+                    }
+                    if self.buf.len() > MAX_BUFFER {
+                        events.push(Event::Malformed {
+                            raw: std::mem::take(&mut self.buf),
+                            reason: "unterminated frame exceeds buffer limit",
+                        });
+                    }
+                    return events;
+                }
+            }
         }
     }
 }
 
-pub(super) fn decode(model: &ModelSpec, chunk: &[u8]) -> Vec<Event> {
-    let mut events = Vec::new();
-    let mut pos = 0;
-    while pos < chunk.len() {
-        let rest = &chunk[pos..];
-        if rest[0] != START {
-            let skip = rest.iter().position(|&b| b == START).unwrap_or(rest.len());
-            events.push(Event::Malformed {
-                raw: rest[..skip].to_vec(),
-                reason: "data before frame start (0xFF)",
-            });
-            pos += skip;
-            continue;
-        }
-        match split(rest) {
-            Split::Record { consumed, body } => {
-                decode_record(model, body, &rest[..consumed], &mut events);
-                pos += consumed;
-            }
-            Split::Bad { consumed, reason } => {
-                events.push(Event::Malformed { raw: rest[..consumed].to_vec(), reason });
-                pos += consumed;
-            }
-        }
+fn framed_at(buf: &[u8]) -> bool {
+    if buf.len() < 4 || buf[0] != START {
+        return false;
     }
-    events
+    let body_len = usize::from(buf[2]);
+    body_len > 0 && buf.get(3 + body_len) == Some(&END)
 }
 
 /// The low nibble RoseLink reads as `input[9,10)`.

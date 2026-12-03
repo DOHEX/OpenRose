@@ -8,9 +8,9 @@
 //! `getKey` (`02`). No checksum, no sequence number, no escaping
 //! (`F8Sender.transform` is the identity).
 //!
-//! Wire format (receive): byte1 ∈ {27, 28}, byte5 is the notification type.
-//! There is no checksum, no reassembly and no request/response pairing, so
-//! each [`Codec::feed`] call is treated as exactly one frame.
+//! Wire format (receive): `HDR0 (27|28) 01 LEN_HI LEN_LO TYPE …` (`total = 5 + LEN`).
+//! Frames are reassembled across [`Codec::feed`] calls so byte-stream transports
+//! (RFCOMM/SPP) work identically to GATT notifications.
 //!
 //! RoseLink wires three receive-handler groups; they differ in what they
 //! decode, which this module reproduces:
@@ -113,6 +113,7 @@ impl Handler {
 struct F8Codec {
     model: &'static ModelSpec,
     handler: Handler,
+    rx: decode::Reassembler,
 }
 
 /// Builds the codec for an F8 model.
@@ -122,7 +123,11 @@ struct F8Codec {
 /// If `model.id` is not one of the six F8 configurations: the per-model
 /// quirks cannot be guessed, and the registry only lists these six.
 pub fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
-    Box::new(F8Codec { model, handler: Handler::of(model) })
+    Box::new(F8Codec {
+        model,
+        handler: Handler::of(model),
+        rx: decode::Reassembler::default(),
+    })
 }
 
 impl Codec for F8Codec {
@@ -158,10 +163,10 @@ impl Codec for F8Codec {
     }
 
     fn feed(&mut self, chunk: &[u8]) -> Vec<Event> {
-        decode::decode(self.model, self.handler, chunk)
+        self.rx.feed(self.model, self.handler, chunk)
     }
 
     fn reset(&mut self) {
-        // No sequence numbers and no reassembly buffer: nothing to drop.
+        self.rx.clear();
     }
 }

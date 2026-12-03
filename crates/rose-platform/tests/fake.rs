@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use rose_platform::{FakeHeadphone, FakeWorld, Platform};
+use rose_platform::{ActiveTransport, ControlTransport, Error, FakeHeadphone, FakeWorld, Platform};
 use rose_proto::{Command, NoiseMode};
 use rose_session::{Mac, Phase, WriteOutcome};
 use tokio::time::timeout;
@@ -27,6 +27,7 @@ async fn a_session_loads_and_confirms_a_write_against_a_simulated_i5() {
     let model = advert.model.expect("identified");
 
     let connected = platform.open(&advert.device, model).await.unwrap();
+    assert_eq!(connected.transport, ActiveTransport::Gatt);
     let (session, _log) = rose_session::start(model, connected.link);
     let mut state = session.state();
     let loaded = timeout(Duration::from_secs(30), state.wait_for(|s| s.phase == Phase::Loaded)).await;
@@ -60,4 +61,47 @@ async fn one_host_holds_the_audio_link_and_both_hear_of_moves() {
     assert!(b.audio_connected(MAC).await.unwrap());
     assert_eq!(a_changes.recv().await.unwrap().mac, MAC);
     assert_eq!(b_changes.recv().await.unwrap().mac, MAC);
+}
+
+#[tokio::test(start_paused = true)]
+async fn auto_falls_back_to_spp_and_explicit_spp_respects_model_support() {
+    const HF_MAC: Mac = Mac([0xD1, 0x02, 0x03, 0x04, 0x14, 0x99]);
+    let i5 = &rose_registry::by_id("EARFREE_I5")[0];
+    let hf = &rose_registry::by_id("HEADFREE")[0];
+    let world = FakeWorld::new();
+    world.add(FakeHeadphone::new(i5, MAC));
+    world.add(FakeHeadphone::new(hf, HF_MAC).without_gatt());
+
+    let platform = Platform::fake(&world);
+    assert!(platform.capabilities().spp);
+
+    // i5 forbids SPP.
+    let i5_dev = rose_platform::DeviceId::from_address(MAC.to_string());
+    assert!(matches!(
+        platform.open_with(&i5_dev, i5, ControlTransport::Spp).await,
+        Err(Error::Transport(_))
+    ));
+
+    // HeadFeel allows SPP; explicit Gatt fails when GATT is unavailable.
+    let hf_dev = rose_platform::DeviceId::from_address(HF_MAC.to_string());
+    assert!(matches!(
+        platform.open_with(&hf_dev, hf, ControlTransport::Gatt).await,
+        Err(Error::ServiceNotFound { .. })
+    ));
+
+    // Auto falls back to SPP and loads a real session.
+    let connected = platform.open_with(&hf_dev, hf, ControlTransport::Auto).await.unwrap();
+    assert_eq!(connected.transport, ActiveTransport::Spp);
+    let (session, _log) = rose_session::start(hf, connected.link);
+    let mut state = session.state();
+    let loaded = timeout(Duration::from_secs(30), state.wait_for(|s| s.phase == Phase::Loaded))
+        .await
+        .is_ok();
+    assert!(loaded, "SPP session finished handshake");
+    connected.handle.disconnect().await;
+
+    // Explicit Spp succeeds directly.
+    let explicit = platform.open_with(&hf_dev, hf, ControlTransport::Spp).await.unwrap();
+    assert_eq!(explicit.transport, ActiveTransport::Spp);
+    explicit.handle.disconnect().await;
 }

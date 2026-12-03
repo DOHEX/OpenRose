@@ -55,6 +55,36 @@ pub fn check(root: &Path) -> Result<()> {
     nsh_test.arg("test").current_dir(&app);
     let steps = [
         cargo(root, &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]),
+        cargo(
+            root,
+            &[
+                "clippy",
+                "-p",
+                "rose-platform",
+                "-p",
+                "openrose-cli",
+                "--target",
+                "aarch64-apple-darwin",
+                "--",
+                "-D",
+                "warnings",
+            ],
+        ),
+        cargo(
+            root,
+            &[
+                "clippy",
+                "-p",
+                "rose-platform",
+                "-p",
+                "openrose-cli",
+                "--target",
+                "x86_64-pc-windows-msvc",
+                "--",
+                "-D",
+                "warnings",
+            ],
+        ),
         cargo(root, &["test", "--workspace"]),
         cargo(&ext, &lint),
         android_lint,

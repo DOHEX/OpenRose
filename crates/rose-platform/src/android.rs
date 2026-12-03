@@ -23,10 +23,13 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use crate::matching::{advert_hex, identify_device, identify_name};
-use crate::{Advert, AudioChange, Capabilities, DeviceId, Error, Result, Source};
+use crate::{
+    ActiveTransport, Advert, AudioChange, Capabilities, ControlTransport, DeviceId, Error, Result,
+    Source,
+};
 
 pub(crate) const CAPABILITIES: Capabilities =
-    Capabilities { control: true, audio_link: true, audio_changes: true };
+    Capabilities { control: true, spp: false, audio_link: true, audio_changes: true };
 
 const BLE_CLASS: &str = "io/github/dohex/openrose/android/RoseBle";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -339,7 +342,15 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseBle_onClosed(
     conns().remove(&token);
 }
 
-pub(crate) async fn connect(address: &str, model: &'static ModelSpec) -> Result<(Link, Handle)> {
+pub(crate) async fn connect(
+    device: &DeviceId,
+    model: &'static ModelSpec,
+    preference: ControlTransport,
+) -> Result<(Link, Handle, ActiveTransport)> {
+    let address = device.control.as_str();
+    if preference == ControlTransport::Spp {
+        return Err(Error::Unsupported);
+    }
     let transport = codec_for(model).transport();
     let mut last = Error::Bluetooth("no connect attempt".into());
     for attempt in 0..CONNECT_ATTEMPTS {
@@ -347,7 +358,7 @@ pub(crate) async fn connect(address: &str, model: &'static ModelSpec) -> Result<
             sleep(Duration::from_millis(600)).await;
         }
         match connect_once(address, &transport).await {
-            Ok(connected) => return Ok(connected),
+            Ok((link, handle)) => return Ok((link, handle, ActiveTransport::Gatt)),
             Err(e) => last = e,
         }
     }

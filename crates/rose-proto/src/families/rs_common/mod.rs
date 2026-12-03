@@ -22,9 +22,9 @@
 //! both a missing terminator and a disagreeing length byte and keeps the raw
 //! frame in every [`Event::Unknown`] / [`Event::Malformed`].
 //!
-//! The family has no sequence numbers, no ACK and no checksum, so the codec is
-//! stateless: nothing is buffered across notifications (RoseLink does not
-//! reassemble either) and [`Codec::reset`] has nothing to clear.
+//! Frames are reassembled across [`Codec::feed`] calls so byte-stream
+//! transports (RFCOMM/SPP) work identically to GATT notifications; [`Codec::reset`]
+//! clears the reassembly buffer.
 //!
 //! Value mapping (app value ↔ wire byte):
 //! * noise mode: ANC 02, normal 04, transparency 06, wind 08 on write; the
@@ -45,7 +45,7 @@ use crate::{
 };
 
 pub fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
-    Box::new(RsCommonCodec { model })
+    Box::new(RsCommonCodec { model, rx: rx::Reassembler::default() })
 }
 
 const START: u8 = 0xFF;
@@ -102,6 +102,7 @@ const EQ_SWAP: [u8; 3] = [1, 0, 2];
 
 struct RsCommonCodec {
     model: &'static ModelSpec,
+    rx: rx::Reassembler,
 }
 
 /// A setter BODY: at most command + slot + value.
@@ -433,8 +434,10 @@ impl Codec for RsCommonCodec {
     }
 
     fn feed(&mut self, chunk: &[u8]) -> Vec<Event> {
-        rx::decode(self.model, chunk)
+        self.rx.feed(self.model, chunk)
     }
 
-    fn reset(&mut self) {}
+    fn reset(&mut self) {
+        self.rx.clear();
+    }
 }

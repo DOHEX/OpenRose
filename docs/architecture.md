@@ -135,14 +135,12 @@ iOS 可以完整控制耳机，也能查看流转状态、远程让其他设备�
 - 前台服务可以在没有任何界面的情况下启动 Rust 核心。主界面和快捷面板是同一进程里各自的 `NshView`，读写的是服务启动的那一份会话，满足"唯一控制连接"。
 - 快捷面板 Activity 自己创建 `NshView`，运行同一个 bundle，用 `host.params` 区分面板模式。
 
-### 4.2 Linux 后端：btleplug 与 bluer
+### 4.2 Linux 后端：btleplug + BlueZ D-Bus（Bearer / ProfileManager1）
 
-- 现在：`rose-platform` 的 Linux 后端用 btleplug 做扫描和 GATT。btleplug 没有封装 `org.bluez.Bearer.LE1`，所以只连 BLE 的调用由 `crates/rose-platform/src/linux/bearer.rs` 用 `dbus` crate 直接发（btleplug 本身已依赖它）。
-- 以后：换成 BlueZ 官方的 Rust 绑定 `bluer`。它支持 RFCOMM，SPP 型号需要；btleplug 只有 BLE。在开始做 SPP 型号时再换，现在只有 BLE 型号，换了没有收益。
-- `bluer` 0.17.4 同样没有封装 `Bearer.LE1`，换过去后只连 BLE 仍要自己发 D-Bus 调用。`bluer` 也基于 `dbus` crate，`bearer.rs` 的做法可以照搬。
-- 不引入 `zbus`，避免同一进程里出现第二套 D-Bus 栈。
+- GATT：`rose-platform` 的 Linux 后端继续用 btleplug 做扫描和 GATT；btleplug 没有封装 `org.bluez.Bearer.LE1` / `Bearer.BREDR1`，相关调用由 `crates/rose-platform/src/linux/bearer.rs` 用 `dbus` crate 直接发（btleplug 本身已依赖它）。
+- SPP / RFCOMM：`crates/rose-platform/src/linux/spp.rs` 直接复用同一个 `dbus` crate，在专用后台线程上按 UUID 懒注册 `org.bluez.ProfileManager1` 客户端 `Profile1`（`Role="client"`、`AutoConnect=false`），通过 `Device1.ConnectProfile(spp_uuid)` 让 BlueZ 完成 SDP 查通道并交出 RFCOMM `OwnedFd`，再用 Tokio `AsyncFd` 异步读写；不引入 `bluer` 或 `zbus`，保留已实机打磨的 BlueZ 5.88 GATT 路径。
+- 音频链路与 SPP 解耦：`audio_connected` 在 `bearer::audio_probe` 里优先查 `MediaControl1.Connected` / `MediaTransport1`，仅在 `Bearer.BREDR1.Connected` 为真且无 A2DP 对象时再查 PipeWire（`pw-dump` 蓝牙音频节点）以区分纯 HFP 与纯 SPP；`watch_classic` 同步监听 `MediaControl1` 与 `ObjectManager` 的 `MediaTransport1` 增删，避免纯 SPP 连接被流转误判为持有音频链路。
 - 各平台用哪个库，在 4.3 的接口定下来之后逐个平台决定；换库只影响该平台的适配器。
-
 ### 4.3 蓝牙后端接口（2026-12-03 已实现，Linux / Android 未实机回归）
 
 原来的 `rose-platform` 是一组自由函数（`scan`、`connect`、`audio_connected`、`connect_audio`、`disconnect_audio`、`pause_playback`、`route_audio_output`），每个平台一个 `imp` 模块。要接入 macOS / Windows / iOS 和 SPP 型号，有四个问题：
@@ -167,7 +165,9 @@ impl DeviceId { pub fn from_address(address) -> Self; }   // control 即经典�
 pub struct Advert { pub device: DeviceId, pub name, pub rssi, pub manufacturer_hex, pub model, pub source }
 
 /// 本后端能做什么；构造后不变。缺的能力对应的方法返回 Error::Unsupported。
-pub struct Capabilities { pub control: bool, pub audio_link: bool, pub audio_changes: bool }
+pub enum ControlTransport { Auto, Gatt, Spp }
+pub enum ActiveTransport { Gatt, Spp }
+pub struct Capabilities { pub control: bool, pub spp: bool, pub audio_link: bool, pub audio_changes: bool }
 
 #[derive(Clone)]
 pub struct Platform(Arc<dyn Backend>); // Backend 是私有 trait，不对外
@@ -180,6 +180,7 @@ impl Platform {
     pub fn capabilities(&self) -> Capabilities;
     pub async fn scan(&self, duration: Duration) -> Result<Vec<Advert>>;
     pub async fn open(&self, device: &DeviceId, model: &'static ModelSpec) -> Result<Connected>;
+    pub async fn open_with(&self, device: &DeviceId, model: &'static ModelSpec, transport: ControlTransport) -> Result<Connected>;
     pub async fn audio_connected(&self, mac: Mac) -> Result<bool>;
     pub async fn connect_audio(&self, mac: Mac) -> Result<()>;
     pub async fn disconnect_audio(&self, mac: Mac) -> Result<()>;
@@ -189,11 +190,10 @@ impl Platform {
     pub fn audio_changes(&self) -> Result<broadcast::Receiver<AudioChange>>;
 }
 
-pub struct Connected { pub device: DeviceId, pub model: &'static ModelSpec, pub link: Link, pub handle: DeviceHandle }
+pub struct Connected { pub device: DeviceId, pub model: &'static ModelSpec, pub transport: ActiveTransport, pub link: Link, pub handle: DeviceHandle }
 ```
 
-和草案的差别：`Capabilities` 只分三项（控制、音频链路、音频链路事件），草案按方法分的七项目前没有调用方需要；`open` 现在只走 GATT，`ControlTransport` 和 SPP 等第一款 SPP 型号时再加；新增 `audio_changes()`（7.4 判断持有用）。
-
+和草案的差别：`Capabilities` 分四项（GATT 控制、SPP 控制、音频链路、音频链路事件）；`open` 默认 `ControlTransport::Auto`（BLE GATT 优先，GATT 失败且型号允许 SPP、后端支持时回退 SPP），`open_with` 允许 CLI / 测试显式指定 `Gatt` 或 `Spp`；新增 `audio_changes()`（7.4 判断持有用）。
 - **一个值，不是自由函数**：`hub.rs`、`cli` 和 `HubAudio`（`rose_handoff::Host` 的适配器）都持有 `Platform`。`Backend` 不公开，接口只有 `Platform` 的方法；适配器只有两种：本机后端和 fake。异步方法经 `Arc<dyn>` 和装箱 future 分发，开销相对蓝牙延迟可以忽略。
 - **不变式**：控制通道只连 BLE（或 SPP），永远不顺带拉起经典音频链路（12.3）；音频链路只动经典链路，不碰控制通道（12.6）；没有能力时方法返回 `Error::Unsupported`，调用方应先查 `capabilities()`。
 - **各平台的怪癖留在适配器里**：BlueZ 的 Bearer、`ServicesResolved` 等待和首帧重绑定，Android 的 status 133 重试，都不出现在接口上。
@@ -212,8 +212,8 @@ pub struct Connected { pub device: DeviceId, pub model: &'static ModelSpec, pub 
 |---|---|---|---|---|
 | Linux | 现为 btleplug + `Bearer.LE1`（4.2） | BlueZ RFCOMM（`bluer` 或 `Profile1`） | `Bearer.BREDR1`；变化来自 `PropertiesChanged`（`Bearer.BREDR1` / `Device1` 的 `Connected`），一个后台线程监听 | MPRIS + PipeWire |
 | Android | `RoseBle`（JNI） | `BluetoothSocket` RFCOMM | Hook（`RoseAudioLink`）；变化来自 A2DP / HEADSET 的 `ACTION_CONNECTION_STATE_CHANGED`，经 `RoseAudioLink.onAudioChanged` 送进 Rust | `AudioManager` |
-| macOS | CoreBluetooth | IOBluetooth RFCOMM | IOBluetooth | 待定 |
-| Windows | WinRT GATT | WinRT `RfcommDeviceService` | [待验证] KS 属性，先只做断开 | 待定 |
+| macOS | CoreBluetooth（`objc2-core-bluetooth`，专用 GCD 队列） | IOBluetooth RFCOMM（`objc2-io-bluetooth`，独立 `CFRunLoop` 线程） | IOBluetooth 连接/断开 + CoreAudio 设备变化（排除纯 SPP） | CoreAudio 默认输出切换；`pause_playback` 保守返回 `Ok(0)` |
+| Windows | WinRT GATT（`windows` 0.62） | WinRT `RfcommDeviceService` + `StreamSocket` | WASAPI 端点 + `DeviceTopology`/`IKsControl`（`KSPROPERTY_ONESHOT_RECONNECT`/`DISCONNECT`，[待验证]）+ `IMMNotificationClient` | WinRT GSMTC 暂停；`IPolicyConfig::SetDefaultEndpoint` 切默认输出 |
 | iOS | CoreBluetooth | 无（经典 SPP 需要 MFi） | 无 | 无 |
 
 #### Fake 后端
@@ -597,7 +597,7 @@ impl Handle {
 1. Linux 上用 NSH mixed 模式加 btleplug 写的 nshm，能读到 i5 电量。
 2. 一个 APK 同时包含 NSH 界面、前台服务和 LSPosed 入口，在 HyperOS 4 上能正常加载。
 3. Windows 托盘和全局快捷键可用。
-4. iOS 能配置 `bluetooth-central` 后台模式，[待验证] `nsh.json` 能否写入 Info.plist 的键。
+4. iOS 能配置 `bluetooth-central` 后台模式（已确认 NSH 0.8.0 `nsh.json` 支持 `ios.infoPlist` / `macos.infoPlist` 及 `infoPlistStrings`，已写入 `app/nsh.json` 并在 macOS `.app` 实测生效）。
 5. 从点击通知到快捷面板内容画出来，冷启动 ≤ 300 ms [目标，按测试机实测]。超标时先试让面板 Activity 持有一个预热好的 `NshView`；仍然不行，就只把面板改用 Kotlin 原生实现。
 
 ## 11. 风险
@@ -882,4 +882,27 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 - **`audio_changes`（Linux）**：桌面 TUI 运行期间外部执行 `Bearer.BREDR1.Connect` → 流转卡片实时从「没有设备在用」更新为「在本机」；外部 `bluetoothctl disconnect` → 卡片实时回到「没有设备在用」。
 - **端到端双向流转复验（桌面 TUI ↔ Xiaomi 14）**：合入上述修复后连续跑 2 轮完整双向流转均达「加载完成」并读出实时电量：第 1 轮手机 → Linux 5.83 s、Linux → 手机 10.41 s；第 2 轮手机 → Linux 9.40 s、Linux → 手机 15.50 s；两轮 Linux 释放后均连续 10 s 无 LE 自动回连，`Trusted=true`、`Paired=true` 保持正常。
 
-还没做：Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。
+**Linux SPP / RFCOMM 与全族流式分帧**（2026-12-03，无 SPP 真机，自动化测试验证）：
+
+- `rose-proto`：`Zt`、`F8`、`RsCommon` 三族 `Codec::feed()` 统一改为带重组缓冲和上限的流式分帧（与 `RsCommonV2` 对齐，保留 i5 10 字节空 `06 02` 应答兼容），覆盖拆包、粘包、坏头重同步与 `reset()`。
+- `rose-platform`：新增 `ControlTransport` / `ActiveTransport` / `Capabilities.spp` / `Platform::open_with`；Linux 新增 `linux/spp.rs`（`ProfileManager1` 懒注册客户端 `Profile1` + `ConnectProfile` + `AsyncFd` 读写 + `DisconnectProfile` 断开），要求设备已在 BlueZ 配对；Linux `audio_connected` / `watch_classic` 细化为优先查 `MediaControl1` / `MediaTransport1` 并在仅 `BREDR1` 在线时用 PipeWire 区分纯 HFP 与纯 SPP；`Fake` 后端同步覆盖 `Auto` 回退与显式 `Spp`。
+- CLI / App：`openrose read/set` 新增 `--transport auto|gatt|spp` 并在输出与 JSON 中报告实际 `transport`；`Snapshot.transport` 与诊断页「连接 → 通道」只读展示当前通道。
+- **尚未实机验证**：手头仅 EarFree i5（`spp_allowed = false`），Linux SPP 尚未经真实支持 SPP 的耳机（如 CERAMICS-MK2 / i7 / HeadFeel / EXPLORER）实机验证。
+
+**macOS / Windows 后端与双 ID 贯通**（2026-12-03，无 macOS / Windows 真机，Linux 跨目标 `clippy -D warnings` 与单元测试验证）：
+
+- `rose-platform`：`imp::connect` 改为接收完整 `&DeviceId`；新增 macOS 后端（`macos.rs` + `macos/{gatt,classic,audio}.rs`，纯 `objc2` 0.6 生态：CoreBluetooth GATT、IOBluetooth 已配对名称/型号唯一映射与 RFCOMM SPP、IOBluetooth + CoreAudio 音频链路与默认输出切换、`pause_playback` 保守返回 `Ok(0)`）与 Windows 后端（`windows.rs` + `windows/{gatt,spp,audio,media}.rs`，纯 `windows` 0.62：WinRT GATT、WinRT RFCOMM SPP、WASAPI + `DeviceTopology`/`IKsControl` 对称重连/断开 + `IMMNotificationClient`、GSMTC 暂停与 `IPolicyConfig` 默认输出切换）。
+- 上游双 ID 贯通：`hub.rs` 保留完整 `DeviceId`；`handoff.rs` 在本地 `handoff.json` 兼容新增 `control_ids`（`Mac → control` 映射，不进组名册）、`release` 按 `audio` MAC 匹配、`follow_audio` 优先用本地映射并在 macOS 缺失时短扫描匹配；`desktop_name()` 补齐 POSIX `gethostname`；`cli` 支持按 `control` 或 `audio` 地址寻址并在扫描 JSON 输出 `audio_address`。
+- `xtask check`：纳入 `rose-platform` 与 `openrose-cli` 在 `aarch64-apple-darwin` 和 `x86_64-pc-windows-msvc` 上的跨目标 `clippy -D warnings`。
+- **macOS 真机验证与修复**（2026-12-03，Intel MacBook Pro i7-4770HQ / Broadcom `BCM_20703A1` / macOS 15.8.1 `x86_64` / SDK 15.5，ROSE EarFree i5 FW 125，Classic MAC `D1:02:03:04:14:87`，CoreBluetooth UUID `9F4D1D71-8CCD-23B4-8215-811F0C05DA4F`）：
+  - 编测：`cargo test -p rose-platform -p openrose-cli`（20 单元 + 3 集成）、`app/ext/openrose` `cargo test`（19/19）与 `nsh check`（`nsh 0.8.0`）在 macOS `x86_64` 全部通过。
+  - CoreBluetooth TCC：SSH 下未授蓝牙权限时 `openrose scan` 不会因缺 `Info.plist` 描述而 `SIGABRT`，干净返回 `CBManagerState::Unauthorized`；在「隐私与安全性 → 蓝牙」放行 `/usr/libexec/sshd-keygen-wrapper` 后可正常扫描与连接。
+  - BLE 扫描与双 ID 映射：`openrose scan --json` 在广播 `name: null` 下通过 `manufacturer_hex`（`525300010001000b015100d10203041487`）识别 `EARFREE_I5`，并正确关联 IOBluetooth 已配对 `audio_address: D1:02:03:04:14:87`。
+  - GATT 读写与回读：`openrose read` 按 `auto`、Classic MAC 与 CoreBluetooth UUID 三种寻址均达 `Loaded`（`pending: []`、`undecoded: []`）；`set noise transparency` 返回 `confirmed`，独立 `read` 回读为 `Transparency`，再 `set noise anc` 恢复 `confirmed`；`--transport spp` 对 `EARFREE_I5` 按能力拒绝。
+  - 音频链路、CoreAudio 路由与 `audio_changes()`：`audio release`（4.39 s，`paused: 0`）与 `audio connect`（1.91–3.77 s，`routed: true`，CoreAudio 默认输出切换至 `ROSE EARFREE i5`）实测通过。
+  - 实机暴露并修复 2 处 macOS 缺陷：（1）`macos/audio.rs` 未将 `kAudioHardwarePropertyRunLoop` 设为 `NULL`，在 Tokio 进程中 CoreAudio HAL 绑定到未泵送的主线程 `CFRunLoop`，导致订阅 `audio_changes()` 后进程内设备缓存冻结、`AudioObjectAddPropertyListenerBlock` 静默且 `disconnect_audio` 10 s 超时——补齐 `ensure_hal_runloop()` 后复验，断连/重连均触发 `AudioChange` 且 `disconnect_audio` / `connect_audio` / `route_audio_output` 全通；（2）`macos/classic.rs` `ConnectObserver::on_device_connected` 立即丢弃了 `registerForDisconnectNotification_selector` 返回的 `IOBluetoothUserNotification`——改为保留在 `disconnect_notes` 直到断开回调移除。
+  - `.app` 打包、GUI 控制与跨设备流转：`app/nsh.json` 补齐 `macos`/`ios` `infoPlist`（`NSBluetoothAlwaysUsageDescription` 与 iOS `UIBackgroundModes: ["bluetooth-central"]`）及 `zh-Hans` `infoPlistStrings`。在 macOS `x86_64` 上 `nsh package --target macos` 打出 ad-hoc 签名的 `.nsh/out/OpenRose.app`，`Info.plist` 与 `zh-Hans.lproj/InfoPlist.strings` 均正确写入；桌面拉起 `OpenRose.app` 无崩溃，`tccd` 正常弹出 `kTCCServiceBluetoothAlways` 授权框并在允许后写入授权；GUI 内成功连接 `EarFeel-i5`（`HFP AVRCP A2DP BLE ACL` 同时在线），`handoff.json` 正确记录组内通用 Classic MAC `D1:02:03:04:14:87` 与本机私有 `control_ids` 映射 `9F4D1D71-8CCD-23B4-8215-811F0C05DA4F`；与 `Xiaomi 14` / `cachyos-x8664` 三端入组同步（Linux 旧 v2 `handoff.json` 无缝兼容且未混入 macOS UUID）并实测流转通过，释放后 MacBook 蓝牙干净断开。
+  - 老机射频备注：该 Intel MacBook Pro 的 `BCM_20703A1` 在 `-83 ~ -86 dBm` 弱信号下会出现 Classic 约 13 s HCI `0x08`（`reason 328`）掉线重连与 LE 95–108 ms HCI `0x3E`（`reason 762`）建链失败；靠近机身提高信号后恢复正常。
+- **[待验证]（仍需真机）**：macOS SPP 真机（需支持 SPP 的型号）；Windows WinRT GATT/SPP 实机读写、`KSPROPERTY_ONESHOT_RECONNECT` / `KSPROPERTY_ONESHOT_DISCONNECT` 蓝牙驱动兼容性、GSMTC 暂停与 `IPolicyConfig` 默认输出切换。
+
+还没做：Linux/Windows/macOS 全局快捷键；macOS 多同型号耳机手动关联弹窗 UI；Android 融合设备中心流转入口；Linux SPP 真机验证；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。

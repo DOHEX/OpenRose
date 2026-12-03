@@ -6,10 +6,12 @@ use rose_proto::ModelSpec;
 use rose_session::Link;
 use tokio::sync::broadcast;
 
-use crate::{Advert, AudioChange, Capabilities, Error, Result};
+use crate::{
+    ActiveTransport, Advert, AudioChange, Capabilities, ControlTransport, DeviceId, Error, Result,
+};
 
 pub(crate) const CAPABILITIES: Capabilities =
-    Capabilities { control: false, audio_link: false, audio_changes: false };
+    Capabilities { control: false, spp: false, audio_link: false, audio_changes: false };
 
 pub(crate) struct Handle;
 
@@ -21,7 +23,11 @@ pub(crate) async fn scan(_duration: Duration) -> Result<Vec<Advert>> {
     Err(Error::Unsupported)
 }
 
-pub(crate) async fn connect(_address: &str, _model: &'static ModelSpec) -> Result<(Link, Handle)> {
+pub(crate) async fn connect(
+    _device: &DeviceId,
+    _model: &'static ModelSpec,
+    _transport: ControlTransport,
+) -> Result<(Link, Handle, ActiveTransport)> {
     Err(Error::Unsupported)
 }
 

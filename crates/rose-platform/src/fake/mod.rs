@@ -14,8 +14,8 @@ use rose_session::{FrameWriter, Link, Mac, TransportError, WriteFuture};
 use tokio::sync::{broadcast, mpsc};
 
 use crate::{
-    Advert, AudioChange, Backend, BoxFuture, Capabilities, Close, DeviceHandle, DeviceId, Error,
-    Result, Source,
+    ActiveTransport, Advert, AudioChange, Backend, BoxFuture, Capabilities, Close,
+    ControlTransport, DeviceHandle, DeviceId, Error, Result, Source,
 };
 use headphone::SimHeadphone;
 
@@ -25,11 +25,19 @@ pub struct FakeHeadphone {
     pub mac: Mac,
     pub model: &'static ModelSpec,
     pub name: String,
+    /// Whether BLE GATT is reachable on this simulated headphone (default `true`).
+    pub gatt_available: bool,
 }
 
 impl FakeHeadphone {
     pub fn new(model: &'static ModelSpec, mac: Mac) -> Self {
-        Self { mac, model, name: format!("ROSE {}", model.display_name) }
+        Self { mac, model, name: format!("ROSE {}", model.display_name), gatt_available: true }
+    }
+
+    /// Makes BLE GATT fail with [`Error::ServiceNotFound`], exercising SPP fallback.
+    pub fn without_gatt(mut self) -> Self {
+        self.gatt_available = false;
+        self
     }
 }
 
@@ -109,7 +117,8 @@ impl FakeHost {
     }
 }
 
-const CAPABILITIES: Capabilities = Capabilities { control: true, audio_link: true, audio_changes: true };
+const CAPABILITIES: Capabilities =
+    Capabilities { control: true, spp: true, audio_link: true, audio_changes: true };
 
 impl Backend for FakeHost {
     fn capabilities(&self) -> Capabilities {
@@ -141,7 +150,8 @@ impl Backend for FakeHost {
         &'a self,
         device: &'a DeviceId,
         model: &'static ModelSpec,
-    ) -> BoxFuture<'a, Result<(Link, DeviceHandle)>> {
+        transport: ControlTransport,
+    ) -> BoxFuture<'a, Result<(Link, DeviceHandle, ActiveTransport)>> {
         Box::pin(async move {
             let mac: Option<Mac> = device.control.parse().ok();
             let world = self.world.lock();
@@ -154,6 +164,39 @@ impl Backend for FakeHost {
                     device.control, placed.spec.model.display_name, model.display_name
                 )));
             }
+            let codec_transport = rose_proto::codec_for(model).transport();
+            let active = match transport {
+                ControlTransport::Gatt => {
+                    if !placed.spec.gatt_available {
+                        return Err(Error::ServiceNotFound {
+                            service: codec_transport.service,
+                            found: Vec::new(),
+                        });
+                    }
+                    ActiveTransport::Gatt
+                }
+                ControlTransport::Spp => {
+                    if codec_transport.spp_uuid.is_none() {
+                        return Err(Error::Transport(format!(
+                            "{} does not allow SPP",
+                            model.display_name
+                        )));
+                    }
+                    ActiveTransport::Spp
+                }
+                ControlTransport::Auto => {
+                    if placed.spec.gatt_available {
+                        ActiveTransport::Gatt
+                    } else if codec_transport.spp_uuid.is_some() {
+                        ActiveTransport::Spp
+                    } else {
+                        return Err(Error::ServiceNotFound {
+                            service: codec_transport.service,
+                            found: Vec::new(),
+                        });
+                    }
+                }
+            };
             let sim = placed.sim.clone().ok_or_else(|| {
                 Error::Transport(format!("the fake backend does not speak {:?} yet", model.family))
             })?;
@@ -161,7 +204,7 @@ impl Backend for FakeHost {
             let tx = Arc::new(Mutex::new(Some(tx)));
             let writer = SimWriter { sim, tx: tx.clone() };
             let link = Link { writer: Box::new(writer), notifications };
-            Ok((link, DeviceHandle(Box::new(SimClose(tx)))))
+            Ok((link, DeviceHandle(Box::new(SimClose(tx))), active))
         })
     }
 

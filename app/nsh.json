@@ -57,6 +57,29 @@
       "version": "^0.15.0"
     }
   },
+  "macos": {
+    "infoPlist": {
+      "NSBluetoothAlwaysUsageDescription": "OpenRose uses Bluetooth to scan, connect, and control ROSE headphones."
+    },
+    "infoPlistStrings": {
+      "zh-Hans": {
+        "NSBluetoothAlwaysUsageDescription": "OpenRose 需要蓝牙权限以扫描、连接并控制 ROSE 耳机。"
+      }
+    }
+  },
+  "ios": {
+    "infoPlist": {
+      "NSBluetoothAlwaysUsageDescription": "OpenRose uses Bluetooth to scan, connect, and control ROSE headphones.",
+      "UIBackgroundModes": [
+        "bluetooth-central"
+      ]
+    },
+    "infoPlistStrings": {
+      "zh-Hans": {
+        "NSBluetoothAlwaysUsageDescription": "OpenRose 需要蓝牙权限以扫描、连接并控制 ROSE 耳机。"
+      }
+    }
+  },
   "android": {
     "targetSdk": 37,
     "libraries": [
