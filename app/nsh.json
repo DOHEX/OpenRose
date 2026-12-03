@@ -46,7 +46,12 @@
     },
     "host": [
       "panel.*"
-    ]
+    ],
+    "openUrl": {
+      "schemes": [
+        "https"
+      ]
+    }
   },
   "dependencies": {
     "openrose": {

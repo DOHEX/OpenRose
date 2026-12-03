@@ -16,7 +16,7 @@ export type DeviceRoute =
   | { id: "find" };
 
 export type DiagnosticsRoute = { id: "root" };
-export type SettingsRoute = { id: "root" } | { id: "pair" };
+export type SettingsRoute = { id: "root" } | { id: "pair" } | { id: "about" };
 /** The sidebar column's one page, beside the active tab's stack at regular widths. */
 export type SidebarRoute = { id: "root" };
 

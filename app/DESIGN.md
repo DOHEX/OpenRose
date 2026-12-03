@@ -19,7 +19,7 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
 - **Navigation and object:** three top-level tabs (`设备`, `诊断`, `设置`), each backed by its own flat `NavStack` (desktop shows a left sidebar at `horizontalSizeClass() === "regular"`, compact widths show a bottom bar, hidden when a tab pushes a subpage):
   - **设备:** root switches between the scan list (when disconnected) and the connected device home (a `ModelView` from the registry: battery, noise control, EQ, connection & audio, and a `更多设置` card). From device home, the header offers `切换设备` (pushes the scan list) and `⋯` (`重新读取` / `断开连接`), and `更多设置` rows push capability-gated subpages (`触控与手势`, `声音与提示音`, `佩戴与麦克风`, `查找设备`).
   - **诊断:** verification levels and raw TX/RX log while a device session is active, or an empty state leading back to `设备`.
-  - **设置:** app-wide preferences — language, connection notification / super island / background running (`NotifyControl`), and about.
+  - **设置:** app-wide preferences — language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
   - On Android also the 快捷面板, a `Sheet` the connection notification opens (`host.params.panel`: its own activity, the same session, no navigation chrome).
 - **Everything is driven by the model**, never by a model id: a control exists when `ModelView.capabilities` has it,
   its options are `ModelView`'s lists. The audio-mode / multipoint coupling notice follows
@@ -159,6 +159,15 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 | Code rejected before sending (not a pairing code) | The field shakes once (`Input` `reject`) and edges in the danger tone | No shake, edge only |
 | Pairing result (paired / failed) | An `Alert` rises 4pt and fades in (`motion.enter.rise`) | Instant |
 | Paired from the other side while the code shows | The code card's content swaps to the paired state, rising in (`motion.enter.rise`) | Instant |
+
+### About: 关于 page
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| `关于` row in settings pressed / hovered | `Pressable` wash (`instant`), then the `NavStack` push | Wash instant |
+| Page opens / pops back | Platform-native `NavStack` transition | Platform default |
+| Project or credit link row hovered / pressed | `Link` hover wash and press dim, `fast` | Instant |
+| Link fails to open | `Alert` rises 4pt and fades in (`motion.enter.rise`, `fast`, ease-out) | Instant |
 
 ### Sandbox palette
 

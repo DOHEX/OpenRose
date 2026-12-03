@@ -24,6 +24,7 @@ import {
   tabs,
   type Tab,
 } from "../nav";
+import { AboutPage } from "../pages/About";
 import { AppSettings } from "../pages/AppSettings";
 import { DeviceHeaderActions, DeviceHome } from "../pages/DeviceHome";
 import { DeviceListView } from "../pages/DeviceList";
@@ -315,6 +316,12 @@ function SettingsStack() {
             return (
               <Screen onBack={() => settingsStack.pop()} hidesBottomBarWhenPushed title={t("handoff.pairTitle")}>
                 <HandoffPairPage />
+              </Screen>
+            );
+          case "about":
+            return (
+              <Screen onBack={() => settingsStack.pop()} hidesBottomBarWhenPushed title={t("about.title")}>
+                <AboutPage />
               </Screen>
             );
         }

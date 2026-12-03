@@ -99,6 +99,39 @@ _version: 2
 "about.description":
   zh-CN: "ROSE / ROSESELSA 耳机开源配套应用"
   en: "Open-source companion app for ROSE / ROSESELSA headphones"
+"about.license":
+  zh-CN: "开源协议"
+  en: "License"
+"about.repo":
+  zh-CN: "GitHub 仓库"
+  en: "GitHub repository"
+"about.issues":
+  zh-CN: "问题反馈"
+  en: "Report an issue"
+"about.creditsTitle":
+  zh-CN: "致谢"
+  en: "Acknowledgements"
+"about.credit.oppopods":
+  zh-CN: "HyperOS 耳机系统级集成参考"
+  en: "Reference for HyperOS headset integration"
+"about.credit.nsh":
+  zh-CN: "跨平台原生 UI 框架"
+  en: "Cross-platform native UI framework"
+"about.credit.shadcnNsh":
+  zh-CN: "UI 组件库与主题"
+  en: "UI components and theme"
+"about.credit.iroh":
+  zh-CN: "跨设备流转点对点通信"
+  en: "Peer-to-peer transport for Handoff"
+"about.credit.libxposed":
+  zh-CN: "Android / HyperOS 模块接口"
+  en: "Android & HyperOS Xposed API"
+"about.credit.lucide":
+  zh-CN: "应用图标集"
+  en: "Icon set"
+"about.openFailed":
+  zh-CN: "无法打开链接"
+  en: "Couldn't open link"
 "panel.title":
   zh-CN: "快捷面板"
   en: "Quick panel"

@@ -3,18 +3,17 @@ import { t } from "nsh/i18n";
 import {
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
+  Pressable,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
 } from "shadcn-nsh";
 import { HandoffControl } from "../components/HandoffControl";
 import { NotifyControl } from "../components/NotifyControl";
 import { chooseLanguage, languages } from "../i18n";
+import { pushSettings } from "../nav";
 import { AppIcon, Page } from "../ui";
 
 /** App-wide settings: language, Android notification/background controls, and about info. */
@@ -55,24 +54,21 @@ export function AppSettings() {
       <NotifyControl />
       <HandoffControl />
       <Card testID="about">
-        <CardHeader>
-          <CardTitle>{t("about.title")}</CardTitle>
-        </CardHeader>
-        <CardContent class="gap-3">
-          <View class="flex-row items-center gap-3">
-            <View class="size-6 items-center justify-center">
-              <AppIcon name="headphones" size="md" tone="primary" />
+        <CardContent>
+          <Pressable
+            testID="settings-about"
+            class="-mx-2 rounded-(--radius) px-2 py-1.5"
+            onPress={() => pushSettings({ id: "about" })}
+          >
+            <View class="flex-row items-center gap-3">
+              <View class="size-6 items-center justify-center">
+                <AppIcon name="info" size="md" tone="muted" />
+              </View>
+              <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{t("about.title")}</Text>
+              <Text class="text-sm tabular-nums text-muted-foreground">{appInfo().version ?? "—"}</Text>
+              <AppIcon name="chevron-right" size="sm" tone="muted" />
             </View>
-            <View class="min-w-0 flex-1 gap-0.5">
-              <Text class="text-sm font-medium text-foreground">{t("app.name")}</Text>
-              <Text class="text-xs text-muted-foreground">{t("about.description")}</Text>
-            </View>
-          </View>
-          <Separator />
-          <View class="flex-row items-center justify-between gap-3">
-            <Text class="text-sm text-foreground">{t("about.version")}</Text>
-            <Text class="text-sm tabular-nums text-muted-foreground">{appInfo().version ?? "—"}</Text>
-          </View>
+          </Pressable>
         </CardContent>
       </Card>
     </Page>

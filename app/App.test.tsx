@@ -917,3 +917,47 @@ test("on Android the add device page scans a QR code and pairs automatically", a
   expect(world.calls.handoffScanQr).toBe(1);
   expect(world.calls.handoffPair).toEqual(["openrose-pair:scanned-ticket"]);
 });
+
+test("settings opens the about page with project links, credits, and open-link error handling", async () => {
+  const { app } = await start();
+  await app.waitFor("id:list");
+  await app.press("id:nav-settings");
+  await app.waitFor("id:settings-about");
+  await app.press("id:settings-about");
+  await app.waitFor("id:about-page");
+
+  expect(app.shows("id:about-project")).toBe(true);
+  expect(app.shows("text:GPL-3.0-or-later")).toBe(true);
+  expect(app.shows("id:about-credits")).toBe(true);
+  expect(app.shows("text:OppoPods")).toBe(true);
+  expect(app.shows("text:NSH")).toBe(true);
+  expect(app.shows("text:shadcn-nsh")).toBe(true);
+  expect(app.shows("text:iroh")).toBe(true);
+  expect(app.shows("text:libxposed")).toBe(true);
+  expect(app.shows("text:Lucide")).toBe(true);
+
+  await app.press("id:about-link-repo");
+  await app.press("id:about-link-issues");
+  await app.press("id:about-credit-oppopods");
+  await app.press("id:about-credit-nsh");
+  await app.press("id:about-credit-shadcn-nsh");
+  await app.press("id:about-credit-iroh");
+  await app.press("id:about-credit-libxposed");
+  await app.press("id:about-credit-lucide");
+  expect(app.openedUrls()).toEqual([
+    "https://github.com/DOHEX/OpenRose",
+    "https://github.com/DOHEX/OpenRose/issues",
+    "https://github.com/1812z/OppoPods",
+    "https://github.com/longbridge/nsh",
+    "https://github.com/aningdev/shadcn-nsh",
+    "https://github.com/n0-computer/iroh",
+    "https://github.com/libxposed/api",
+    "https://lucide.dev",
+  ]);
+  expect(app.shows("id:about-open-error")).toBe(false);
+
+  await app.failOpenUrls("https://lucide.dev");
+  await app.press("id:about-credit-lucide");
+  await app.waitFor("id:about-open-error");
+  expect(app.shows("text:无法打开链接")).toBe(true);
+});
