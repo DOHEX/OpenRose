@@ -3,11 +3,16 @@
 //! ```text
 //! cargo run -p xtask -- gen-registry   [--source <rose_reverse>]
 //! cargo run -p xtask -- gen-validation [--source <rose_reverse>]
+//! cargo run -p xtask -- android        [<nsh package flags>]
+//! cargo run -p xtask -- check
 //! ```
 //!
 //! `gen-registry` rewrites `crates/rose-registry/src/generated.rs` from the
 //! research repository. `gen-validation` creates / extends
 //! `fixtures/validation.toml` and never lowers a verification level.
+//! `android` builds `rose-host` with Gradle, then the APK with `nsh package`.
+//! `check` runs clippy and the tests of the workspace, `app/ext/openrose`
+//! (also clippy for `aarch64-linux-android`) and the TSX app.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -24,7 +29,11 @@ macro_rules! bail {
     ($($t:tt)*) => { return Err(format!($($t)*).into()) };
 }
 
-const USAGE: &str = "usage: cargo run -p xtask -- <gen-registry|gen-validation> [--source <rose_reverse path>]";
+mod tasks;
+
+const USAGE: &str = "usage: cargo run -p xtask -- <gen-registry|gen-validation> [--source <rose_reverse path>]
+       cargo run -p xtask -- android [<nsh package flags>]
+       cargo run -p xtask -- check";
 const DEFAULT_SOURCE: &str = "/home/dohex/Projects/rose_reverse";
 
 /// Inputs, relative to the research repository root.
@@ -135,6 +144,17 @@ fn main() -> ExitCode {
 fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let command = args.next().ok_or(USAGE)?;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask sits in the repository");
+    match command.as_str() {
+        "android" => return tasks::android(root, args.collect()),
+        "check" => {
+            if let Some(arg) = args.next() {
+                bail!("unknown argument `{arg}`\n{USAGE}");
+            }
+            return tasks::check(root);
+        }
+        _ => {}
+    }
     let mut source = PathBuf::from(DEFAULT_SOURCE);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -142,7 +162,6 @@ fn run() -> Result<()> {
             _ => bail!("unknown argument `{arg}`\n{USAGE}"),
         }
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     match command.as_str() {
         "gen-registry" => {
             let src = Source::load(&source)?;

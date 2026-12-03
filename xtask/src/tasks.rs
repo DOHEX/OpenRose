@@ -1,0 +1,118 @@
+//! The build steps NSH leaves to the repository: the Android package, whose
+//! Java component library Gradle builds first, and the checks of every part.
+
+use std::env;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::Result;
+
+/// Builds `rose-host` with Gradle, then packages the APK that takes its AARs
+/// (`app/nsh.json` `android.libraries`). `nsh_args` go to `nsh package`
+/// (`--abi arm64-v8a`, `--run`, `--keystore …`).
+pub fn android(root: &Path, nsh_args: Vec<String>) -> Result<()> {
+    let sdk = android_sdk()?;
+    let mut gradle = Command::new(root.join("android/gradlew"));
+    gradle.arg(":rose-host:assembleRelease").current_dir(root.join("android"));
+    let mut package = Command::new("nsh");
+    package.args(["package", "--target", "android"]).args(&nsh_args).current_dir(root.join("app"));
+    for mut step in [gradle, package] {
+        run(step.env("ANDROID_HOME", &sdk))?;
+    }
+    Ok(())
+}
+
+/// Lints and tests the workspace, the app's nshm on the host and on Android,
+/// and the TSX app. Stops at the first failure.
+pub fn check(root: &Path) -> Result<()> {
+    let ext = root.join("app/ext/openrose");
+    let app = root.join("app");
+    let cargo = |dir: &Path, args: &[&str]| {
+        let mut c = Command::new("cargo");
+        c.args(args).current_dir(dir);
+        c
+    };
+    let lint = ["clippy", "--all-targets", "--", "-D", "warnings"];
+    let mut android_lint = cargo(&ext, &["clippy", "--target", "aarch64-linux-android", "--", "-D", "warnings"]);
+    // `ring` compiles C for the target, with the NDK's clang.
+    if env::var_os("CC_aarch64_linux_android").is_none() {
+        let bin = ndk_bin(&android_sdk()?)?;
+        android_lint
+            .env("CC_aarch64_linux_android", bin.join("aarch64-linux-android24-clang"))
+            .env("AR_aarch64_linux_android", bin.join("llvm-ar"));
+    }
+    let mut nsh_check = Command::new("nsh");
+    nsh_check.arg("check").current_dir(&app);
+    let mut nsh_test = Command::new("nsh");
+    nsh_test.arg("test").current_dir(&app);
+    let steps = [
+        cargo(root, &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]),
+        cargo(root, &["test", "--workspace"]),
+        cargo(&ext, &lint),
+        android_lint,
+        cargo(&ext, &["test"]),
+        nsh_check,
+        nsh_test,
+    ];
+    for mut step in steps {
+        run(&mut step)?;
+    }
+    println!("xtask: every check passed");
+    Ok(())
+}
+
+fn run(command: &mut Command) -> Result<()> {
+    let line = format!(
+        "{} {} (in {})",
+        command.get_program().to_string_lossy(),
+        command.get_args().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" "),
+        command.get_current_dir().map_or_else(|| ".".into(), |d| d.display().to_string()),
+    );
+    println!("xtask: {line}");
+    let status = command.status().map_err(|e| format!("{line}: {e}"))?;
+    if !status.success() {
+        bail!("{line}: {status}");
+    }
+    Ok(())
+}
+
+/// `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or where Android Studio installs the SDK.
+fn android_sdk() -> Result<PathBuf> {
+    if let Some(sdk) = env::var_os("ANDROID_HOME").or_else(|| env::var_os("ANDROID_SDK_ROOT")) {
+        return Ok(sdk.into());
+    }
+    let home = PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?);
+    let sdk = match env::consts::OS {
+        "macos" => home.join("Library/Android/sdk"),
+        _ => home.join("Android/Sdk"),
+    };
+    if !sdk.is_dir() {
+        bail!("no Android SDK: set ANDROID_HOME (looked in {})", sdk.display());
+    }
+    Ok(sdk)
+}
+
+/// The LLVM tools of `ANDROID_NDK_HOME`, or of the newest NDK in the SDK.
+fn ndk_bin(sdk: &Path) -> Result<PathBuf> {
+    let ndk = match env::var_os("ANDROID_NDK_HOME") {
+        Some(ndk) => PathBuf::from(ndk),
+        None => {
+            let dir = sdk.join("ndk");
+            let version = |p: &PathBuf| -> Vec<u64> {
+                let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                name.split('.').map(|n| n.parse().unwrap_or(0)).collect()
+            };
+            std::fs::read_dir(&dir)
+                .map_err(|e| format!("no NDK in {}: {e}", dir.display()))?
+                .filter_map(|e| Some(e.ok()?.path()))
+                .max_by_key(version)
+                .ok_or_else(|| format!("no NDK in {}", dir.display()))?
+        }
+    };
+    let host = match env::consts::OS {
+        "linux" => "linux-x86_64",
+        "macos" => "darwin-x86_64",
+        os => bail!("no NDK host tools known for {os}"),
+    };
+    Ok(ndk.join("toolchains/llvm/prebuilt").join(host).join("bin"))
+}
