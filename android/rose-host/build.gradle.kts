@@ -35,7 +35,7 @@ dependencies {
     implementation("io.github.libxposed:interface:102.0.0")
 }
 
-val xposedInterface: Configuration by configurations.creating {
+val xposedInterface = configurations.create("xposedInterface") {
     isCanBeConsumed = false
     isTransitive = false
     attributes {
@@ -48,7 +48,7 @@ dependencies {
     xposedInterface("io.github.libxposed:interface:102.0.0")
 }
 
-val copyXposedInterface by tasks.registering(Copy::class) {
+val copyXposedInterface = tasks.register<Copy>("copyXposedInterface") {
     from(xposedInterface)
     into(layout.buildDirectory.dir("outputs/aar"))
     rename { "libxposed-interface.aar" }
