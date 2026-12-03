@@ -37,13 +37,6 @@ impl Bearer {
             Self::BrEdr => "org.bluez.Bearer.BREDR1",
         }
     }
-
-    fn other(self) -> Self {
-        match self {
-            Self::Le => Self::BrEdr,
-            Self::BrEdr => Self::Le,
-        }
-    }
 }
 
 /// Outcome of a bearer call.
@@ -134,7 +127,7 @@ fn system() -> Result<Connection, String> {
 /// and skip restoring `true`.
 static TRUST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn call(bearer: Bearer, address: &str, method: &'static str) -> Result<Outcome, String> {
+fn connect_inner(bearer: Bearer, address: &str) -> Result<Outcome, String> {
     let conn = system()?;
     let (path, has) = device_path(&conn, address, bearer)?;
     if !has {
@@ -142,25 +135,30 @@ fn call(bearer: Bearer, address: &str, method: &'static str) -> Result<Outcome, 
     }
     let iface = bearer.interface();
     let proxy = conn.with_proxy(BLUEZ, path, CALL_TIMEOUT);
-    match proxy.method_call::<(), _, _, _>(iface, method, ()) {
+    match proxy.method_call::<(), _, _, _>(iface, "Connect", ()) {
         Ok(()) => Ok(Outcome::Done(())),
-        // Connect on a link that is up, Disconnect on one that is down.
+        Err(e) if e.name() == Some("org.bluez.Error.AlreadyConnected") => Ok(Outcome::Done(())),
+        // BlueZ 5.88 leaks `bearer->connect` when `Device1.Disconnect` cancels
+        // an in-flight `Bearer.LE1.Connect` (`src/device.c:2082-2101`), causing
+        // later `Bearer.LE1.Connect` calls to fail with `InProgress` forever.
+        // When BR/EDR is already connected, `Device1.Connect` routes to LE
+        // without checking `bearer->connect` (`src/device.c:2901-2909`), and a
+        // successful LE connection clears `bearer->connect` in `btd_bearer_connected`.
         Err(e)
-            if matches!(
-                e.name(),
-                Some("org.bluez.Error.AlreadyConnected" | "org.bluez.Error.NotConnected")
-            ) =>
+            if matches!(bearer, Bearer::Le)
+                && e.name() == Some("org.bluez.Error.InProgress")
+                && proxy.get::<bool>(Bearer::BrEdr.interface(), "Connected").unwrap_or(false) =>
         {
-            Ok(Outcome::Done(()))
+            match proxy.method_call::<(), _, _, _>(DEVICE, "Connect", ()) {
+                Ok(()) => Ok(Outcome::Done(())),
+                Err(e2) if e2.name() == Some("org.bluez.Error.AlreadyConnected") => {
+                    Ok(Outcome::Done(()))
+                }
+                Err(e2) => Err(format!("{iface}.Connect: {}", e2.message().unwrap_or("failed"))),
+            }
         }
-        Err(e) => Err(format!("{iface}.{method}: {}", e.message().unwrap_or("failed"))),
+        Err(e) => Err(format!("{iface}.Connect: {}", e.message().unwrap_or("failed"))),
     }
-}
-
-fn bearer_connected(conn: &Connection, path: &Path<'_>, bearer: Bearer) -> bool {
-    conn.with_proxy(BLUEZ, path.clone(), CALL_TIMEOUT)
-        .get::<bool>(bearer.interface(), "Connected")
-        .unwrap_or(false)
 }
 
 fn any_connected(conn: &Connection, path: &Path<'_>) -> bool {
@@ -169,8 +167,19 @@ fn any_connected(conn: &Connection, path: &Path<'_>) -> bool {
         .unwrap_or(false)
 }
 
-/// Calls `Device1.Disconnect` while `Device1.Trusted` is temporarily `false`,
-/// then restores `Trusted`.
+/// Delay after a bearer disconnect before temporarily untrusting the device.
+///
+/// `Bearer.LE1.Disconnect` replies on `MGMT_EV_DEVICE_DISCONNECTED`, while the
+/// kernel's `MGMT_EV_CMD_COMPLETE(MGMT_OP_DISCONNECT)` arrives ~15 ms later and
+/// runs `disconnect_complete` -> `dev_disconnected` -> `device_bonding_complete`
+/// a second time (`src/adapter.c:9125`, `src/device.c:7556`). If `Trusted` is
+/// `false` when that trailing event runs on an unpaired LE bearer, BlueZ marks
+/// the paired device `temporary = true` and deletes its pairing. Waiting 250 ms
+/// lets the trailing event finish while `Trusted` is still `true`, well before
+/// kernel LE passive scanning auto-reconnects (~1.5–2 s).
+const AUTO_CONNECT_SETTLE: Duration = Duration::from_millis(250);
+
+/// Clears BlueZ's kernel LE auto-connect entry after all bearers are down.
 ///
 /// BlueZ 5.88+ defaults dual-mode devices to `PreferredBearer=last-used`:
 /// connecting LE after Classic marks LE as last-used and adds the device to
@@ -178,10 +187,15 @@ fn any_connected(conn: &Connection, path: &Path<'_>) -> bool {
 /// `Bearer.LE1.Disconnect` does not clear that flag in 5.88, and BlueZ's
 /// `device_pause_auto_connect` skips `Trusted` devices; only
 /// `Device1.Disconnect` while untrusted calls `device_set_auto_connect(FALSE)`
-/// (`MGMT_OP_REMOVE_DEVICE`). When neither bearer is connected, it still clears
-/// auto-connect and replies immediately.
-fn device_disconnect_no_auto_connect(conn: &Connection, path: &Path<'_>) -> Result<(), String> {
+/// (`MGMT_OP_REMOVE_DEVICE`). Calling `Device1.Disconnect` once both bearers
+/// are down and the trailing `disconnect_complete` event has settled clears
+/// `auto_connect` without triggering `dev_disconnected` and replies immediately.
+fn clear_auto_connect(conn: &Connection, path: &Path<'_>) {
+    std::thread::sleep(AUTO_CONNECT_SETTLE);
     let _guard = TRUST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if any_connected(conn, path) {
+        return;
+    }
     let proxy = conn.with_proxy(BLUEZ, path.clone(), CALL_TIMEOUT);
     let was_trusted = proxy.get::<bool>(DEVICE, "Trusted").unwrap_or(false);
 
@@ -203,13 +217,8 @@ fn device_disconnect_no_auto_connect(conn: &Connection, path: &Path<'_>) -> Resu
         restore.restore = true;
     }
 
-    let res = match proxy.method_call::<(), _, _, _>(DEVICE, "Disconnect", ()) {
-        Ok(()) => Ok(()),
-        Err(e) if e.name() == Some("org.bluez.Error.NotConnected") => Ok(()),
-        Err(e) => Err(format!("{DEVICE}.Disconnect: {}", e.message().unwrap_or("failed"))),
-    };
+    let _ = proxy.method_call::<(), _, _, _>(DEVICE, "Disconnect", ());
     drop(restore);
-    res
 }
 
 fn disconnect_inner(bearer: Bearer, address: &str) -> Result<Outcome, String> {
@@ -218,28 +227,19 @@ fn disconnect_inner(bearer: Bearer, address: &str) -> Result<Outcome, String> {
     if !has {
         return Ok(Outcome::Unsupported);
     }
-    // When the other bearer is already down, tearing down this bearer leaves
-    // the device disconnected: use `Device1.Disconnect` (temporarily
-    // untrusted) so BlueZ removes it from the kernel LE auto-connect list
-    // before the link drops.
-    if !bearer_connected(&conn, &path, bearer.other()) {
-        device_disconnect_no_auto_connect(&conn, &path)?;
-        return Ok(Outcome::Done(()));
-    }
 
     let iface = bearer.interface();
     let proxy = conn.with_proxy(BLUEZ, path.clone(), CALL_TIMEOUT);
-    match proxy.method_call::<(), _, _, _>(iface, "Disconnect", ()) {
-        Ok(()) => {}
-        Err(e) if e.name() == Some("org.bluez.Error.NotConnected") => {}
+    let disconnected = match proxy.method_call::<(), _, _, _>(iface, "Disconnect", ()) {
+        Ok(()) => true,
+        Err(e) if e.name() == Some("org.bluez.Error.NotConnected") => false,
         Err(e) => return Err(format!("{iface}.Disconnect: {}", e.message().unwrap_or("failed"))),
-    }
+    };
 
-    // If the other bearer also went down while we were disconnecting (e.g.
-    // handoff releases Classic and LE in parallel), clear LE auto-connect now
-    // that neither bearer is up.
-    if !any_connected(&conn, &path) {
-        let _ = device_disconnect_no_auto_connect(&conn, &path);
+    // Clear LE auto-connect only after the link is down and neither bearer is
+    // connected, so `Trusted` is never `false` while an ACL is tearing down.
+    if disconnected && !any_connected(&conn, &path) {
+        clear_auto_connect(&conn, &path);
     }
     Ok(Outcome::Done(()))
 }
@@ -251,11 +251,6 @@ async fn blocking<T: Send + 'static>(
     tokio::task::spawn_blocking(f).await.map_err(|e| format!("{what}: {e}"))?
 }
 
-async fn run(bearer: Bearer, address: &str, method: &'static str) -> Result<Outcome, String> {
-    let address = address.to_owned();
-    blocking(method, move || call(bearer, &address, method)).await
-}
-
 /// Connects `bearer`. For LE, returns once BlueZ has attached its GATT client
 /// (`Device1.ServicesResolved`): `Connect` returns as soon as the link is up;
 /// with a cached GATT database the characteristics are visible at once, but a
@@ -263,7 +258,10 @@ async fn run(bearer: Bearer, address: &str, method: &'static str) -> Result<Outc
 /// whenever the LE link was not already up). For BR/EDR, BlueZ connects every
 /// auto-connectable Classic profile (A2DP, HFP) before returning.
 pub(super) async fn connect(bearer: Bearer, address: &str) -> Result<Outcome, String> {
-    if let Outcome::Unsupported = run(bearer, address, "Connect").await? {
+    let address_owned = address.to_owned();
+    if let Outcome::Unsupported =
+        blocking("Connect", move || connect_inner(bearer, &address_owned)).await?
+    {
         return Ok(Outcome::Unsupported);
     }
     if let Bearer::Le = bearer {
@@ -322,13 +320,14 @@ pub(super) async fn device_call(address: &str, method: &'static str) -> Result<(
     blocking(method, move || {
         let conn = system()?;
         let (path, _) = device_path(&conn, &address, Bearer::BrEdr)?;
-        if method == "Disconnect" {
-            return device_disconnect_no_auto_connect(&conn, &path);
-        }
-        let proxy = conn.with_proxy(BLUEZ, path, CALL_TIMEOUT);
+        let proxy = conn.with_proxy(BLUEZ, path.clone(), CALL_TIMEOUT);
         proxy
             .method_call::<(), _, _, _>(DEVICE, method, ())
-            .map_err(|e| format!("{DEVICE}.{method}: {}", e.message().unwrap_or("failed")))
+            .map_err(|e| format!("{DEVICE}.{method}: {}", e.message().unwrap_or("failed")))?;
+        if method == "Disconnect" && !any_connected(&conn, &path) {
+            clear_auto_connect(&conn, &path);
+        }
+        Ok(())
     })
     .await
 }
