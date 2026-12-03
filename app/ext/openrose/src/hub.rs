@@ -10,7 +10,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use nsh_core::prelude::*;
@@ -127,10 +127,42 @@ impl WriteReport {
     }
 }
 
-static HUB: LazyLock<Hub> = LazyLock::new(|| Hub::new(Platform::native()));
+// Not a `LazyLock`: the Sandbox picks the backend at run time (`simulate`).
+static HUB: OnceLock<Hub> = OnceLock::new();
 
 pub(crate) fn hub() -> &'static Hub {
-    &HUB
+    HUB.get_or_init(|| Hub::new(Platform::native()))
+}
+
+/// Whether the app's hub runs on simulated headphones ([`simulate`]).
+#[cfg(not(target_os = "android"))]
+static SIMULATED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn simulated() -> bool {
+    SIMULATED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Starts the app's hub on simulated headphones, one of each model the fake backend speaks,
+/// instead of this host's Bluetooth: for the Sandbox. Again on a simulated hub it does nothing;
+/// fails once the hub runs on Bluetooth.
+#[cfg(not(target_os = "android"))]
+pub(crate) fn simulate() -> Result<(), String> {
+    use rose_platform::{FakeHeadphone, FakeWorld};
+    HUB.get_or_init(|| {
+        let world = FakeWorld::new();
+        let models = rose_registry::MODELS.iter().filter(|m| FakeWorld::simulates(m));
+        for (n, model) in (0u8..).zip(models) {
+            world.add(FakeHeadphone::new(model, rose_session::Mac([0xD1, 0x02, 0x03, 0x04, 0x00, n])));
+        }
+        SIMULATED.store(true, std::sync::atomic::Ordering::Relaxed);
+        Hub::new(Platform::fake(&world))
+    });
+    if simulated() {
+        Ok(())
+    } else {
+        Err("the session already runs on this host's Bluetooth".to_owned())
+    }
 }
 
 impl Hub {
@@ -712,6 +744,7 @@ async fn watch_log(hub: &'static Hub, epoch: u64, mut log: broadcast::Receiver<L
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::LazyLock;
     use crate::names::DevicePhase;
 
     /// Waits up to 10 s for the snapshot to satisfy `done`.

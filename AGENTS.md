@@ -7,7 +7,7 @@ Cross-platform client for ROSE / ROSESELSA headphones: Rust core crates (`crates
 - **Full check**: run `cargo xtask check`. `app/ext/openrose` has its own `[workspace]`, so root `cargo test --workspace` skips the NSH module, its `aarch64-linux-android` clippy target, and `app/` TSX checks/tests.
 - **Android APK**: run `cargo xtask android [<nsh package flags>]`. `nsh package` reads prebuilt AARs from `android/rose-host/build/outputs/aar/` and does not invoke Gradle.
 - **NSH CLI pin**: `.mise.toml` pins `nsh` to the exact `nsh-core` version in `app/ext/openrose/Cargo.toml`; `nsh package` rejects a version mismatch.
-- **Hardware-free UI check**: run `nsh run Sandbox.tsx` in `app/` (`--target tui` over SSH) to test every registered model, stage, and write outcome without a headset. Keep `sandbox/` dev-only and isolated from `App.tsx`.
+- **Hardware-free UI check**: run `nsh run Sandbox.tsx` in `app/` (`--target tui` over SSH) to test every registered model, stage, and write outcome without a headset; its `模拟耳机` backend (Ctrl+K) runs the real Rust session on simulated ZT headphones. Keep `sandbox/` dev-only and isolated from `App.tsx`.
 
 ## Invariants and gotchas
 

@@ -64,6 +64,12 @@ impl FakeWorld {
         self.lock().headphones.insert(placed.spec.mac, placed);
     }
 
+    /// Whether the simulator speaks `model`'s protocol: [`Self::add`] takes any
+    /// model, but only these open.
+    pub fn simulates(model: &'static ModelSpec) -> bool {
+        SimHeadphone::new(model).is_some()
+    }
+
     fn lock(&self) -> MutexGuard<'_, World> {
         self.0.lock().expect("the fake world is never held across a panic")
     }
