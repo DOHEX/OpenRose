@@ -64,27 +64,34 @@ function navItems(): NavItem[] {
   ];
 }
 
-/** The sidebar's header on the desktops and the web: the app's mark, clear of the window controls, a drag region. */
+/**
+ * The sidebar's header on the desktops and the web: a borderless drag region on the sidebar's
+ * chrome surface. Where the window places leading controls (macOS traffic lights, or a desktop
+ * with left-side buttons), it stays clear of them without crowding a brand mark beside the
+ * controls; elsewhere it carries the app's mark aligned to the nav list's leading spine.
+ */
 function SidebarHeader() {
   return (
     <View
       desktop={{ windowDrag: true }}
       style={{
         backgroundColor: surface("chrome").style.backgroundColor ?? colors.background,
-        borderBottomWidth: 0.5,
-        borderBottomColor: colors.line,
       }}
     >
       <View
-        class="flex-row items-center gap-2"
+        class="flex-row items-center gap-2.5"
         style={{
           height: Math.max(44, isDesktopAvailable ? titleBar().height : 44),
-          paddingLeft: (isDesktopAvailable ? titleBar().left : 0) + 12,
+          paddingLeft: 18,
           paddingRight: 12,
         }}
       >
-        <AppIcon name="headphones" size="md" tone="primary" />
-        <Text class="text-sm font-semibold text-foreground">{t("app.name")}</Text>
+        <If when={platform.os !== "macos" && (!isDesktopAvailable || titleBar().left === 0)}>
+          <View class="size-5 items-center justify-center">
+            <AppIcon name="headphones" size="md" tone="primary" />
+          </View>
+          <Text class="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{t("app.name")}</Text>
+        </If>
       </View>
     </View>
   );
@@ -229,7 +236,7 @@ function BottomBar() {
 }
 
 function DeviceStack() {
-  const isActive = () => activeTab() === "device";
+  const back = () => deviceStack.pop();
   return (
     <NavStack state={deviceStack} testID="stack-device">
       {(route) => {
@@ -237,7 +244,6 @@ function DeviceStack() {
           case "root":
             return (
               <Screen
-                active={isActive()}
                 title={showingDevice() ? (model()?.displayName ?? t("app.name")) : t("tab.device")}
                 trailing={showingDevice() ? <DeviceHeaderActions /> : undefined}
               >
@@ -248,31 +254,31 @@ function DeviceStack() {
             );
           case "devices":
             return (
-              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("list.switchTitle")}>
+              <Screen onBack={back} hidesBottomBarWhenPushed title={t("list.switchTitle")}>
                 <DeviceListView />
               </Screen>
             );
           case "touch":
             return (
-              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("more.touch")}>
+              <Screen onBack={back} hidesBottomBarWhenPushed title={t("more.touch")}>
                 <TouchSettingsPage />
               </Screen>
             );
           case "sound":
             return (
-              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("more.sound")}>
+              <Screen onBack={back} hidesBottomBarWhenPushed title={t("more.sound")}>
                 <SoundSettingsPage />
               </Screen>
             );
           case "wear":
             return (
-              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("more.wear")}>
+              <Screen onBack={back} hidesBottomBarWhenPushed title={t("more.wear")}>
                 <WearSettingsPage />
               </Screen>
             );
           case "find":
             return (
-              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("more.find")}>
+              <Screen onBack={back} hidesBottomBarWhenPushed title={t("more.find")}>
                 <FindSettingsPage />
               </Screen>
             );
@@ -286,7 +292,7 @@ function DiagnosticsStack() {
   return (
     <NavStack state={diagnosticsStack} testID="stack-diagnostics">
       {() => (
-        <Screen active={activeTab() === "diagnostics"} title={t("tab.diagnostics")}>
+        <Screen title={t("tab.diagnostics")}>
           <Diagnostics />
         </Screen>
       )}
@@ -295,20 +301,19 @@ function DiagnosticsStack() {
 }
 
 function SettingsStack() {
-  const isActive = () => activeTab() === "settings";
   return (
     <NavStack state={settingsStack} testID="stack-settings">
       {(route) => {
         switch (route.id) {
           case "root":
             return (
-              <Screen active={isActive()} title={t("settings.title")}>
+              <Screen title={t("settings.title")}>
                 <AppSettings />
               </Screen>
             );
           case "pair":
             return (
-              <Screen active={isActive()} hidesBottomBarWhenPushed title={t("handoff.pairTitle")}>
+              <Screen onBack={() => settingsStack.pop()} hidesBottomBarWhenPushed title={t("handoff.pairTitle")}>
                 <HandoffPairPage />
               </Screen>
             );

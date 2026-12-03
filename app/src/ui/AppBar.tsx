@@ -22,9 +22,10 @@ export function AppBar(props: {
 }) {
   const desktopRowStyle = () => {
     const bar = titleBar();
+    const leadingInset = props.onBack ? 8 : 12;
     return {
       height: Math.max(44, bar.height),
-      paddingLeft: (props.clearLeft !== false ? bar.left : 0) + 8,
+      paddingLeft: (props.clearLeft !== false ? bar.left : 0) + leadingInset,
       paddingRight: (props.clearRight !== false ? bar.right : 0) + 8,
     };
   };
@@ -33,6 +34,7 @@ export function AppBar(props: {
       desktop={{ windowDrag: true }}
       class={isDesktopAvailable ? undefined : "pt-[env(safe-area-inset-top)]"}
       style={{
+        flexShrink: 0,
         backgroundColor: colors.background,
         borderBottomWidth: 0.5,
         borderBottomColor: colors.line,
@@ -54,7 +56,7 @@ export function AppBar(props: {
             </IconButton>
           </View>
         </If>
-        <Text role="header" class="min-w-0 flex-1 px-1 text-base font-semibold text-foreground">
+        <Text role="header" class="min-w-0 flex-1 truncate px-1 text-base font-semibold text-foreground">
           {props.title}
         </Text>
         <If when={props.trailing}>

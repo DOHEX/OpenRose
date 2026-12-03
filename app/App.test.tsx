@@ -373,15 +373,15 @@ test("sections share one spine: equal left edges and widths down the home", asyn
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
 });
 
-test("on a phone the page keeps clear of the safe area and shows the bottom tab bar", async () => {
+test("on a phone the page keeps clear of the safe area without a sidebar", async () => {
   // Landscape: status bar on top, a cutout on the left, the gesture bar below. Narrower than the readable column, so
   // the column fills the width and only the insets keep it off the edges.
   const inset = { top: 30, left: 40, right: 20, bottom: 24 };
   const width = 560;
   const app = await open("./App.tsx", { modules: stubs(createWorld()), platform: "android", width, height: 420, safeArea: inset });
   await app.waitFor("text:EarFeel-i5");
-  expect(app.shows("text:诊断")).toBe(true);
-  expect(app.shows("text:设置")).toBe(true);
+  expect(app.shows("id:sidebar")).toBe(false);
+  expect(app.layout("id:devices")!.y).toBeGreaterThanOrEqual(inset.top);
   const row = app.layout("id:device-" + I5_ADDRESS)!;
   expect(row.x).toBeGreaterThanOrEqual(inset.left + 16);
   expect(row.x + row.width).toBeLessThanOrEqual(width - inset.right - 16);
