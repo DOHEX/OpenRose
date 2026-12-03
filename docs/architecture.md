@@ -865,4 +865,15 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 
 **蓝牙后端接口**（2026-12-03，设计见 4.3）：`rose-platform` 的自由函数换成 `Platform` 值（`native()` / `fake(&FakeWorld)`），`Advert.address` 拆成 `DeviceId { control, audio: Option<Mac> }`，新增 `Capabilities` 和 `audio_changes()`；hub、handoff、cli 全部迁移，`HubAudio` 和持有状态发布订阅 `audio_changes()`。Fake 后端的 ZT 模拟耳机（i5 / i3 / HeadFeel）单元测试 10 项，`tests/fake.rs` 2 项（真实会话连模拟 i5：握手到 `Loaded`、切换降噪 `Confirmed`、断开后会话 `Closed`；两台假主机争音频链路、双方都收到变化）。本机（Linux）一次性冒烟：扫描到已配对的 i5（`D1:02:03:04:14:87`，`control` 与 `audio` 相同）、`audio_connected` 查询、BlueZ 监听线程启动，均正常；测完删除。Java 侧 `RoseAudioLink` 新增连接状态广播接收器，`:rose-host:compileReleaseJavaWithJavac` 通过。**尚未实机**：Linux / Android 的连接、读写、流转回归，以及 `audio_changes` 在真实连断时的触发。
 
+**实机回归：蓝牙后端与组协议 v2**（2026-12-03；i5 `D1:02:03:04:14:87` 固件 125、多点关；Linux：CachyOS，BlueZ 5.87，CLI 与 TUI 版 app；Android：Xiaomi 14（houji）HyperOS，新 APK 覆盖安装）：
+
+- **Linux 后端**（`openrose` CLI）：扫描、读取到 `Loaded`（所有值都解码）、降噪 → 通透 → 风噪两次写入都 `confirmed` 且回读一致；`audio connect` 775 ms 建链并设为默认输出，`audio release` 752 ms 后回读为断开。耳机的经典和 LE 都在手机上时，Linux 的 `Bearer.LE1.Connect` 一直挂到 D-Bus 超时（与 12.6 的单主机行为一致，不是回归）。
+- **Android 后端**：连接到加载完成、降噪写入两次都生效（用户观察）。启动时 `handoff.json` 从 v1 迁移：保留密钥，提示重新配对。
+- **v2 配对**：桌面 TUI 复制配对码，手机用 `openrose-pair:` VIEW intent 打开，自动配对成功；设置页显示「在线 · 正在用 EarFeel-i5」，设备页卡片显示「在 Xiaomi 14 上」。
+- **覆盖安装 APK 后 LSPosed 钩子失效**：手机释放返回 `UNHANDLED`（「模块没有在 com.android.bluetooth 里激活」），手机自己回连耳机（`reconnected: true`），桌面显示「Xiaomi 14 未释放耳机」。LSPosed 管理器提示模块已更新；重启蓝牙三次（进程换新）都没用，**重启手机后恢复**。以后覆盖安装之后要重启手机，才能测释放。
+- **Linux ← 手机**：手机 309 ms 释放（暂停 1 ms、控制连接断开 6 ms、音频断开 309 ms），Linux 连上经典和 LE 后加载完成。
+- **手机 ← Linux**：Linux 580 ms 开始释放，3033 ms 释放完成，手机 1692 ms 连上音频并加载完成。
+- **`audio_changes`（Android）**：系统设置里断开 i5 → 钩子发出 `AUDIO_DROPPED`，配套设备随之消失；重连 → `AUDIO_CONNECTED`，持有状态回到本机（用户观察和日志一致）。
+- **[待查] Linux 释放后 LE 残留**：耳机已经在手机上（手机控制连接也正常），本机 `Bearer.LE1` 仍是 `Connected` 超过 1 分钟，而桌面 app 没有会话。手动 `LE1.Disconnect` 后不再回来，所以不是 BlueZ 自动回连，而是释放时或释放后某个 `LE1.Connect` 连上了没人关（与 7.3 末尾的挂起连接有关？）。
+
 还没做：查明 Android → Linux 变慢；Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。
