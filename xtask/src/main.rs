@@ -1,10 +1,10 @@
 //! Repository automation.
 //!
 //! ```text
-//! cargo run -p xtask -- gen-registry   [--source <rose_reverse>]
-//! cargo run -p xtask -- gen-validation [--source <rose_reverse>]
-//! cargo run -p xtask -- android        [<nsh package flags>]
-//! cargo run -p xtask -- check
+//! cargo xtask gen-registry   [--source <rose_reverse>]
+//! cargo xtask gen-validation [--source <rose_reverse>]
+//! cargo xtask android        [<nsh package flags>]
+//! cargo xtask check
 //! ```
 //!
 //! `gen-registry` rewrites `crates/rose-registry/src/generated.rs` from the
@@ -31,9 +31,9 @@ macro_rules! bail {
 
 mod tasks;
 
-const USAGE: &str = "usage: cargo run -p xtask -- <gen-registry|gen-validation> [--source <rose_reverse path>]
-       cargo run -p xtask -- android [<nsh package flags>]
-       cargo run -p xtask -- check";
+const USAGE: &str = "usage: cargo xtask <gen-registry|gen-validation> [--source <rose_reverse path>]
+       cargo xtask android [<nsh package flags>]
+       cargo xtask check";
 const DEFAULT_SOURCE: &str = "/home/dohex/Projects/rose_reverse";
 
 /// Inputs, relative to the research repository root.
