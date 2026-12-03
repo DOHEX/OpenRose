@@ -14,7 +14,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use nsh_core::prelude::*;
-use rose_platform::DeviceHandle;
+use rose_platform::{DeviceHandle, DeviceId, Platform};
 use rose_proto::ModelSpec;
 use rose_session::{CommandError, DeviceState, LogEntry, Phase, SessionHandle, WriteOutcome};
 use tokio::sync::{broadcast, watch};
@@ -66,6 +66,8 @@ struct Inner {
 
 pub(crate) struct Hub {
     runtime: tokio::runtime::Runtime,
+    /// This host's Bluetooth; handoff's audio link goes through it too.
+    platform: Platform,
     snapshot: watch::Sender<Snapshot>,
     scan: watch::Sender<ScanView>,
     log: watch::Sender<LogView>,
@@ -125,48 +127,59 @@ impl WriteReport {
     }
 }
 
-static HUB: LazyLock<Hub> = LazyLock::new(|| {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .thread_name("openrose-hub")
-        .enable_all()
-        .build()
-        .expect("the hub's runtime starts");
-    let inner = Inner {
-        epoch: 0,
-        snapshot_rev: 0,
-        link: LinkState::Idle,
-        error: None,
-        address: None,
-        model: None,
-        last_state: None,
-        active: None,
-        scan: ScanView::default(),
-        scanned: Vec::new(),
-        log_start: Instant::now(),
-        log_total: 0,
-        log_rev: 0,
-        log: VecDeque::new(),
-        companions: None,
-        battery_restricted: None,
-        island: None,
-        handoff: None,
-    };
-    Hub {
-        runtime,
-        snapshot: watch::Sender::new(compose_snapshot(&inner, 0)),
-        scan: watch::Sender::new(inner.scan.clone()),
-        log: watch::Sender::new(log_view(&inner)),
-        connecting: watch::Sender::new(0),
-        inner: Mutex::new(inner),
-    }
-});
+static HUB: LazyLock<Hub> = LazyLock::new(|| Hub::new(Platform::native()));
 
 pub(crate) fn hub() -> &'static Hub {
     &HUB
 }
 
 impl Hub {
+    /// A hub on `platform` with a runtime of its own. The app has one ([`hub`]); tests make
+    /// others on the fake backend.
+    fn new(platform: Platform) -> Self {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("openrose-hub")
+            .enable_all()
+            .build()
+            .expect("the hub's runtime starts");
+        let inner = Inner {
+            epoch: 0,
+            snapshot_rev: 0,
+            link: LinkState::Idle,
+            error: None,
+            address: None,
+            model: None,
+            last_state: None,
+            active: None,
+            scan: ScanView::default(),
+            scanned: Vec::new(),
+            log_start: Instant::now(),
+            log_total: 0,
+            log_rev: 0,
+            log: VecDeque::new(),
+            companions: None,
+            battery_restricted: None,
+            island: None,
+            handoff: None,
+        };
+        Hub {
+            runtime,
+            platform,
+            snapshot: watch::Sender::new(compose_snapshot(&inner, 0)),
+            scan: watch::Sender::new(inner.scan.clone()),
+            log: watch::Sender::new(log_view(&inner)),
+            connecting: watch::Sender::new(0),
+            inner: Mutex::new(inner),
+        }
+    }
+}
+
+impl Hub {
+    pub(crate) fn platform(&self) -> &Platform {
+        &self.platform
+    }
+
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner
             .lock()
@@ -268,16 +281,16 @@ impl Hub {
             inner.scan.error = None;
             self.publish_scan(&mut inner);
         }
-        let result = rose_platform::scan(duration).await;
+        let result = self.platform.scan(duration).await;
         let mut inner = self.lock();
         inner.scan.scanning = false;
         match result {
             Ok(found) => {
-                inner.scanned = found.iter().map(|a| (a.address.clone(), a.model)).collect();
+                inner.scanned = found.iter().map(|a| (a.device.control.clone(), a.model)).collect();
                 inner.scan.devices = found
                     .into_iter()
                     .map(|a| ScanDevice {
-                        address: a.address,
+                        address: a.device.control,
                         name: a.name,
                         rssi: a.rssi.map(i32::from),
                         seen_via: seen_via(a.source),
@@ -345,7 +358,8 @@ impl Hub {
         };
 
         let settling = Settling::start(self);
-        let connected = match rose_platform::connect(&address, model).await {
+        let device = DeviceId::from_address(address.clone());
+        let connected = match self.platform.open(&device, model).await {
             Ok(connected) => connected,
             Err(e) => return self.fail(epoch, e.to_string()),
         };
@@ -698,6 +712,58 @@ async fn watch_log(hub: &'static Hub, epoch: u64, mut log: broadcast::Receiver<L
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::names::DevicePhase;
+
+    /// Waits up to 10 s for the snapshot to satisfy `done`.
+    fn until(hub: &Hub, done: impl Fn(&Snapshot) -> bool) -> Snapshot {
+        let mut rx = hub.watch_snapshot();
+        let waited = hub.runtime.block_on(async {
+            tokio::time::timeout(Duration::from_secs(10), rx.wait_for(|s| done(s)))
+                .await
+                .map(|r| r.map(|s| s.clone()))
+        });
+        match waited {
+            Ok(Ok(snapshot)) => snapshot,
+            _ => panic!("never got there: {:#?}", hub.snapshot()),
+        }
+    }
+
+    const FAKE_I5: rose_session::Mac = rose_session::Mac([0xD1, 0x02, 0x03, 0x04, 0x14, 0x87]);
+
+    /// A hub on a fake world with one i5: `'static`, like the app's own [`hub`].
+    static FAKE_HUB: LazyLock<Hub> = LazyLock::new(|| {
+        let world = rose_platform::FakeWorld::new();
+        let i5 = rose_registry::by_key("EARFREE_I5", None).unwrap();
+        world.add(rose_platform::FakeHeadphone::new(i5, FAKE_I5));
+        Hub::new(rose_platform::Platform::fake(&world))
+    });
+
+    #[test]
+    fn scan_connect_write_and_disconnect_on_a_simulated_i5() {
+        let (hub, mac): (&'static Hub, _) = (&FAKE_HUB, FAKE_I5);
+
+        hub.runtime.block_on(hub.scan(Duration::from_millis(100)));
+        let found = hub.scan_view().devices;
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].address, mac.to_string());
+
+        hub.runtime.block_on(hub.connect(mac.to_string())).unwrap();
+        let loaded = until(hub, |s| s.phase == Some(DevicePhase::Loaded));
+        assert_eq!(loaded.link, LinkState::Connected);
+        assert_eq!(loaded.values.noise_mode, Some(NoiseModeName::Anc));
+
+        let arg = CommandArg {
+            kind: Some(CommandKind::SetNoiseMode),
+            mode: Some(NoiseModeName::Transparency),
+            ..CommandArg::default()
+        };
+        let report = hub.runtime.block_on(hub.send(arg));
+        assert_eq!(report.result, WriteResult::Confirmed, "{report:?}");
+        until(hub, |s| s.values.noise_mode == Some(NoiseModeName::Transparency));
+
+        hub.runtime.block_on(hub.disconnect());
+        until(hub, |s| s.link == LinkState::Idle);
+    }
 
     #[test]
     fn write_outcomes_map_to_results() {

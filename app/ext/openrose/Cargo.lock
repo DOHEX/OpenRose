@@ -3092,6 +3092,9 @@ version = "0.1.0"
 dependencies = [
  "iroh",
  "log",
+ "rose-proto",
+ "rose-registry",
+ "rose-session",
  "serde",
  "serde_json",
  "tokio",

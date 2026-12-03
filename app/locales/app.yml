@@ -840,6 +840,15 @@ _version: 2
 "handoff.claim":
   zh-CN: "切到本机"
   en: "Switch here"
+"handoff.holderHere":
+  zh-CN: "在本机"
+  en: "On this device"
+"handoff.holderPeer":
+  zh-CN: "在 %{peer} 上"
+  en: "On %{peer}"
+"handoff.holderNone":
+  zh-CN: "没有设备在用"
+  en: "Not in use"
 "handoff.inFromDuration":
   zh-CN: "已从 %{peer} 切到本机 · %{seconds} 秒"
   en: "Switched from %{peer} · %{seconds} s"
@@ -894,6 +903,15 @@ _version: 2
 "handoff.thisDevice":
   zh-CN: "本机"
   en: "This device"
+"handoff.peerOnline":
+  zh-CN: "在线"
+  en: "Online"
+"handoff.peerOffline":
+  zh-CN: "离线"
+  en: "Offline"
+"handoff.peerUsing":
+  zh-CN: "在线 · 正在用 %{headphone}"
+  en: "Online · Using %{headphone}"
 "handoff.emptyHint":
   zh-CN: "配对另一台设备后，可在设备间一键切换耳机。"
   en: "Pair another device to move the headphones between them in one tap."
@@ -910,8 +928,8 @@ _version: 2
   zh-CN: "移除「%{name}」？"
   en: "Remove “%{name}”?"
 "handoff.removeBody":
-  zh-CN: "移除后，本机不再响应这台设备的流转请求。"
-  en: "This device will stop accepting handoff requests from it."
+  zh-CN: "组内所有设备都不再与它流转；它要重新配对才能加入。"
+  en: "Every device in the group stops handing off with it; it has to pair again to rejoin."
 "handoff.removeFailed":
   zh-CN: "未能移除设备"
   en: "Couldn't remove device"

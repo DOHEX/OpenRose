@@ -3,10 +3,11 @@ import { t } from "nsh/i18n";
 import type { PeerView } from "openrose";
 import { Alert, AlertTitle, Card, CardContent, CardHeader, CardTitle, IconButton, Pressable, Separator } from "shadcn-nsh";
 import { pushSettings } from "../nav";
+import { peerStatusLine } from "../rose/handoff";
 import { handoffForget, state } from "../rose/store";
 import { AppIcon, confirm, motion } from "../ui";
 
-function PeerRow(props: { peer: () => PeerView; onRemove: (peer: PeerView) => void }) {
+function PeerRow(props: { peer: () => PeerView; status: () => string; onRemove: (peer: PeerView) => void }) {
   const entrance = createMotion({ enter: motion.enter.row(0) });
   return (
     <View
@@ -17,7 +18,16 @@ function PeerRow(props: { peer: () => PeerView; onRemove: (peer: PeerView) => vo
       <View class="size-6 items-center justify-center">
         <AppIcon name="link" size="sm" tone="muted" />
       </View>
-      <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{props.peer().name}</Text>
+      <View class="min-w-0 flex-1 gap-0.5">
+        <Text
+          class={props.peer().online ? "text-sm font-medium text-foreground" : "text-sm font-medium text-muted-foreground"}
+        >
+          {props.peer().name}
+        </Text>
+        <Text testID={`handoff-peer-status-${props.peer().id}`} class="text-xs text-muted-foreground">
+          {props.status()}
+        </Text>
+      </View>
       <IconButton
         variant="ghost"
         size="sm"
@@ -104,7 +114,11 @@ export function HandoffControl() {
                       <If when={index() > 0}>
                         <Separator />
                       </If>
-                      <PeerRow peer={peer} onRemove={(p) => void removePeer(p)} />
+                      <PeerRow
+                        peer={peer}
+                        status={() => peerStatusLine(peer(), handoff()!)}
+                        onRemove={(p) => void removePeer(p)}
+                      />
                     </>
                   )}
                 </Each>

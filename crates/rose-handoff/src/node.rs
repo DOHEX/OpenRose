@@ -1,160 +1,589 @@
-//! The node actor: one handoff at a time, as claimer or as holder.
+//! The node actor: the roster, a sync conversation per online member, and one
+//! handoff at a time, as claimer or as holder.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
 use log::{info, warn};
-use tokio::sync::{broadcast, mpsc, oneshot};
+use rose_session::Mac;
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::task::JoinSet;
-use tokio::time::{Instant, timeout};
+use tokio::time::{Instant, MissedTickBehavior, interval, timeout};
 
+use crate::roster::{Headphone, Member, Roster};
+use crate::wire::{Frame, MacText, Msg};
 use crate::{
-    AudioLink, ClaimError, Claimed, Config, Conversation, Event, Msg, Network, PeerId, Switched,
+    ClaimError, Claimed, Config, Conversation, Event, GroupView, HeadphoneView, Held, Host,
+    MemberView, Network, PeerId, Switched,
 };
 
 enum Cmd {
-    Claim { device: String, reply: oneshot::Sender<Result<Claimed, ClaimError>> },
-    SetPeers(Vec<PeerId>),
+    Claim { mac: Mac, reply: oneshot::Sender<Result<Claimed, ClaimError>> },
+    Publish(Vec<Held>),
+    AddMember { peer: PeerId, name: String },
+    Remove(PeerId),
+    Rename(String),
+    AddHeadphone { mac: Mac, headphone: Headphone },
+    ForgetHeadphone(Mac),
+    Redial,
 }
 
 /// Controls a running node. The node stops when every handle is dropped.
 #[derive(Clone)]
 pub struct Handle {
-    cmd: mpsc::Sender<Cmd>,
+    cmd: mpsc::UnboundedSender<Cmd>,
+    view: watch::Receiver<GroupView>,
+    roster: watch::Receiver<Roster>,
     events: broadcast::Sender<Event>,
 }
 
 impl Handle {
-    /// Moves `device`'s audio link to this host.
-    pub async fn claim(&self, device: &str) -> Result<Claimed, ClaimError> {
+    /// Moves the audio link of the headphone at `mac` to this host.
+    pub async fn claim(&self, mac: Mac) -> Result<Claimed, ClaimError> {
         let (reply, answer) = oneshot::channel();
-        let cmd = Cmd::Claim { device: device.to_owned(), reply };
-        self.cmd.send(cmd).await.map_err(|_| ClaimError::Stopped)?;
+        self.cmd.send(Cmd::Claim { mac, reply }).map_err(|_| ClaimError::Stopped)?;
         answer.await.map_err(|_| ClaimError::Stopped)?
     }
 
-    /// Replaces the group's peers; a handoff already running keeps its own.
-    pub async fn set_peers(&self, peers: Vec<PeerId>) {
-        let _ = self.cmd.send(Cmd::SetPeers(peers)).await;
+    /// The group: members and whether they are online, headphones and who
+    /// holds them.
+    pub fn view(&self) -> watch::Receiver<GroupView> {
+        self.view.clone()
+    }
+
+    /// The roster, to save: it changes on every write here or elsewhere.
+    pub fn roster(&self) -> watch::Receiver<Roster> {
+        self.roster.clone()
     }
 
     pub fn events(&self) -> broadcast::Receiver<Event> {
         self.events.subscribe()
     }
+
+    /// What this host holds now; call it whenever its audio links or
+    /// sessions change.
+    pub fn publish(&self, held: Vec<Held>) {
+        let _ = self.cmd.send(Cmd::Publish(held));
+    }
+
+    /// Adds a host that just paired with this one.
+    pub fn add_member(&self, peer: PeerId, name: String) {
+        let _ = self.cmd.send(Cmd::AddMember { peer, name });
+    }
+
+    /// Removes `peer` from the group, everywhere. Removing this host leaves
+    /// the group: the roster is cleared.
+    pub fn remove(&self, peer: PeerId) {
+        let _ = self.cmd.send(Cmd::Remove(peer));
+    }
+
+    pub fn rename(&self, name: String) {
+        let _ = self.cmd.send(Cmd::Rename(name));
+    }
+
+    /// Records a headphone this host connected, so every member can claim it.
+    pub fn add_headphone(&self, mac: Mac, headphone: Headphone) {
+        let _ = self.cmd.send(Cmd::AddHeadphone { mac, headphone });
+    }
+
+    pub fn forget_headphone(&self, mac: Mac) {
+        let _ = self.cmd.send(Cmd::ForgetHeadphone(mac));
+    }
+
+    /// Dials every offline member now, e.g. after the network changed.
+    pub fn redial(&self) {
+        let _ = self.cmd.send(Cmd::Redial);
+    }
 }
 
-struct Ctx<A, N> {
-    audio: A,
+/// What claim and holder tasks need.
+struct Ctx<H, N> {
+    host: H,
     net: N,
-    answer: Duration,
-    release: Duration,
-    acquire: Duration,
-    restore: Duration,
+    config: Config,
     events: broadcast::Sender<Event>,
 }
 
-/// Starts a node on the current tokio runtime. `incoming` delivers
-/// conversations that group members opened with this host.
-pub fn start<A: AudioLink, N: Network>(
-    audio: A,
+/// Starts a node on the current tokio runtime as `me`, named `name`, with the
+/// saved `roster`. `incoming` delivers conversations that members opened
+/// with this host.
+pub fn start<H: Host, N: Network>(
+    host: H,
     net: N,
     incoming: mpsc::Receiver<(PeerId, Conversation)>,
+    me: PeerId,
+    name: String,
+    roster: Roster,
     config: Config,
 ) -> Handle {
-    let (cmd, cmds) = mpsc::channel(8);
+    let (cmd, cmds) = mpsc::unbounded_channel();
     let (events, _) = broadcast::channel(16);
-    let ctx = Arc::new(Ctx {
-        audio,
-        net,
-        answer: config.answer,
-        release: config.release,
-        acquire: config.acquire,
-        restore: config.restore,
-        events: events.clone(),
-    });
-    tokio::spawn(run(ctx, config.peers, cmds, incoming));
-    Handle { cmd, events }
+    let (internal, internals) = mpsc::unbounded_channel();
+    let mut node = Node {
+        ctx: Arc::new(Ctx { host, net, config, events: events.clone() }),
+        me,
+        name,
+        roster,
+        held: Vec::new(),
+        links: HashMap::new(),
+        dialing: HashSet::new(),
+        next_link: 0,
+        busy: false,
+        internal,
+        view: watch::channel(GroupView { me, members: Vec::new(), headphones: Vec::new() }).0,
+        saved: watch::channel(Roster::default()).0,
+    };
+    node.write_own_name();
+    node.roster_changed();
+    let handle = Handle {
+        cmd,
+        view: node.view.subscribe(),
+        roster: node.saved.subscribe(),
+        events,
+    };
+    tokio::spawn(node.run(cmds, incoming, internals));
+    handle
 }
 
-async fn run<A: AudioLink, N: Network>(
-    ctx: Arc<Ctx<A, N>>,
-    mut peers: Vec<PeerId>,
-    mut cmds: mpsc::Receiver<Cmd>,
-    mut incoming: mpsc::Receiver<(PeerId, Conversation)>,
-) {
-    let (done, mut finished) = mpsc::channel::<()>(1);
-    let mut busy = false;
-    let mut listening = true;
-    loop {
-        tokio::select! {
-            Some(()) = finished.recv() => busy = false,
-            cmd = cmds.recv() => match cmd {
-                None => break,
-                Some(Cmd::SetPeers(p)) => peers = p,
-                Some(Cmd::Claim { reply, .. }) if busy => {
-                    let _ = reply.send(Err(ClaimError::Busy(None)));
-                }
-                Some(Cmd::Claim { device, reply }) => {
-                    busy = true;
-                    let (ctx, peers, done) = (ctx.clone(), peers.clone(), done.clone());
-                    tokio::spawn(async move {
-                        let result = claim(&ctx, peers, &device).await;
-                        if let Ok(Claimed::Switched(s)) = &result {
-                            let _ = ctx.events.send(Event::In(s.clone()));
-                        }
-                        let _ = reply.send(result);
-                        let _ = done.send(()).await;
-                    });
-                }
-            },
-            conv = incoming.recv(), if listening => match conv {
-                None => listening = false,
-                Some((peer, conv)) if busy => {
-                    info!("claim from {peer}: busy with another handoff");
-                    tokio::spawn(async move { let _ = conv.tx.send(Msg::Busy).await; });
-                }
-                Some((peer, conv)) => {
-                    busy = true;
-                    let (ctx, done) = (ctx.clone(), done.clone());
-                    tokio::spawn(async move {
-                        serve(&ctx, peer, conv).await;
-                        let _ = done.send(()).await;
-                    });
-                }
-            },
+/// What tasks the node spawned report back.
+enum Internal {
+    Dialed { peer: PeerId, conv: Option<Conversation> },
+    /// A conversation a member opened, with its first message.
+    Incoming { peer: PeerId, first: Msg, conv: Conversation },
+    Frame { peer: PeerId, link: u64, msg: Msg },
+    Closed { peer: PeerId, link: u64 },
+    HandoffDone,
+}
+
+/// A live sync conversation with a member.
+struct Link {
+    id: u64,
+    /// Who opened the conversation: of two between the same pair, both keep
+    /// the one the smaller peer opened.
+    opener: PeerId,
+    tx: mpsc::UnboundedSender<Msg>,
+    held: Vec<Held>,
+}
+
+struct Node<H, N> {
+    ctx: Arc<Ctx<H, N>>,
+    me: PeerId,
+    name: String,
+    roster: Roster,
+    held: Vec<Held>,
+    links: HashMap<PeerId, Link>,
+    dialing: HashSet<PeerId>,
+    next_link: u64,
+    busy: bool,
+    internal: mpsc::UnboundedSender<Internal>,
+    view: watch::Sender<GroupView>,
+    saved: watch::Sender<Roster>,
+}
+
+impl<H: Host, N: Network> Node<H, N> {
+    async fn run(
+        mut self,
+        mut cmds: mpsc::UnboundedReceiver<Cmd>,
+        mut incoming: mpsc::Receiver<(PeerId, Conversation)>,
+        mut internals: mpsc::UnboundedReceiver<Internal>,
+    ) {
+        let mut redial = interval(self.ctx.config.redial);
+        redial.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut listening = true;
+        loop {
+            tokio::select! {
+                cmd = cmds.recv() => match cmd {
+                    None => break,
+                    Some(cmd) => self.on_cmd(cmd),
+                },
+                Some(internal) = internals.recv() => self.on_internal(internal),
+                conv = incoming.recv(), if listening => match conv {
+                    None => listening = false,
+                    Some((peer, conv)) => self.first_message(peer, conv),
+                },
+                _ = redial.tick() => self.dial_offline(),
+            }
         }
+    }
+
+    fn on_cmd(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::Claim { reply, .. } if self.busy => {
+                let _ = reply.send(Err(ClaimError::Busy(None)));
+            }
+            Cmd::Claim { mac, reply } => self.claim(mac, reply),
+            Cmd::Publish(held) => {
+                if held != self.held {
+                    self.held = held;
+                    self.broadcast(|| Msg::Held(self.held.clone()));
+                    self.publish_view();
+                }
+            }
+            Cmd::AddMember { peer, name } => {
+                if self.roster.set_member(self.me, peer, Member { name }) {
+                    self.roster_changed();
+                }
+            }
+            Cmd::Remove(peer) => {
+                if self.roster.remove_member(self.me, peer) {
+                    self.roster_changed();
+                }
+            }
+            Cmd::Rename(name) => {
+                self.name = name;
+                self.write_own_name();
+                self.roster_changed();
+            }
+            Cmd::AddHeadphone { mac, headphone } => {
+                if self.roster.set_headphone(self.me, mac, headphone) {
+                    self.roster_changed();
+                }
+            }
+            Cmd::ForgetHeadphone(mac) => {
+                if self.roster.forget_headphone(self.me, mac) {
+                    self.roster_changed();
+                }
+            }
+            Cmd::Redial => self.dial_offline(),
+        }
+    }
+
+    fn on_internal(&mut self, internal: Internal) {
+        match internal {
+            Internal::Dialed { peer, conv } => {
+                self.dialing.remove(&peer);
+                match conv {
+                    Some(conv) if self.roster.member(peer).is_some() => {
+                        if self.add_link(peer, self.me, conv) {
+                            self.send(peer, self.hello());
+                            self.publish_view();
+                        }
+                    }
+                    Some(_) => {}
+                    None => info!("sync {peer}: unreachable"),
+                }
+            }
+            Internal::Incoming { peer, first, conv } => self.incoming(peer, first, conv),
+            Internal::Frame { peer, link, msg } => {
+                if self.links.get(&peer).is_some_and(|l| l.id == link) {
+                    self.on_frame(peer, msg);
+                }
+            }
+            Internal::Closed { peer, link } => {
+                if self.links.get(&peer).is_some_and(|l| l.id == link) {
+                    info!("sync {peer}: closed");
+                    self.links.remove(&peer);
+                    self.publish_view();
+                }
+            }
+            Internal::HandoffDone => self.busy = false,
+        }
+    }
+
+    // -------------------------------------------------------------- roster
+
+    fn write_own_name(&mut self) {
+        let member = Member { name: self.name.clone() };
+        self.roster.set_member(self.me, self.me, member);
+    }
+
+    /// After any change to the roster: tell every member, drop removed ones,
+    /// reach new ones, and save.
+    fn roster_changed(&mut self) {
+        if self.roster.is_removed(self.me) {
+            info!("removed from the group");
+            self.links.clear();
+            self.roster = Roster::default();
+            self.write_own_name();
+        }
+        self.broadcast(|| Msg::Roster(self.roster.clone()));
+        let roster = &self.roster;
+        self.links.retain(|peer, _| roster.member(*peer).is_some());
+        let known = self.roster.known_peers().filter(|p| *p != self.me).collect();
+        self.ctx.net.set_members(known);
+        self.dial_offline();
+        self.saved.send_replace(self.roster.clone());
+        self.publish_view();
+    }
+
+    fn merge(&mut self, roster: &Roster) {
+        if self.roster.merge(roster) {
+            self.roster_changed();
+        }
+    }
+
+    fn hello(&self) -> Msg {
+        Msg::Hello { roster: self.roster.clone(), held: self.held.clone() }
+    }
+
+    // --------------------------------------------------------------- links
+
+    /// Dials every member without a sync conversation and not being dialled.
+    fn dial_offline(&mut self) {
+        let offline: Vec<PeerId> = self
+            .roster
+            .members()
+            .map(|(peer, _)| peer)
+            .filter(|p| *p != self.me && !self.links.contains_key(p) && !self.dialing.contains(p))
+            .collect();
+        for peer in offline {
+            self.dialing.insert(peer);
+            let (ctx, internal) = (self.ctx.clone(), self.internal.clone());
+            tokio::spawn(async move {
+                let conv = timeout(ctx.config.answer, ctx.net.open(peer)).await;
+                let conv = match conv {
+                    Ok(Ok(conv)) => Some(conv),
+                    _ => None,
+                };
+                let _ = internal.send(Internal::Dialed { peer, conv });
+            });
+        }
+    }
+
+    /// Takes `conv` as the sync conversation with `peer`, unless the one
+    /// already there wins (see [`Link::opener`]). Returns whether it did.
+    fn add_link(&mut self, peer: PeerId, opener: PeerId, conv: Conversation) -> bool {
+        if let Some(existing) = self.links.get(&peer)
+            && existing.opener != opener
+            && existing.opener == self.me.min(peer)
+        {
+            return false;
+        }
+        let id = self.next_link;
+        self.next_link += 1;
+        let (tx, mut outbox) = mpsc::unbounded_channel::<Msg>();
+        let Conversation { tx: conv_tx, rx: mut conv_rx } = conv;
+        tokio::spawn(async move {
+            while let Some(msg) = outbox.recv().await {
+                if conv_tx.send(Frame(msg)).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let internal = self.internal.clone();
+        tokio::spawn(async move {
+            while let Some(Frame(msg)) = conv_rx.recv().await {
+                if internal.send(Internal::Frame { peer, link: id, msg }).is_err() {
+                    return;
+                }
+            }
+            let _ = internal.send(Internal::Closed { peer, link: id });
+        });
+        info!("sync {peer}: up");
+        self.links.insert(peer, Link { id, opener, tx, held: Vec::new() });
+        true
+    }
+
+    fn send(&self, peer: PeerId, msg: Msg) {
+        if let Some(link) = self.links.get(&peer) {
+            let _ = link.tx.send(msg);
+        }
+    }
+
+    fn broadcast(&self, msg: impl Fn() -> Msg) {
+        for link in self.links.values() {
+            let _ = link.tx.send(msg());
+        }
+    }
+
+    /// Reads the first message of a conversation a member opened, which says
+    /// what it is.
+    fn first_message(&self, peer: PeerId, mut conv: Conversation) {
+        let (answer, internal) = (self.ctx.config.answer, self.internal.clone());
+        tokio::spawn(async move {
+            if let Ok(Some(Frame(first))) = timeout(answer, conv.rx.recv()).await {
+                let _ = internal.send(Internal::Incoming { peer, first, conv });
+            }
+        });
+    }
+
+    fn incoming(&mut self, peer: PeerId, first: Msg, conv: Conversation) {
+        let member = self.roster.member(peer).is_some();
+        match first {
+            Msg::Hello { roster, held } if member => {
+                if self.add_link(peer, peer, conv) {
+                    self.send(peer, self.hello());
+                    if let Some(link) = self.links.get_mut(&peer) {
+                        link.held = held;
+                    }
+                    self.publish_view();
+                }
+                self.merge(&roster);
+            }
+            // A removed host: answer with the roster that says so, then hang up.
+            Msg::Hello { .. } => {
+                info!("sync {peer}: removed from the group, telling it");
+                let msg = Frame(Msg::Roster(self.roster.clone()));
+                tokio::spawn(async move {
+                    let _ = conv.tx.send(msg).await;
+                });
+            }
+            Msg::Claim { mac } if member => self.serve(peer, mac.0, conv),
+            other => info!("{peer} opened with {other:?}; ignored"),
+        }
+    }
+
+    fn on_frame(&mut self, peer: PeerId, msg: Msg) {
+        match msg {
+            Msg::Hello { roster, held } => {
+                if let Some(link) = self.links.get_mut(&peer) {
+                    link.held = held;
+                }
+                self.publish_view();
+                self.merge(&roster);
+            }
+            Msg::Roster(roster) => self.merge(&roster),
+            Msg::Held(held) => {
+                if let Some(link) = self.links.get_mut(&peer) {
+                    link.held = held;
+                }
+                self.publish_view();
+            }
+            other => info!("sync {peer}: unexpected {other:?}"),
+        }
+    }
+
+    // ---------------------------------------------------------------- view
+
+    /// The member holding `mac` by what it says: this host first.
+    fn holder(&self, mac: Mac) -> Option<(PeerId, &Held)> {
+        let mine = self.held.iter().find(|h| h.mac == mac).map(|h| (self.me, h));
+        mine.or_else(|| {
+            let mut peers: Vec<_> = self.links.iter().collect();
+            peers.sort_by_key(|(p, _)| **p);
+            peers
+                .into_iter()
+                .find_map(|(p, l)| l.held.iter().find(|h| h.mac == mac).map(|h| (*p, h)))
+        })
+    }
+
+    fn publish_view(&self) {
+        let members = self
+            .roster
+            .members()
+            .map(|(peer, m)| MemberView {
+                peer,
+                name: m.name.clone(),
+                online: peer == self.me || self.links.contains_key(&peer),
+            })
+            .collect();
+        let headphones = self
+            .roster
+            .headphones()
+            .map(|(mac, headphone)| {
+                let holder = self.holder(mac);
+                HeadphoneView {
+                    mac,
+                    headphone: headphone.clone(),
+                    holder: holder.map(|(p, _)| p),
+                    session: holder.and_then(|(_, h)| h.session.clone()),
+                }
+            })
+            .collect();
+        self.view.send_if_modified(|view| {
+            let new = GroupView { me: self.me, members, headphones };
+            let changed = *view != new;
+            *view = new;
+            changed
+        });
+    }
+
+    // ------------------------------------------------------------ handoff
+
+    fn claim(&mut self, mac: Mac, reply: oneshot::Sender<Result<Claimed, ClaimError>>) {
+        self.busy = true;
+        // Ask the member that says it holds the headphone first, then everyone else
+        // online: what members publish can be stale (a host only knows its own links
+        // from what its app publishes), and each holder checks its link before releasing.
+        let mut online: Vec<_> = self.links.keys().copied().collect();
+        online.sort();
+        let asks = match self.holder(mac) {
+            Some((peer, _)) if peer != self.me => {
+                online.retain(|p| *p != peer);
+                vec![vec![peer], online]
+            }
+            _ => vec![online],
+        };
+        let (ctx, internal) = (self.ctx.clone(), self.internal.clone());
+        tokio::spawn(async move {
+            let result = claim(&ctx, asks, mac).await;
+            if let Ok(Claimed::Switched(s)) = &result {
+                let _ = ctx.events.send(Event::In(s.clone()));
+            }
+            let _ = reply.send(result);
+            let _ = internal.send(Internal::HandoffDone);
+        });
+    }
+
+    fn serve(&mut self, peer: PeerId, mac: Mac, conv: Conversation) {
+        if self.busy {
+            info!("claim from {peer}: busy with another handoff");
+            tokio::spawn(async move {
+                let _ = conv.tx.send(Frame(Msg::Busy)).await;
+            });
+            return;
+        }
+        self.busy = true;
+        let (ctx, internal) = (self.ctx.clone(), self.internal.clone());
+        tokio::spawn(async move {
+            serve(&ctx, peer, mac, conv).await;
+            let _ = internal.send(Internal::HandoffDone);
+        });
     }
 }
 
-// ------------------------------------------------------------------ claimer
+fn ms(d: Duration) -> u128 {
+    d.as_millis()
+}
 
-async fn claim<A: AudioLink, N: Network>(
-    ctx: &Arc<Ctx<A, N>>,
-    peers: Vec<PeerId>,
-    device: &str,
+async fn recv(conv: &mut Conversation) -> Option<Msg> {
+    conv.rx.recv().await.map(|Frame(m)| m)
+}
+
+async fn send(conv: &Conversation, msg: Msg) -> bool {
+    conv.tx.send(Frame(msg)).await.is_ok()
+}
+
+// ---------------------------------------------------------------- claimer
+
+/// Asks each round of members in turn until one holds the headphone, then
+/// moves it here.
+async fn claim<H: Host, N: Network>(
+    ctx: &Arc<Ctx<H, N>>,
+    asks: Vec<Vec<PeerId>>,
+    mac: Mac,
 ) -> Result<Claimed, ClaimError> {
-    if ctx.audio.holding(device).await.map_err(ClaimError::Audio)? {
-        info!("claim {device}: already holding it");
+    let c = &ctx.config;
+    if ctx.host.holding(mac).await.map_err(ClaimError::Audio)? {
+        info!("claim {mac}: already holding it");
         return Ok(Claimed::AlreadyHere);
     }
     let started = Instant::now();
-    info!("claim {device}: asking {} peers", peers.len());
-    let holder = match find_holder(ctx, peers, device).await? {
+    let mut found = None;
+    for targets in asks.into_iter().filter(|t| !t.is_empty()) {
+        info!("claim {mac}: asking {targets:?}");
+        found = find_holder(ctx, targets, mac).await?;
+        if found.is_some() {
+            break;
+        }
+    }
+    let holder = match found {
         None => {
-            info!("claim {device}: no peer holds it");
+            info!("claim {mac}: no member holds it");
             None
         }
         Some((peer, mut conv)) => {
-            info!("claim {device}: {peer} releasing after {} ms", ms(started.elapsed()));
-            match timeout(ctx.release, conv.rx.recv()).await {
+            info!("claim {mac}: {peer} releasing after {} ms", ms(started.elapsed()));
+            match timeout(c.release, recv(&mut conv)).await {
                 Ok(Some(Msg::Released)) => Some((peer, conv)),
                 Ok(Some(Msg::Refused { reason })) => {
-                    warn!("claim {device}: {peer} refused: {reason}");
+                    warn!("claim {mac}: {peer} refused: {reason}");
                     return Err(ClaimError::Refused { peer, reason });
                 }
                 // Dropping the conversation makes the holder connect again.
                 answer => {
-                    warn!("claim {device}: {peer} did not release in time ({answer:?})");
+                    warn!("claim {mac}: {peer} did not release in time ({answer:?})");
                     let reason = "did not release in time".to_owned();
                     return Err(ClaimError::Refused { peer, reason });
                 }
@@ -163,81 +592,77 @@ async fn claim<A: AudioLink, N: Network>(
     };
     let release = started.elapsed();
     if let Some((peer, _)) = &holder {
-        info!("claim {device}: {peer} released after {} ms", ms(release));
+        info!("claim {mac}: {peer} released after {} ms", ms(release));
     }
     let connecting = Instant::now();
-    let acquired = match timeout(ctx.acquire, ctx.audio.acquire(device)).await {
+    let acquired = match timeout(c.acquire, ctx.host.acquire(mac)).await {
         Ok(r) => r,
-        Err(_) => Err(format!("timed out after {:?}", ctx.acquire)),
+        Err(_) => Err(format!("timed out after {:?}", c.acquire)),
     };
     let connect = connecting.elapsed();
     let from = holder.as_ref().map(|(p, _)| *p);
     match (acquired, holder) {
         (Ok(()), holder) => {
-            info!("claim {device}: connected in {} ms", ms(connect));
+            info!("claim {mac}: connected in {} ms", ms(connect));
             if let Some((_, conv)) = holder {
-                let _ = conv.tx.send(Msg::Done).await;
+                send(&conv, Msg::Done).await;
             }
-            Ok(Claimed::Switched(Switched { device: device.to_owned(), from, release, connect }))
+            Ok(Claimed::Switched(Switched { mac, from, release, connect }))
         }
         (Err(reason), holder) => {
-            warn!("claim {device}: connect failed after {} ms: {reason}", ms(connect));
+            warn!("claim {mac}: connect failed after {} ms: {reason}", ms(connect));
             // A timed-out attempt may still be paging the headphone.
-            let _ = timeout(ctx.release, ctx.audio.release(device)).await;
+            let _ = timeout(c.release, ctx.host.release(mac)).await;
             let mut restored = None;
             if let Some((peer, mut conv)) = holder {
                 let failed = Msg::Failed { reason: reason.clone() };
-                if conv.tx.send(failed).await.is_ok()
+                if send(&conv, failed).await
                     && let Ok(Some(Msg::Restored { ok })) =
-                        timeout(ctx.restore, conv.rx.recv()).await
+                        timeout(c.restore, recv(&mut conv)).await
                 {
                     restored = Some(ok);
                 }
-                warn!("claim {device}: {peer} restored: {restored:?}");
+                warn!("claim {mac}: {peer} restored: {restored:?}");
             }
             Err(ClaimError::Connect { from, reason, restored })
         }
     }
 }
 
-fn ms(d: Duration) -> u128 {
-    d.as_millis()
-}
-
-/// Asks every peer at once; returns the holder's conversation as soon as one
-/// answers `Releasing`. Unreachable and silent peers are skipped.
-async fn find_holder<A: AudioLink, N: Network>(
-    ctx: &Arc<Ctx<A, N>>,
-    peers: Vec<PeerId>,
-    device: &str,
+/// Asks `targets` at once; returns the holder's conversation as soon as one
+/// answers `Releasing`. Unreachable and silent members are skipped.
+async fn find_holder<H: Host, N: Network>(
+    ctx: &Arc<Ctx<H, N>>,
+    targets: Vec<PeerId>,
+    mac: Mac,
 ) -> Result<Option<(PeerId, Conversation)>, ClaimError> {
     let mut asks = JoinSet::new();
-    for peer in peers {
-        let (ctx, device) = (ctx.clone(), device.to_owned());
+    for peer in targets {
+        let ctx = ctx.clone();
         asks.spawn(async move {
             let ask = async {
                 let mut conv = ctx.net.open(peer).await.ok()?;
-                conv.tx.send(Msg::Claim { device }).await.ok()?;
-                let answer = conv.rx.recv().await?;
+                send(&conv, Msg::Claim { mac: MacText(mac) }).await.then_some(())?;
+                let answer = recv(&mut conv).await?;
                 Some((answer, conv))
             };
-            (peer, timeout(ctx.answer, ask).await.ok().flatten())
+            (peer, timeout(ctx.config.answer, ask).await.ok().flatten())
         });
     }
     let mut busy = None;
     while let Some(joined) = asks.join_next().await {
         let Ok((peer, answer)) = joined else { continue };
         let Some((answer, conv)) = answer else {
-            info!("claim {device}: {peer} unreachable or silent");
+            info!("claim {mac}: {peer} unreachable or silent");
             continue;
         };
         match answer {
             Msg::Releasing => return Ok(Some((peer, conv))),
             Msg::Busy => {
-                info!("claim {device}: {peer} busy");
+                info!("claim {mac}: {peer} busy");
                 busy = Some(peer);
             }
-            answer => info!("claim {device}: {peer} answered {answer:?}"),
+            answer => info!("claim {mac}: {peer} answered {answer:?}"),
         }
     }
     match busy {
@@ -246,63 +671,62 @@ async fn find_holder<A: AudioLink, N: Network>(
     }
 }
 
-// ------------------------------------------------------------------- holder
+// ----------------------------------------------------------------- holder
 
-async fn serve<A: AudioLink, N: Network>(
-    ctx: &Arc<Ctx<A, N>>,
+async fn serve<H: Host, N: Network>(
+    ctx: &Arc<Ctx<H, N>>,
     peer: PeerId,
+    mac: Mac,
     mut conv: Conversation,
 ) {
-    let Ok(Some(Msg::Claim { device })) = timeout(ctx.answer, conv.rx.recv()).await else {
-        return;
-    };
-    info!("claim from {peer} for {device}");
-    match ctx.audio.holding(&device).await {
+    let c = &ctx.config;
+    info!("claim from {peer} for {mac}");
+    match ctx.host.holding(mac).await {
         Ok(true) => {}
         Ok(false) => {
-            info!("claim from {peer}: not holding {device}");
-            let _ = conv.tx.send(Msg::NotHolding).await;
+            info!("claim from {peer}: not holding {mac}");
+            send(&conv, Msg::NotHolding).await;
             return;
         }
         Err(reason) => {
-            warn!("claim from {peer}: cannot check {device}: {reason}");
-            let _ = conv.tx.send(Msg::Refused { reason }).await;
+            warn!("claim from {peer}: cannot check {mac}: {reason}");
+            send(&conv, Msg::Refused { reason }).await;
             return;
         }
     }
-    if conv.tx.send(Msg::Releasing).await.is_err() {
+    if !send(&conv, Msg::Releasing).await {
         warn!("claim from {peer}: gone before release");
         return;
     }
     let started = Instant::now();
-    let released = match timeout(ctx.release, ctx.audio.release(&device)).await {
+    let released = match timeout(c.release, ctx.host.release(mac)).await {
         Ok(r) => r,
-        Err(_) => Err(format!("timed out after {:?}", ctx.release)),
+        Err(_) => Err(format!("timed out after {:?}", c.release)),
     };
     if let Err(reason) = released {
-        let ok = reconnect(ctx, &device).await;
-        warn!("claim from {peer}: release of {device} failed: {reason}; reconnected: {ok}");
-        let _ = conv.tx.send(Msg::Refused { reason }).await;
+        let ok = reconnect(ctx, mac).await;
+        warn!("claim from {peer}: release of {mac} failed: {reason}; reconnected: {ok}");
+        send(&conv, Msg::Refused { reason }).await;
         return;
     }
-    info!("claim from {peer}: released {device} in {} ms", ms(started.elapsed()));
-    let answer = match conv.tx.send(Msg::Released).await {
-        Ok(()) => timeout(ctx.acquire + ctx.answer, conv.rx.recv()).await.ok().flatten(),
-        Err(_) => None,
+    info!("claim from {peer}: released {mac} in {} ms", ms(started.elapsed()));
+    let answer = match send(&conv, Msg::Released).await {
+        true => timeout(c.acquire + c.answer, recv(&mut conv)).await.ok().flatten(),
+        false => None,
     };
     if let Some(Msg::Done) = answer {
-        info!("claim from {peer}: took {device}");
-        let _ = ctx.events.send(Event::Out { device, to: peer });
+        info!("claim from {peer}: took {mac}");
+        let _ = ctx.events.send(Event::Out { mac, to: peer });
         return;
     }
     // `Failed`, or the claimer went silent or away.
-    warn!("claim from {peer}: answered {answer:?} after release; connecting {device} again");
-    let ok = reconnect(ctx, &device).await;
-    warn!("claim from {peer}: restored {device}: {ok}");
-    let _ = conv.tx.send(Msg::Restored { ok }).await;
-    let _ = ctx.events.send(Event::Restored { device, peer, ok });
+    warn!("claim from {peer}: answered {answer:?} after release; connecting {mac} again");
+    let ok = reconnect(ctx, mac).await;
+    warn!("claim from {peer}: restored {mac}: {ok}");
+    send(&conv, Msg::Restored { ok }).await;
+    let _ = ctx.events.send(Event::Restored { mac, peer, ok });
 }
 
-async fn reconnect<A: AudioLink, N: Network>(ctx: &Arc<Ctx<A, N>>, device: &str) -> bool {
-    matches!(timeout(ctx.acquire, ctx.audio.acquire(device)).await, Ok(Ok(())))
+async fn reconnect<H: Host, N: Network>(ctx: &Arc<Ctx<H, N>>, mac: Mac) -> bool {
+    matches!(timeout(ctx.config.acquire, ctx.host.acquire(mac)).await, Ok(Ok(())))
 }

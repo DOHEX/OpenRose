@@ -23,7 +23,10 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use crate::matching::{advert_hex, identify_device, identify_name};
-use crate::{Advert, Error, Result, Source};
+use crate::{Advert, AudioChange, Capabilities, DeviceId, Error, Result, Source};
+
+pub(crate) const CAPABILITIES: Capabilities =
+    Capabilities { control: true, audio_link: true, audio_changes: true };
 
 const BLE_CLASS: &str = "io/github/dohex/openrose/android/RoseBle";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -223,7 +226,7 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
             Advert {
                 model: identify_device(s.name.as_deref(), &entries),
                 manufacturer_hex: advert_hex(&entries),
-                address: s.address,
+                device: DeviceId::from_address(s.address),
                 name: s.name,
                 rssi: Some(s.rssi),
                 source: Source::Advertisement,
@@ -232,12 +235,12 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
         .collect();
     // Paired devices that did not advertise, when their name identifies a model.
     for (address, name) in bonded().unwrap_or_default() {
-        if out.iter().any(|a| a.address.eq_ignore_ascii_case(&address)) {
+        if out.iter().any(|a| a.device.control.eq_ignore_ascii_case(&address)) {
             continue;
         }
         if let Some(model) = identify_name(&name) {
             out.push(Advert {
-                address,
+                device: DeviceId::from_address(address),
                 name: Some(name),
                 rssi: None,
                 manufacturer_hex: String::new(),
@@ -557,4 +560,25 @@ pub(crate) async fn pause_playback() -> Result<usize> {
 /// Android makes a newly connected A2DP device the active output itself.
 pub(crate) async fn route_output(_address: &str) -> Result<bool> {
     Ok(true)
+}
+
+static AUDIO_CHANGES: LazyLock<tokio::sync::broadcast::Sender<AudioChange>> =
+    LazyLock::new(|| tokio::sync::broadcast::channel(16).0);
+
+/// `RoseAudioLink.onAudioChanged(address)`: an A2DP or headset connection state changed.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_dohex_openrose_android_RoseAudioLink_onAudioChanged(
+    mut env: JNIEnv,
+    _class: JClass,
+    address: JString,
+) {
+    let Ok(Some(address)) = opt_string(&mut env, &address) else { return };
+    if let Ok(mac) = address.parse() {
+        let _ = AUDIO_CHANGES.send(AudioChange { mac });
+    }
+}
+
+/// Fed by the profile broadcasts `RoseAudioLink` registers at process start.
+pub(crate) fn audio_changes() -> Result<tokio::sync::broadcast::Receiver<AudioChange>> {
+    Ok(AUDIO_CHANGES.subscribe())
 }

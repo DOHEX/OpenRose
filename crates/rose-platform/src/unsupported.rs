@@ -1,11 +1,15 @@
-//! Placeholder backend for platforms without Bluetooth support yet.
+//! Backend for platforms without Bluetooth support yet: it can do nothing.
 
 use std::time::Duration;
 
 use rose_proto::ModelSpec;
 use rose_session::Link;
+use tokio::sync::broadcast;
 
-use crate::{Advert, Error, Result};
+use crate::{Advert, AudioChange, Capabilities, Error, Result};
+
+pub(crate) const CAPABILITIES: Capabilities =
+    Capabilities { control: false, audio_link: false, audio_changes: false };
 
 pub(crate) struct Handle;
 
@@ -38,5 +42,9 @@ pub(crate) async fn pause_playback() -> Result<usize> {
 }
 
 pub(crate) async fn route_output(_address: &str) -> Result<bool> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) fn audio_changes() -> Result<broadcast::Receiver<AudioChange>> {
     Err(Error::Unsupported)
 }

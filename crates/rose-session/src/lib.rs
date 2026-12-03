@@ -11,6 +11,7 @@
 //! value as the device's state.
 
 mod engine;
+mod mac;
 pub mod link;
 pub mod state;
 
@@ -20,6 +21,7 @@ use rose_proto::{Capability, Command, EncodeError, ModelSpec};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 pub use link::{FrameWriter, Link, TransportError, WriteFuture};
+pub use mac::{Mac, ParseMacError};
 pub use state::{
     Battery, DeviceState, Firmware, LogEntry, Phase, Reported, TouchSlotKey, Values, WriteOutcome,
 };

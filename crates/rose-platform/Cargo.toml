@@ -12,6 +12,15 @@ rose-registry.workspace = true
 rose-session.workspace = true
 tokio = { version = "1", features = ["sync", "time", "rt", "macros"] }
 
+[features]
+# `Platform::fake`: simulated headphones and audio links, for hub tests and the Sandbox.
+fake = []
+
+[dev-dependencies]
+# The crate's own tests always build the fake backend (`tests/fake.rs`).
+rose-platform = { path = ".", features = ["fake"] }
+tokio = { version = "1", features = ["sync", "time", "rt", "macros", "test-util"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 btleplug = "0.13"
 dbus = "0.9"

@@ -37,7 +37,10 @@ use uuid::Uuid;
 
 use bearer::{Bearer, Outcome};
 use crate::matching::{advert_hex, identify_device};
-use crate::{Advert, Error, Result, Source};
+use crate::{Advert, AudioChange, Capabilities, DeviceId, Error, Result, Source};
+
+pub(crate) const CAPABILITIES: Capabilities =
+    Capabilities { control: true, audio_link: true, audio_changes: true };
 
 type Notifications = Pin<Box<dyn Stream<Item = ValueNotification> + Send>>;
 type Events = Pin<Box<dyn Stream<Item = CentralEvent> + Send>>;
@@ -107,7 +110,7 @@ async fn collect(adapter: &Adapter, live: &HashSet<PeripheralId>) -> Result<Vec<
             continue;
         }
         out.push(Advert {
-            address: address_of(&props),
+            device: DeviceId::from_address(address_of(&props)),
             name,
             // A cached device keeps no RSSI worth showing.
             rssi: if is_live { props.rssi } else { None },
@@ -224,6 +227,27 @@ pub(crate) async fn pause_playback() -> Result<usize> {
 
 pub(crate) async fn route_output(address: &str) -> Result<bool> {
     media::route_output(address).await.map_err(|e| Error::Bluetooth(format!("media: {e}")))
+}
+
+/// One BlueZ watch for the process, started on first use; it stops once
+/// every receiver is gone and starts again on the next call.
+static AUDIO_CHANGES: std::sync::Mutex<Option<tokio::sync::broadcast::Sender<AudioChange>>> =
+    std::sync::Mutex::new(None);
+
+pub(crate) fn audio_changes() -> Result<tokio::sync::broadcast::Receiver<AudioChange>> {
+    let mut slot = AUDIO_CHANGES.lock().unwrap();
+    if let Some(tx) = slot.as_ref().filter(|tx| tx.receiver_count() > 0) {
+        return Ok(tx.subscribe());
+    }
+    let (tx, rx) = tokio::sync::broadcast::channel(16);
+    let sender = tx.clone();
+    bearer::watch_classic(move |address| match address.parse() {
+        Ok(mac) => sender.send(AudioChange { mac }).is_ok(),
+        Err(_) => true,
+    })
+    .map_err(|e| bt("audio changes", e))?;
+    *slot = Some(tx);
+    Ok(rx)
 }
 
 /// Connects (again, while the control service is missing) and returns `(write, notify)`.

@@ -141,6 +141,93 @@ iOS 可以完整控制耳机，也能查看流转状态、远程让其他设备�
 - 以后：换成 BlueZ 官方的 Rust 绑定 `bluer`。它支持 RFCOMM，SPP 型号需要；btleplug 只有 BLE。在开始做 SPP 型号时再换，现在只有 BLE 型号，换了没有收益。
 - `bluer` 0.17.4 同样没有封装 `Bearer.LE1`，换过去后只连 BLE 仍要自己发 D-Bus 调用。`bluer` 也基于 `dbus` crate，`bearer.rs` 的做法可以照搬。
 - 不引入 `zbus`，避免同一进程里出现第二套 D-Bus 栈。
+- 各平台用哪个库，在 4.3 的接口定下来之后逐个平台决定；换库只影响该平台的适配器。
+
+### 4.3 蓝牙后端接口（2026-12-03 已实现，Linux / Android 未实机回归）
+
+原来的 `rose-platform` 是一组自由函数（`scan`、`connect`、`audio_connected`、`connect_audio`、`disconnect_audio`、`pause_playback`、`route_audio_output`），每个平台一个 `imp` 模块。要接入 macOS / Windows / iOS 和 SPP 型号，有四个问题：
+
+1. **一个地址字符串身兼三职**：`Advert.address` 既是 BLE 连接句柄，又是经典音频链路的地址，还是流转里的设备标识（`Msg::Claim { device }`）。CoreBluetooth 不暴露 MAC，只给本机私有的外设 UUID，三者在 Apple 上必然分开。Linux / Android 上也已出问题：经典地址与 BLE 地址不同的型号会被当作"音频已断"（12.4）。
+2. **SPP 进不来**：`connect` 写死 GATT，`Transport.spp_uuid` 没有使用方。`rose_session::Link` 本身不区分传输方式，会话层不用改。
+3. **调用方换不了实现**：`hub.rs` 和 `cli` 直接调用 `rose_platform::*`，hub 只能连真耳机测试。
+4. **能力差异只能在调用时靠 `Error::Unsupported` 发现**：iOS 不能连接音频，Windows 先只做释放方（第 11 节），UI 和流转需要事先知道。
+
+#### 接口（`crates/rose-platform/src/lib.rs`）
+
+```rust
+/// 一台耳机在本机上的身份，由后端填写。Mac 在 rose-session（7.4）。
+pub struct DeviceId {
+    /// 本机连接控制通道的句柄：Linux / Android 为 BLE 地址，Apple 为 CoreBluetooth 外设 UUID。
+    pub control: String,
+    /// 经典蓝牙地址；对应不上时为 None，此时本机不能查询或控制音频链路，也不能参与流转。
+    pub audio: Option<Mac>,
+}
+impl DeviceId { pub fn from_address(address) -> Self; }   // control 即经典地址（Linux / Android 现有型号）
+
+pub struct Advert { pub device: DeviceId, pub name, pub rssi, pub manufacturer_hex, pub model, pub source }
+
+/// 本后端能做什么；构造后不变。缺的能力对应的方法返回 Error::Unsupported。
+pub struct Capabilities { pub control: bool, pub audio_link: bool, pub audio_changes: bool }
+
+#[derive(Clone)]
+pub struct Platform(Arc<dyn Backend>); // Backend 是私有 trait，不对外
+
+impl Platform {
+    pub fn native() -> Self;
+    #[cfg(feature = "fake")]
+    pub fn fake(world: &FakeWorld) -> Self;   // 每次调用是世界里的另一台主机
+
+    pub fn capabilities(&self) -> Capabilities;
+    pub async fn scan(&self, duration: Duration) -> Result<Vec<Advert>>;
+    pub async fn open(&self, device: &DeviceId, model: &'static ModelSpec) -> Result<Connected>;
+    pub async fn audio_connected(&self, mac: Mac) -> Result<bool>;
+    pub async fn connect_audio(&self, mac: Mac) -> Result<()>;
+    pub async fn disconnect_audio(&self, mac: Mac) -> Result<()>;
+    pub async fn pause_playback(&self) -> Result<usize>;
+    pub async fn route_audio_output(&self, mac: Mac) -> Result<bool>;
+    /// 本机音频链路的变化，不论谁引起的；收到后再查 audio_connected。
+    pub fn audio_changes(&self) -> Result<broadcast::Receiver<AudioChange>>;
+}
+
+pub struct Connected { pub device: DeviceId, pub model: &'static ModelSpec, pub link: Link, pub handle: DeviceHandle }
+```
+
+和草案的差别：`Capabilities` 只分三项（控制、音频链路、音频链路事件），草案按方法分的七项目前没有调用方需要；`open` 现在只走 GATT，`ControlTransport` 和 SPP 等第一款 SPP 型号时再加；新增 `audio_changes()`（7.4 判断持有用）。
+
+- **一个值，不是自由函数**：`hub.rs`、`cli` 和 `HubAudio`（`rose_handoff::Host` 的适配器）都持有 `Platform`。`Backend` 不公开，接口只有 `Platform` 的方法；适配器只有两种：本机后端和 fake。异步方法经 `Arc<dyn>` 和装箱 future 分发，开销相对蓝牙延迟可以忽略。
+- **不变式**：控制通道只连 BLE（或 SPP），永远不顺带拉起经典音频链路（12.3）；音频链路只动经典链路，不碰控制通道（12.6）；没有能力时方法返回 `Error::Unsupported`，调用方应先查 `capabilities()`。
+- **各平台的怪癖留在适配器里**：BlueZ 的 Bearer、`ServicesResolved` 等待和首帧重绑定，Android 的 status 133 重试，都不出现在接口上。
+
+#### `DeviceId.audio` 的来源
+
+| 平台 | `control` | `audio` |
+|---|---|---|
+| Linux / Android / Windows | BLE 地址 | 与 BLE 地址相同（`DeviceId::from_address`）；经典地址不同的型号，以后从已配对设备里按名称和型号对应（未做，还没有这样的型号） |
+| macOS | CoreBluetooth 外设 UUID | 从 IOBluetooth 已配对设备列表里按名称和型号前缀对应；有多个候选时不猜，返回 None，由 UI 让用户选一次并记住 |
+| iOS | CoreBluetooth 外设 UUID | 系统拿不到；只能由组内其他主机告知（流转协议需要新增消息，待设计） |
+
+#### 各平台适配器
+
+| 平台 | GATT | SPP | 音频链路 | 媒体 |
+|---|---|---|---|---|
+| Linux | 现为 btleplug + `Bearer.LE1`（4.2） | BlueZ RFCOMM（`bluer` 或 `Profile1`） | `Bearer.BREDR1`；变化来自 `PropertiesChanged`（`Bearer.BREDR1` / `Device1` 的 `Connected`），一个后台线程监听 | MPRIS + PipeWire |
+| Android | `RoseBle`（JNI） | `BluetoothSocket` RFCOMM | Hook（`RoseAudioLink`）；变化来自 A2DP / HEADSET 的 `ACTION_CONNECTION_STATE_CHANGED`，经 `RoseAudioLink.onAudioChanged` 送进 Rust | `AudioManager` |
+| macOS | CoreBluetooth | IOBluetooth RFCOMM | IOBluetooth | 待定 |
+| Windows | WinRT GATT | WinRT `RfcommDeviceService` | [待验证] KS 属性，先只做断开 | 待定 |
+| iOS | CoreBluetooth | 无（经典 SPP 需要 MFi） | 无 | 无 |
+
+#### Fake 后端
+
+`fake` feature 下的 `Platform::fake(&FakeWorld)`（`crates/rose-platform/src/fake/`）：
+
+- **模拟耳机**（`fake/headphone.rs`）：扮演 ZT 族耳机端（i5、i3、HeadFeel），解析写入的帧，按真实格式回包（握手、电量、设置回读）；其他族 `open` 返回 `Error::Transport`。i5 的初值：电量 80/75/60、固件 125、降噪 ANC，其余取实机抓包值。推测的地方写在模块文档里：每个 setter 之后都回新值的报告（实机只抓到 EQ 和游戏模式的空确认，以及降噪切换时多出的一帧空 `06 02`）；HeadFeel 的回包都没有抓包依据。
+- **音频链路**：按 12.6 的实测行为建模：同一时刻只有一台主机持有，被占用时其他主机连接失败（`br-connection-busy`），持有方变化时通知离开和到达的两台主机。
+- **用途**：`tests/fake.rs` 用真实会话连模拟 i5 跑完握手和一次写入确认；`app/ext/openrose` 的 hub 测试用它跑扫描 → 连接 → 握手到 `Loaded` → 切换降噪 `Confirmed` → 断开；以后接 Sandbox。`rose-handoff` 自己的 `Host` 假实现保留，它测的是流转节点，不经过 `Platform`。
+
+#### 迁移（2026-12-03 完成）
+
+- 调用方已全部改用 `Platform`：`hub.rs` 持有 `Platform::native()`（`Hub::platform()`），扫描和连接走它；`handoff.rs` 的 `HubAudio` 和持有状态发布走它，并订阅 `audio_changes()`；`cli` 的 `audio` 子命令参数改为 `Mac`。
+- 待做：Linux / Android 实机回归（扫描、连接、读取、写入、流转双向、`audio_changes` 在系统设置里连断耳机时的触发），然后写 macOS 适配器；Sandbox 改用 fake 后端跑完整连接流程（hub 已可注入 `Platform`：`Hub::new(platform)`，`hub.rs` 的测试用它在模拟 i5 上跑扫描、连接、写入、断开）。
 
 ## 5. HyperOS 集成（LSPosed）
 
@@ -385,24 +472,104 @@ sequenceDiagram
   end
 ```
 
-实现在 `crates/rose-handoff`，2026-12-02：
+实现在 `crates/rose-handoff`，2026-12-02，组协议 v2 见 7.4（2026-12-03）：
 
-- **节点**：`start(audio, net, incoming, config)` 返回 `Handle`，提供 `claim(device)` 和 `events()`。每台设备同一时刻只参与一次流转，无论是作为 B 还是 A；这期间收到的 Claim 一律回 `Busy`。B 把 Claim 发给组内所有设备，一旦有设备回 `Releasing`，就不再等其他设备（连不上的和不回答的设备不会拖慢切换）；如果没有设备持有，B 直接连接。
-- **接口**：`AudioLink` 有三个方法：`holding` 查是否持有音频，`release` 先暂停播放，再同时结束控制会话和断开音频，最后等进行中的控制连接收尾（最多 5 s，见 12.6），`acquire` 连接并设为默认输出。`Network` 只有一个方法 `open(peer)`，返回一个有序的消息对话。测试用的是假实现：假耳机按 12.6 的实测行为建模，同一时刻只能连一台，被占用时其他设备连不上；网络在内存里转发。
+- **节点**：`start(host, net, incoming, me, name, roster, config)` 返回 `Handle`，提供 `claim(mac)`、`events()` 以及 7.4 的组操作。每台设备同一时刻只参与一次流转，无论是作为 B 还是 A；这期间收到的 Claim 一律回 `Busy`。B 先问自称持有的成员，再问其余在线成员，一旦有设备回 `Releasing`，就不再等其他设备（连不上的和不回答的设备不会拖慢切换）；如果没有设备持有，B 直接连接。
+- **接口**：`Host` 有三个方法：`holding` 查是否持有音频，`release` 先暂停播放，再同时结束控制会话和断开音频，最后等进行中的控制连接收尾（最多 5 s，见 12.6），`acquire` 连接并设为默认输出。`Network` 有 `open(peer)`（返回一个有序的消息对话）和 `set_members`（接受哪些主机的连接）。测试用的是假实现：假耳机按 12.6 的实测行为建模，同一时刻只能连一台，被占用时其他设备连不上；网络在内存里转发，只接受对方节点列出的主机，并能切断某台主机。
 - **超时**：首个回答 5 s，A 释放 12 s，B 连接 8 s，A 等 Done 的时间是"连接超时 + 5 s"，B 等 Restored 15 s。对话中断（例如 B 的进程退出）按 Failed 处理，A 会重新连回。
 - **事件**：`In(Switched)` 表示已切到本机，带上一个持有者和"释放 / 连接"的耗时；`Out` 表示已切走；`Restored` 表示对方没连上，本机已重新连回。通知文案（「已从 X 切到本机」）由这些事件生成。
 - **仲裁**：第一期只有手动触发，所以先到的请求先处理，后到的回 `Busy`。时间戳、优先级和冷却时间留到第二期自动流转时再加。
-- **控制连接跟随音频**：BLE 控制会话由当前持有音频的设备掌握，它通过流转网络把电量等状态广播给组内其他设备。i5 同时只接受一个 BLE 控制连接（12.4），所以这条限制保留。
+- **控制连接跟随音频**：BLE 控制会话由当前持有音频的设备掌握。i5 同时只接受一个 BLE 控制连接（12.4），所以这条限制保留。持有者把状态同步给组内其他设备、接受远程命令，尚未实现，设计见 7.4。
 - **i5 的音频链路行为**（2026-12-02 实测，见 12.6）：一端持有音频时，另一端的 `Device1.Connect` 失败（`br-connection-busy`），i5 不会被抢走，所以 B 必须等 `Released` 之后再连。任一端手动断开后，30–40 s 内 i5 不回连任何一端，所以第一期 A 释放时不做"锁定禁止回连"，只断开；如果以后观察到宿主自己回连（例如 Android 的自动重连），再加锁定。例外是 A 自己挂着的 LE 连接：Linux 持有经典链路时，BlueZ 的 `Bearer.LE1.Connect` 会一直挂起，经典链路一断就立刻连上，把 i5 从 B 手里抢走，而 `LE1.Disconnect` 和 `Device1.Disconnect` 都取消不了它。所以 A 要等这条连接连上再断开后才回 `Released`。
 - **触发方式**：第一期只做手动触发，入口有托盘、全局快捷键、通知 Action、快捷面板、融合设备中心。第二期加入自动触发：本机开始播放、来电、用户在本机上操作时。
 - 切换结果通过第 6 节的通知显示，例如「已从 MacBook 切到本机」。
 
 ### 7.3 组网：iroh
 
-- **传输**：iroh 1.5（Rust，基于 QUIC），预设 `presets::N0`。只凭公钥拨号：n0 的 DNS 发现和中继负责找路径，同一局域网内直连，跨网络时先尝试 NAT 打洞，打洞失败再走中继。每次流转对话是一条 QUIC 双向流，传带长度前缀的 JSON 消息（ALPN `openrose/handoff/1`）；只接受组内成员的连接，到同一台设备的连接会复用。
-- **身份与配对**：每台设备有一个 ed25519 密钥（32 字节，由 App 保存），它的公钥就是设备 ID。配对用一次性票据，ALPN `openrose/pair/1`：发起方生成 `openrose-pair:<公钥><16 字节密钥>;r=<中继>;i=<地址>…` 并显示成二维码，有效 10 分钟，只能用一次；扫码方直接拨票据里的地址（不用等发起方的 DNS 记录，没有外网的局域网也能配对），双方交换名字后互相加入设备组。不需要账号系统。
+- **传输**：iroh 1.5（Rust，基于 QUIC），预设 `presets::N0`。只凭公钥拨号：n0 的 DNS 发现和中继负责找路径，同一局域网内直连，跨网络时先尝试 NAT 打洞，打洞失败再走中继。两台设备之间一条 QUIC 连接，每个对话（同步对话或一次 claim，见 7.4）是其中一条双向流，传带长度前缀的 JSON 消息（ALPN `openrose/handoff/2`）；只接受节点列出的主机的连接。
+- **身份与配对**：每台设备有一个 ed25519 密钥（32 字节，由 App 保存），它的公钥就是设备 ID。配对用一次性票据，ALPN `openrose/pair/2`：发起方生成 `openrose-pair:<公钥><16 字节密钥>;r=<中继>;i=<地址>…` 并显示成二维码，有效 10 分钟，只能用一次；扫码方直接拨票据里的地址（不用等发起方的 DNS 记录，没有外网的局域网也能配对），双方交换名字后各自把对方写进名册，同步后两边的组合成一个。不需要账号系统。
 - **中继**：开发阶段用 n0 的公共中继，发布时自己部署 `iroh-relay`。
 - **约束**：iOS 进入后台后收不到请求；桌面端要常驻托盘；Android 开启流转后要保持前台服务。切换延迟主要来自蓝牙重连。
+
+### 7.4 组协议 v2（2026-12-03，第 1–3 步和第 4 步的协议部分已实现）
+
+v1 只有流转对话，组内设备之间没有共享状态，只在发起 claim 的那一刻临时询问。导致的问题：UI 不知道当前持有者（第 8 节）；没在本机连过耳机的设备不能 claim；成员只有两两配对、不会传递，`forget` 只删本机；不能远程控制。v2 推倒重来，不兼容 `openrose/handoff/1`；旧的 `handoff.json` 只保留密钥（设备 ID 不变），设备组作废，所有设备重新配对一次。crate 仍叫 `rose-handoff`：它对外做的就是流转，设备组只是手段。
+
+**状态分两类，每条事实只有一个写入者，不需要共识：**
+
+| 类别 | 内容 | 谁写 | 合并 |
+|---|---|---|---|
+| 名册（`Roster`） | 成员表、耳机表 | 任何成员 | 每个条目带 Lamport 时钟，时钟大的胜出，相同时按 `PeerId` 定先后；删除留墓碑 |
+| 持有状态（`Vec<Held>`） | 本机持有的耳机及其会话快照 | 这台主机自己 | 同一条对话内按序到达，取最新；对话断开即作废 |
+
+名册很小，每次变化推送全量。合并满足交换律、结合律和幂等，网络分区恢复和并发修改不用特殊处理。名册的时钟不上线：它总等于最大的条目时钟，收到时据此还原。
+
+**同步对话**：每台设备主动拨名册里所有离线成员（启动时、名册变化时、每 30 s、以及 `redial()`，例如网络切换后），所以从 B 学到 C 之后，A 直接按公钥连 C。双方先互发 `Hello`，之后名册变化时发 `Roster`，持有状态变化时发 `Held`。在线就是这条对话还在。两台设备同时互拨时，双方都保留 `PeerId` 较小的一方拨出的那条。claim 每次另开一条对话，第一条消息区分用途。
+
+```rust
+enum Msg {                                       // 包在不透明的 Frame 里交给网络适配器
+    Hello { roster: Roster, held: Vec<Held> },
+    Roster(Roster),
+    Held(Vec<Held>),
+    Claim { mac }, Releasing, Released, NotHolding, Busy, Refused { reason }, Done, Failed { reason }, Restored { ok },
+}
+struct Roster { clock: u64, members: BTreeMap<PeerId, Entry<Member>>, headphones: BTreeMap<Mac, Entry<Headphone>> }
+struct Entry<T> { at: Stamp { clock, peer }, value: Option<T> }   // None 为墓碑
+struct Member { name: String }                              // 只由成员自己改
+struct Headphone { model: ModelKey, name: String }          // 任一主机连上新耳机时登记
+struct Held { mac: Mac, session: Option<SessionView> }      // 持有音频链路；有控制会话时带快照
+```
+
+消息仍是带长度前缀的 JSON。`SessionView` 是 `DeviceState` 的可序列化投影：型号用 `ModelKey { id, branch }`（`id` 不唯一，OpenFeel 等按广播前缀分支），不带上报时间（`Instant` 只在本机有意义，收到时记为接收时刻），`pending` 照传；收到后经 `state(at)` 还原成 `DeviceState`，远程模式直接复用 `view.rs`，本机不认识的型号还原为 `None`。serde 只加在这一层，`rose-proto` 的枚举在这里各有一份镜像，两个方向都用穷举 `match` 转换，新增变体会编译失败而不是在网上丢失。`Mac` 在 `rose-session`（`rose-platform` 和 `rose-handoff` 都依赖它），文本形式 `0A:1B:2C:3D:4E:5F`，不带 serde。
+
+**流转**：先问自称持有的在线成员，它说不持有（发布的状态过期）再问其余在线成员，都没有就直接连；对话同 7.2。MAC 和型号取自耳机表，本机不必先连过。草案里的 `HolderOffline`（持有者已知但离线时直接报错）没有做：持有状态随对话断开作废，离线成员的持有状态无从得知。
+
+**远程控制**（未实现）：B 打开在 A 上的耳机时，hub 进入远程模式：快照取自 A 的 `Held.session`，命令走新的请求对话 `Command { mac, command }`，A 用本机会话执行并回 `Applied(WriteOutcome)` / `NotHolding` / `Failed`。界面仍由 `ModelView` 驱动，另加"由 A 连接"的标识。
+
+**成员**：配对沿用一次性票据，成功后双方各自写入对方，同步时合并名册（各自已有的组合成一个）。任何成员都能移除任何成员（包括退出），墓碑同步到全组；被移除的主机从名册看到自己的墓碑后清空名册、断开所有对话。被移除时离线的主机回来后照常拨号：成员仍接受名册里有墓碑的主机的连接，回它一份名册后挂断，它就知道自己被移除了。改名由成员自己写 `Member.name`。
+
+**接口**：
+
+```rust
+pub fn start(host: impl Host, net: impl Network, incoming: mpsc::Receiver<(PeerId, Conversation)>,
+             me: PeerId, name: String, roster: Roster, config: Config) -> Handle;
+
+pub trait Host: Send + Sync + 'static {   // 取代 AudioLink；远程控制时加 command
+    fn holding(&self, mac: Mac) -> impl Future<Output = Result<bool, String>> + Send;
+    fn release(&self, mac: Mac) -> impl Future<Output = Result<(), String>> + Send;
+    fn acquire(&self, mac: Mac) -> impl Future<Output = Result<(), String>> + Send;
+}
+pub trait Network: Send + Sync + 'static {   // iroh 和内存两个适配器
+    fn open(&self, peer: PeerId) -> impl Future<Output = Result<Conversation, String>> + Send;
+    fn set_members(&self, members: Vec<PeerId>);   // 名册里的全部主机，含已移除的
+}
+
+impl Handle {
+    pub fn view(&self) -> watch::Receiver<GroupView>;   // 成员及在线、耳机、持有者及其会话快照
+    pub fn roster(&self) -> watch::Receiver<Roster>;    // 应用落盘到 handoff.json
+    pub fn events(&self) -> broadcast::Receiver<Event>;
+    pub fn publish(&self, held: Vec<Held>);             // 应用在本机连上、切走、切来耳机时调用
+    pub async fn claim(&self, mac: Mac) -> Result<Claimed, ClaimError>;
+    pub fn add_member(&self, peer: PeerId, name: String);   // 配对成功后
+    pub fn remove(&self, peer: PeerId);
+    pub fn rename(&self, name: String);
+    pub fn add_headphone(&self, mac: Mac, headphone: Headphone);
+    pub fn forget_headphone(&self, mac: Mac);
+    pub fn redial(&self);
+}
+```
+
+配对仍在 iroh 适配器 `net::Net`（`invite` / `pair`），它只跟 iroh 有关；配对成功后应用调用 `add_member`。
+
+名册的合并在 `roster.rs`，是纯函数，`tests/roster.rs` 用 proptest 随机操作序列测合并性质（交换、结合、幂等、全量交换后一致、本地新写入胜出）；`tests/handoff.rs` 用内存网络测传递发现、持有者显示、离线、移除传播（含移除时离线的主机）、分区恢复、定向 claim 与过期持有状态的回退，以及 7.2 的各种 claim 结局；`tests/net.rs` 在真实 iroh 网络上配对、同步、双向切换（需联网，`--ignored`）。
+
+**能实现的功能**：显示当前持有者和成员在线状态；任何组内设备一键切到本机；持有者离线时明确提示；远程查看和控制（降噪、EQ 等，写入结果照常显示）；扫任一成员的码即加入全组；移除和改名全组生效；多副耳机各自流转；两个组合并。在此之上容易追加：自动流转（第二期）、跨设备的低电量和断开通知、远程让持有者释放（iOS 需要）、快捷面板和托盘里的远程控制、iOS 从耳机表拿到经典 MAC。做不到：持有者离线时的远程控制；iOS 在后台时被控制或被抢；不运行 OpenRose 的设备。
+
+**持有状态的来源**：应用订阅 4.3 的 `Platform::audio_changes()`（Linux 监听 `Bearer.BREDR1` / `Device1` 的 `Connected`，Android 用 A2DP / HEADSET 的连接状态广播），任何来源的音频链路变化都重新发布；只发布本机最近连过的那副耳机。系统设置里连断耳机时是否及时触发，未实机验证。
+
+**风险**：Android 每个成员多一条常驻连接，耗电要实测；任何成员都能移除别人，只适合"自己的设备"，组里有别人的设备时要换管理员模型；被移除的成员如果同时改了名，且它的时钟更大，改名会让它重新回到组里（概率很低，未处理）。
+
+**顺序**：~~`roster.rs`、`Mac` 和 `SessionView`~~ → ~~节点的连接与同步、`view()`~~ → ~~claim 定向询问~~ → 应用侧：~~`handoff.json`、`publish`、名册接线、持有者与在线状态的界面~~（2026-12-03） → 远程命令和 hub 远程模式。
 
 ## 8. UI
 
@@ -606,6 +773,7 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 | 设置·耳机页 | 打开是小米原生耳机页（`MIUI_HEADSET_SUPPORT` = `01010906,…`），电量 98% / 99% / 盒"-"，与 App 一致；初始模式由 `getCachedInfos` 得到；在页里切降噪 / 关闭 / 通透，xbt 日志 `noise mode … sent to the app`，App `com.xiaomi.bluetooth sets the noise mode … to …`，耳机切换 |
 | 设置页实时更新 | 第一版推送少一个逗号（15 个字段），设置页丢弃，只有重进才更新；已改为 16 字段，改后没有再在设置页实测 |
 | 融合设备中心卡片 | 用户确认：电量与 OpenRose 一致；在卡片里切换模式耳机跟着切；卡片开着时从 OpenRose 通知切换，卡片即时更新 |
+| 小米手环 | 用户报告（2026-12-03）：手环经它连接的手机控制耳机，在手环上切降噪，耳机跟着切换，但手环仍显示旧模式。抓日志（2026-12-03，Xiaomi 14 `houji` HyperOS OS4.0.0.27.XNCCNXM，Xiaomi Smart Band 9，i5）：**命令路径**为手环 → `com.mi.health:device`（`MilinkHelper.handleHeadsetControl` → `Cir_HeadsetServiceController.setNoiseCancelling`）→ milink `:core` `HeadsetLocalServiceImpl.updateHeadsetMode`（`caller= com.mi.health`）→ `setAncStateBlock` Hook → App。**状态路径**：小米运动健康是 milink headset 服务的 circulate 客户端，读 `DiscoveryHost` 推送的 `HeadsetInfo`，它来自 `AncBatteryController` 的模型，也就是 Hook 经 `mCallbackProxy.onReportAncState` 喂进去的那份；`HeadsetModeChanged` 推送随之发出，不需要另外的出口。**故障时**（13:29–13:38）App 每次切换都报「已写入，设备没有回报」，没有发布新 `state`（`modules_config.db` 里仍是旧模式），milink 收不到 `onReportAncState`，模型停在旧值，手环自然不变。另见：13:29 那个 `:core` 进程在 `connectMma` 后没有 `onBatteryLevel` / `onReportAncState`，模型一直是 `AncNotSupport`、电量 -1，原因未查（推测连接时 App 尚未发布 `state`）；结束 `:core` 让系统重启后，新进程连接时即报了电量和模式，13:38 起 App 每次发布都即时到达（连续 `onReportAncState` 和 `HeadsetModeChanged`），远端偏好监听正常。约 13:38 App 自行恢复确认（用户报告"突然都正常了"，没说是否重连），手环随之显示新值。结论：手环不回传是 App 会话收不到 i5 的上报所致，不是 Hook 缺出口；会话为何一段时间收不到上报（写入有 ACK、确认重查也无回应）未查明，当时没有协议日志 |
 | 控制连接 | 整段日志里没有对 i5 的 `registerMMAService`、`checkAndConnect`、`connectGatt`、`connectBleDevice`、`connectSppDevice`、`MMA_CONNECTION_FAILED` |
 | 指令延迟 | 广播第一版走后台队列，发出到 App 收到约 0.5 s；加 `FLAG_RECEIVER_FOREGROUND` 后约 1 ms |
 
@@ -692,5 +860,9 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 - **Android → Linux 变慢**（未查明）：修复验证时 Android → Linux 为 4.0–5.6 s，下午同一局域网是平均 1.90 s。手机放手仍是 0.28–0.32 s，dbus 显示 Linux 的 `BREDR1.Connected` 在 claim 后约 3.9 s 才变为 true，慢在 Linux 连经典链路这一步；这次修复不在 Linux 上执行，Linux 连接代码也没改。怀疑和耳机电量低（左 22%、右 18%）有关，未验证。
 
 检查（最新，`a95e7a4`）：`cargo clippy --workspace --all-targets -- -D warnings`、`app/ext/openrose` 的 `aarch64-linux-android` clippy 无警告（host clippy 在 `2303305` 时跑过，本次只加了 Android 专用代码和 `net.rs`）；`cargo test -p rose-handoff`（10/10）通过，`--test net -- --ignored`（`A->B` 与 `B->A`）在 `ea33bc5` 时跑过；`app/ext/openrose` Rust 单元测试 16/16（`2303305`）；`nsh check` 与 `nsh test` **57/57**（`ea33bc5` 时跑过，此后没改 TSX）；`:rose-host:assembleRelease` 与 `nsh package --target android --abi arm64-v8a` 打包安装通过。
+
+**组协议 v2**（2026-12-03，设计见 7.4）：`rose-handoff` 换成名册 + 同步对话 + 定向 claim，ALPN `openrose/handoff/2` / `openrose/pair/2`，与 v1 不互通；app 的 `handoff.json` 升到 `version: 2`（保留旧密钥，旧设备组作废），移除改为全组生效，claim 在本机没连过耳机时也能从名册取耳机。`cargo test -p rose-handoff`：名册 8、`SessionView` 3、内存网络节点 17 项通过；`--test net -- --ignored` 在真实 iroh 上配对、同步持有者、双向切换通过（释放约 0.70 s、连接约 0.50 s，假耳机）。一次性冒烟：临时目录放 v1 格式的 `handoff.json` 启动 app 侧流转，密钥保留、文件写成 v2 并含本机成员条目，用自己的码配对被拒，没有耳机时 claim 报"先在组里连一次耳机"。**尚未实机**：两台真机重新配对后的流转回归，以及持有者和在线状态的界面。
+
+**蓝牙后端接口**（2026-12-03，设计见 4.3）：`rose-platform` 的自由函数换成 `Platform` 值（`native()` / `fake(&FakeWorld)`），`Advert.address` 拆成 `DeviceId { control, audio: Option<Mac> }`，新增 `Capabilities` 和 `audio_changes()`；hub、handoff、cli 全部迁移，`HubAudio` 和持有状态发布订阅 `audio_changes()`。Fake 后端的 ZT 模拟耳机（i5 / i3 / HeadFeel）单元测试 10 项，`tests/fake.rs` 2 项（真实会话连模拟 i5：握手到 `Loaded`、切换降噪 `Confirmed`、断开后会话 `Closed`；两台假主机争音频链路、双方都收到变化）。本机（Linux）一次性冒烟：扫描到已配对的 i5（`D1:02:03:04:14:87`，`control` 与 `audio` 相同）、`audio_connected` 查询、BlueZ 监听线程启动，均正常；测完删除。Java 侧 `RoseAudioLink` 新增连接状态广播接收器，`:rose-host:compileReleaseJavaWithJavac` 通过。**尚未实机**：Linux / Android 的连接、读写、流转回归，以及 `audio_changes` 在真实连断时的触发。
 
 还没做：查明 Android → Linux 变慢；Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。

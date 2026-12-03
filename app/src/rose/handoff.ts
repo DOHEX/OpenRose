@@ -1,6 +1,6 @@
 import { signal } from "nsh";
 import { t } from "nsh/i18n";
-import type { HandoffEventView, HandoffView, Snapshot } from "openrose";
+import type { HandoffEventView, HandoffView, PeerView, Snapshot } from "openrose";
 import { modelFor } from "./model";
 
 
@@ -20,6 +20,22 @@ export function canClaimHandoff(snap: Snapshot): boolean {
   const connectedHere =
     snap.address === h.headphone.address && (snap.link === "connecting" || snap.link === "connected");
   return !connectedHere;
+}
+
+/** Where the handoff headphone is now, for the line under its name: this device, another device, or none. */
+export function handoffHolderLine(handoff: HandoffView): string {
+  const hp = handoff.headphone;
+  if (hp?.heldHere) return t("handoff.holderHere");
+  if (hp?.holder) return t("handoff.holderPeer", { peer: hp.holder });
+  return t("handoff.holderNone");
+}
+
+/** A paired device's state, for the line under its name: offline, online, or online and using the headphone. */
+export function peerStatusLine(peer: PeerView, handoff: HandoffView): string {
+  if (!peer.online) return t("handoff.peerOffline");
+  const headphone = handoffHeadphoneName(handoff);
+  if (peer.holding && headphone) return t("handoff.peerUsing", { headphone });
+  return t("handoff.peerOnline");
 }
 
 /** Localized single-line summary of a handoff event for cards, trays, and desktop notifications. */

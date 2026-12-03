@@ -8,9 +8,9 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU8;
 use std::time::Duration;
 
-use common::{DEVICE, FakeAudio, Headphone, OK};
+use common::{FakeAudio, Headphone, MAC, OK, i5};
 use rose_handoff::net::{Net, Paired, Ticket, generate_secret};
-use rose_handoff::{Claimed, Config, Event};
+use rose_handoff::{Claimed, Config, Event, Held, Roster};
 
 #[test]
 fn ticket_survives_text() {
@@ -31,9 +31,9 @@ fn ticket_survives_text() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs internet"]
-async fn pair_then_hand_off_over_iroh() {
-    let a = Net::bind(generate_secret(), "laptop".into(), vec![]).await.unwrap();
-    let b = Net::bind(generate_secret(), "phone".into(), vec![]).await.unwrap();
+async fn pair_then_sync_and_hand_off_over_iroh() {
+    let a = Net::bind(generate_secret(), "laptop".into()).await.unwrap();
+    let b = Net::bind(generate_secret(), "phone".into()).await.unwrap();
     let (a_id, b_id) = (a.net.id(), b.net.id());
 
     let ticket: Ticket = a.net.invite().await.to_string().parse().unwrap();
@@ -47,30 +47,48 @@ async fn pair_then_hand_off_over_iroh() {
     *headphone.holder.lock().unwrap() = Some(a_id);
     let audio =
         |me| FakeAudio { me, headphone: headphone.clone(), acquire: Arc::new(AtomicU8::new(OK)) };
-    let node_a =
-        rose_handoff::start(audio(a_id), a.net.clone(), a.incoming, Config::new(vec![b_id]));
-    let node_b =
-        rose_handoff::start(audio(b_id), b.net.clone(), b.incoming, Config::new(vec![a_id]));
+    let start = |me, name: &str, net: &Net, incoming| {
+        rose_handoff::start(
+            audio(me),
+            net.clone(),
+            incoming,
+            me,
+            name.into(),
+            Roster::default(),
+            Config::default(),
+        )
+    };
+    let node_a = start(a_id, "laptop", &a.net, a.incoming);
+    let node_b = start(b_id, "phone", &b.net, b.incoming);
+    node_a.add_member(b_id, "phone".into());
+    node_a.add_headphone(MAC, i5());
+    node_b.add_member(a_id, "laptop".into());
+    node_a.publish(vec![Held { mac: MAC, session: None }]);
+    let mut b_view = node_b.view();
+    let synced = b_view.wait_for(|v| {
+        v.members.iter().all(|m| m.online)
+            && v.headphones.first().is_some_and(|h| h.holder == Some(a_id))
+    });
+    tokio::time::timeout(Duration::from_secs(30), synced).await.unwrap().unwrap();
     let mut a_events = node_a.events();
     let mut b_events = node_b.events();
 
-    let claimed = node_b.claim(DEVICE).await.unwrap();
+    let claimed = node_b.claim(MAC).await.unwrap();
 
     let Claimed::Switched(s) = claimed else { panic!("{claimed:?}") };
     assert_eq!(s.from, Some(a_id));
     assert_eq!(headphone.holder(), Some(b_id));
-    assert_eq!(a_events.recv().await.unwrap(), Event::Out { device: DEVICE.into(), to: b_id });
+    assert_eq!(a_events.recv().await.unwrap(), Event::Out { mac: MAC, to: b_id });
     eprintln!("A->B: release {:?}, connect {:?}", s.release, s.connect);
 
-    // Reverse direction reuses the QUIC connection B opened to A: B must accept bi-streams on it.
-    let back = node_a.claim(DEVICE).await.unwrap();
+    // The reverse claim runs on the one connection between the two hosts.
+    let back = node_a.claim(MAC).await.unwrap();
     let Claimed::Switched(s2) = back else { panic!("{back:?}") };
     assert_eq!(s2.from, Some(b_id));
     assert_eq!(headphone.holder(), Some(a_id));
     assert_eq!(b_events.recv().await.unwrap(), Event::In(s));
-    assert_eq!(b_events.recv().await.unwrap(), Event::Out { device: DEVICE.into(), to: a_id });
+    assert_eq!(b_events.recv().await.unwrap(), Event::Out { mac: MAC, to: a_id });
     eprintln!("B->A: release {:?}, connect {:?}", s2.release, s2.connect);
-
     a.net.close().await;
     b.net.close().await;
 }

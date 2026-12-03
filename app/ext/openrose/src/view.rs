@@ -441,7 +441,8 @@ pub struct HandoffView {
     pub id: String,
     /// The other hosts of the group.
     pub peers: Vec<PeerView>,
-    /// The headphone a claim moves: the last one this host connected.
+    /// The headphone a claim moves: the one this host connected last, else the one a member
+    /// holds, else the first the group knows.
     pub headphone: Option<HeadphoneView>,
     /// A claim of this host is running.
     pub claiming: bool,
@@ -456,6 +457,10 @@ pub struct HandoffView {
 pub struct PeerView {
     pub id: String,
     pub name: String,
+    /// Its sync conversation with this host is up.
+    pub online: bool,
+    /// It holds the audio link of [`HandoffView::headphone`].
+    pub holding: bool,
 }
 
 /// The headphone handoff moves.
@@ -464,6 +469,11 @@ pub struct HeadphoneView {
     pub address: String,
     /// Pass it to `Rose.model`.
     pub model_key: String,
+    /// This host holds its audio link.
+    pub held_here: bool,
+    /// The name of the other device that holds its audio link; `None` when this host or nobody
+    /// online does.
+    pub holder: Option<String>,
 }
 
 /// A pairing invitation (`Rose.handoffInvite`): the code and its QR matrix.

@@ -141,7 +141,7 @@ export function createWorld(): World {
       return { code: `openrose-pair:self-${n}`, size: 5, modules: new Array<boolean>(25).fill(true) };
     },
     handoffPairAnswer: () => {
-      const peer: PeerView = { id: "peer-paired", name: "Xiaomi 14" };
+      const peer: PeerView = { id: "peer-paired", name: "Xiaomi 14", online: true, holding: false };
       const current = world.snapshot.handoff;
       if (current) {
         world.update({ handoff: { ...current, peers: [...current.peers, peer] } });

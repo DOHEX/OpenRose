@@ -35,12 +35,16 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
 - **Handoff** (`docs/architecture.md` §7). The object is *the headphones*, which one of the user's devices holds; the
   group of devices is how they move. Primary task: bring the headphones to this device. Secondary: pair a device,
   remove one.
-  - **设备 tab, scan list:** a 流转 card leads the page when this device knows a headphone (`handoff.headphone`, the
-    last one it connected) and has paired devices: the headphone's name, `切到本机` (busy while the claim runs), and
-    the last move under it (`handoff.last`: moved here from X in n s / moved to X / X could not connect and it came
-    back / why the claim failed). Connecting here switches the tab to the device home on its own (`followNav`).
-  - **设置 tab:** a 流转 card: this device's name, the paired devices (each removable after a confirmation), and
-    `添加设备…`, which pushes the pairing page. With no paired device, one line says what pairing gives.
+  - **设备 tab, scan list:** a 流转 card leads the page when this device knows a headphone (`handoff.headphone`: the
+    last one it connected, else the one a device holds, else the first the group knows) and has paired devices: the
+    headphone's name with where it is under it (在 X 上 / 在本机 / 没有设备在用, from `heldHere` and `holder`),
+    `切到本机` (busy while the claim runs), and the last move under it (`handoff.last`: moved here from X in n s /
+    moved to X / X could not connect and it came back / why the claim failed). Connecting here switches the tab to the
+    device home on its own (`followNav`).
+  - **设置 tab:** a 流转 card: this device's name, the paired devices, each with its state under its name (在线 / 离线
+    / 在线 · 正在用 <headphone>; an offline device's name is muted too) and removable after a confirmation, and
+    `添加设备…`, which pushes the pairing page. With no paired device, one line says what pairing gives. Removing a
+    device removes it from the whole group.
   - **添加设备 page:** this device's code as a QR code (`Canvas`, drawn from `Rose.handoffInvite`'s matrix) with
     `复制` and `换一个`, and a field for another device's code (`粘贴`, `配对`). A phone has no scanner in the app: it
     scans the computer's code with the system's scanner and pastes the text. The code is too long to type, so typing
@@ -120,6 +124,7 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 | Claim running | `Button` `busy`: the label stays, a spinner takes the leading slot | Spinner rests |
 | Last move changes (a new `last.seq`) | The status line rises 4pt and fades in (`motion.enter.rise`, `fast`, ease-out), keyed by `seq` | Instant |
 | Card appears / leaves (headphone learnt, connected here) | None: it follows the snapshot; connecting here leaves the list for the device home through `followNav` | Same |
+| Where the headphone is changes (holder moves, a device goes offline) | None: the line under the name swaps its text in place | Same |
 
 ### Handoff: 流转 card in settings
 
@@ -129,6 +134,7 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 | Remove button pressed | `IconButton` press scale 0.95, `fast` | No scale |
 | Removal confirmed | Native `AlertDialog`; then `LayoutAnimation.easeInEaseOut()` for that update: the row leaves, rows below glide, `base` | Instant |
 | A device joins (paired here or from the other side) | Its row rises 8pt and fades in (`motion.enter.row(0)`, `slow`, ease-out) | Instant |
+| A device's state changes (online, offline, using the headphone) | None: the line under its name swaps its text in place, the name's tone follows | Same |
 
 ### Handoff: 添加设备 page
 

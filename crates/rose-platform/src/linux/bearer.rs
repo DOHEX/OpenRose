@@ -15,7 +15,10 @@ use std::time::{Duration, Instant};
 use dbus::Path;
 use dbus::arg::{PropMap, prop_cast};
 use dbus::blocking::Connection;
-use dbus::blocking::stdintf::org_freedesktop_dbus::{ObjectManager, Properties};
+use dbus::blocking::stdintf::org_freedesktop_dbus::{
+    ObjectManager, Properties, PropertiesPropertiesChanged,
+};
+use dbus::message::MatchRule;
 
 const BLUEZ: &str = "org.bluez";
 const DEVICE: &str = "org.bluez.Device1";
@@ -41,6 +44,49 @@ pub(super) enum Outcome<T = ()> {
     Done(T),
     /// This BlueZ has no interface for the bearer; the caller falls back.
     Unsupported,
+}
+
+/// Calls `changed` with the address of every device whose Classic link
+/// (`Bearer.BREDR1.Connected`, or `Device1.Connected` on BlueZ without
+/// per-bearer interfaces) changes, from a thread of its own, until `changed`
+/// returns false.
+pub(super) fn watch_classic(changed: impl Fn(String) -> bool + Send + 'static) -> Result<(), String> {
+    let conn = system()?;
+    std::thread::Builder::new()
+        .name("bluez-classic-watch".into())
+        .spawn(move || {
+            let rule = MatchRule::new_signal("org.freedesktop.DBus.Properties", "PropertiesChanged")
+                .with_sender(BLUEZ);
+            let running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+            let flag = running.clone();
+            let added = conn.add_match(rule, move |s: PropertiesPropertiesChanged, _, msg| {
+                let relevant = (s.interface_name == Bearer::BrEdr.interface()
+                    || s.interface_name == DEVICE)
+                    && s.changed_properties.contains_key("Connected");
+                if let (true, Some(address)) = (relevant, msg.path().and_then(|p| address_of(&p)))
+                    && !changed(address)
+                {
+                    flag.store(false, std::sync::atomic::Ordering::SeqCst);
+                }
+                true
+            });
+            if added.is_err() {
+                return;
+            }
+            while running.load(std::sync::atomic::Ordering::SeqCst) {
+                if conn.process(Duration::from_secs(1)).is_err() {
+                    return;
+                }
+            }
+        })
+        .map(|_| ())
+        .map_err(|e| format!("watch thread: {e}"))
+}
+
+/// `AA:BB:CC:DD:EE:FF` from a device object path (`/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF`).
+fn address_of(path: &Path) -> Option<String> {
+    let dev = path.rsplit('/').next()?.strip_prefix("dev_")?;
+    (dev.len() == 17).then(|| dev.replace('_', ":"))
 }
 
 /// The device object path for `address`, and whether it exposes `bearer`'s interface.

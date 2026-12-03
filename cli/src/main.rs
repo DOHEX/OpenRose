@@ -11,10 +11,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use rose_platform::{Advert, DeviceHandle, Source};
+use rose_platform::{Advert, DeviceHandle, DeviceId, Platform, Source};
 use rose_proto::adv::hex;
 use rose_proto::{Command, ModelSpec, NoiseMode};
-use rose_session::{LogEntry, Phase, SessionHandle, WriteOutcome};
+use rose_session::{LogEntry, Mac, Phase, SessionHandle, WriteOutcome};
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinHandle;
@@ -59,8 +59,8 @@ enum Cmd {
     /// to a paired device; the LE control link is left alone.
     Audio {
         action: AudioCmd,
-        /// Device address (AA:BB:CC:DD:EE:FF).
-        address: String,
+        /// The headphone's Classic address (AA:BB:CC:DD:EE:FF).
+        address: Mac,
     },
 }
 
@@ -205,18 +205,18 @@ async fn resolve(t: &Target) -> Res<(String, &'static ModelSpec)> {
         return Ok((t.address.clone(), model));
     }
     eprintln!("scanning for {} s…", t.scan_secs);
-    let adverts = rose_platform::scan(Duration::from_secs(t.scan_secs)).await?;
+    let adverts = Platform::native().scan(Duration::from_secs(t.scan_secs)).await?;
     let pick = adverts.iter().find(|a| {
-        let wanted = auto || a.address.eq_ignore_ascii_case(&t.address);
+        let wanted = auto || a.device.control.eq_ignore_ascii_case(&t.address);
         wanted && a.model.is_some() && forced.is_none_or(|f| a.model.is_some_and(|m| m == f))
     });
     match pick {
-        Some(a) => Ok((a.address.clone(), a.model.expect("filtered on model"))),
+        Some(a) => Ok((a.device.control.clone(), a.model.expect("filtered on model"))),
         None if auto => Err("no ROSE headphones found: take them out of the case, or pair them first".into()),
-        None => match adverts.iter().find(|a| a.address.eq_ignore_ascii_case(&t.address)) {
+        None => match adverts.iter().find(|a| a.device.control.eq_ignore_ascii_case(&t.address)) {
             Some(a) => Err(format!(
                 "{} ({}) is not a known ROSE model; pass --model <ID> to force one",
-                a.address,
+                a.device.control,
                 a.name.as_deref().unwrap_or("unnamed")
             )
             .into()),
@@ -241,7 +241,7 @@ struct Up {
 async fn bring_up(t: &Target) -> Res<Up> {
     let (address, model) = resolve(t).await?;
     eprintln!("connecting to {address} ({})…", model.display_name);
-    let connected = rose_platform::connect(&address, model).await?;
+    let connected = Platform::native().open(&DeviceId::from_address(address.clone()), model).await?;
     let rose_platform::Connected { link, handle, .. } = connected;
 
     let t0 = Instant::now();
@@ -334,7 +334,7 @@ fn print_scan(adverts: &[Advert], all: bool, json: bool) {
             .iter()
             .map(|a| {
                 json!({
-                    "address": a.address,
+                    "address": a.device.control,
                     "name": a.name,
                     "rssi": a.rssi,
                     "manufacturer_hex": a.manufacturer_hex,
@@ -360,7 +360,7 @@ fn print_scan(adverts: &[Advert], all: bool, json: bool) {
         let model = a.model.map_or("-".to_owned(), |m| format!("{} ({})", m.id, m.display_name));
         println!(
             "{:<18} {:>5}  {:<6} {:<28} {}",
-            a.address,
+            a.device.control,
             rssi,
             source,
             model,
@@ -507,37 +507,38 @@ async fn set_on(up: &Up, t: &Target, what: &SetCmd, show_log: bool, json: bool) 
 async fn run(cli: Cli) -> Res<ExitCode> {
     match &cli.cmd {
         Cmd::Scan { secs, all } => {
-            let adverts = rose_platform::scan(Duration::from_secs(*secs)).await?;
+            let adverts = Platform::native().scan(Duration::from_secs(*secs)).await?;
             print_scan(&adverts, *all, cli.json);
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Read(t) => cmd_read(t, cli.log, cli.json).await,
         Cmd::Set { target, what } => cmd_set(target, what, cli.log, cli.json).await,
-        Cmd::Audio { action, address } => cmd_audio(*action, address, cli.json).await,
+        Cmd::Audio { action, address } => cmd_audio(*action, *address, cli.json).await,
     }
 }
 
-async fn cmd_audio(action: AudioCmd, address: &str, json: bool) -> Res<ExitCode> {
+async fn cmd_audio(action: AudioCmd, address: Mac, json: bool) -> Res<ExitCode> {
+    let platform = Platform::native();
     let started = Instant::now();
     let mut paused = None;
     let mut routed = None;
     match action {
         AudioCmd::Status => {}
         AudioCmd::Connect => {
-            rose_platform::connect_audio(address).await?;
+            platform.connect_audio(address).await?;
             let linked = started.elapsed().as_millis();
-            routed = Some((rose_platform::route_audio_output(address).await?, linked));
+            routed = Some((platform.route_audio_output(address).await?, linked));
         }
         AudioCmd::Release => {
-            paused = Some(rose_platform::pause_playback().await?);
-            rose_platform::disconnect_audio(address).await?;
+            paused = Some(platform.pause_playback().await?);
+            platform.disconnect_audio(address).await?;
         }
     }
     let ms = started.elapsed().as_millis();
-    let connected = rose_platform::audio_connected(address).await?;
+    let connected = platform.audio_connected(address).await?;
     if json {
         let out = json!({
-            "address": address,
+            "address": address.to_string(),
             "connected": connected,
             "paused": paused,
             "routed": routed.map(|(r, _)| r),

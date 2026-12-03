@@ -1,12 +1,19 @@
-//! Platform Bluetooth backends for OpenRose.
+//! Platform Bluetooth backends for OpenRose (`docs/architecture.md` 4.3).
 //!
-//! A backend scans for ROSE headphones, connects, binds the model's control
-//! endpoints, and hands the session engine a [`rose_session::Link`]. The API
-//! here is platform-neutral; each platform implements the private `imp`
-//! module (Linux: btleplug over BlueZ; Android: the Java stack through
-//! `RoseBle`). Platforms without a backend report [`Error::Unsupported`].
+//! A [`Platform`] scans for ROSE headphones, opens a model's control channel
+//! and hands the session engine a [`rose_session::Link`], and moves the
+//! Classic audio link for handoff. It is a value, so callers can be handed
+//! the fake backend instead of the native one. Each platform implements the
+//! private `imp` module (Linux: btleplug over BlueZ; Android: the Java stack
+//! through `RoseBle`); platforms without one report nothing in
+//! [`Capabilities`] and fail every call with [`Error::Unsupported`].
+//!
+//! Invariants: opening the control channel never brings up the Classic audio
+//! link (12.3); the audio link calls never touch the control channel (12.6).
 
 mod matching;
+#[cfg(feature = "fake")]
+mod fake;
 
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
@@ -19,11 +26,16 @@ mod imp;
 mod imp;
 
 use std::fmt;
+use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use rose_proto::ModelSpec;
-use rose_session::Link;
+use rose_session::{Link, Mac};
+use tokio::sync::broadcast;
 
+#[cfg(feature = "fake")]
+pub use fake::{FakeHeadphone, FakeWorld};
 pub use matching::{identify_device, identify_name};
 
 /// How a device in a scan result was seen.
@@ -36,11 +48,33 @@ pub enum Source {
     Cache,
 }
 
-/// One device found by [`scan`].
+/// A headphone as this host knows it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DeviceId {
+    /// What this host opens the control channel with: the BLE address on
+    /// Linux and Android (`AA:BB:CC:DD:EE:FF`).
+    pub control: String,
+    /// The Classic address: the audio link's, and the headphone's name in a
+    /// handoff group. `None` when this host cannot tell it; the audio link
+    /// and handoff are then out of reach.
+    pub audio: Option<Mac>,
+}
+
+impl DeviceId {
+    /// A device whose control address is also its Classic address, as on
+    /// Linux and Android for every model seen so far (`docs/architecture.md`
+    /// 4.3). An address that is not a Bluetooth address has no audio link.
+    pub fn from_address(address: impl Into<String>) -> Self {
+        let control = address.into();
+        let audio = control.parse().ok();
+        Self { control, audio }
+    }
+}
+
+/// One device found by [`Platform::scan`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Advert {
-    /// Platform device address (`AA:BB:CC:DD:EE:FF` on Linux).
-    pub address: String,
+    pub device: DeviceId,
     pub name: Option<String>,
     pub rssi: Option<i16>,
     /// Normalized manufacturer-data hex (see `rose_proto::adv`); empty when
@@ -51,16 +85,35 @@ pub struct Advert {
     pub source: Source,
 }
 
+/// What a backend can do; fixed for its lifetime. A method whose capability
+/// is missing fails with [`Error::Unsupported`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Capabilities {
+    /// Scan and open control channels.
+    pub control: bool,
+    /// Tell, connect and disconnect the Classic audio link (handoff).
+    pub audio_link: bool,
+    /// Report audio link changes ([`Platform::audio_changes`]).
+    pub audio_changes: bool,
+}
+
+/// The Classic audio link of the headphone at `mac` may have changed on this
+/// host: ask [`Platform::audio_connected`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AudioChange {
+    pub mac: Mac,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    /// This platform has no backend yet.
+    /// This backend cannot do this (see [`Capabilities`]).
     Unsupported,
     NoAdapter,
     /// No device with this address is known to the adapter, even after scanning.
     DeviceNotFound(String),
     /// The control service never appeared in the GATT table.
     ServiceNotFound { service: &'static str, found: Vec<String> },
-    /// The model's transport has no BLE GATT endpoints we can bind.
+    /// The model's transport has no endpoints this backend can bind.
     Transport(String),
     Timeout(&'static str),
     /// Any other failure from the Bluetooth stack.
@@ -70,7 +123,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unsupported => f.write_str("no Bluetooth backend for this platform"),
+            Self::Unsupported => f.write_str("not supported by this platform's Bluetooth backend"),
             Self::NoAdapter => f.write_str("no Bluetooth adapter"),
             Self::DeviceNotFound(a) => write!(f, "device {a} not found"),
             Self::ServiceNotFound { service, found } => {
@@ -87,16 +140,9 @@ impl std::error::Error for Error {}
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// Scans for `duration` and returns every device seen advertising, plus
-/// cached (paired) devices that identify as a registered model. Identified
-/// devices come first, then by signal strength.
-pub async fn scan(duration: Duration) -> Result<Vec<Advert>> {
-    imp::scan(duration).await
-}
-
 /// A connected, subscribed control channel for one device.
 pub struct Connected {
-    pub address: String,
+    pub device: DeviceId,
     pub model: &'static ModelSpec,
     /// Hand this to [`rose_session::start`]. Its `notifications` channel
     /// closes when the peripheral disconnects.
@@ -111,60 +157,173 @@ impl Connected {
     }
 }
 
+type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// Ends one control connection.
+trait Close: Send + Sync {
+    fn close(&self) -> BoxFuture<'_, ()>;
+}
+
 /// Controls the connection after `link` has been moved into a session.
-pub struct DeviceHandle(imp::Handle);
+pub struct DeviceHandle(Box<dyn Close>);
 
 impl DeviceHandle {
-    /// Disconnects (twice on BlueZ: one request can leave the other bearer
-    /// of a dual-mode device up) and closes the link's notification channel.
-    /// Safe to call more than once.
+    /// Disconnects the control channel and closes the link's notification
+    /// channel. Safe to call more than once.
     pub async fn disconnect(&self) {
-        self.0.disconnect().await;
+        self.0.close().await;
     }
 }
 
-/// Connects to the device at `address` and binds `model`'s control endpoints
-/// (the codec's `transport()` service / write / notify UUIDs).
-///
-/// The first frame the session writes is recovered once if the stack reports
-/// the device as not connected (BlueZ can hold a stale GATT cache): the
-/// writer reconnects, rebinds, and retries that frame. Later writes are never
-/// retried.
-pub async fn connect(address: &str, model: &'static ModelSpec) -> Result<Connected> {
-    let (link, handle) = imp::connect(address, model).await?;
-    Ok(Connected { address: address.to_owned(), model, link, handle: DeviceHandle(handle) })
+/// One platform's Bluetooth stack: the native one or the fake.
+trait Backend: Send + Sync {
+    fn capabilities(&self) -> Capabilities;
+    fn scan(&self, duration: Duration) -> BoxFuture<'_, Result<Vec<Advert>>>;
+    fn open<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        model: &'static ModelSpec,
+    ) -> BoxFuture<'a, Result<(Link, DeviceHandle)>>;
+    fn audio_connected(&self, mac: Mac) -> BoxFuture<'_, Result<bool>>;
+    fn connect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>>;
+    fn disconnect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>>;
+    fn pause_playback(&self) -> BoxFuture<'_, Result<usize>>;
+    fn route_audio_output(&self, mac: Mac) -> BoxFuture<'_, Result<bool>>;
+    fn audio_changes(&self) -> Result<broadcast::Receiver<AudioChange>>;
 }
 
-/// Whether this host holds the device's Classic audio link (A2DP / HFP).
-pub async fn audio_connected(address: &str) -> Result<bool> {
-    imp::audio_connected(address).await
+/// This host's Bluetooth. Cheap to clone; clones share the backend.
+#[derive(Clone)]
+pub struct Platform(Arc<dyn Backend>);
+
+impl Platform {
+    /// The backend of the platform this build runs on.
+    pub fn native() -> Self {
+        Self(Arc::new(Native))
+    }
+
+    /// A host in `world`: simulated headphones and audio links. Each call is
+    /// another host, contending for the same headphones.
+    #[cfg(feature = "fake")]
+    pub fn fake(world: &FakeWorld) -> Self {
+        Self(Arc::new(world.host()))
+    }
+
+    pub fn capabilities(&self) -> Capabilities {
+        self.0.capabilities()
+    }
+
+    /// Scans for `duration` and returns every device seen advertising, plus
+    /// cached (paired) devices that identify as a registered model.
+    /// Identified devices come first, then by signal strength.
+    pub async fn scan(&self, duration: Duration) -> Result<Vec<Advert>> {
+        self.0.scan(duration).await
+    }
+
+    /// Opens `device`'s control channel and binds `model`'s control endpoints
+    /// (the codec's `transport()`): GATT on every backend so far.
+    ///
+    /// The first frame the session writes is recovered once if the stack
+    /// reports the device as not connected (BlueZ can hold a stale GATT
+    /// cache): the writer reconnects, rebinds, and retries that frame. Later
+    /// writes are never retried.
+    pub async fn open(&self, device: &DeviceId, model: &'static ModelSpec) -> Result<Connected> {
+        let (link, handle) = self.0.open(device, model).await?;
+        Ok(Connected { device: device.clone(), model, link, handle })
+    }
+
+    /// Whether this host holds the headphone's Classic audio link (A2DP / HFP).
+    pub async fn audio_connected(&self, mac: Mac) -> Result<bool> {
+        self.0.audio_connected(mac).await
+    }
+
+    /// Brings up the headphone's Classic audio link to this host, leaving any
+    /// LE control link alone. Fails while another host holds the audio link:
+    /// with multipoint off the i5 does not answer a second host
+    /// (`docs/architecture.md` 12.6).
+    pub async fn connect_audio(&self, mac: Mac) -> Result<()> {
+        self.0.connect_audio(mac).await
+    }
+
+    /// Takes the headphone's Classic audio link to this host down, leaving any
+    /// LE control link alone where the stack allows it.
+    pub async fn disconnect_audio(&self, mac: Mac) -> Result<()> {
+        self.0.disconnect_audio(mac).await
+    }
+
+    /// Pauses this host's media playback before the audio link is released,
+    /// so a playing stream is not moved to the speakers. Returns how many
+    /// players were paused.
+    pub async fn pause_playback(&self) -> Result<usize> {
+        self.0.pause_playback().await
+    }
+
+    /// Makes the headphone this host's default audio output once its audio
+    /// link is up: a default output the user picked earlier otherwise keeps
+    /// playing (PipeWire on Linux). Waits up to 5 s for the output to appear;
+    /// returns false if it did not.
+    pub async fn route_audio_output(&self, mac: Mac) -> Result<bool> {
+        self.0.route_audio_output(mac).await
+    }
+
+    /// Audio link changes on this host, whoever caused them (OpenRose, the
+    /// system's Bluetooth settings, the headphone). A lagging receiver misses
+    /// changes, not the current state: ask [`Self::audio_connected`].
+    pub fn audio_changes(&self) -> Result<broadcast::Receiver<AudioChange>> {
+        self.0.audio_changes()
+    }
 }
 
-/// Brings up the device's Classic audio link to this host, leaving any LE
-/// control link alone. Fails while another host holds the audio link: with
-/// multipoint off the i5 does not answer a second host (`docs/architecture.md`
-/// 12.6).
-pub async fn connect_audio(address: &str) -> Result<()> {
-    imp::connect_audio(address).await
+/// The native backend: the `imp` module of this platform.
+struct Native;
+
+impl Close for imp::Handle {
+    fn close(&self) -> BoxFuture<'_, ()> {
+        Box::pin(self.disconnect())
+    }
 }
 
-/// Takes the device's Classic audio link to this host down, leaving any LE
-/// control link alone where the stack allows it.
-pub async fn disconnect_audio(address: &str) -> Result<()> {
-    imp::disconnect_audio(address).await
-}
+impl Backend for Native {
+    fn capabilities(&self) -> Capabilities {
+        imp::CAPABILITIES
+    }
 
-/// Pauses this host's media playback before the audio link is released, so
-/// a playing stream is not moved to the speakers. Returns how many players
-/// were paused.
-pub async fn pause_playback() -> Result<usize> {
-    imp::pause_playback().await
-}
+    fn scan(&self, duration: Duration) -> BoxFuture<'_, Result<Vec<Advert>>> {
+        Box::pin(imp::scan(duration))
+    }
 
-/// Makes the device this host's default audio output once its audio link is
-/// up: a default output the user picked earlier otherwise keeps playing
-/// (PipeWire on Linux). Waits up to 5 s for the output to appear; returns
-/// false if it did not.
-pub async fn route_audio_output(address: &str) -> Result<bool> {
-    imp::route_output(address).await
+    fn open<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        model: &'static ModelSpec,
+    ) -> BoxFuture<'a, Result<(Link, DeviceHandle)>> {
+        Box::pin(async move {
+            let (link, handle) = imp::connect(&device.control, model).await?;
+            Ok((link, DeviceHandle(Box::new(handle))))
+        })
+    }
+
+    fn audio_connected(&self, mac: Mac) -> BoxFuture<'_, Result<bool>> {
+        Box::pin(async move { imp::audio_connected(&mac.to_string()).await })
+    }
+
+    fn connect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move { imp::connect_audio(&mac.to_string()).await })
+    }
+
+    fn disconnect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move { imp::disconnect_audio(&mac.to_string()).await })
+    }
+
+    fn pause_playback(&self) -> BoxFuture<'_, Result<usize>> {
+        Box::pin(imp::pause_playback())
+    }
+
+    fn route_audio_output(&self, mac: Mac) -> BoxFuture<'_, Result<bool>> {
+        Box::pin(async move { imp::route_output(&mac.to_string()).await })
+    }
+
+    fn audio_changes(&self) -> Result<broadcast::Receiver<AudioChange>> {
+        imp::audio_changes()
+    }
 }

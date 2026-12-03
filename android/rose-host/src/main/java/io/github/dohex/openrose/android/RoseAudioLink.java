@@ -1,12 +1,15 @@
 package io.github.dohex.openrose.android;
 
+import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothHeadset;
 import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.media.AudioManager;
 import android.os.SystemClock;
 import android.util.Log;
@@ -73,7 +76,20 @@ public final class RoseAudioLink {
         };
         adapter.getProfileProxy(app, listener, BluetoothProfile.A2DP);
         adapter.getProfileProxy(app, listener, BluetoothProfile.HEADSET);
+        // Every change of a media or call link, whoever made it, reaches the Rust backend
+        // (`Platform::audio_changes`). Protected broadcasts: only the system sends them.
+        IntentFilter changes = new IntentFilter(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
+        changes.addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED);
+        app.registerReceiver(new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                if (device != null) onAudioChanged(device.getAddress());
+            }
+        }, changes, null, null, Context.RECEIVER_EXPORTED);
     }
+
+    private static native void onAudioChanged(String address);
 
     /**
      * {@link #A2DP} when the device's media link is up, {@link #HEADSET} with only the call link,

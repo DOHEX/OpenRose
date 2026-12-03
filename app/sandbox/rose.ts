@@ -28,11 +28,16 @@ export const stages: readonly Stage[] = ["list", "connecting", "handshaking", "r
 export type Outcome = Extract<WriteResult, "confirmed" | "mismatch" | "unconfirmed" | "transport">;
 export const outcomes: readonly Outcome[] = ["confirmed", "mismatch", "unconfirmed", "transport"];
 
+/** Who holds the handoff headphone, and whether the paired phone is online. */
+export type Holder = "peer" | "here" | "nobody" | "peerOffline";
+export const holders: readonly Holder[] = ["peer", "here", "nobody", "peerOffline"];
+
 export interface Scene {
   modelKey: string;
   stage: Stage;
   preset: Preset;
   outcome: Outcome;
+  holder: Holder;
 }
 
 const ADDRESS = "D1:02:03:04:14:87";
@@ -130,14 +135,24 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
   let inviteSeq = 0;
   let peerSeq = 1;
   let handoffSeq = 1;
-  let handoffPeers: PeerView[] = [{ id: "peer-xiaomi-14", name: "Xiaomi 14" }];
+  let handoffPeers: PeerView[] = [{ id: "peer-xiaomi-14", name: "Xiaomi 14", online: true, holding: false }];
   let handoffClaiming = false;
   let handoffLast: HandoffEventView | null = { seq: 1, kind: "out", peer: "Xiaomi 14" };
   const handoffView = (): HandoffView => ({
     name: "ThinkPad X1",
     id: "sandbox-host-01",
-    peers: handoffPeers,
-    headphone: { address: ADDRESS, modelKey: scene.modelKey },
+    // The first paired device is the one the scene's holder speaks of; devices paired in the sandbox stay online.
+    peers: handoffPeers.map((p) =>
+      p.id === "peer-xiaomi-14"
+        ? { ...p, online: scene.holder !== "peerOffline", holding: scene.holder === "peer" }
+        : p,
+    ),
+    headphone: {
+      address: ADDRESS,
+      modelKey: scene.modelKey,
+      heldHere: scene.holder === "here",
+      holder: scene.holder === "peer" ? "Xiaomi 14" : null,
+    },
     claiming: handoffClaiming,
     last: handoffLast,
     error: null,
@@ -202,7 +217,11 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
 
   const show = (next: Scene) => {
     const onlyOutcome =
-      next.modelKey === scene.modelKey && next.stage === scene.stage && next.preset === scene.preset && rev > 1;
+      next.modelKey === scene.modelKey &&
+      next.stage === scene.stage &&
+      next.preset === scene.preset &&
+      next.holder === scene.holder &&
+      rev > 1;
     scene = next;
     // Writes read the outcome when they end: the screen stays as it is.
     if (onlyOutcome) return;
@@ -272,7 +291,7 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     },
     handoffPair: async (_code: string): Promise<PeerView> => {
       await sleep(400);
-      const peer: PeerView = { id: `peer-sandbox-${++peerSeq}`, name: `MacBook Pro ${peerSeq}` };
+      const peer: PeerView = { id: `peer-sandbox-${++peerSeq}`, name: `MacBook Pro ${peerSeq}`, online: true, holding: false };
       handoffPeers = [...handoffPeers, peer];
       setSnapshot({ ...snapshot, handoff: handoffView() });
       return peer;

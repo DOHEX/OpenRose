@@ -8,10 +8,16 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use rose_handoff::{AudioLink, PeerId};
+use rose_handoff::{Headphone as Entry, Host, ModelKey, PeerId};
+use rose_session::Mac;
 use tokio::time::sleep;
 
-pub const DEVICE: &str = "D1:02:03:04:14:87";
+pub const MAC: Mac = Mac([0xD1, 0x02, 0x03, 0x04, 0x14, 0x87]);
+
+/// The roster entry for [`MAC`].
+pub fn i5() -> Entry {
+    Entry { model: ModelKey { id: "EARFREE_I5".into(), branch: None }, name: "i5".into() }
+}
 
 #[derive(Default)]
 pub struct Headphone {
@@ -35,12 +41,12 @@ pub struct FakeAudio {
     pub acquire: Arc<AtomicU8>,
 }
 
-impl AudioLink for FakeAudio {
-    async fn holding(&self, _device: &str) -> Result<bool, String> {
+impl Host for FakeAudio {
+    async fn holding(&self, _mac: Mac) -> Result<bool, String> {
         Ok(self.headphone.holder() == Some(self.me))
     }
 
-    async fn release(&self, _device: &str) -> Result<(), String> {
+    async fn release(&self, _mac: Mac) -> Result<(), String> {
         sleep(Duration::from_millis(700)).await;
         let mut holder = self.headphone.holder.lock().unwrap();
         if *holder == Some(self.me) {
@@ -49,7 +55,7 @@ impl AudioLink for FakeAudio {
         Ok(())
     }
 
-    async fn acquire(&self, _device: &str) -> Result<(), String> {
+    async fn acquire(&self, _mac: Mac) -> Result<(), String> {
         match self.acquire.load(Ordering::SeqCst) {
             HANG => std::future::pending().await,
             REFUSE => {

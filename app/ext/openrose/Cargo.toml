@@ -35,3 +35,7 @@ rqrr = { version = "0.11", default-features = false }
 nsh-platform-android = { version = "=0.8.0", default-features = false }
 # The Java host (`android/rose-host`), at the version rose-platform and NSH use.
 jni = "0.21"
+
+[dev-dependencies]
+# Hub tests run the app's connect flow on simulated headphones.
+rose-platform = { path = "../../../crates/rose-platform", features = ["fake"] }

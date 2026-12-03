@@ -576,7 +576,7 @@ test("handoff card appears on the scan list only with a headphone and peers, and
       name: "ThinkPad",
       id: "host-1",
       peers: [],
-      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5" },
+      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5", heldHere: false },
       claiming: false,
     },
   };
@@ -592,8 +592,8 @@ test("handoff card appears on the scan list only with a headphone and peers, and
     handoff: {
       name: "ThinkPad",
       id: "host-1",
-      peers: [{ id: "p1", name: "Xiaomi 14" }],
-      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5" },
+      peers: [{ id: "p1", name: "Xiaomi 14", online: true, holding: false }],
+      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5", heldHere: false },
       claiming: false,
       last: { seq: 1, kind: "out", peer: "Xiaomi 14" },
     },
@@ -638,8 +638,8 @@ test("handoff last-move status localizes each outcome and hides raw English deta
     handoff: {
       name: "ThinkPad",
       id: "host-1",
-      peers: [{ id: "p1", name: "Xiaomi 14" }],
-      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5" },
+      peers: [{ id: "p1", name: "Xiaomi 14", online: true, holding: false }],
+      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5", heldHere: false },
       claiming: false,
       last: {
         seq: 1,
@@ -679,7 +679,7 @@ test("settings handoff card shows this device, lists peers and confirms before r
     handoff: {
       name: "ThinkPad X1",
       id: "host-1",
-      peers: [{ id: "p1", name: "Xiaomi 14" }],
+      peers: [{ id: "p1", name: "Xiaomi 14", online: true, holding: false }],
       claiming: false,
     },
   };
@@ -701,6 +701,57 @@ test("settings handoff card shows this device, lists peers and confirms before r
   await app.waitFor("id:handoff-empty");
   expect(world.calls.handoffForget).toEqual(["p1"]);
   expect(app.shows("id:handoff-peer-p1")).toBe(false);
+});
+
+test("handoff shows where the headphone is and which paired devices are online, as the group changes", async () => {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: {
+      name: "ThinkPad X1",
+      id: "host-1",
+      peers: [
+        { id: "p1", name: "Xiaomi 14", online: true, holding: true },
+        { id: "p2", name: "iPad", online: false, holding: false },
+      ],
+      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5", heldHere: false, holder: "Xiaomi 14" },
+      claiming: false,
+    },
+  };
+  const { app } = await start(world);
+  // The line under a name on screen: a device's status, or where the headphone is.
+  const lineUnder = (name: string) => {
+    const texts = app.texts();
+    return texts[texts.indexOf(name) + 1];
+  };
+  await app.waitFor("id:handoff-card");
+  expect(lineUnder("EarFeel-i5")).toBe("在 Xiaomi 14 上");
+
+  await app.press("id:nav-settings");
+  await app.waitFor("id:settings-handoff");
+  expect(lineUnder("Xiaomi 14")).toBe("在线 · 正在用 EarFeel-i5");
+  expect(lineUnder("iPad")).toBe("离线");
+
+  // Removing the iPad resyncs the snapshot, by which time the phone has dropped off the group too: its row stays
+  // (same id) and must show its new state, and nobody online holds the headphone any more.
+  world.handoffForgetAnswer = () => {
+    world.update({
+      handoff: {
+        ...world.snapshot.handoff!,
+        peers: [{ id: "p1", name: "Xiaomi 14", online: false, holding: false }],
+        headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5", heldHere: false },
+      },
+    });
+  };
+  app.onDialog(() => "移除");
+  await app.press("id:handoff-remove-p2");
+  expect(await until(() => !app.shows("id:handoff-peer-p2"))).toBe(true);
+  expect(lineUnder("Xiaomi 14")).toBe("离线");
+
+  await app.press("id:nav-device");
+  await app.waitFor("id:handoff-card");
+  expect(lineUnder("EarFeel-i5")).toBe("没有设备在用");
 });
 
 test("add device page shows QR code, copies and refreshes it, validates locally and pairs", async () => {
@@ -774,7 +825,7 @@ test("add device page switches the code card in place when the other device pair
   // Another device pairs using our code; the next refresh/push brings the new peer into snapshot.
   world.handoffInviteAnswer = () => {
     world.update({
-      handoff: { ...world.snapshot.handoff!, peers: [{ id: "p-remote", name: "Pixel 9" }] },
+      handoff: { ...world.snapshot.handoff!, peers: [{ id: "p-remote", name: "Pixel 9", online: true, holding: false }] },
     });
     return { code: "openrose-pair:self-2", size: 5, modules: new Array<boolean>(25).fill(true) };
   };
@@ -792,8 +843,8 @@ test("the quick panel offers handoff when disconnected with paired devices", asy
     handoff: {
       name: "Xiaomi 14",
       id: "host-phone",
-      peers: [{ id: "p-pc", name: "ThinkPad" }],
-      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5" },
+      peers: [{ id: "p-pc", name: "ThinkPad", online: true, holding: false }],
+      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5", heldHere: false },
       claiming: false,
     },
   };
@@ -812,8 +863,8 @@ test("desktop stays running in the tray on window close while paired, and reopen
     handoff: {
       name: "ThinkPad",
       id: "host-pc",
-      peers: [{ id: "p-phone", name: "Xiaomi 14" }],
-      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5" },
+      peers: [{ id: "p-phone", name: "Xiaomi 14", online: true, holding: false }],
+      headphone: { address: I5_ADDRESS, modelKey: "EARFREE_I5", heldHere: false },
       claiming: false,
     },
   };

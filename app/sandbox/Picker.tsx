@@ -7,7 +7,7 @@ import { Command, CommandEmpty, Dialog, DialogContent } from "shadcn-nsh";
 import { chooseLanguage, languages, type Language } from "../src/i18n";
 import { clearWrite } from "../src/rose/store";
 import { firstScene, sandbox } from "./install";
-import { outcomes, stages, type Outcome, type Scene, type Stage } from "./rose";
+import { holders, outcomes, stages, type Holder, type Outcome, type Scene, type Stage } from "./rose";
 import { presets, type Preset } from "./values";
 
 type Scheme = "light" | "dark" | "system";
@@ -30,6 +30,12 @@ const outcomeLabels: Record<Outcome, string> = {
   mismatch: "写入：回报不符",
   unconfirmed: "写入：未确认",
   transport: "写入：发送失败",
+};
+const holderLabels: Record<Holder, string> = {
+  peer: "耳机在另一台设备上",
+  here: "耳机在本机",
+  nobody: "没有设备在用耳机",
+  peerOffline: "另一台设备离线",
 };
 const languageLabels: Record<Language, string> = { "zh-CN": "中文", en: "English" };
 const schemeLabels: Record<Scheme, string> = { light: "浅色", dark: "深色", system: "跟随系统" };
@@ -65,7 +71,7 @@ export function SandboxPicker() {
   };
   sandbox.show(firstScene);
   keymap.bind("mod+k", () => setOpen(!open()));
-  console.log(`sandbox: ${keymap.label("mod+k")} 打开选择器（型号、阶段、数值、写入结果、语言、外观）`);
+  console.log(`sandbox: ${keymap.label("mod+k")} 打开选择器（型号、阶段、数值、写入结果、流转、语言、外观）`);
 
   const items = (): CommandItem[] => {
     const now = scene();
@@ -84,6 +90,7 @@ export function SandboxPicker() {
       ...stages.map((s) => ({ id: `stage:${s}`, label: stageLabels[s], group: "阶段", checked: s === now.stage })),
       ...presets.map((p) => ({ id: `preset:${p}`, label: presetLabels[p], group: "数值", checked: p === now.preset })),
       ...outcomes.map((o) => ({ id: `outcome:${o}`, label: outcomeLabels[o], group: "写入", checked: o === now.outcome })),
+      ...holders.map((h) => ({ id: `holder:${h}`, label: holderLabels[h], group: "流转", checked: h === now.holder })),
       ...languages.map((l) => ({ id: `language:${l}`, label: languageLabels[l], group: "语言", checked: l === language() })),
       ...schemes.map((s) => ({ id: `scheme:${s}`, label: schemeLabels[s], group: "外观", checked: s === scheme() })),
     ];
@@ -108,9 +115,10 @@ export function SandboxPicker() {
     if (kind === "model") next.modelKey = value;
     else if (kind === "stage") next.stage = value as Stage;
     else if (kind === "preset") next.preset = value as Preset;
+    else if (kind === "holder") next.holder = value as Holder;
     else next.outcome = value as Outcome;
     // A real session only changes through a connect, which forgets the outcomes shown; a new scene does the same.
-    if (kind !== "outcome") for (const cap of real.model(scene().modelKey)?.capabilities ?? []) clearWrite(cap);
+    if (kind !== "outcome" && kind !== "holder") for (const cap of real.model(scene().modelKey)?.capabilities ?? []) clearWrite(cap);
     scene.set(next);
     sandbox.show(next);
   };

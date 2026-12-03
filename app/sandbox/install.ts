@@ -2,7 +2,13 @@
 // this module first, and imports run in order.
 import { createSandboxRose, type Scene } from "./rose";
 
-export const firstScene: Scene = { modelKey: "EARFREE_I5", stage: "loaded", preset: "typical", outcome: "confirmed" };
+export const firstScene: Scene = {
+  modelKey: "EARFREE_I5",
+  stage: "loaded",
+  preset: "typical",
+  outcome: "confirmed",
+  holder: "peer",
+};
 
 export const sandbox = createSandboxRose(firstScene);
 

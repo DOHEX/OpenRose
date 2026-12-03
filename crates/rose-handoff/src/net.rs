@@ -2,12 +2,14 @@
 //!
 //! Hosts are dialled by their ed25519 key alone: n0's DNS discovery and relays
 //! find the path (direct on a LAN or after hole punching, relayed otherwise).
-//! Each handoff conversation is one QUIC bi-stream of length-prefixed JSON
-//! [`Msg`] frames; the conversation ends when either side finishes its stream.
-//! Handoff connections are accepted from group members only. Pairing uses a
-//! one-time [`Ticket`] (shown as a QR code, see [`Net::invite`]): the host
-//! that scans it dials the inviter, proves the ticket's secret, and both add
-//! each other to the group.
+//! Each conversation (a member's sync conversation, or one claim) is one QUIC
+//! bi-stream of length-prefixed JSON [`Frame`]s on the one connection between
+//! two hosts; the conversation ends when either side finishes its stream.
+//! Connections are accepted from the hosts the node names in
+//! [`Network::set_members`] only. Pairing uses a one-time [`Ticket`] (shown
+//! as a QR code, see [`Net::invite`]): the host that scans it dials the
+//! inviter, proves the ticket's secret, and both accept each other; the app
+//! then adds the other host to the roster.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -24,10 +26,10 @@ use serde::{Deserialize, Serialize};
 use tokio::io::AsyncReadExt;
 use tokio::sync::mpsc;
 
-use crate::{Conversation, Msg, Network, PeerId};
+use crate::{Conversation, Frame, Network, PeerId};
 
-pub const HANDOFF_ALPN: &[u8] = b"openrose/handoff/1";
-pub const PAIR_ALPN: &[u8] = b"openrose/pair/1";
+pub const HANDOFF_ALPN: &[u8] = b"openrose/handoff/2";
+pub const PAIR_ALPN: &[u8] = b"openrose/pair/2";
 const MAX_FRAME: usize = 64 * 1024;
 const INVITE_TTL: Duration = Duration::from_secs(10 * 60);
 /// How long [`Net::invite`] waits for a relay; without one (no internet) the
@@ -151,11 +153,7 @@ fn endpoint_id(peer: PeerId) -> Result<EndpointId, String> {
 
 impl Net {
     /// Binds this host's endpoint. `name` is shown to hosts that pair with it.
-    pub async fn bind(
-        secret: [u8; 32],
-        name: String,
-        members: Vec<PeerId>,
-    ) -> Result<Bound, String> {
+    pub async fn bind(secret: [u8; 32], name: String) -> Result<Bound, String> {
         let endpoint = Endpoint::builder(presets::N0)
             .secret_key(SecretKey::from_bytes(&secret))
             .alpns(vec![HANDOFF_ALPN.to_vec(), PAIR_ALPN.to_vec()])
@@ -167,7 +165,7 @@ impl Net {
         let inner = Arc::new(Inner {
             endpoint,
             name,
-            members: RwLock::new(members.into_iter().collect()),
+            members: Default::default(),
             conns: Default::default(),
             invites: Default::default(),
             incoming: incoming_tx,
@@ -179,20 +177,6 @@ impl Net {
 
     pub fn id(&self) -> PeerId {
         PeerId(*self.inner.endpoint.id().as_bytes())
-    }
-
-    /// Replaces the group; connections to removed hosts are closed.
-    pub async fn set_members(&self, members: Vec<PeerId>) {
-        let members: HashSet<PeerId> = members.into_iter().collect();
-        let mut conns = self.inner.conns.lock().await;
-        conns.retain(|peer, conn| {
-            let keep = members.contains(peer);
-            if !keep {
-                conn.close(0u32.into(), b"removed from the group");
-            }
-            keep
-        });
-        *self.inner.members.write().unwrap() = members;
     }
 
     /// A new one-time ticket, valid for 10 minutes. Waits up to 5 s for this
@@ -303,6 +287,22 @@ impl Network for Net {
         bridge(send, recv, theirs);
         Ok(mine)
     }
+
+    /// Connections to hosts no longer named are closed.
+    fn set_members(&self, members: Vec<PeerId>) {
+        let members: HashSet<PeerId> = members.into_iter().collect();
+        *self.inner.members.write().unwrap() = members.clone();
+        let inner = self.inner.clone();
+        tokio::spawn(async move {
+            inner.conns.lock().await.retain(|peer, conn| {
+                let keep = members.contains(peer);
+                if !keep {
+                    conn.close(0u32.into(), b"removed from the group");
+                }
+                keep
+            });
+        });
+    }
 }
 
 async fn accept_loop(inner: Arc<Inner>) {
@@ -386,7 +386,7 @@ fn bridge(mut send: SendStream, mut recv: RecvStream, conv: Conversation) {
         let _ = send.finish();
     });
     tokio::spawn(async move {
-        while let Ok(msg) = read_frame::<Msg>(&mut recv).await {
+        while let Ok(msg) = read_frame::<Frame>(&mut recv).await {
             if tx.send(msg).await.is_err() {
                 break;
             }

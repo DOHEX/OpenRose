@@ -2,7 +2,7 @@ import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { HandoffEventView } from "openrose";
 import { Button, Card, CardContent, CardHeader, CardTitle, Separator } from "shadcn-nsh";
-import { canClaimHandoff, formatHandoffEvent, handoffHeadphoneName } from "../rose/handoff";
+import { canClaimHandoff, formatHandoffEvent, handoffHeadphoneName, handoffHolderLine } from "../rose/handoff";
 import { handoffClaim, handoffClaiming, state } from "../rose/store";
 import { AppIcon, motion, type IconName, type IconTone } from "../ui";
 function eventLook(event: HandoffEventView): { icon: IconName; tone: IconTone } {
@@ -79,7 +79,12 @@ export function HandoffCard() {
             <View class="size-6 items-center justify-center">
               <AppIcon name="headphones" size="md" tone="primary" />
             </View>
-            <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{headphoneName()}</Text>
+            <View class="min-w-0 flex-1 gap-0.5">
+              <Text class="text-sm font-medium text-foreground">{headphoneName()}</Text>
+              <Text testID="handoff-holder" class="text-xs text-muted-foreground">
+                {state().handoff ? handoffHolderLine(state().handoff!) : ""}
+              </Text>
+            </View>
             <Button
               variant="default"
               size="sm"

@@ -1,0 +1,63 @@
+//! The fake backend through the `Platform` interface (`docs/architecture.md`
+//! 4.3): a real session against a simulated i5, and audio links shared by
+//! hosts like the i5 with multipoint off (12.6).
+
+use std::time::Duration;
+
+use rose_platform::{FakeHeadphone, FakeWorld, Platform};
+use rose_proto::{Command, NoiseMode};
+use rose_session::{Mac, Phase, WriteOutcome};
+use tokio::time::timeout;
+
+const MAC: Mac = Mac([0xD1, 0x02, 0x03, 0x04, 0x14, 0x87]);
+
+fn world() -> FakeWorld {
+    let world = FakeWorld::new();
+    let i5 = &rose_registry::by_id("EARFREE_I5")[0];
+    world.add(FakeHeadphone::new(i5, MAC));
+    world
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_loads_and_confirms_a_write_against_a_simulated_i5() {
+    let platform = Platform::fake(&world());
+    let found = platform.scan(Duration::from_secs(1)).await.unwrap();
+    let advert = found.first().expect("the i5 shows in a scan");
+    assert_eq!(advert.device.audio, Some(MAC));
+    let model = advert.model.expect("identified");
+
+    let connected = platform.open(&advert.device, model).await.unwrap();
+    let (session, _log) = rose_session::start(model, connected.link);
+    let mut state = session.state();
+    let loaded = timeout(Duration::from_secs(30), state.wait_for(|s| s.phase == Phase::Loaded)).await;
+    let loaded = loaded.expect("handshake finished").unwrap().clone();
+    assert_eq!(loaded.values.noise_mode.map(|r| r.value), Some(NoiseMode::Anc));
+    assert!(loaded.values.battery.is_some() && loaded.values.firmware.is_some());
+
+    let outcome = session.send(Command::SetNoiseMode(NoiseMode::Transparency)).await;
+    assert_eq!(outcome, Ok(WriteOutcome::Confirmed));
+
+    connected.handle.disconnect().await;
+    let closed = timeout(Duration::from_secs(5), state.wait_for(|s| s.phase == Phase::Closed)).await;
+    assert!(closed.is_ok(), "closing the handle ends the session");
+}
+
+#[tokio::test]
+async fn one_host_holds_the_audio_link_and_both_hear_of_moves() {
+    let world = world();
+    let (a, b) = (Platform::fake(&world), Platform::fake(&world));
+    let (mut a_changes, mut b_changes) = (a.audio_changes().unwrap(), b.audio_changes().unwrap());
+
+    a.connect_audio(MAC).await.unwrap();
+    assert!(a.audio_connected(MAC).await.unwrap());
+    assert!(!b.audio_connected(MAC).await.unwrap());
+    assert!(b.connect_audio(MAC).await.is_err(), "the i5 refuses a second host");
+    assert_eq!(a_changes.recv().await.unwrap().mac, MAC);
+
+    a.disconnect_audio(MAC).await.unwrap();
+    b.connect_audio(MAC).await.unwrap();
+
+    assert!(b.audio_connected(MAC).await.unwrap());
+    assert_eq!(a_changes.recv().await.unwrap().mac, MAC);
+    assert_eq!(b_changes.recv().await.unwrap().mac, MAC);
+}

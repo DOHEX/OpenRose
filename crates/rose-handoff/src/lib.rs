@@ -1,34 +1,73 @@
-//! Handoff: moves a headphone's audio link between the hosts of a paired
-//! group (`docs/architecture.md` 7.2).
+//! Handoff: the hosts of a paired group share a roster and what each holds,
+//! and move a headphone's audio link between them (`docs/architecture.md`
+//! 7.2, 7.4).
 //!
-//! A host that wants the headphone (the claimer, B) asks every group peer at
-//! once. The peer that holds the audio link (A) answers `Releasing`, pauses,
-//! takes its link down and answers `Released`; B then connects. B reports
-//! `Done`, or `Failed`, in which case A connects again and answers
-//! `Restored`. With multipoint off the headphone refuses a second host
-//! (12.6), so B never connects before A has released.
+//! Every member keeps a sync conversation with every other online member.
+//! Over it flow the [`Roster`] (members and headphones, merged by Lamport
+//! stamp, so members learn of each other through any member) and each host's
+//! [`Held`] headphones. Online means that conversation is up.
 //!
-//! The node is an actor: [`start`] returns a [`Handle`] to claim the
-//! headphone and to follow [`Event`]s. It takes part in one handoff at a
-//! time, as claimer or as holder; a claim that arrives meanwhile is answered
-//! `Busy`. The audio link and the network are the two seams ([`AudioLink`],
-//! [`Network`]); the network adapter only hands the node conversations with
-//! group members ([`net::Net`] is the iroh adapter, with pairing).
+//! A host that wants a headphone (the claimer, B) asks the member that says
+//! it holds it, then every other online member (what members say can be
+//! stale), then connects. The holder (A) answers `Releasing`, pauses, takes
+//! its link down and answers `Released`; B then connects. B reports `Done`,
+//! or `Failed`, in which case A connects again and answers `Restored`. With
+//! multipoint off the headphone refuses a second host (12.6), so B never
+//! connects before A has released.
+//!
+//! The node is an actor: [`start`] returns a [`Handle`] to follow the
+//! [`GroupView`], change the roster, publish what this host holds and claim
+//! headphones. It takes part in one handoff at a time, as claimer or as
+//! holder; a claim that arrives meanwhile is answered `Busy`. The audio link
+//! and the network are the two seams ([`Host`], [`Network`]); the network
+//! adapter only hands the node conversations with group members
+//! ([`net::Net`] is the iroh adapter, with pairing).
 
 pub mod net;
 mod node;
+mod roster;
+mod session_view;
+mod wire;
 
 use std::fmt;
 use std::time::Duration;
 
+use rose_session::Mac;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
 pub use node::{Handle, start};
+pub use roster::{Headphone, Member, Roster};
+pub use session_view::{ModelKey, SessionView};
+pub use wire::Frame;
 
-/// A host in the group: its ed25519 public key (the iroh node id).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+/// A host in the group: its ed25519 public key (the iroh node id). On the
+/// wire and on disk: 64 lower-case hex digits.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PeerId(pub [u8; 32]);
+
+impl Serialize for PeerId {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let hex: String = self.0.iter().map(|b| format!("{b:02x}")).collect();
+        s.serialize_str(&hex)
+    }
+}
+
+impl<'de> Deserialize<'de> for PeerId {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let hex = String::deserialize(d)?;
+        let bad = || serde::de::Error::custom("expected 64 hex digits");
+        if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(bad());
+        }
+        let mut id = [0u8; 32];
+        for (byte, pair) in id.iter_mut().zip(hex.as_bytes().chunks(2)) {
+            let pair = std::str::from_utf8(pair).map_err(|_| bad())?;
+            *byte = u8::from_str_radix(pair, 16).map_err(|_| bad())?;
+        }
+        Ok(Self(id))
+    }
+}
 
 impl fmt::Display for PeerId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -42,72 +81,56 @@ impl fmt::Debug for PeerId {
     }
 }
 
-/// One message of a handoff conversation. B sends `Claim`, then `Done` or
-/// `Failed`; A answers the rest, in this order: `Releasing` (or `NotHolding`
-/// / `Busy` / `Refused`), `Released` (or `Refused`), and `Restored` after
-/// `Failed`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Msg {
-    /// B wants `device` (its Bluetooth address).
-    Claim { device: String },
-    /// A holds the device and is releasing it.
-    Releasing,
-    /// A has taken its audio link down; B may connect.
-    Released,
-    /// This peer does not hold the device.
-    NotHolding,
-    /// This peer is in another handoff.
-    Busy,
-    /// A could not check or release its link and keeps the device.
-    Refused { reason: String },
-    /// B has connected.
-    Done,
-    /// B could not connect; A should connect again.
-    Failed { reason: String },
-    /// A's attempt to connect again after `Failed`.
-    Restored { ok: bool },
+/// A headphone whose audio link this host holds, with its control session's
+/// snapshot when one runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Held {
+    #[serde(with = "wire::mac_text")]
+    pub mac: Mac,
+    pub session: Option<SessionView>,
 }
 
-/// One handoff conversation with a peer: an ordered, reliable message pair.
-/// The conversation ends when either side drops its half.
+/// One conversation with a member: an ordered, reliable frame pair. It ends
+/// when either side drops its half.
 pub struct Conversation {
-    pub tx: mpsc::Sender<Msg>,
-    pub rx: mpsc::Receiver<Msg>,
+    pub tx: mpsc::Sender<Frame>,
+    pub rx: mpsc::Receiver<Frame>,
 }
 
 impl Conversation {
     /// Two connected halves.
     pub fn pair() -> (Self, Self) {
-        let (a_tx, b_rx) = mpsc::channel(4);
-        let (b_tx, a_rx) = mpsc::channel(4);
+        let (a_tx, b_rx) = mpsc::channel(8);
+        let (b_tx, a_rx) = mpsc::channel(8);
         (Self { tx: a_tx, rx: a_rx }, Self { tx: b_tx, rx: b_rx })
     }
 }
 
 /// This host's audio link to a headphone.
-pub trait AudioLink: Send + Sync + 'static {
-    /// Whether this host holds the audio link to `device`.
-    fn holding(&self, device: &str) -> impl Future<Output = Result<bool, String>> + Send;
+pub trait Host: Send + Sync + 'static {
+    /// Whether this host holds the audio link to `mac`.
+    fn holding(&self, mac: Mac) -> impl Future<Output = Result<bool, String>> + Send;
     /// Pauses playback, ends this host's control session and takes the
     /// audio link down.
-    fn release(&self, device: &str) -> impl Future<Output = Result<(), String>> + Send;
+    fn release(&self, mac: Mac) -> impl Future<Output = Result<(), String>> + Send;
     /// Brings the audio link up and makes it this host's output. Fails while
-    /// another host holds the device. Dropping the future may leave a
+    /// another host holds the headphone. Dropping the future may leave a
     /// connection attempt running; the node calls `release` after a failure.
-    fn acquire(&self, device: &str) -> impl Future<Output = Result<(), String>> + Send;
+    fn acquire(&self, mac: Mac) -> impl Future<Output = Result<(), String>> + Send;
 }
 
-/// Reaches group peers.
+/// Reaches group members.
 pub trait Network: Send + Sync + 'static {
     /// Opens a conversation with `peer`; fails when it cannot be reached.
     fn open(&self, peer: PeerId) -> impl Future<Output = Result<Conversation, String>> + Send;
+    /// The hosts whose conversations to accept: the roster's members. The
+    /// node calls it whenever they change.
+    fn set_members(&self, members: Vec<PeerId>);
 }
 
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// The group's other hosts.
-    pub peers: Vec<PeerId>,
-    /// Wait for a peer to open and give its first answer to a claim.
+    /// Wait for a member to open and give its first answer.
     pub answer: Duration,
     /// Wait for the holder to release (pause and disconnect).
     pub release: Duration,
@@ -116,25 +139,55 @@ pub struct Config {
     pub acquire: Duration,
     /// Wait for the holder to connect again after `Failed`.
     pub restore: Duration,
+    /// Between attempts to reach an offline member.
+    pub redial: Duration,
 }
 
-impl Config {
-    pub fn new(peers: Vec<PeerId>) -> Self {
+impl Default for Config {
+    fn default() -> Self {
         Self {
-            peers,
             answer: Duration::from_secs(5),
             release: Duration::from_secs(12),
             acquire: Duration::from_secs(8),
             restore: Duration::from_secs(15),
+            redial: Duration::from_secs(30),
         }
     }
+}
+
+/// The group as this host sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupView {
+    pub me: PeerId,
+    /// Every member, this host included, ordered by peer.
+    pub members: Vec<MemberView>,
+    /// The roster's headphones, ordered by address.
+    pub headphones: Vec<HeadphoneView>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemberView {
+    pub peer: PeerId,
+    pub name: String,
+    /// This host, or a member with a live sync conversation.
+    pub online: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeadphoneView {
+    pub mac: Mac,
+    pub headphone: Headphone,
+    /// The member (possibly this host) that says it holds the audio link.
+    pub holder: Option<PeerId>,
+    /// The holder's control session, when it runs one.
+    pub session: Option<SessionView>,
 }
 
 /// A completed move of the audio link to this host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Switched {
-    pub device: String,
-    /// The previous holder; `None` when no peer held the device.
+    pub mac: Mac,
+    /// The previous holder; `None` when no member held the headphone.
     pub from: Option<PeerId>,
     /// From the claim to `Released` (or to finding no holder).
     pub release: Duration,
@@ -145,16 +198,16 @@ pub struct Switched {
 /// What [`Handle::claim`] achieved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Claimed {
-    /// This host already held the device; nothing was sent.
+    /// This host already held the headphone; nothing was sent.
     AlreadyHere,
     Switched(Switched),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClaimError {
-    /// In another handoff: this host (`None`) or that peer.
+    /// In another handoff: this host (`None`) or that member.
     Busy(Option<PeerId>),
-    /// The holder kept the device.
+    /// The holder kept the headphone.
     Refused { peer: PeerId, reason: String },
     /// This host could not connect. `restored` is the holder's attempt to
     /// connect again (`None`: no holder, or it did not answer).
@@ -187,14 +240,14 @@ impl fmt::Display for ClaimError {
 
 impl std::error::Error for ClaimError {}
 
-/// A change of who holds a device, as seen by this host.
+/// A change of who holds a headphone, as seen by this host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
-    /// The device moved here.
+    /// The headphone moved here.
     In(Switched),
-    /// This host released the device and `to` connected.
-    Out { device: String, to: PeerId },
-    /// This host released the device for `peer`, which could not connect;
+    /// This host released the headphone and `to` connected.
+    Out { mac: Mac, to: PeerId },
+    /// This host released the headphone for `peer`, which could not connect;
     /// `ok` is this host's attempt to connect again.
-    Restored { device: String, peer: PeerId, ok: bool },
+    Restored { mac: Mac, peer: PeerId, ok: bool },
 }
