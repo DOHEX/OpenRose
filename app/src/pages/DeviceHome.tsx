@@ -26,10 +26,8 @@ export function DeviceHeaderActions() {
         <AppIcon name="bluetooth" size="md" />
       </IconButton>
       <Menu>
-        <MenuTrigger>
-          <IconButton variant="ghost" accessibilityLabel={t("menu.device")} testID="device-menu-button">
-            <AppIcon name="ellipsis" size="md" />
-          </IconButton>
+        <MenuTrigger size="icon" variant="ghost" accessibilityLabel={t("menu.device")} testID="device-menu-button">
+          <AppIcon name="ellipsis" size="md" />
         </MenuTrigger>
         <MenuContent align="end" testID="device-menu">
           <MenuItem
@@ -42,7 +40,7 @@ export function DeviceHeaderActions() {
           </MenuItem>
           <MenuItem
             testID="menu-disconnect"
-            variant="destructive"
+            destructive
             onSelect={() => {
               leaveDevice();
               void disconnect();

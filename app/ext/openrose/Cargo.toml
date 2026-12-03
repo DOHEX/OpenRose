@@ -10,7 +10,7 @@ description = "OpenRose's NSH module: scan, connect and control ROSE headphones 
 [workspace]
 
 [dependencies]
-nsh-core = "0.7.2"
+nsh-core = "0.8.0"
 rose-handoff = { path = "../../../crates/rose-handoff" }
 rose-proto = { path = "../../../crates/rose-proto" }
 rose-registry = { path = "../../../crates/rose-registry" }
@@ -32,6 +32,6 @@ rqrr = { version = "0.11", default-features = false }
 [target.'cfg(target_os = "android")'.dependencies]
 # `nsh::permissions`: Android 12+ asks for the nearby-devices permissions. The app's host
 # links the same crate, at this exact version.
-nsh-platform-android = { version = "=0.7.2", default-features = false }
+nsh-platform-android = { version = "=0.8.0", default-features = false }
 # The Java host (`android/rose-host`), at the version rose-platform and NSH use.
 jni = "0.21"

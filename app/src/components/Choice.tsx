@@ -43,7 +43,7 @@ export function Choice<V extends string | number>(props: {
     >
       <Tabs
         value={props.value == null ? "" : String(props.value)}
-        onValueChange={(value) => {
+        onChange={({ value }) => {
           const picked = props.options.find((o) => String(o.value) === value);
           if (picked) props.onChange(picked.value);
         }}

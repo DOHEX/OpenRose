@@ -1,6 +1,6 @@
 package com.longbridge.nsh;
 
-/** Compile-time stand-in for NSH 0.7.2's {@code NshHostReply}; see {@link NshView}. */
+/** Compile-time stand-in for NSH 0.8.0's {@code NshHostReply}; see {@link NshView}. */
 public final class NshHostReply {
     private NshHostReply() {}
 

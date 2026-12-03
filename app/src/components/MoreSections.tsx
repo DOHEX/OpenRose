@@ -64,7 +64,11 @@ function ToggleSetting(props: {
 }
 
 const sideKey = (model: ModelView | null, side: SideName) =>
-  model?.earType === "head" ? (side === "left" ? "side.first" : "side.second") : `side.${side}`;
+  model?.earType === "head"
+    ? side === "left"
+      ? ("side.first" as const)
+      : ("side.second" as const)
+    : (`side.${side}` as const);
 
 /** Per-slot action binding (touch gestures or tap gestures): one select per slot the model lets the user bind. */
 function SlotBindings(props: { cap: "touchActions" | "tapControl"; actions: () => SlotAction[] | null | undefined }) {

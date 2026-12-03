@@ -1,5 +1,5 @@
 import { Storage } from "nsh";
-import { setLocale, t } from "nsh/i18n";
+import { setLocale, t, type TranslationKey } from "nsh/i18n";
 import { Rose } from "./rose/native";
 
 /** The languages the app is translated into; Chinese is the default. */
@@ -40,6 +40,6 @@ export function chooseLanguage(language: Language) {
 /** The text of `prefix.name`; RoseLink names the translation lacks (a new model's option) show as they are. */
 export function named(prefix: string, name: string): string {
   const key = `${prefix}.${name}`;
-  const text = t(key);
+  const text = t(key as TranslationKey);
   return text.endsWith(key) ? name : text;
 }

@@ -1,3 +1,3 @@
 [tools]
 # `nsh package` refuses a CLI other than the version of nsh-core in app/ext/openrose.
-"github:longbridge/nsh" = "0.7.2"
+"github:longbridge/nsh" = "0.8.0"

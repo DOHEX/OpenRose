@@ -53,6 +53,10 @@ function KeyValueRow(props: { label: string; value: string; selectable?: boolean
 
 function Validation() {
   const firmware = reported("firmware");
+  const phaseLabel = () => {
+    const phase = state().phase;
+    return phase ? t(`diag.phases.${phase}`) : "—";
+  };
   return (
     <Page testID="validation">
       <Card>
@@ -62,10 +66,7 @@ function Validation() {
         <CardContent>
           <KeyValueRow label={t("diag.address")} value={state().address ?? "—"} selectable />
           <Separator />
-          <KeyValueRow
-            label={t("diag.phase")}
-            value={state().phase ? t(`diag.phases.${state().phase}`) : "—"}
-          />
+          <KeyValueRow label={t("diag.phase")} value={phaseLabel()} />
           <Separator />
           <KeyValueRow label={t("diag.firmware")} value={firmware()?.display ?? "—"} tabular />
           <Separator />
@@ -141,7 +142,7 @@ function Log() {
     <View class="flex-1" testID="log">
       <View class="items-center px-4 py-3">
         <View class="w-full max-w-xl gap-3">
-          <Tabs value={filter()} onValueChange={(value) => filter.set(value as Filter)}>
+          <Tabs value={filter()} onChange={({ value }) => filter.set(value as Filter)}>
             <TabsList fill testID="log-filter" accessibilityLabel={t("log.filter")}>
               <TabsTrigger value="all" class="flex-1">
                 {t("log.all")}
@@ -228,7 +229,7 @@ export function Diagnostics() {
       <View class="flex-1" testID="diagnostics">
         <View class="items-center px-4 pt-3">
           <View class="w-full max-w-xl">
-            <Tabs value={view()} onValueChange={(value) => view.set(value as View_)}>
+            <Tabs value={view()} onChange={({ value }) => view.set(value as View_)}>
               <TabsList fill testID="diag-view" accessibilityLabel={t("diag.view")}>
                 <TabsTrigger value="validation" class="flex-1">
                   {t("diag.levels")}

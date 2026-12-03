@@ -9,10 +9,10 @@
     },
     {
       "name": "shadcn-nsh",
-      "version": "0.14.0",
+      "version": "0.15.0",
       "source": "git+https://github.com/aningdev/shadcn-nsh",
-      "commit": "f1f2ef2204ee65c5844492b93825a71fdc335f23",
-      "dir": "github.com/aningdev/shadcn-nsh/0.14.0",
+      "commit": "c667196bc82820664c8e5a98d449674e02440873",
+      "dir": "github.com/aningdev/shadcn-nsh/0.15.0",
       "exports": {
         "shadcn-nsh": "packages/ui/index.ts",
         "shadcn-nsh/accordion": "packages/ui/accordion.tsx",
@@ -54,7 +54,6 @@
         "shadcn-nsh/link": "packages/ui/link.tsx",
         "shadcn-nsh/marker": "packages/ui/marker.tsx",
         "shadcn-nsh/menu": "packages/ui/menu.tsx",
-        "shadcn-nsh/menubar": "packages/ui/menubar.tsx",
         "shadcn-nsh/message": "packages/ui/message.tsx",
         "shadcn-nsh/message-scroller": "packages/ui/message-scroller.tsx",
         "shadcn-nsh/nav-stack": "packages/ui/nav-stack.tsx",

@@ -4,8 +4,8 @@ import android.content.Context;
 import android.widget.FrameLayout;
 
 /**
- * Compile-time stand-in for NSH 0.7.2's {@code NshView}: only the members rose-host uses,
- * with their real signatures (nsh-platform-android 0.7.2, {@code java/com/longbridge/nsh}).
+ * Compile-time stand-in for NSH 0.8.0's {@code NshView}: only the members rose-host uses,
+ * with their real signatures (nsh-platform-android 0.8.0, {@code java/com/longbridge/nsh}).
  * rose-host compiles against it and never ships it: the packaged APK carries NSH's own class.
  * Check these signatures again when NSH is updated.
  */
