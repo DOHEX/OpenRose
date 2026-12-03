@@ -5,9 +5,9 @@
 //! profiles. BlueZ quirks handled (rose_reverse analysis/i5_hardware_validation.md):
 //! * GATT objects can appear after Connect returns, so discovery is retried,
 //!   and Connect is issued again while the control service is missing;
-//! * a cached notify subscription can exist while the first write fails with
-//!   `NotConnected`: the writer reconnects, rebinds, and retries that first
-//!   frame once;
+//! * the first write can fail with `NotConnected` while BlueZ is still
+//!   attaching GATT over the new LE link: the writer retries it for up to
+//!   3 s, and only then reconnects, rebinds, and retries it once;
 //! * notifications are stopped before disconnecting, so the next
 //!   `StartNotify` does not hit a stale session (`In Progress`).
 
@@ -444,6 +444,9 @@ async fn pump(
 
 // -------------------------------------------------------------- writer
 
+/// How long the first write waits for GATT over a new LE link before the writer rebinds.
+const FIRST_WRITE_WAIT: Duration = Duration::from_secs(3);
+
 struct Writer {
     peripheral: Peripheral,
     address: String,
@@ -512,6 +515,19 @@ impl Writer {
         match self.raw_write(frame).await {
             Ok(()) => Ok(()),
             Err(e) if first && is_not_connected(&e) => {
+                // `Device1.ServicesResolved` covers every bearer: while this host holds the
+                // Classic audio link it is already true when the LE link comes up, before BlueZ
+                // has attached GATT over LE (2026-12-03, i5). Taking the link down to rebind
+                // costs some 16 s; waiting briefly avoids it.
+                let deadline = Instant::now() + FIRST_WRITE_WAIT;
+                while Instant::now() < deadline {
+                    sleep(Duration::from_millis(200)).await;
+                    match self.raw_write(frame).await {
+                        Ok(()) => return Ok(()),
+                        Err(e) if is_not_connected(&e) => {}
+                        Err(e) => return Err(transport_error(&e)),
+                    }
+                }
                 self.rebind().await?;
                 self.raw_write(frame).await.map_err(|e| transport_error(&e))
             }

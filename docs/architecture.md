@@ -865,7 +865,7 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 
 **蓝牙后端接口**（2026-12-03，设计见 4.3）：`rose-platform` 的自由函数换成 `Platform` 值（`native()` / `fake(&FakeWorld)`），`Advert.address` 拆成 `DeviceId { control, audio: Option<Mac> }`，新增 `Capabilities` 和 `audio_changes()`；hub、handoff、cli 全部迁移，`HubAudio` 和持有状态发布订阅 `audio_changes()`。Fake 后端的 ZT 模拟耳机（i5 / i3 / HeadFeel）单元测试 10 项，`tests/fake.rs` 2 项（真实会话连模拟 i5：握手到 `Loaded`、切换降噪 `Confirmed`、断开后会话 `Closed`；两台假主机争音频链路、双方都收到变化）。本机（Linux）一次性冒烟：扫描到已配对的 i5（`D1:02:03:04:14:87`，`control` 与 `audio` 相同）、`audio_connected` 查询、BlueZ 监听线程启动，均正常；测完删除。Java 侧 `RoseAudioLink` 新增连接状态广播接收器，`:rose-host:compileReleaseJavaWithJavac` 通过。**尚未实机**：Linux / Android 的连接、读写、流转回归，以及 `audio_changes` 在真实连断时的触发。
 
-**实机回归：蓝牙后端与组协议 v2**（2026-12-03；i5 `D1:02:03:04:14:87` 固件 125、多点关；Linux：CachyOS，BlueZ 5.87，CLI 与 TUI 版 app；Android：Xiaomi 14（houji）HyperOS，新 APK 覆盖安装）：
+**实机回归：蓝牙后端与组协议 v2**（2026-12-03；i5 `D1:02:03:04:14:87` 固件 125、多点关；Linux：CachyOS，BlueZ 5.88，CLI 与 TUI 版 app；Android：Xiaomi 14（houji）HyperOS，新 APK 覆盖安装）：
 
 - **Linux 后端**（`openrose` CLI）：扫描、读取到 `Loaded`（所有值都解码）、降噪 → 通透 → 风噪两次写入都 `confirmed` 且回读一致；`audio connect` 775 ms 建链并设为默认输出，`audio release` 752 ms 后回读为断开。耳机的经典和 LE 都在手机上时，Linux 的 `Bearer.LE1.Connect` 一直挂到 D-Bus 超时（与 12.6 的单主机行为一致，不是回归）。
 - **Android 后端**：连接到加载完成、降噪写入两次都生效（用户观察）。启动时 `handoff.json` 从 v1 迁移：保留密钥，提示重新配对。
@@ -874,6 +874,8 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 - **Linux ← 手机**：手机 309 ms 释放（暂停 1 ms、控制连接断开 6 ms、音频断开 309 ms），Linux 连上经典和 LE 后加载完成。
 - **手机 ← Linux**：Linux 580 ms 开始释放，3033 ms 释放完成，手机 1692 ms 连上音频并加载完成。
 - **`audio_changes`（Android）**：系统设置里断开 i5 → 钩子发出 `AUDIO_DROPPED`，配套设备随之消失；重连 → `AUDIO_CONNECTED`，持有状态回到本机（用户观察和日志一致）。
-- **[待查] Linux 释放后 LE 残留**：耳机已经在手机上（手机控制连接也正常），本机 `Bearer.LE1` 仍是 `Connected` 超过 1 分钟，而桌面 app 没有会话。手动 `LE1.Disconnect` 后不再回来，所以不是 BlueZ 自动回连，而是释放时或释放后某个 `LE1.Connect` 连上了没人关（与 7.3 末尾的挂起连接有关？）。
+- **Android 16+ 抢占 LE 控制连接（已修）**：Android 16（API 36+）在耳机发出 BLE 广播时（`DevicePresenceEvent` 0 = `EVENT_BLE_APPEARED`）也会调用已弃用的 `onDeviceAppeared`/`onDeviceDisappeared`，导致手机在耳机空闲瞬间通过 `RoseHost.deviceAppeared` 抢走 LE 控制连接，使 Linux claim 的 `Bearer.LE1.Connect` 挂起或超时。改为 API 36+ 忽略旧回调、仅处理 `onDevicePresenceEvent`（`RoseCompanionService.java`）；实机重装验证手机不再抢连。
+- **Linux 首次写入 `NotConnected` 触发 16 s 重连（已修）**：`Device1.ServicesResolved` 是整台设备的属性，本机持有经典链路时早为 `true`，`wait_resolved` 提前返回，GATT 尚未附着到新建 LE 链路时首次写入报 `NotConnected`，走 rebind 需约 16 s。改为 `Writer::write_frame` 首次写入遇 `NotConnected` 时先每 200 ms 重试、最多 3 s（`FIRST_WRITE_WAIT`），再回退 rebind；实机重试约 0.5 s 成功，桌面 claim 稳定在约 12 s（之前 7.8–26.4 s）。
+- **Linux 释放后 BlueZ 自动连回 LE（已查清并修复）**：实机（CachyOS，BlueZ 5.88，未启用 `-E`）复现表现为先连经典再新建 LE、随后释放时，约 2 s 后 `Bearer.LE1` 被内核重新连上，且与「新建 LE / `AlreadyConnected`」严格红绿交替。核对 BlueZ 5.88 源码（`src/device.c`、`src/bearer.c`、`src/adapter.c`）：双模设备默认策略为 `PREFER_LAST_USED`，经典先连将 `auto_connect` 置 `FALSE`，随后新建 LE 触发 `device_update_last_used(LE)` → `device_set_auto_connect(TRUE)` → 向内核下发 `MGMT_OP_ADD_DEVICE`（`action=0x02`）；而 BlueZ 5.88 的 `Bearer.LE1.Disconnect` 不清除 `auto_connect`（上游 master 的 `device_pause_auto_connect` 亦跳过 `Trusted=true` 设备），仅 `Device1.Disconnect` 在 `Trusted=false` 时调用 `device_set_auto_connect(FALSE)`（`MGMT_OP_REMOVE_DEVICE`）。修复（`crates/rose-platform/src/linux/bearer.rs`）：断开最后一个承载（或并行断开两端均已下线）时，在进程内互斥锁与 `Drop` 守卫下临时置 `Trusted=false` → 调用 `Device1.Disconnect` → 恢复 `Trusted`；实机对比验证基线 2.0 s 自动回连，修复后连续多轮新建 LE 并释放均保持断开。
 
-还没做：查明 Android → Linux 变慢；Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。
+还没做：Linux 上系统设置断开/重连时 `audio_changes` 触发实测；Linux 全局快捷键；Android 融合设备中心流转入口；更长时间断开及入盒再出盒后的回连行为观察（第 11 节）。
