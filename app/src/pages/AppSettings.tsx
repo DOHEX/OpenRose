@@ -1,10 +1,20 @@
 import { appInfo, locale, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Card, CardContent, CardHeader, CardTitle, Separator } from "shadcn-nsh";
-import { Choice } from "../components/Choice";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Separator,
+} from "shadcn-nsh";
 import { HandoffControl } from "../components/HandoffControl";
 import { NotifyControl } from "../components/NotifyControl";
-import { chooseLanguage, languages, type Language } from "../i18n";
+import { chooseLanguage, languages } from "../i18n";
 import { AppIcon, Page } from "../ui";
 
 /** App-wide settings: language, Android notification/background controls, and about info. */
@@ -12,18 +22,34 @@ export function AppSettings() {
   return (
     <Page testID="settings">
       <Card testID="settings-language">
-        <CardHeader>
-          <CardTitle>{t("language.title")}</CardTitle>
-        </CardHeader>
         <CardContent>
-          <Choice
-            options={languages.map((lang) => ({ value: lang, label: t("language.name", { locale: lang }) }))}
-            value={locale() as Language}
-            accessibilityLabel={t("language.title")}
-            placeholder={t("choice.placeholder")}
-            testID="language-choice"
-            onChange={chooseLanguage}
-          />
+          <View class="flex-row items-center gap-3">
+            <View class="size-6 items-center justify-center">
+              <AppIcon name="languages" size="md" tone="muted" />
+            </View>
+            <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{t("language.title")}</Text>
+            <Select
+              value={locale()}
+              placeholder={t("choice.placeholder")}
+              onChange={({ value }) => {
+                const picked = languages.find((lang) => lang === value);
+                if (picked) chooseLanguage(picked);
+              }}
+            >
+              <SelectTrigger
+                testID="language-choice"
+                accessibilityLabel={t("language.title")}
+                style={{ minWidth: 140 }}
+              >
+                <SelectValue placeholder={t("choice.placeholder")} />
+              </SelectTrigger>
+              <SelectContent>
+                <Each of={languages} key={(lang) => lang}>
+                  {(lang) => <SelectItem value={lang()}>{t("language.name", { locale: lang() })}</SelectItem>}
+                </Each>
+              </SelectContent>
+            </Select>
+          </View>
         </CardContent>
       </Card>
       <NotifyControl />

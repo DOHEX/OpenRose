@@ -327,14 +327,16 @@ test("the language setting switches to English and back, and the notifications f
   await app.waitFor("id:list");
   await app.press("id:nav-settings");
   await app.waitFor("id:settings");
-  await app.press("id:language-choice >> role:tab[English]");
+  await app.press("id:language-choice");
+  await app.press("role:option[English]");
   await app.waitFor("text:Language");
   expect(app.shows("text:About")).toBe(true);
   await app.press("id:nav-device");
   await app.waitFor("text:Nearby devices");
   expect(app.shows("text:Other Bluetooth devices · 1")).toBe(true);
   await app.press("id:nav-settings");
-  await app.press("id:language-choice >> role:tab[简体中文]");
+  await app.press("id:language-choice");
+  await app.press("role:option[简体中文]");
   await app.waitFor("text:语言");
   // First run is Chinese; each pick reaches Rose for what the platform shows outside the app.
   expect(world.calls.language).toEqual(["zh-CN", "en", "zh-CN"]);

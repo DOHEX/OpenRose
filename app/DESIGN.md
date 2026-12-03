@@ -110,6 +110,13 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 | Sidebar / compact tab press & hover | `Pressable` / theme wash (`instant`, ease-out) | Instant |
 | Bottom bar hide / show on level-2 push | `TabBar` `hidden` prop (no custom animation) | Same |
 
+### 语言 card: language select
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Trigger pressed / list opens & closes | `shadcn-nsh` `Select`: popover fade on desktop, bottom sheet slide on mobile | Instant |
+| Language picked | Copy and trigger label update in place, no motion | Same |
+
 ### 通知 card: connection prompt
 
 | Change | Motion | Reduced motion |
