@@ -593,6 +593,8 @@ test("on Android the tab bar style switches between the floating capsule and the
   expect(app.shows("id:tab-bar-capsule")).toBe(true);
   await app.press("id:tab-settings");
   await app.waitFor("id:tab-bar-style");
+  // Below Android 12 nothing blurs behind a view: no blur switch, and the bar stays opaque.
+  expect(app.shows("id:tab-bar-blur")).toBe(false);
 
   await app.press("role:tab[贴底]");
   await app.waitUntil(() => !app.shows("id:tab-bar-capsule"));
@@ -603,11 +605,45 @@ test("on Android the tab bar style switches between the floating capsule and the
   expect(bar.y + bar.height).toBe(phone.height);
   // The tabs share the width.
   expect(Math.abs(app.layout("id:tab-settings")!.width - bar.width / 3)).toBeLessThan(1);
+  // Under a finger the strip's tabs are as tall as the capsule.
+  expect(app.layout("id:tab-settings")!.height).toBeGreaterThanOrEqual(64);
 
   const reopened = await open("./App.tsx", { modules: stubs(createWorld()), ...phone, storage: { tabBarStyle: "docked" } });
   await reopened.waitFor("id:list");
   await reopened.waitFor("id:tab-bar");
   expect(reopened.shows("id:tab-bar-capsule")).toBe(false);
+});
+
+test("on Android 12 and later the tab bar blur switch turns the bar opaque in both looks, and is kept", async () => {
+  // The headless runtime reports API level 0; Android 12 is API 31.
+  const android12 = { platform: { name: "android", os: "android", version: "31", idiom: "phone", desktop: false } };
+  const phone = { platform: "android" as const, width: 400, height: 800 };
+  const app = await open("./App.tsx", { modules: { ...stubs(createWorld()), nsh: android12 }, ...phone });
+  await app.waitFor("id:list");
+  const blurred = app.viewStyle("id:tab-bar-capsule")!.backgroundColor;
+  await app.press("id:tab-settings");
+  await app.waitFor("id:tab-bar-blur");
+
+  await app.press("id:tab-bar-blur-switch");
+  await app.waitUntil(() => app.viewStyle("id:tab-bar-capsule")!.backgroundColor !== blurred);
+  expect(app.storage().tabBarBlur).toBe("off");
+  const opaque = app.viewStyle("id:tab-bar-capsule")!.backgroundColor;
+
+  // The docked strip follows the same switch.
+  await app.press("role:tab[贴底]");
+  await app.waitUntil(() => !app.shows("id:tab-bar-capsule"));
+  const solidStrip = app.viewStyle("id:tab-bar")!.backgroundColor;
+  await app.press("id:tab-bar-blur-switch");
+  await app.waitUntil(() => app.viewStyle("id:tab-bar")!.backgroundColor !== solidStrip);
+  expect(app.storage().tabBarBlur).toBe("on");
+
+  const reopened = await open("./App.tsx", {
+    modules: { ...stubs(createWorld()), nsh: android12 },
+    ...phone,
+    storage: { tabBarBlur: "off" },
+  });
+  await reopened.waitFor("id:list");
+  await reopened.waitUntil(() => reopened.viewStyle("id:tab-bar-capsule")!.backgroundColor === opaque);
 });
 
 test("switching devices from the device home opens the scan list and back returns", async () => {

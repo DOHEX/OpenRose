@@ -1,7 +1,7 @@
 import { createAnimatedValue, effect, signal, Text, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { Haptics, isAvailable as isMobileAvailable } from "nsh/mobile";
-import { animate, colors, feedback, follow, motion, rounded, stroke, surface } from "shadcn-nsh/theme";
+import { alpha, animate, colors, feedback, follow, motion, rounded, stroke, surface } from "shadcn-nsh/theme";
 import { AppIcon } from "./AppIcon";
 import type { IconName } from "./icons";
 
@@ -18,12 +18,18 @@ export interface TabBarProps<Id extends string> {
   selected: Id;
   onSelect: (id: Id) => void;
   /**
-   * `docked`: a full-width strip on the chrome surface under the pages, a hairline above it, reaching into the bottom
-   * safe area. `floating`: a capsule held off the window's edges, lifted by the overlay surface's shadow and edge, a pill
-   * gliding to the selected tab; place it over the pages (`absolute`), which pad their end by its height. Its fill is
-   * the opaque card color: Android draws no backdrop blur, and a translucent fill showed the content's edges through it.
+   * `docked`: a full-width strip on the chrome surface, a hairline above it, reaching into the bottom safe area; on
+   * touch screens its tabs are as tall as the capsule. `floating`: a capsule held off the window's edges, lifted by the
+   * overlay surface's shadow and edge, a pill gliding to the selected tab; place it over the pages (`absolute`), which
+   * pad their end by its height.
    */
   variant?: "docked" | "floating";
+  /**
+   * The overlay surface's blur of the content behind (`backdropFilter`) under a thinner fill of its color
+   * (`BLURRED_FILL`), in either look; else an opaque fill. Only where the platform draws the blur: without it, the
+   * content's edges would show through.
+   */
+  blur?: boolean;
   /** Out of sight (a pushed page): `docked` leaves at once, `floating` slides down and fades. */
   hidden?: boolean;
   /** What screen readers call the list. */
@@ -37,6 +43,12 @@ const CAPSULE_PAD = 4;
 
 /** How far the floating bar travels as it leaves: its height and the gap under it, clear of the gesture bar. */
 const FLOAT_TRAVEL = CAPSULE + 48;
+
+/**
+ * How opaque the blurred bar's fill is. The overlay surface's own 0.88 let the blur barely show under a bar; 0.72 is the
+ * floor the theme's glass recipe keeps for a fill over a blur, so labels stay legible over any content.
+ */
+const BLURRED_FILL = 0.72;
 
 /**
  * The app's bottom tab bar, drawn from the theme so it matches the pages on every platform it is used on. A change of
@@ -53,6 +65,7 @@ export function TabBar<Id extends string>(props: TabBarProps<Id>) {
           selected={props.selected}
           onSelect={props.onSelect}
           hidden={props.hidden}
+          blur={props.blur}
           accessibilityLabel={props.accessibilityLabel}
           testID={props.testID}
         />
@@ -64,6 +77,7 @@ export function TabBar<Id extends string>(props: TabBarProps<Id>) {
         selected={props.selected}
         onSelect={props.onSelect}
         hidden={props.hidden}
+        blur={props.blur}
         accessibilityLabel={props.accessibilityLabel}
         testID={props.testID}
       />
@@ -125,7 +139,12 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
         testID={props.testID}
         style={{
           display: present() ? "flex" : "none",
-          backgroundColor: surface("chrome").style.backgroundColor ?? colors.background,
+          ...(props.blur
+            ? {
+                backgroundColor: alpha(colors.popover, BLURRED_FILL),
+                backdropFilter: surface("overlay").style.backdropFilter,
+              }
+            : { backgroundColor: surface("chrome").style.backgroundColor ?? colors.background }),
           borderTopWidth: stroke.hairline,
           borderTopColor: colors.line,
           paddingBottom: "env(safe-area-inset-bottom)",
@@ -155,9 +174,11 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
         {...surface("overlay").platformProps}
         style={[
           surface("overlay").style,
+          // An opaque fill and no blur, or the blur under a thinner fill than `surface("overlay").style`'s.
+          props.blur
+            ? { backgroundColor: alpha(colors.popover, BLURRED_FILL) }
+            : { backgroundColor: colors.card, backdropFilter: "none" },
           {
-            // Over `surface("overlay").style`'s translucent fill.
-            backgroundColor: colors.card,
             width: "100%",
             maxWidth: 420,
             height: CAPSULE,
@@ -177,7 +198,9 @@ function TabBarTab(props: { item: TabBarItem; floating: boolean; selected: boole
   const on = follow(() => (props.selected ? 1 : 0), motion.default);
   const off = on.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const press = feedback.press("ghost", { compact: true });
-  const iconSize = props.floating ? "lg" : "sm";
+  // A docked strip under a finger gets the capsule's tab height and icon; under a pointer it stays compact.
+  const tall = !props.floating && isMobileAvailable;
+  const iconSize = props.floating || tall ? "lg" : "sm";
   return (
     <Tab
       testID={`tab-${props.item.id}`}
@@ -189,7 +212,7 @@ function TabBarTab(props: { item: TabBarItem; floating: boolean; selected: boole
           alignItems: "center",
           justifyContent: "center",
           gap: 2,
-          minHeight: 48,
+          minHeight: tall ? CAPSULE : 48,
           ...(props.floating ? rounded(CAPSULE / 2, CAPSULE_PAD) : { paddingVertical: 6 }),
         },
         press.transition,

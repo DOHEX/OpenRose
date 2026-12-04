@@ -22,7 +22,7 @@ import {
   tabs,
   type Tab,
 } from "../nav";
-import { tabBarStyle } from "../appearance";
+import { tabBarBlur, tabBarBlurAvailable, tabBarStyle } from "../appearance";
 import { AboutPage } from "../pages/About";
 import { AppSettings } from "../pages/AppSettings";
 import { DeviceHeaderActions, DeviceHome } from "../pages/DeviceHome";
@@ -211,6 +211,7 @@ function BottomBar() {
           <TabBar
             testID="tab-bar"
             variant={tabBarStyle()}
+            blur={tabBarBlurAvailable && tabBarBlur()}
             accessibilityLabel={t("tab.label")}
             items={navItems()}
             selected={activeTab()}

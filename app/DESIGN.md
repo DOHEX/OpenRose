@@ -19,7 +19,7 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
 - **Navigation and object:** three top-level tabs (`设备`, `诊断`, `设置`), each backed by its own flat `NavStack` (desktop shows a left sidebar at `horizontalSizeClass() === "regular"`, compact widths show a bottom bar, hidden when a tab pushes a subpage):
   - **设备:** root switches between the scan list (when disconnected) and the connected device home (a `ModelView` from the registry: battery, noise control, EQ, connection & audio, and a `更多设置` card). From device home, the header offers `切换设备` (pushes the scan list) and `⋯` (`重新读取` / `断开连接`), and `更多设置` rows push capability-gated subpages (`触控与手势`, `声音与提示音`, `佩戴与麦克风`, `查找设备`).
   - **诊断:** verification levels and raw TX/RX log while a device session is active, or an empty state leading back to `设备`.
-  - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底; both in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
+  - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底 and, from API 31 where Android draws `backdropFilter`, a 底栏模糊 switch (on by default); all in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
   - On Android also the 快捷面板, a `Sheet` the connection notification opens (`host.params.panel`: its own activity, the same session, no navigation chrome).
 - **Everything is driven by the model**, never by a model id: a control exists when `ModelView.capabilities` has it,
   its options are `ModelView`'s lists. The audio-mode / multipoint coupling notice follows
@@ -79,7 +79,7 @@ Pages and feature components import standard shadcn-named UI primitives directly
 - `Page`: centered `max-w-xl` scrollable container with safe-area padding.
 - `AppIcon` / `icons.ts`: the app's Lucide SVG asset set tinted from `shadcn-nsh/theme` `colors.*`.
 - `confirm`: native `AlertDialog.show` confirmation helper.
-- `TabBar`: the app's bottom tab bar on `nsh/base` `Tabs` / `Tab`: `docked` (desktop compact widths, and Android when the user picks 贴底: chrome strip, top hairline) or `floating` (Android's default: an opaque card-colored capsule with the overlay surface's shadow and edge, off the edges, a selection pill gliding between tabs). A change of `variant` rebuilds the bar.
+- `TabBar`: the app's bottom tab bar on `nsh/base` `Tabs` / `Tab`: `docked` (desktop compact widths, and Android when the user picks 贴底: chrome strip, top hairline; on touch its tabs take the capsule's 64pt height and 24pt icons) or `floating` (Android's default: a capsule with the overlay surface's shadow and edge, off the edges, a selection pill gliding between tabs). Its fill is opaque (card for the capsule, chrome for the strip) unless `blur`: then either look wears the overlay surface's `backdropFilter` blur under its popover color at 0.72 (the overlay's own 0.88 hid the blur; 0.72 is the theme's glass floor). A change of `variant` rebuilds the bar; `blur` changes in place.
 - `motion`: entrance motion specs for list row staggers, alerts, and write outcomes.
 
 ## Copy
@@ -118,6 +118,7 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 |---|---|---|
 | Color mode picked | `Tabs` sliding selection, `base`; the whole app switches appearance at once (`setColorScheme`, the theme's `themeSwitch` where the theme draws one) | Instant |
 | Tab bar style picked (Android) | `Tabs` sliding selection; the bar is rebuilt in the other look in place, no transition | Same |
+| 底栏模糊 toggled (Android 12+) | `shadcn-nsh` `Switch`; the bar's fill and blur swap in place, no transition | Same |
 
 ### 语言 card: language select
 

@@ -38,6 +38,7 @@ import plus from "../../assets/icons/plus.svg";
 import external_link from "../../assets/icons/external-link.svg";
 import contrast from "../../assets/icons/contrast.svg";
 import panel_bottom from "../../assets/icons/panel-bottom.svg";
+import blend from "../../assets/icons/blend.svg";
 
 /** Every icon of the app by name. */
 export const icons = {
@@ -80,6 +81,7 @@ export const icons = {
   "external-link": external_link,
   "contrast": contrast,
   "panel-bottom": panel_bottom,
+  "blend": blend,
 } as const;
 
 /** The name of an icon of the family. */
