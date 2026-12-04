@@ -5,8 +5,6 @@ import { isAvailable as isMobileAvailable, TabBar, type TabBarItem } from "nsh/m
 import {
   NavStack,
   Pressable,
-  ResizablePanel,
-  ResizablePanelGroup,
   Separator,
   SplitView,
   SplitViewSidebar,
@@ -357,46 +355,19 @@ function CompactShell() {
   );
 }
 
-/** The sidebar's width the user dragged to, kept while the shell switches between widths. */
-const sidebarWidth = signal(224);
-
 /**
- * Regular widths off iOS: the sidebar beside the tab stacks, its edge dragged to resize it. Not
- * `SplitView`: there (nsh 0.7.2–0.8.0) its dock area is controlled and drops the user's resize, so a
- * dragged column springs back (longbridge/nsh#3943). Back to `SplitView` once that is fixed.
- */
-function ResizableShell() {
-  return (
-    <ResizablePanelGroup class="flex-1 bg-background">
-      <ResizablePanel
-        fixed
-        size={sidebarWidth()}
-        minSize={180}
-        maxSize={360}
-        onResize={({ size }) => sidebarWidth.set(size)}
-      >
-        <SidebarStack />
-      </ResizablePanel>
-      <ResizablePanel>
-        <TabStacks />
-      </ResizablePanel>
-    </ResizablePanelGroup>
-  );
-}
-
-/**
- * Adaptive application shell. Regular widths (≥600pt): the sidebar beside the tabs, a `SplitView` on
- * iOS (`UISplitViewController`), resizable panels elsewhere. Compact widths: the tab stacks over a
+ * Adaptive application shell. Regular widths (≥600pt): the sidebar beside the tabs in a `SplitView`,
+ * `UISplitViewController` on iOS, resizable columns elsewhere. Compact widths: the tab stacks over a
  * bottom tab bar.
  */
 export function AppShell() {
   return (
     <If when={horizontalSizeClass() === "regular"} else={<CompactShell />}>
-      {platform.os === "ios" ? (
-        <SplitView class="flex-1" sidebar={<SidebarStack />} detail={<DetailStack />} />
-      ) : (
-        <ResizableShell />
-      )}
+      <SplitView
+        class="flex-1 bg-background"
+        sidebar={<SidebarStack />}
+        detail={platform.os === "ios" ? <DetailStack /> : <TabStacks />}
+      />
     </If>
   );
 }

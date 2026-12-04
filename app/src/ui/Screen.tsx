@@ -22,9 +22,9 @@ export interface ScreenProps {
 /**
  * One page inside a `NavStack`: renders `nsh/base`'s `NavPage` directly so NSH recognizes it as a stack screen.
  * On iOS and Android, uses the system navigation bar (`headerRight` and `headerStyle`).
- * On desktop and web, omits `NavPage`'s `header` slot (in NSH 0.8.0 `Kind::HeaderItem` stops coordinate
- * accumulation in `Core::measure`, dropping the sidebar offset for anchored popups) and draws `AppBar` at the top
- * of the page container instead.
+ * On desktop and web, draws `AppBar` at the top of the page container rather than in `NavPage`'s `header` slot: in
+ * NSH 0.8.1 the headers of pages in a stack hidden with `display: none` (the inactive tabs') still show, over the
+ * active page's header (longbridge/nsh#4348). Back to the `header` slot once that is fixed.
  */
 export function Screen(props: ScreenProps) {
   const handleBack = () => {

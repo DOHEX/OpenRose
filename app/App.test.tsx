@@ -501,6 +501,24 @@ test("dragging the sidebar's edge keeps the width after release and across tabs"
   expect(app.layout("id:sidebar")!.width).toBe(dragged);
 });
 
+test("beside the sidebar, the header menu opens under its trigger and only the active tab's header shows", async () => {
+  const { app } = await connected();
+  await app.press("id:device-menu-button");
+  await app.waitFor("id:menu-refresh");
+  const trigger = app.layout("id:device-menu-button")!;
+  const item = app.layout("id:menu-refresh")!;
+  // `align="end"`: the popup's items end at the trigger's right edge (inside the popup's padding) and sit below it,
+  // not shifted by the sidebar's width.
+  const inset = trigger.x + trigger.width - (item.x + item.width);
+  expect(inset).toBeGreaterThanOrEqual(0);
+  expect(inset).toBeLessThan(12);
+  expect(item.y).toBeGreaterThanOrEqual(trigger.y + trigger.height);
+  await app.press("id:menu-refresh");
+  await app.press("id:nav-settings");
+  await app.waitFor("text:语言");
+  expect(app.shows("id:device-menu-button")).toBe(false);
+});
+
 test("compact bottom bar hides on pushed subpages and returns on back", async () => {
   const { app } = await startCompact();
   await app.waitFor("text:EarFeel-i5");
