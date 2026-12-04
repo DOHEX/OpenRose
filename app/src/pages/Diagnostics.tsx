@@ -26,7 +26,7 @@ import { colors } from "shadcn-nsh/theme";
 import { named } from "../i18n";
 import { selectTab, showingDevice } from "../nav";
 import { followLog, logState, model, reported, state } from "../rose/store";
-import { AppIcon, Page } from "../ui";
+import { AppIcon, bottomBarInset, Page } from "../ui";
 
 const levelStyle: Record<ValidationLevel, { variant: BadgeVariant; tone: Tone }> = {
   static: { variant: "outline", tone: "neutral" },
@@ -145,7 +145,7 @@ function Log() {
     setTimeout(() => copied.set(false), 2000);
   };
   return (
-    <View class="flex-1" testID="log">
+    <View class="flex-1" testID="log" style={{ paddingBottom: bottomBarInset() }}>
       <View class="items-center px-4 py-3">
         <View class="w-full max-w-xl gap-3">
           <Tabs value={filter()} onChange={({ value }) => filter.set(value as Filter)}>

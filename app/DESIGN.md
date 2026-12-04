@@ -8,7 +8,7 @@ The NSH app for ROSE / ROSESELSA headphones (`docs/architecture.md` §3.3, §4).
 | Target | Now | Notes |
 |---|---|---|
 | Desktop (Linux; macOS and Windows with the same code) | yes | Pointer and keyboard first. Compact Apple desktop controls. Own title bar (`TitleBar`, system bar hidden). Left sidebar at `≥600pt`, narrows to compact bottom bar `<600pt`. |
-| Mobile (iOS, Android) | Android (in progress) | Layouts are one readable column (`Page`, `max-w-xl`), `shadcn-nsh` scales controls to touch heights on coarse pointers, native `TabBar` at top level and `NavPage` system toolbar with predictive back / swipe back, and `Page` pads by `safeAreaInsets`. |
+| Mobile (iOS, Android) | Android (in progress) | Layouts are one readable column (`Page`, `max-w-xl`), `shadcn-nsh` scales controls to touch heights on coarse pointers, native `TabBar` floating over the root pages (in an `absolute inset-x-0 bottom-0` `box-none` wrapper) and `NavPage` system toolbar with predictive back / swipe back, and `Page` pads by `safeAreaInsets`, or on root pages by the floating `TabBar`'s height (`bottomBarInset`). |
 | Web, TUI | no | |
 
 Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
@@ -108,7 +108,7 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 | Top-level tab / sidebar switch | Instant swap (`display` toggle; no slide or fade) | Same |
 | Push / pop inside `NavStack` | Platform-native `NavStack` transition | Platform default |
 | Sidebar / compact tab press & hover | `Pressable` / theme wash (`instant`, ease-out) | Instant |
-| Bottom bar hide / show on level-2 push | `TabBar` `hidden` prop (no custom animation) | Same |
+| Bottom bar hide / show on level-2 push | Mobile: system `hidesBottomBarWhenPushed` slide with the push / pop, the pushed page filling the full height under it. Desktop compact: the app's bar leaves the tree (instant) | Platform default |
 
 ### 语言 card: language select
 

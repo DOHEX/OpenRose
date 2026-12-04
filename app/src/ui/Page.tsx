@@ -1,20 +1,35 @@
-import { Scroll, View, type JSX } from "nsh";
+import { Scroll, signal, View, type JSX } from "nsh";
+
+/**
+ * The height of a bar floating over the bottom of the pages (the system tab bar, which covers the bottom safe area),
+ * set by the app shell; 0 while none shows.
+ */
+export const bottomBarInset = signal(0);
 
 /**
  * The scrolling body of a screen: one scroll owner, content in a readable column that stays centred in wide windows.
- * The content keeps clear of the side and bottom safe area (cutouts, the gesture bar; zero on desktops).
+ * The content keeps clear of the side and bottom safe area (cutouts, the gesture bar; zero on desktops), and of a
+ * floating bottom bar.
  */
 export function Page(props: { testID?: string; children?: JSX.Element }) {
   return (
-    <Scroll testID={props.testID} class="flex-1" contentClass="items-center pt-4" contentStyle={contentInsets}>
+    <Scroll
+      testID={props.testID}
+      class="flex-1"
+      contentClass="items-center pt-4"
+      contentStyle={{
+        ...sideInsets,
+        // `pb-8` above the floating bar, or above the bottom safe area.
+        paddingBottom: bottomBarInset() > 0 ? bottomBarInset() + 32 : "calc(env(safe-area-inset-bottom) + 32px)",
+      }}
+    >
       <View class="w-full max-w-xl gap-5">{props.children}</View>
     </Scroll>
   );
 }
 
-/** `px-4 pb-8`, plus the safe area. */
-const contentInsets = {
+/** `px-4`, plus the side safe area. */
+const sideInsets = {
   paddingLeft: "calc(env(safe-area-inset-left) + 16px)",
   paddingRight: "calc(env(safe-area-inset-right) + 16px)",
-  paddingBottom: "calc(env(safe-area-inset-bottom) + 32px)",
 } as const;

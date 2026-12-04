@@ -1,4 +1,4 @@
-import { horizontalSizeClass, platform, signal, Text, View } from "nsh";
+import { cleanup, effect, horizontalSizeClass, platform, signal, Text, View } from "nsh";
 import { isAvailable as isDesktopAvailable, titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { isAvailable as isMobileAvailable, TabBar, type TabBarItem } from "nsh/mobile";
@@ -30,7 +30,7 @@ import { Diagnostics } from "../pages/Diagnostics";
 import { HandoffPairPage } from "../pages/HandoffPair";
 import { FindSettingsPage, SoundSettingsPage, TouchSettingsPage, WearSettingsPage } from "../pages/MoreSettings";
 import { model } from "../rose/store";
-import { AppIcon, Screen, type IconName } from "../ui";
+import { AppIcon, bottomBarInset, Screen, type IconName } from "../ui";
 import { PhaseBadge } from "./PhaseBadge";
 
 interface NavItem {
@@ -175,63 +175,75 @@ function CompactTabBar() {
   const items = () => navItems();
   const chromeBg = () => surface("chrome").style.backgroundColor ?? colors.background;
   return (
-    <If when={activeStackDepth() <= 1}>
-      <View
-        testID="tab-bar"
-        role="tablist"
-        accessibilityLabel={t("tab.label")}
-        class="flex-row items-stretch"
-        style={{
-          backgroundColor: chromeBg(),
-          borderTopWidth: 0.5,
-          borderTopColor: colors.line,
-          paddingBottom: "env(safe-area-inset-bottom)",
+    <View
+      testID="tab-bar"
+      role="tablist"
+      accessibilityLabel={t("tab.label")}
+      class="flex-row items-stretch"
+      style={{
+        backgroundColor: chromeBg(),
+        borderTopWidth: 0.5,
+        borderTopColor: colors.line,
+        paddingBottom: "env(safe-area-inset-bottom)",
+      }}
+    >
+      <Each of={items()} key={(item) => item.id}>
+        {(item) => {
+          const selected = () => activeTab() === item().id;
+          return (
+            <Pressable
+              testID={`tab-${item().id}`}
+              role="tab"
+              selected={selected()}
+              class="min-h-12 flex-1 items-center justify-center gap-0.5 py-1.5"
+              onPress={() => selectTab(item().id)}
+            >
+              <AppIcon name={item().icon} size="sm" tone={selected() ? "primary" : "muted"} />
+              <Text class={`text-xs ${selected() ? "font-medium text-primary" : "text-muted-foreground"}`}>
+                {item().label}
+              </Text>
+            </Pressable>
+          );
         }}
-      >
-        <Each of={items()} key={(item) => item.id}>
-          {(item) => {
-            const selected = () => activeTab() === item().id;
-            return (
-              <Pressable
-                testID={`tab-${item().id}`}
-                role="tab"
-                selected={selected()}
-                class="min-h-12 flex-1 items-center justify-center gap-0.5 py-1.5"
-                onPress={() => selectTab(item().id)}
-              >
-                <AppIcon name={item().icon} size="sm" tone={selected() ? "primary" : "muted"} />
-                <Text class={`text-xs ${selected() ? "font-medium text-primary" : "text-muted-foreground"}`}>
-                  {item().label}
-                </Text>
-              </Pressable>
-            );
-          }}
-        </Each>
-      </View>
-    </If>
+      </Each>
+    </View>
   );
 }
 
+/**
+ * Off mobile, the app's own bar, under the root pages only. On iOS and Android, the system `TabBar` floats over the
+ * stacks in a `box-none` wrapper: a pushed page (`hidesBottomBarWhenPushed`) takes the full height while the bar
+ * slides away, and root pages pad their scroll end by the bar's height (`bottomBarInset`), since NSH leaves the
+ * content's safe area as it is.
+ */
 function BottomBar() {
-  if (isMobileAvailable) {
-    const mobileItems = (): TabBarItem[] =>
-      navItems().map((item) => ({
-        title: item.label,
-        icon: item.mobileIcon,
-      }));
+  if (!isMobileAvailable) {
     return (
+      <If when={activeStackDepth() <= 1}>
+        <CompactTabBar />
+      </If>
+    );
+  }
+  const height = signal(0);
+  effect(() => bottomBarInset.set(activeStackDepth() <= 1 ? height() : 0));
+  cleanup(() => bottomBarInset.set(0));
+  return (
+    <View
+      class="absolute inset-x-0 bottom-0"
+      style={{ pointerEvents: "box-none" }}
+      onLayout={({ bounds }) => height.set(bounds.size.height)}
+    >
       <TabBar
         testID="tab-bar"
-        items={mobileItems()}
+        items={navItems().map((item): TabBarItem => ({ title: item.label, icon: item.mobileIcon }))}
         selectedIndex={tabs.indexOf(activeTab())}
         onChange={({ index }) => {
           const next = tabs[index];
           if (next) selectTab(next);
         }}
       />
-    );
-  }
-  return <CompactTabBar />;
+    </View>
+  );
 }
 
 function DeviceStack() {
