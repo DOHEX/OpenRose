@@ -5,21 +5,20 @@ Cross-platform client for ROSE / ROSESELSA headphones: Rust core crates (`crates
 ## Build and verification
 
 - **Full check**: run `cargo xtask check`. `app/ext/openrose` has its own `[workspace]`, so root `cargo test --workspace` skips the NSH module, its `aarch64-linux-android` clippy target, and `app/` TSX checks/tests.
-- **Android APK**: run `cargo xtask android [<nsh package flags>]`. `nsh package` reads prebuilt AARs from `android/rose-host/build/outputs/aar/` and does not invoke Gradle.
-- **NSH CLI pin**: `.mise.toml` pins `nsh` to the exact `nsh-core` version in `app/ext/openrose/Cargo.toml`; `nsh package` rejects a version mismatch.
-- **Hardware-free UI check**: run `nsh run Sandbox.tsx` in `app/` (`--target tui` over SSH) to test every registered model, stage, and write outcome without a headset; its `模拟耳机` backend (Ctrl+K) runs the real Rust session on simulated ZT headphones. Keep `sandbox/` dev-only and isolated from `App.tsx`.
+- **Android APK**: run `cargo xtask android [<nsh package flags>]`, which builds `rose-host` with Gradle first; bare `nsh package` packages whatever AARs already sit in `android/rose-host/build/outputs/aar/`.
+- **NSH version pin**: bump `nsh` in `.mise.toml` together with `nsh-core` in `app/ext/openrose/Cargo.toml`; `nsh package` rejects a mismatch.
+- **Hardware-free UI check**: `nsh run Sandbox.tsx` in `app/` (`--target tui` over SSH) exercises every model, stage, and write outcome without a headset.
 
 ## Invariants and gotchas
 
-- **Generated registry**: edit `xtask/src/codegen.rs` and regenerate `crates/rose-registry/src/generated.rs` with `cargo xtask gen-registry` (reads `../rose_reverse` or `ROSE_REVERSE_DIR`). Run `cargo xtask gen-validation` when models or capabilities change.
-- **Truthful verification levels**: `fixtures/validation.toml` levels (`static` → `read` → `written` → `confirmed`) advance monotonically on real-hardware evidence only. Keep protocol ACK (`written`) distinct from read-back/observable effect (`confirmed`); UI marks `static` writes experimental.
-- **Model-driven UI and copy**: drive controls, option lists, and coupling notices in `app/` from `ModelView` capabilities and flags instead of branching on model IDs. Keep `app/locales/app.yml` complete in `zh-CN` (default) and `en`.
-- **Android library packaging**: write `android/rose-host` in standard Java 17 classes (avoid Kotlin and Java `record`s). `nsh package` ships no `kotlin-stdlib`, resolves no Maven transitives, and fails to dex `record` classes; copy any runtime AAR into `android/rose-host/build/outputs/aar/` and list it in `app/nsh.json` `android.libraries`.
+- **Truthful verification levels**: `fixtures/validation.toml` levels (`static` → `read` → `written` → `confirmed`) advance monotonically on real-hardware evidence only; a protocol ACK is `written`, a read-back or observable effect `confirmed`.
+- **Android library packaging**: write `android/rose-host` in Java 17 classes without `record`s, never Kotlin. `nsh package` ships no `kotlin-stdlib`, resolves no Maven transitives, and cannot dex `record` classes; copy a runtime AAR into `android/rose-host/build/outputs/aar/` and list it in `app/nsh.json` `android.libraries`.
 - **Single control owner on HyperOS**: OpenRose's foreground service owns the sole control link and sends every notification; LSPosed hooks in `android/rose-host/.../xposed/` only wake OpenRose, intercept Xiaomi's MMA connections, or spoof headset identity.
 - **Hardware evidence log**: when device tests or reverse-engineering settle a `[待验证]` item or reveal platform/handoff behavior, record device, firmware, date, and observed result in `docs/architecture.md`.
+- **Upstream reports**: file an NSH or `shadcn-nsh` defect upstream rather than patch around it in the app. Before drafting, read that repo's `CONTRIBUTING.md` and `.github/ISSUE_TEMPLATE/`, confirm `main` still has the defect, and reproduce it on a device with the template's smallest `App.tsx`.
 
 ## References
 
 - **Protocol, session, handoff, HyperOS hooks, notifications, or `[待验证]` hardware logs** → read `docs/architecture.md`.
-- **App screens, navigation, `shadcn-nsh` wrappers, copy, Sandbox, or motion** → read `app/DESIGN.md`.
-- **Verification levels (`static`–`confirmed`) or registry codegen** → read `fixtures/README.md`.
+- **App screens, model-driven controls, navigation, `shadcn-nsh` wrappers, copy and locales, Sandbox, or motion** → read `app/DESIGN.md`.
+- **Verification levels, models or capabilities changed, or registry codegen (`xtask/src/codegen.rs`)** → read `fixtures/README.md`.
