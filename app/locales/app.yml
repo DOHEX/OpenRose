@@ -147,6 +147,30 @@ _version: 2
 "panel.sound":
   zh-CN: "声音"
   en: "Sound"
+"appearance.title":
+  zh-CN: "外观"
+  en: "Appearance"
+"appearance.colorMode":
+  zh-CN: "颜色模式"
+  en: "Color mode"
+"appearance.colorMode.system":
+  zh-CN: "跟随系统"
+  en: "System"
+"appearance.colorMode.light":
+  zh-CN: "浅色"
+  en: "Light"
+"appearance.colorMode.dark":
+  zh-CN: "深色"
+  en: "Dark"
+"appearance.tabBar":
+  zh-CN: "底栏样式"
+  en: "Tab bar"
+"appearance.tabBar.floating":
+  zh-CN: "悬浮"
+  en: "Floating"
+"appearance.tabBar.docked":
+  zh-CN: "贴底"
+  en: "Docked"
 "notify.title":
   zh-CN: "通知"
   en: "Notifications"

@@ -1,7 +1,7 @@
 import { cleanup, effect, horizontalSizeClass, platform, signal, Text, View } from "nsh";
 import { isAvailable as isDesktopAvailable, titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { isAvailable as isMobileAvailable, TabBar, type TabBarItem } from "nsh/mobile";
+import { isAvailable as isMobileAvailable, TabBar as SystemTabBar, type TabBarItem as SystemTabBarItem } from "nsh/mobile";
 import {
   NavStack,
   Pressable,
@@ -22,6 +22,7 @@ import {
   tabs,
   type Tab,
 } from "../nav";
+import { tabBarStyle } from "../appearance";
 import { AboutPage } from "../pages/About";
 import { AppSettings } from "../pages/AppSettings";
 import { DeviceHeaderActions, DeviceHome } from "../pages/DeviceHome";
@@ -30,14 +31,15 @@ import { Diagnostics } from "../pages/Diagnostics";
 import { HandoffPairPage } from "../pages/HandoffPair";
 import { FindSettingsPage, SoundSettingsPage, TouchSettingsPage, WearSettingsPage } from "../pages/MoreSettings";
 import { model } from "../rose/store";
-import { AppIcon, bottomBarInset, Screen, type IconName } from "../ui";
+import { AppIcon, bottomBarInset, Screen, TabBar, type IconName } from "../ui";
 import { PhaseBadge } from "./PhaseBadge";
 
 interface NavItem {
   id: Tab;
   label: string;
   icon: IconName;
-  mobileIcon: string | undefined;
+  /** The SF Symbol of the native `UITabBar` (iOS only). */
+  symbol: string;
 }
 
 function navItems(): NavItem[] {
@@ -46,19 +48,19 @@ function navItems(): NavItem[] {
       id: "device",
       label: t("tab.device"),
       icon: "headphones",
-      mobileIcon: platform.select({ ios: "headphones", android: "rose_tab_headphones" }),
+      symbol: "headphones",
     },
     {
       id: "diagnostics",
       label: t("tab.diagnostics"),
       icon: "activity",
-      mobileIcon: platform.select({ ios: "waveform.path.ecg", android: "rose_tab_diagnostics" }),
+      symbol: "waveform.path.ecg",
     },
     {
       id: "settings",
       label: t("tab.settings"),
       icon: "sliders",
-      mobileIcon: platform.select({ ios: "slider.horizontal.3", android: "rose_tab_settings" }),
+      symbol: "slider.horizontal.3",
     },
   ];
 }
@@ -171,61 +173,31 @@ function DetailStack() {
   );
 }
 
-function CompactTabBar() {
-  const items = () => navItems();
-  const chromeBg = () => surface("chrome").style.backgroundColor ?? colors.background;
-  return (
-    <View
-      testID="tab-bar"
-      role="tablist"
-      accessibilityLabel={t("tab.label")}
-      class="flex-row items-stretch"
-      style={{
-        backgroundColor: chromeBg(),
-        borderTopWidth: 0.5,
-        borderTopColor: colors.line,
-        paddingBottom: "env(safe-area-inset-bottom)",
-      }}
-    >
-      <Each of={items()} key={(item) => item.id}>
-        {(item) => {
-          const selected = () => activeTab() === item().id;
-          return (
-            <Pressable
-              testID={`tab-${item().id}`}
-              role="tab"
-              selected={selected()}
-              class="min-h-12 flex-1 items-center justify-center gap-0.5 py-1.5"
-              onPress={() => selectTab(item().id)}
-            >
-              <AppIcon name={item().icon} size="sm" tone={selected() ? "primary" : "muted"} />
-              <Text class={`text-xs ${selected() ? "font-medium text-primary" : "text-muted-foreground"}`}>
-                {item().label}
-              </Text>
-            </Pressable>
-          );
-        }}
-      </Each>
-    </View>
-  );
-}
-
 /**
- * Off mobile, the app's own bar, under the root pages only. On iOS and Android, the system `TabBar` floats over the
- * stacks in a `box-none` wrapper: a pushed page (`hidesBottomBarWhenPushed`) takes the full height while the bar
- * slides away, and root pages pad their scroll end by the bar's height (`bottomBarInset`), since NSH leaves the
+ * The bottom tab bar at compact widths, under the root pages only. iOS: the system `UITabBar` floats over the stacks
+ * and slides away with a push (`hidesBottomBarWhenPushed`). Android: the app's bar over the stacks in the look the user
+ * picked (`tabBarStyle`: the floating capsule, which slides down on a push, by default); Material's system bar ignores
+ * the theme. Desktops: the app's docked strip under the stacks.
+ * Over the stacks, root pages pad their scroll end by the bar's height (`bottomBarInset`), since NSH leaves the
  * content's safe area as it is.
  */
 function BottomBar() {
+  const atRoot = () => activeStackDepth() <= 1;
   if (!isMobileAvailable) {
     return (
-      <If when={activeStackDepth() <= 1}>
-        <CompactTabBar />
-      </If>
+      <TabBar
+        testID="tab-bar"
+        variant="docked"
+        accessibilityLabel={t("tab.label")}
+        items={navItems()}
+        selected={activeTab()}
+        onSelect={selectTab}
+        hidden={!atRoot()}
+      />
     );
   }
   const height = signal(0);
-  effect(() => bottomBarInset.set(activeStackDepth() <= 1 ? height() : 0));
+  effect(() => bottomBarInset.set(atRoot() ? height() : 0));
   cleanup(() => bottomBarInset.set(0));
   return (
     <View
@@ -233,15 +205,30 @@ function BottomBar() {
       style={{ pointerEvents: "box-none" }}
       onLayout={({ bounds }) => height.set(bounds.size.height)}
     >
-      <TabBar
-        testID="tab-bar"
-        items={navItems().map((item): TabBarItem => ({ title: item.label, icon: item.mobileIcon }))}
-        selectedIndex={tabs.indexOf(activeTab())}
-        onChange={({ index }) => {
-          const next = tabs[index];
-          if (next) selectTab(next);
-        }}
-      />
+      <If
+        when={platform.os === "ios"}
+        else={
+          <TabBar
+            testID="tab-bar"
+            variant={tabBarStyle()}
+            accessibilityLabel={t("tab.label")}
+            items={navItems()}
+            selected={activeTab()}
+            onSelect={selectTab}
+            hidden={!atRoot()}
+          />
+        }
+      >
+        <SystemTabBar
+          testID="tab-bar"
+          items={navItems().map((item): SystemTabBarItem => ({ title: item.label, icon: item.symbol }))}
+          selectedIndex={tabs.indexOf(activeTab())}
+          onChange={({ index }) => {
+            const next = tabs[index];
+            if (next) selectTab(next);
+          }}
+        />
+      </If>
     </View>
   );
 }

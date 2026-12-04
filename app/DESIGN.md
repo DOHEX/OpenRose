@@ -8,7 +8,7 @@ The NSH app for ROSE / ROSESELSA headphones (`docs/architecture.md` §3.3, §4).
 | Target | Now | Notes |
 |---|---|---|
 | Desktop (Linux; macOS and Windows with the same code) | yes | Pointer and keyboard first. Compact Apple desktop controls. Own title bar (`TitleBar`, system bar hidden). Left sidebar at `≥600pt`, narrows to compact bottom bar `<600pt`. |
-| Mobile (iOS, Android) | Android (in progress) | Layouts are one readable column (`Page`, `max-w-xl`), `shadcn-nsh` scales controls to touch heights on coarse pointers, native `TabBar` floating over the root pages (in an `absolute inset-x-0 bottom-0` `box-none` wrapper) and `NavPage` system toolbar with predictive back / swipe back, and `Page` pads by `safeAreaInsets`, or on root pages by the floating `TabBar`'s height (`bottomBarInset`). |
+| Mobile (iOS, Android) | Android (in progress) | Layouts are one readable column (`Page`, `max-w-xl`), `shadcn-nsh` scales controls to touch heights on coarse pointers, a bottom tab bar floating over the root pages (in an `absolute inset-x-0 bottom-0` `box-none` wrapper: the native `UITabBar` on iOS, the app's floating `TabBar` capsule on Android, whose Material system bar ignores the theme) and `NavPage` system toolbar with predictive back / swipe back, and `Page` pads by `safeAreaInsets`, or on root pages by the floating bar's height (`bottomBarInset`). |
 | Web, TUI | no | |
 
 Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
@@ -19,7 +19,7 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
 - **Navigation and object:** three top-level tabs (`设备`, `诊断`, `设置`), each backed by its own flat `NavStack` (desktop shows a left sidebar at `horizontalSizeClass() === "regular"`, compact widths show a bottom bar, hidden when a tab pushes a subpage):
   - **设备:** root switches between the scan list (when disconnected) and the connected device home (a `ModelView` from the registry: battery, noise control, EQ, connection & audio, and a `更多设置` card). From device home, the header offers `切换设备` (pushes the scan list) and `⋯` (`重新读取` / `断开连接`), and `更多设置` rows push capability-gated subpages (`触控与手势`, `声音与提示音`, `佩戴与麦克风`, `查找设备`).
   - **诊断:** verification levels and raw TX/RX log while a device session is active, or an empty state leading back to `设备`.
-  - **设置:** app-wide preferences — language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
+  - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底; both in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
   - On Android also the 快捷面板, a `Sheet` the connection notification opens (`host.params.panel`: its own activity, the same session, no navigation chrome).
 - **Everything is driven by the model**, never by a model id: a control exists when `ModelView.capabilities` has it,
   its options are `ModelView`'s lists. The audio-mode / multipoint coupling notice follows
@@ -79,6 +79,7 @@ Pages and feature components import standard shadcn-named UI primitives directly
 - `Page`: centered `max-w-xl` scrollable container with safe-area padding.
 - `AppIcon` / `icons.ts`: the app's Lucide SVG asset set tinted from `shadcn-nsh/theme` `colors.*`.
 - `confirm`: native `AlertDialog.show` confirmation helper.
+- `TabBar`: the app's bottom tab bar on `nsh/base` `Tabs` / `Tab`: `docked` (desktop compact widths, and Android when the user picks 贴底: chrome strip, top hairline) or `floating` (Android's default: an opaque card-colored capsule with the overlay surface's shadow and edge, off the edges, a selection pill gliding between tabs). A change of `variant` rebuilds the bar.
 - `motion`: entrance motion specs for list row staggers, alerts, and write outcomes.
 
 ## Copy
@@ -107,8 +108,16 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 |---|---|---|
 | Top-level tab / sidebar switch | Instant swap (`display` toggle; no slide or fade) | Same |
 | Push / pop inside `NavStack` | Platform-native `NavStack` transition | Platform default |
-| Sidebar / compact tab press & hover | `Pressable` / theme wash (`instant`, ease-out) | Instant |
-| Bottom bar hide / show on level-2 push | Mobile: system `hidesBottomBarWhenPushed` slide with the push / pop, the pushed page filling the full height under it. Desktop compact: the app's bar leaves the tree (instant) | Platform default |
+| Sidebar / compact tab press & hover | `Pressable` / theme wash (`instant`, ease-out); app `TabBar` tabs: `feedback.press` scale, hover wash on desktop | Instant |
+| App `TabBar` selection moves | Icon and label cross from muted to `primary` (`motion.default`); floating: the selection pill glides natively to the tab; Android selection haptic | Instant |
+| Bottom bar hide / show on level-2 push | iOS: system `hidesBottomBarWhenPushed` slide with the push / pop, the pushed page filling the full height under it. Android floating: the capsule slides down 112pt and fades (`smooth` spring), then leaves layout; returns the same way. Docked (desktop compact, Android 贴底): the bar leaves at once | Floating: instant |
+
+### 外观 card
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Color mode picked | `Tabs` sliding selection, `base`; the whole app switches appearance at once (`setColorScheme`, the theme's `themeSwitch` where the theme draws one) | Instant |
+| Tab bar style picked (Android) | `Tabs` sliding selection; the bar is rebuilt in the other look in place, no transition | Same |
 
 ### 语言 card: language select
 

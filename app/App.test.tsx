@@ -485,6 +485,9 @@ test("adaptive shell switches between sidebar on wide desktop and bottom bar on 
   await compact.app.waitFor("id:list");
   expect(compact.app.shows("id:tab-bar")).toBe(true);
   expect(compact.app.shows("id:sidebar")).toBe(false);
+  // The docked bar's tabs share the window's width.
+  const strip = compact.app.layout("id:tab-bar")!;
+  expect(Math.abs(compact.app.layout("id:tab-settings")!.width - strip.width / 3)).toBeLessThan(1);
 });
 
 test("dragging the sidebar's edge keeps the width after release and across tabs", async () => {
@@ -531,6 +534,80 @@ test("compact bottom bar hides on pushed subpages and returns on back", async ()
   await app.press("id:back");
   await app.waitFor("id:home");
   expect(app.shows("id:tab-bar")).toBe(true);
+});
+
+test("on Android the app's floating bar switches tabs, keeps above the gesture bar and leaves on a push", async () => {
+  const inset = { top: 30, left: 0, right: 0, bottom: 24 };
+  const height = 800;
+  const app = await open("./App.tsx", { modules: stubs(createWorld()), platform: "android", width: 400, height, safeArea: inset });
+  await app.waitFor("id:list");
+  const tab = app.layout("id:tab-settings")!;
+  expect(tab.height).toBeGreaterThanOrEqual(48);
+  expect(tab.y + tab.height).toBeLessThanOrEqual(height - inset.bottom - 12);
+  // The tabs, and the selection pill on them, sit in the middle of the capsule.
+  const capsule = app.layout("id:tab-bar-capsule")!;
+  expect(tab.y - capsule.y).toBe(capsule.y + capsule.height - (tab.y + tab.height));
+
+  await app.press("id:tab-settings");
+  await app.waitFor("id:settings");
+  await app.press("id:settings-about");
+  await app.waitUntil(() => !app.shows("id:tab-bar"));
+  await app.back();
+  await app.waitFor("id:settings");
+  await app.waitUntil(() => app.shows("id:tab-settings"));
+});
+
+test("the color mode overrides the system's appearance at once, and the choice outlives a restart", async () => {
+  const { app } = await start();
+  await app.press("id:nav-settings");
+  await app.waitFor("id:appearance");
+  // The tab bar's look is Android's alone.
+  expect(app.shows("id:tab-bar-style")).toBe(false);
+  const light = app.viewStyle("id:settings-language")!.backgroundColor;
+
+  await app.press("role:tab[深色]");
+  await app.waitUntil(() => app.viewStyle("id:settings-language")!.backgroundColor !== light);
+  const dark = app.viewStyle("id:settings-language")!.backgroundColor;
+  expect(app.storage().colorMode).toBe("dark");
+
+  await app.press("role:tab[跟随系统]");
+  await app.waitUntil(() => app.viewStyle("id:settings-language")!.backgroundColor === light);
+  expect(app.storage().colorMode).toBe("system");
+
+  const reopened = await open("./App.tsx", {
+    modules: stubs(createWorld()),
+    platform: "linux",
+    width: 820,
+    height: 640,
+    storage: { colorMode: "dark" },
+  });
+  await reopened.press("id:nav-settings");
+  await reopened.waitFor("id:appearance");
+  await reopened.waitUntil(() => reopened.viewStyle("id:settings-language")!.backgroundColor === dark);
+});
+
+test("on Android the tab bar style switches between the floating capsule and the docked strip, and is kept", async () => {
+  const phone = { platform: "android" as const, width: 400, height: 800 };
+  const app = await open("./App.tsx", { modules: stubs(createWorld()), ...phone });
+  await app.waitFor("id:list");
+  expect(app.shows("id:tab-bar-capsule")).toBe(true);
+  await app.press("id:tab-settings");
+  await app.waitFor("id:tab-bar-style");
+
+  await app.press("role:tab[贴底]");
+  await app.waitUntil(() => !app.shows("id:tab-bar-capsule"));
+  expect(app.shows("id:tab-bar")).toBe(true);
+  expect(app.storage().tabBarStyle).toBe("docked");
+  // The docked strip reaches the window's bottom.
+  const bar = app.layout("id:tab-bar")!;
+  expect(bar.y + bar.height).toBe(phone.height);
+  // The tabs share the width.
+  expect(Math.abs(app.layout("id:tab-settings")!.width - bar.width / 3)).toBeLessThan(1);
+
+  const reopened = await open("./App.tsx", { modules: stubs(createWorld()), ...phone, storage: { tabBarStyle: "docked" } });
+  await reopened.waitFor("id:list");
+  await reopened.waitFor("id:tab-bar");
+  expect(reopened.shows("id:tab-bar-capsule")).toBe(false);
 });
 
 test("switching devices from the device home opens the scan list and back returns", async () => {

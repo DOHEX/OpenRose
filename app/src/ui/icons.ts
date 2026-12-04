@@ -36,6 +36,8 @@ import signal from "../../assets/icons/signal.svg";
 import layout from "../../assets/icons/layout.svg";
 import plus from "../../assets/icons/plus.svg";
 import external_link from "../../assets/icons/external-link.svg";
+import contrast from "../../assets/icons/contrast.svg";
+import panel_bottom from "../../assets/icons/panel-bottom.svg";
 
 /** Every icon of the app by name. */
 export const icons = {
@@ -76,6 +78,8 @@ export const icons = {
   "layout": layout,
   "plus": plus,
   "external-link": external_link,
+  "contrast": contrast,
+  "panel-bottom": panel_bottom,
 } as const;
 
 /** The name of an icon of the family. */

@@ -10,16 +10,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "shadcn-nsh";
+import { AppearanceControl } from "../components/AppearanceControl";
 import { HandoffControl } from "../components/HandoffControl";
 import { NotifyControl } from "../components/NotifyControl";
 import { chooseLanguage, languages } from "../i18n";
 import { pushSettings } from "../nav";
 import { AppIcon, Page } from "../ui";
 
-/** App-wide settings: language, Android notification/background controls, and about info. */
+/** App-wide settings: appearance, language, Android notification/background controls, and about info. */
 export function AppSettings() {
   return (
     <Page testID="settings">
+      <AppearanceControl />
       <Card testID="settings-language">
         <CardContent>
           <View class="flex-row items-center gap-3">

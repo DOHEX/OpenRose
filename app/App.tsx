@@ -4,6 +4,7 @@ import { selectTheme } from "shadcn-nsh/theme";
 import apple from "shadcn-nsh/themes/apple";
 import { AppShell } from "./src/components/AppShell";
 import { initDesktop } from "./src/desktop";
+import { initAppearance } from "./src/appearance";
 import { initLanguage } from "./src/i18n";
 import { followNav, openPair } from "./src/nav";
 import { pendingPairCode } from "./src/rose/handoff";
@@ -16,6 +17,7 @@ selectTheme(apple);
 // The quick panel's activity hosts the same bundle with `host.params.panel`: there the root is the panel alone, on a
 // transparent window. The root shows once the store holds Rust's state (at once with Rust).
 mount(() => {
+  initAppearance();
   initLanguage();
   initPrompt();
   follow();
