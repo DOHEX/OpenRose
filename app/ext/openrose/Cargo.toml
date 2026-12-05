@@ -50,7 +50,7 @@ rose-platform = { path = "../../../crates/rose-platform", features = ["fake"] }
 # links the same crate, at this exact version.
 nsh-platform-android = { version = "=0.8.1", default-features = false }
 # The Java host (`android/rose-host`), at the version rose-platform and NSH use.
-jni = "0.21"
+jni = "0.22"
 
 [dev-dependencies]
 # Hub tests run the app's connect flow on simulated headphones.
