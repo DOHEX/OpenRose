@@ -1,4 +1,4 @@
-import { Scroll, signal, View, type JSX } from "nsh";
+import { horizontalSizeClass, platform, Scroll, signal, View, type JSX } from "nsh";
 
 /**
  * The height of a bar floating over the bottom of the pages (the system tab bar, which covers the bottom safe area),
@@ -18,7 +18,7 @@ export function Page(props: { testID?: string; children?: JSX.Element }) {
       class="flex-1"
       contentClass="items-center pt-4"
       contentStyle={{
-        ...sideInsets,
+        ...sideInsets(),
         // `pb-8` above the floating bar, or above the bottom safe area.
         paddingBottom: bottomBarInset() > 0 ? bottomBarInset() + 32 : "calc(env(safe-area-inset-bottom) + 32px)",
       }}
@@ -28,8 +28,14 @@ export function Page(props: { testID?: string; children?: JSX.Element }) {
   );
 }
 
-/** `px-4`, plus the side safe area. */
-const sideInsets = {
-  paddingLeft: "calc(env(safe-area-inset-left) + 16px)",
-  paddingRight: "calc(env(safe-area-inset-right) + 16px)",
-} as const;
+/**
+ * `px-4`, plus the side safe area. Beside the sidebar (regular widths off iOS) the leading inset is the sidebar's: the
+ * window-wide `env(safe-area-inset-left)` would pad the detail column by a cutout it does not touch.
+ */
+const sideInsets = () =>
+  platform.os !== "ios" && horizontalSizeClass() === "regular"
+    ? ({ paddingLeft: 16, paddingRight: "calc(env(safe-area-inset-right) + 16px)" } as const)
+    : ({
+        paddingLeft: "calc(env(safe-area-inset-left) + 16px)",
+        paddingRight: "calc(env(safe-area-inset-right) + 16px)",
+      } as const);

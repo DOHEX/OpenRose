@@ -9,7 +9,7 @@ import {
   SplitView,
   SplitViewSidebar,
 } from "shadcn-nsh";
-import { animate, colors, motion, surface } from "shadcn-nsh/theme";
+import { animate, colors, header, motion, surface } from "shadcn-nsh/theme";
 import {
   activeStackDepth,
   activeTab,
@@ -98,13 +98,41 @@ function SidebarHeader() {
   );
 }
 
+/**
+ * The Android sidebar's system header on the sidebar's chrome fill, so the column is one surface from the status bar
+ * down (the theme's header sits on the page's fill, which left a black bar over the grey list).
+ */
+function sidebarHeaderStyle() {
+  const fill = surface("chrome").style.backgroundColor;
+  return { ...header.headerStyle, backgroundColor: typeof fill === "string" ? fill : colors.background };
+}
+
+/**
+ * `px-2`; off iOS also the leading safe area: the sidebar is the window's leading edge, where a landscape phone's
+ * camera cutout sits (UIKit's split view keeps its own columns clear).
+ */
+const sidebarListInsets =
+  platform.os === "ios"
+    ? { paddingLeft: 8, paddingRight: 8 }
+    : ({ paddingLeft: "calc(env(safe-area-inset-left) + 8px)", paddingRight: 8 } as const);
+
 /** The sidebar column at regular widths: the top-level tabs, and the shown device below them. */
 function SidebarStack() {
   return (
     <NavStack state={sidebarStack} testID="stack-sidebar">
       {() => (
-        <SplitViewSidebar testID="sidebar" title={t("app.name")} header={<SidebarHeader />}>
-          <View role="tablist" accessibilityLabel={t("tab.label")} class="flex-1 gap-1 px-2 py-2">
+        <SplitViewSidebar
+          testID="sidebar"
+          title={t("app.name")}
+          header={<SidebarHeader />}
+          headerStyle={sidebarHeaderStyle()}
+        >
+          <View
+            role="tablist"
+            accessibilityLabel={t("tab.label")}
+            class="flex-1 gap-1 py-2"
+            style={sidebarListInsets}
+          >
             <Each of={navItems()} key={(item) => item.id}>
               {(item) => {
                 const selected = () => activeTab() === item().id;
