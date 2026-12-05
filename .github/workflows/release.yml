@@ -4,8 +4,9 @@ name: release
 # GitHub pre-release with them; publish the draft by hand. Its notes come from
 # packaging/release-notes.sh: the CHANGELOG.md section `## [<version>] - YYYY-MM-DD`,
 # the commits since the previous tag (git-cliff, cliff.toml) and the download matrix.
-# A manual run (workflow_dispatch) builds the same packages as artifacts and writes the
-# notes to the run summary, signing the APKs with the debug key without the secrets.
+# A manual run (workflow_dispatch) builds the same packages as artifacts, one per file and
+# not zipped, and writes the notes to the run summary, signing the APKs with the debug key
+# without the secrets.
 #
 # Secrets for the Android release key (required on tags):
 #   ANDROID_KEYSTORE_BASE64    the keystore file, base64-encoded
@@ -27,6 +28,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # nsh's `runner` profile (the app's release build) keeps the symbol table: about 8-9 MB of
+  # each desktop runner. Cargo's profile override strips it; the CLI's release profile already does.
+  CARGO_PROFILE_RUNNER_STRIP: "true"
 
 defaults:
   run:
@@ -113,10 +117,26 @@ jobs:
             cargo xtask android --abi "$abi" "${sign[@]}"
             mv app/.nsh/out/OpenRose.apk "dist/OpenRose-$VERSION-android-$name.apk"
           done
+      # One artifact per package, uploaded as is (not zipped), so a test download takes only the file it needs.
       - uses: actions/upload-artifact@v7
         with:
-          name: android
-          path: dist/
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-android-arm64.apk
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-android-arm32.apk
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-android-x86_64.apk
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-android-universal.apk
+          archive: false
           if-no-files-found: error
 
   macos:
@@ -167,8 +187,33 @@ jobs:
           tar -czf "dist/openrose-cli-$VERSION-macos-universal.tar.gz" -C "$universal" openrose
       - uses: actions/upload-artifact@v7
         with:
-          name: macos
-          path: dist/
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-arm64.zip
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-x86_64.zip
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-universal.zip
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/openrose-cli-${{ needs.version.outputs.version }}-macos-arm64.tar.gz
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/openrose-cli-${{ needs.version.outputs.version }}-macos-x86_64.tar.gz
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/openrose-cli-${{ needs.version.outputs.version }}-macos-universal.tar.gz
+          archive: false
           if-no-files-found: error
 
   linux:
@@ -242,8 +287,28 @@ jobs:
           tar -czf "dist/openrose-cli-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C target/release openrose
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-${{ matrix.arch }}
-          path: dist/
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.AppImage
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.deb
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.rpm
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/openrose-cli-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
+          archive: false
           if-no-files-found: error
 
   windows:
@@ -291,8 +356,18 @@ jobs:
             /FOpenRose-${{ needs.version.outputs.version }}-windows-x86_64-setup
       - uses: actions/upload-artifact@v7
         with:
-          name: windows
-          path: dist/
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-windows-x86_64-setup.exe
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-windows-x86_64.zip
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/openrose-cli-${{ needs.version.outputs.version }}-windows-x86_64.zip
+          archive: false
           if-no-files-found: error
 
   # On a tag, drafts the pre-release. On a manual run, only writes the notes it would
