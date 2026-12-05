@@ -56,7 +56,11 @@ impl World {
     /// The hosts `from` sent a claim to.
     fn claims_from(&self, from: PeerId) -> Vec<PeerId> {
         let opened = self.opened.lock().unwrap();
-        opened.iter().filter(|(f, _, first)| *f == from && first.contains("Claim")).map(|o| o.1).collect()
+        opened
+            .iter()
+            .filter(|(f, _, first)| *f == from && first.contains("Claim"))
+            .map(|o| o.1)
+            .collect()
     }
 }
 

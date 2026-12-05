@@ -23,8 +23,8 @@ pub fn android(root: &Path, nsh_args: Vec<String>) -> Result<()> {
     Ok(())
 }
 
-/// Lints and tests the workspace, the app's nshm on the host and on Android,
-/// and the TSX app. Stops at the first failure.
+/// Checks formatting, then lints and tests the workspace, the app's nshm on
+/// the host and on Android, and the TSX app. Stops at the first failure.
 pub fn check(root: &Path) -> Result<()> {
     let ext = root.join("app/ext/openrose");
     let app = root.join("app");
@@ -35,7 +35,8 @@ pub fn check(root: &Path) -> Result<()> {
         c
     };
     let lint = ["clippy", "--all-targets", "--", "-D", "warnings"];
-    let mut android_lint = cargo(&ext, &["clippy", "--target", "aarch64-linux-android", "--", "-D", "warnings"]);
+    let mut android_lint =
+        cargo(&ext, &["clippy", "--target", "aarch64-linux-android", "--", "-D", "warnings"]);
     // `ring` compiles C for the target, with the NDK's clang.
     if env::var_os("CC_aarch64_linux_android").is_none() {
         let bin = ndk_bin(&android_sdk()?)?;
@@ -54,6 +55,8 @@ pub fn check(root: &Path) -> Result<()> {
     let mut nsh_test = Command::new("nsh");
     nsh_test.arg("test").current_dir(&app);
     let steps = [
+        cargo(root, &["fmt", "--all", "--check"]),
+        cargo(&ext, &["fmt", "--check"]),
         cargo(root, &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]),
         cargo(
             root,
@@ -120,12 +123,12 @@ fn android_sdk() -> Result<PathBuf> {
         return Ok(sdk.into());
     }
     let sdk = match env::consts::OS {
-        "macos" => PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?)
-            .join("Library/Android/sdk"),
+        "macos" => {
+            PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?).join("Library/Android/sdk")
+        }
         "windows" => PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?)
             .join("Android/Sdk"),
-        _ => PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?)
-            .join("Android/Sdk"),
+        _ => PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?).join("Android/Sdk"),
     };
     if !sdk.is_dir() {
         bail!("no Android SDK: set ANDROID_HOME (looked in {})", sdk.display());

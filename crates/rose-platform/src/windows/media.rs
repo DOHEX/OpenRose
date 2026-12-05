@@ -25,8 +25,7 @@ const ROUTE_POLL: Duration = Duration::from_millis(150);
 
 /// `CLSID_PolicyConfigClient` (`{870af99c-171d-4f9e-af0d-e63df40c2bc9}`),
 /// stable across Windows Vista through Windows 11.
-const CLSID_POLICY_CONFIG_CLIENT: GUID =
-    GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
+const CLSID_POLICY_CONFIG_CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
 
 /// Undocumented but stable Windows audio policy COM interface (`IPolicyConfig`).
 /// Only `SetDefaultEndpoint` (vtable slot 13) is called; preceding slots preserve
@@ -34,7 +33,12 @@ const CLSID_POLICY_CONFIG_CLIENT: GUID =
 #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
 unsafe trait IPolicyConfig: IUnknown {
     unsafe fn get_mix_format(&self, _id: PCWSTR, _fmt: *mut *mut c_void) -> HRESULT;
-    unsafe fn get_device_format(&self, _id: PCWSTR, _default: i32, _fmt: *mut *mut c_void) -> HRESULT;
+    unsafe fn get_device_format(
+        &self,
+        _id: PCWSTR,
+        _default: i32,
+        _fmt: *mut *mut c_void,
+    ) -> HRESULT;
     unsafe fn reset_device_format(&self, _id: PCWSTR) -> HRESULT;
     unsafe fn set_device_format(
         &self,
@@ -52,8 +56,18 @@ unsafe trait IPolicyConfig: IUnknown {
     unsafe fn set_processing_period(&self, _id: PCWSTR, _period: *mut i64) -> HRESULT;
     unsafe fn get_share_mode(&self, _id: PCWSTR, _mode: *mut c_void) -> HRESULT;
     unsafe fn set_share_mode(&self, _id: PCWSTR, _mode: *mut c_void) -> HRESULT;
-    unsafe fn get_property_value(&self, _id: PCWSTR, _key: *const c_void, _val: *mut c_void) -> HRESULT;
-    unsafe fn set_property_value(&self, _id: PCWSTR, _key: *const c_void, _val: *mut c_void) -> HRESULT;
+    unsafe fn get_property_value(
+        &self,
+        _id: PCWSTR,
+        _key: *const c_void,
+        _val: *mut c_void,
+    ) -> HRESULT;
+    unsafe fn set_property_value(
+        &self,
+        _id: PCWSTR,
+        _key: *const c_void,
+        _val: *mut c_void,
+    ) -> HRESULT;
     unsafe fn set_default_endpoint(&self, device_id: PCWSTR, role: ERole) -> HRESULT;
     unsafe fn set_endpoint_visibility(&self, _id: PCWSTR, _visible: i32) -> HRESULT;
 }
@@ -65,9 +79,8 @@ pub(super) async fn pause_playback() -> Result<usize> {
             .map_err(|e| Error::Bluetooth(format!("GSMTC request: {e}")))?
             .join()
             .map_err(|e| Error::Bluetooth(format!("GSMTC manager: {e}")))?;
-        let sessions = mgr
-            .GetSessions()
-            .map_err(|e| Error::Bluetooth(format!("GSMTC sessions: {e}")))?;
+        let sessions =
+            mgr.GetSessions().map_err(|e| Error::Bluetooth(format!("GSMTC sessions: {e}")))?;
 
         let mut paused = 0usize;
         let count = sessions.Size().unwrap_or(0);
@@ -98,12 +111,11 @@ pub(super) async fn pause_playback() -> Result<usize> {
 fn set_default_endpoint(endpoint_id: &str) -> bool {
     let _com = audio::ComGuard::init();
     // SAFETY: `CLSID_POLICY_CONFIG_CLIENT` implements `IPolicyConfig` in AudioSes.dll.
-    let policy: IPolicyConfig = match unsafe {
-        CoCreateInstance(&CLSID_POLICY_CONFIG_CLIENT, None, CLSCTX_ALL)
-    } {
-        Ok(p) => p,
-        Err(_) => return false,
-    };
+    let policy: IPolicyConfig =
+        match unsafe { CoCreateInstance(&CLSID_POLICY_CONFIG_CLIENT, None, CLSCTX_ALL) } {
+            Ok(p) => p,
+            Err(_) => return false,
+        };
     let wide: Vec<u16> = endpoint_id.encode_utf16().chain(std::iter::once(0)).collect();
     let pcwstr = PCWSTR(wide.as_ptr());
     let mut ok = false;

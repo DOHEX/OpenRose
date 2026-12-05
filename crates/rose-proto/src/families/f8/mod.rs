@@ -29,7 +29,9 @@ mod encode;
 #[cfg(test)]
 mod tests;
 
-use crate::{Capability, Codec, Command, EncodeError, Event, Frame, InitStep, ModelSpec, Transport};
+use crate::{
+    Capability, Codec, Command, EncodeError, Event, Frame, InitStep, ModelSpec, Transport,
+};
 
 const SERVICE: &str = "0000fdb3-0000-1000-8000-00805f9b34fb";
 const WRITE: &str = "0000ff16-0000-1000-8000-00805f9b34fb";
@@ -123,11 +125,7 @@ struct F8Codec {
 /// If `model.id` is not one of the six F8 configurations: the per-model
 /// quirks cannot be guessed, and the registry only lists these six.
 pub fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
-    Box::new(F8Codec {
-        model,
-        handler: Handler::of(model),
-        rx: decode::Reassembler::default(),
-    })
+    Box::new(F8Codec { model, handler: Handler::of(model), rx: decode::Reassembler::default() })
 }
 
 impl Codec for F8Codec {

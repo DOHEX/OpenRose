@@ -104,7 +104,8 @@ impl FakeHost {
         allowed: impl FnOnce(Option<usize>) -> Result<Option<usize>>,
     ) -> Result<()> {
         let mut world = self.world.lock();
-        let placed = world.headphones.get_mut(&mac).ok_or_else(|| Error::DeviceNotFound(mac.to_string()))?;
+        let placed =
+            world.headphones.get_mut(&mac).ok_or_else(|| Error::DeviceNotFound(mac.to_string()))?;
         let before = placed.audio;
         let after = allowed(before)?;
         placed.audio = after;
@@ -136,7 +137,14 @@ impl Backend for FakeHost {
                     device: DeviceId::from_address(p.spec.mac.to_string()),
                     name: Some(p.spec.name.clone()),
                     rssi: Some(-50),
-                    manufacturer_hex: p.spec.model.prefixes.first().copied().unwrap_or_default().to_owned(),
+                    manufacturer_hex: p
+                        .spec
+                        .model
+                        .prefixes
+                        .first()
+                        .copied()
+                        .unwrap_or_default()
+                        .to_owned(),
                     model: Some(p.spec.model),
                     source: Source::Advertisement,
                 })
@@ -211,7 +219,8 @@ impl Backend for FakeHost {
     fn audio_connected(&self, mac: Mac) -> BoxFuture<'_, Result<bool>> {
         Box::pin(async move {
             let world = self.world.lock();
-            let placed = world.headphones.get(&mac).ok_or_else(|| Error::DeviceNotFound(mac.to_string()))?;
+            let placed =
+                world.headphones.get(&mac).ok_or_else(|| Error::DeviceNotFound(mac.to_string()))?;
             Ok(placed.audio == Some(self.id))
         })
     }
@@ -219,16 +228,16 @@ impl Backend for FakeHost {
     fn connect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move {
             self.move_audio(mac, |holder| match holder {
-                Some(other) if other != self.id => Err(Error::Bluetooth("br-connection-busy".into())),
+                Some(other) if other != self.id => {
+                    Err(Error::Bluetooth("br-connection-busy".into()))
+                }
                 _ => Ok(Some(self.id)),
             })
         })
     }
 
     fn disconnect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>> {
-        Box::pin(async move {
-            self.move_audio(mac, |holder| Ok(holder.filter(|h| *h != self.id)))
-        })
+        Box::pin(async move { self.move_audio(mac, |holder| Ok(holder.filter(|h| *h != self.id))) })
     }
 
     fn pause_playback(&self) -> BoxFuture<'_, Result<usize>> {
@@ -238,7 +247,8 @@ impl Backend for FakeHost {
     fn route_audio_output(&self, mac: Mac) -> BoxFuture<'_, Result<bool>> {
         Box::pin(async move {
             let world = self.world.lock();
-            let placed = world.headphones.get(&mac).ok_or_else(|| Error::DeviceNotFound(mac.to_string()))?;
+            let placed =
+                world.headphones.get(&mac).ok_or_else(|| Error::DeviceNotFound(mac.to_string()))?;
             Ok(placed.audio == Some(self.id))
         })
     }

@@ -97,7 +97,10 @@ pub enum Command {
     SetMultipoint(bool),
     SetAudioMode(u8),
     SetTouchEnabled(bool),
-    SetTouchAction { slot: TouchSlot, action: u8 },
+    SetTouchAction {
+        slot: TouchSlot,
+        action: u8,
+    },
     SetEarDetection(bool),
     SetPromptVolume(u8),
     SetPromptLanguage(PromptLanguage),
@@ -110,7 +113,10 @@ pub enum Command {
     SetSpatialContent(SpatialContent),
     SetEarAdaptive(bool),
     SetTapEnabled(bool),
-    SetTapAction { slot: TouchSlot, action: u8 },
+    SetTapAction {
+        slot: TouchSlot,
+        action: u8,
+    },
     SetIndependentMicActive(bool),
     SetIndependentMicMode(bool),
     /// Host local time, sent after the handshake to models with
@@ -140,7 +146,10 @@ pub enum Event {
         case: Option<BatteryCell>,
     },
     /// `display` follows RoseLink's rendering (e.g. i5 `[1,2,5]` → "125").
-    Firmware { raw: Vec<u8>, display: String },
+    Firmware {
+        raw: Vec<u8>,
+        display: String,
+    },
     NoiseMode(NoiseMode),
     AncLevel(u8),
     TransparencyLevel(u8),
@@ -158,7 +167,10 @@ pub enum Event {
     PromptLanguage(PromptLanguage),
     /// Find-device ringing state; `None` means the report did not cover that
     /// side.
-    FindStatus { left: Option<bool>, right: Option<bool> },
+    FindStatus {
+        left: Option<bool>,
+        right: Option<bool>,
+    },
     GainLevel(u8),
     HearingProtection(u8),
     HideSearch(bool),
@@ -173,10 +185,18 @@ pub enum Event {
     /// The device acknowledged a setter (`key` = the family's command key,
     /// e.g. ZT group/op `02 81`). It carries no state: the value still comes
     /// from the matching report.
-    Acknowledged { key: Vec<u8> },
+    Acknowledged {
+        key: Vec<u8>,
+    },
     /// A well-formed record this codec does not interpret. `key` is the
     /// family's dispatch key (tag, group/op, …); `raw` is the full record.
-    Unknown { key: Vec<u8>, raw: Vec<u8> },
+    Unknown {
+        key: Vec<u8>,
+        raw: Vec<u8>,
+    },
     /// Bytes that could not be framed or parsed; kept for diagnostics.
-    Malformed { raw: Vec<u8>, reason: &'static str },
+    Malformed {
+        raw: Vec<u8>,
+        reason: &'static str,
+    },
 }

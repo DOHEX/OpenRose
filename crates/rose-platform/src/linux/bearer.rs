@@ -265,8 +265,10 @@ fn clear_auto_connect(conn: &Connection, path: &Path<'_>) {
         }
     }
 
-    let mut restore =
-        RestoreTrusted { proxy: conn.with_proxy(BLUEZ, path.clone(), CALL_TIMEOUT), restore: false };
+    let mut restore = RestoreTrusted {
+        proxy: conn.with_proxy(BLUEZ, path.clone(), CALL_TIMEOUT),
+        restore: false,
+    };
     if was_trusted && proxy.set(DEVICE, "Trusted", false).is_ok() {
         restore.restore = true;
     }
@@ -382,9 +384,7 @@ pub(super) async fn audio_probe(address: &str) -> Result<AudioProbe, String> {
                 .get(Bearer::BrEdr.interface())
                 .and_then(|p| prop_cast::<bool>(p, "Connected"))
                 .copied()
-                .unwrap_or_else(|| {
-                    prop_cast::<bool>(props, "Connected").copied().unwrap_or(false)
-                });
+                .unwrap_or_else(|| prop_cast::<bool>(props, "Connected").copied().unwrap_or(false));
             break;
         }
 
@@ -395,9 +395,9 @@ pub(super) async fn audio_probe(address: &str) -> Result<AudioProbe, String> {
             return Ok(AudioProbe::Connected);
         }
         let prefix = format!("{dev_path}/");
-        let has_transport = objects
-            .iter()
-            .any(|(path, ifaces)| path.starts_with(&prefix) && ifaces.contains_key(MEDIA_TRANSPORT));
+        let has_transport = objects.iter().any(|(path, ifaces)| {
+            path.starts_with(&prefix) && ifaces.contains_key(MEDIA_TRANSPORT)
+        });
         if has_transport {
             return Ok(AudioProbe::Connected);
         }
@@ -423,4 +423,3 @@ pub(super) async fn device_call(address: &str, method: &'static str) -> Result<(
     })
     .await
 }
-

@@ -146,12 +146,8 @@ static CERAMICS_X: ModelSpec = ModelSpec {
     audio_multipoint_coupled: true,
     ..BASE
 };
-static CERAMICS_X_7034: ModelSpec = ModelSpec {
-    id: "CERAMICS_X_7034",
-    spp_allowed: true,
-    spp_uuid: Some(SPP),
-    ..CERAMICS_X
-};
+static CERAMICS_X_7034: ModelSpec =
+    ModelSpec { id: "CERAMICS_X_7034", spp_allowed: true, spp_uuid: Some(SPP), ..CERAMICS_X };
 static EXPLORER: ModelSpec = ModelSpec {
     id: "EXPLORER",
     spp_allowed: true,
@@ -460,10 +456,7 @@ fn levels_outside_the_model_list_are_invalid() {
 fn level_values_the_ui_list_allows_but_1_3_5_pass_through_like_the_sender() {
     // F8Sender passes other values through unchanged (single decimal digit).
     static WIDE: ModelSpec = ModelSpec { anc_levels: &[2, 4, 10], ..EXPLORER };
-    assert_eq!(
-        enc(&WIDE, Command::SetAncLevel(4)),
-        vec![0x00, 0x30, 0x01, 0x00, 0x01, 0x04]
-    );
+    assert_eq!(enc(&WIDE, Command::SetAncLevel(4)), vec![0x00, 0x30, 0x01, 0x00, 0x01, 0x04]);
     // 10 does not fit the one-digit template.
     assert_eq!(enc_err(&WIDE, Command::SetAncLevel(10)), EncodeError::InvalidValue("level"));
 }
@@ -500,10 +493,7 @@ fn touch_binding_template_for_every_slot() {
     ];
     for (side, gesture, ss) in slots {
         for action in [0u8, 2, 3, 4, 5, 6, 7, 9] {
-            let got = enc(
-                &EXPLORER,
-                Command::SetTouchAction { slot: slot(side, gesture), action },
-            );
+            let got = enc(&EXPLORER, Command::SetTouchAction { slot: slot(side, gesture), action });
             assert_eq!(got, vec![0x00, 0x22, 0x01, 0x00, 0x03, ss, 0x01, action]);
         }
     }
@@ -541,10 +531,7 @@ fn touch_binding_respects_the_model_gesture_and_action_lists() {
         );
     }
     assert_eq!(
-        enc(
-            &AGATE,
-            Command::SetTouchAction { slot: slot(Side::Right, Gesture::Long), action: 9 }
-        ),
+        enc(&AGATE, Command::SetTouchAction { slot: slot(Side::Right, Gesture::Long), action: 9 }),
         vec![0x00, 0x22, 0x01, 0x00, 0x03, 0x08, 0x01, 0x09]
     );
 }
@@ -552,13 +539,28 @@ fn touch_binding_respects_the_model_gesture_and_action_lists() {
 #[test]
 fn eq_dispatch_follows_the_app_value_not_the_label() {
     // AGATE "Rock(0)" → setEqPop (01), "HIFI(1)" → setEqHifi (00).
-    assert_eq!(enc(&AGATE, Command::SetEqPreset(0)), vec![0x00, 0x20, 0x01, 0x00, 0x02, 0x00, 0x01]);
-    assert_eq!(enc(&AGATE, Command::SetEqPreset(1)), vec![0x00, 0x20, 0x01, 0x00, 0x02, 0x00, 0x00]);
+    assert_eq!(
+        enc(&AGATE, Command::SetEqPreset(0)),
+        vec![0x00, 0x20, 0x01, 0x00, 0x02, 0x00, 0x01]
+    );
+    assert_eq!(
+        enc(&AGATE, Command::SetEqPreset(1)),
+        vec![0x00, 0x20, 0x01, 0x00, 0x02, 0x00, 0x00]
+    );
     // AGATE X "Rock(0)" → 01, "POP(1)" → 00.
-    assert_eq!(enc(&AGATE_X, Command::SetEqPreset(0)), vec![0x00, 0x20, 0x01, 0x00, 0x02, 0x00, 0x01]);
-    assert_eq!(enc(&AGATE_X, Command::SetEqPreset(1)), vec![0x00, 0x20, 0x01, 0x00, 0x02, 0x00, 0x00]);
+    assert_eq!(
+        enc(&AGATE_X, Command::SetEqPreset(0)),
+        vec![0x00, 0x20, 0x01, 0x00, 0x02, 0x00, 0x01]
+    );
+    assert_eq!(
+        enc(&AGATE_X, Command::SetEqPreset(1)),
+        vec![0x00, 0x20, 0x01, 0x00, 0x02, 0x00, 0x00]
+    );
     // CERAMICS POP(0)=01, HIFI(1)=00, ROCK(2)=02.
-    assert_eq!(enc(&CERAMICS, Command::SetEqPreset(2)), vec![0x00, 0x20, 0x01, 0x00, 0x02, 0x00, 0x02]);
+    assert_eq!(
+        enc(&CERAMICS, Command::SetEqPreset(2)),
+        vec![0x00, 0x20, 0x01, 0x00, 0x02, 0x00, 0x02]
+    );
     // The two-entry lists never offer app value 2, nor RoseLink's other EQ ids.
     for model in [&AGATE, &AGATE_X] {
         assert_eq!(enc_err(model, Command::SetEqPreset(2)), EncodeError::InvalidValue("EQ preset"));
@@ -602,10 +604,7 @@ fn capabilities_the_model_lacks_are_not_offered() {
         enc_err(&CERAMICS, Command::SetMultipoint(true)),
         EncodeError::NotOffered(C::Multipoint)
     );
-    assert_eq!(
-        enc_err(&CERAMICS, Command::SetAudioMode(0)),
-        EncodeError::NotOffered(C::AudioMode)
-    );
+    assert_eq!(enc_err(&CERAMICS, Command::SetAudioMode(0)), EncodeError::NotOffered(C::AudioMode));
 }
 
 #[test]
@@ -648,7 +647,14 @@ fn commands_f8_cannot_express_are_refused() {
         (Command::SetIndependentMicActive(true), "independent mic"),
         (Command::SetIndependentMicMode(true), "independent mic mode"),
         (
-            Command::SyncTime(LocalTime { year: 2026, month: 11, day: 30, hour: 1, minute: 2, second: 3 }),
+            Command::SyncTime(LocalTime {
+                year: 2026,
+                month: 11,
+                day: 30,
+                hour: 1,
+                minute: 2,
+                second: 3,
+            }),
             "time sync",
         ),
     ];
@@ -718,10 +724,7 @@ fn foreign_and_malformed_frames_are_reported_not_dropped() {
     let short = rx(tag::GAME_MODE, &[]);
     assert_eq!(
         feed_one(&CERAMICS, &short),
-        Event::Malformed {
-            raw: short,
-            reason: "frame too short for its notification type"
-        }
+        Event::Malformed { raw: short, reason: "frame too short for its notification type" }
     );
 }
 
@@ -768,10 +771,7 @@ fn stream_reassembly_handles_splits_coalescing_junk_and_reset() {
 #[test]
 fn unlisted_notification_types_keep_their_raw_bytes() {
     let frame = rx(0x03, &[0xAA, 0xBB]);
-    assert_eq!(
-        feed_one(&EXPLORER, &frame),
-        Event::Unknown { key: vec![0x03], raw: frame.clone() }
-    );
+    assert_eq!(feed_one(&EXPLORER, &frame), Event::Unknown { key: vec![0x03], raw: frame.clone() });
 }
 
 // ---------------------------------------------------------------------------
@@ -816,7 +816,12 @@ fn battery_marks_unavailable_and_out_of_range_values() {
         feed_one(&CERAMICS_X, &frame),
         Event::Battery {
             left: Some(BatteryCell { raw: 0xFF, percent: None, charging: None, in_case: None }),
-            right: Some(BatteryCell { raw: 0x65, percent: None, charging: Some(false), in_case: None }),
+            right: Some(BatteryCell {
+                raw: 0x65,
+                percent: None,
+                charging: Some(false),
+                in_case: None
+            }),
             case: Some(BatteryCell { raw: 0xFF, percent: None, charging: None, in_case: None }),
         }
     );
@@ -868,10 +873,7 @@ fn eq_has_a_second_branch_when_len_is_not_4() {
     let frame = [0x00, 0x27, 0x01, 0x00, 0x05, 0x04, 0x00, 0x00, 0x02, 0x00];
     assert_eq!(feed_one(&CERAMICS_X, &frame), Event::EqPreset(2));
     // Complete 8-byte frame (LEN = 3) cannot hold byte 8.
-    assert!(matches!(
-        feed_one(&CERAMICS_X, &rx(tag::EQ, &[0x00])),
-        Event::Malformed { .. }
-    ));
+    assert!(matches!(feed_one(&CERAMICS_X, &rx(tag::EQ, &[0x00])), Event::Malformed { .. }));
 }
 
 #[test]
@@ -1119,14 +1121,22 @@ fn eq_round_trip_for_every_listed_preset() {
 
 #[test]
 fn audio_mode_and_multipoint_round_trip() {
-    let read_back = |command| feed(&CERAMICS_X, &rx(tag::AUDIO_MODE, &[value_byte(&enc(&CERAMICS_X, command))]));
+    let read_back = |command| {
+        feed(&CERAMICS_X, &rx(tag::AUDIO_MODE, &[value_byte(&enc(&CERAMICS_X, command))]))
+    };
     for option in AUDIO {
         let events = read_back(Command::SetAudioMode(option.value));
         assert_eq!(events[0], Event::AudioMode(option.value), "{}", option.name);
     }
     // Multipoint on reads back as audio mode 7 with multipoint on; off as AAC/SBC (0) with multipoint off.
-    assert_eq!(read_back(Command::SetMultipoint(true)), [Event::AudioMode(7), Event::Multipoint(true)]);
-    assert_eq!(read_back(Command::SetMultipoint(false)), [Event::AudioMode(0), Event::Multipoint(false)]);
+    assert_eq!(
+        read_back(Command::SetMultipoint(true)),
+        [Event::AudioMode(7), Event::Multipoint(true)]
+    );
+    assert_eq!(
+        read_back(Command::SetMultipoint(false)),
+        [Event::AudioMode(0), Event::Multipoint(false)]
+    );
 }
 
 #[test]

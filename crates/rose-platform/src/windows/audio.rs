@@ -21,9 +21,9 @@ use tokio::sync::broadcast;
 use windows::Win32::Devices::Properties::DEVPKEY_Device_InstanceId;
 use windows::Win32::Foundation::{PROPERTYKEY, RPC_E_CHANGED_MODE};
 use windows::Win32::Media::Audio::{
-    DEVICE_STATE, DEVICE_STATE_ACTIVE, DEVICE_STATE_UNPLUGGED, EDataFlow, ERole,
-    IDeviceTopology, IMMDevice, IMMDeviceEnumerator, IMMNotificationClient,
-    IMMNotificationClient_Impl, MMDeviceEnumerator, eAll, eRender,
+    DEVICE_STATE, DEVICE_STATE_ACTIVE, DEVICE_STATE_UNPLUGGED, EDataFlow, ERole, IDeviceTopology,
+    IMMDevice, IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl,
+    MMDeviceEnumerator, eAll, eRender,
 };
 use windows::Win32::Media::KernelStreaming::{
     IKsControl, KSIDENTIFIER, KSIDENTIFIER_0, KSIDENTIFIER_0_0, KSPROPERTY_TYPE_GET,
@@ -88,10 +88,8 @@ fn create_enumerator() -> Result<IMMDeviceEnumerator> {
 }
 
 fn device_instance_id(dev: &IMMDevice) -> Option<String> {
-    let key = PROPERTYKEY {
-        fmtid: DEVPKEY_Device_InstanceId.fmtid,
-        pid: DEVPKEY_Device_InstanceId.pid,
-    };
+    let key =
+        PROPERTYKEY { fmtid: DEVPKEY_Device_InstanceId.fmtid, pid: DEVPKEY_Device_InstanceId.pid };
     // SAFETY: reading a string property from a valid `IMMDevice` property store.
     unsafe {
         let store = dev.OpenPropertyStore(STGM_READ).ok()?;
@@ -189,13 +187,7 @@ fn send_bt_ks_property(hw_dev: &IMMDevice, property_id: u32) -> Result<()> {
     let mut returned: u32 = 0;
     // SAFETY: `KSPROPSETID_BtAudio` oneshot properties take a zero-byte data buffer.
     unsafe {
-        ks.KsProperty(
-            &prop,
-            size_of::<KSIDENTIFIER>() as u32,
-            ptr::null_mut(),
-            0,
-            &mut returned,
-        )
+        ks.KsProperty(&prop, size_of::<KSIDENTIFIER>() as u32, ptr::null_mut(), 0, &mut returned)
     }
     .map_err(|e| Error::Bluetooth(format!("KsProperty(BtAudio id={property_id}): {e}")))
 }
@@ -289,8 +281,7 @@ pub(super) async fn disconnect_audio(mac: Mac) -> Result<()> {
 
         let deadline = Instant::now() + AUDIO_DISCONNECT_TIMEOUT;
         loop {
-            if enumerate_matching_endpoints(&enumerator, eAll, DEVICE_STATE_ACTIVE, mac)?
-                .is_empty()
+            if enumerate_matching_endpoints(&enumerator, eAll, DEVICE_STATE_ACTIVE, mac)?.is_empty()
             {
                 return Ok(());
             }

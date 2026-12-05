@@ -30,7 +30,10 @@ impl fmt::Debug for Frame {
 pub(crate) enum Msg {
     // The sync conversation.
     /// The first message each way: the sender's roster and held headphones.
-    Hello { roster: Roster, held: Vec<Held> },
+    Hello {
+        roster: Roster,
+        held: Vec<Held>,
+    },
     Roster(Roster),
     Held(Vec<Held>),
     /// The receiver has been removed from the group.
@@ -38,7 +41,9 @@ pub(crate) enum Msg {
 
     // A claim conversation.
     /// B wants the headphone at `mac`.
-    Claim { mac: MacText },
+    Claim {
+        mac: MacText,
+    },
     /// A holds it and is releasing it.
     Releasing,
     /// A has taken its audio link down; B may connect.
@@ -47,13 +52,19 @@ pub(crate) enum Msg {
     /// A is in another handoff.
     Busy,
     /// A could not check or release its link and keeps the headphone.
-    Refused { reason: String },
+    Refused {
+        reason: String,
+    },
     /// B has connected.
     Done,
     /// B could not connect; A should connect again.
-    Failed { reason: String },
+    Failed {
+        reason: String,
+    },
     /// A's attempt to connect again after `Failed`.
-    Restored { ok: bool },
+    Restored {
+        ok: bool,
+    },
 }
 
 /// A [`Mac`] in its text form on the wire.

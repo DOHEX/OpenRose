@@ -11,9 +11,9 @@
 //! Invariants: opening the control channel never brings up the Classic audio
 //! link (12.3); the audio link calls never touch the control channel (12.6).
 
-mod matching;
 #[cfg(feature = "fake")]
 mod fake;
+mod matching;
 
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
@@ -144,7 +144,10 @@ pub enum Error {
     /// No device with this address is known to the adapter, even after scanning.
     DeviceNotFound(String),
     /// The control service never appeared in the GATT table.
-    ServiceNotFound { service: &'static str, found: Vec<String> },
+    ServiceNotFound {
+        service: &'static str,
+        found: Vec<String>,
+    },
     /// The model's transport has no endpoints this backend can bind.
     Transport(String),
     Timeout(&'static str),

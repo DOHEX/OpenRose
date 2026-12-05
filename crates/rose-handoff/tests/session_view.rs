@@ -20,15 +20,7 @@ fn every_value(at: Instant) -> Values {
         };
     }
     let cell = |raw, percent, charging, in_case| {
-        Some(Reported {
-            value: BatteryCell {
-                raw,
-                percent,
-                charging,
-                in_case,
-            },
-            at,
-        })
+        Some(Reported { value: BatteryCell { raw, percent, charging, in_case }, at })
     };
     let slots = |a, b| {
         BTreeMap::from([
@@ -42,11 +34,7 @@ fn every_value(at: Instant) -> Values {
             right: cell(0xff, None, None, Some(false)),
             case: None,
         }),
-        firmware: r!(Firmware {
-            raw: vec![1, 2, 5],
-            display: "125".into(),
-            number: Some(125),
-        }),
+        firmware: r!(Firmware { raw: vec![1, 2, 5], display: "125".into(), number: Some(125) }),
         noise_mode: r!(NoiseMode::DynamicAnc),
         anc_level: r!(3),
         transparency_level: r!(2),

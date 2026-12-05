@@ -136,23 +136,33 @@ pub fn start<H: Host, N: Network>(
     };
     node.write_own_name();
     node.roster_changed();
-    let handle = Handle {
-        cmd,
-        view: node.view.subscribe(),
-        roster: node.saved.subscribe(),
-        events,
-    };
+    let handle =
+        Handle { cmd, view: node.view.subscribe(), roster: node.saved.subscribe(), events };
     tokio::spawn(node.run(cmds, incoming, internals));
     handle
 }
 
 /// What tasks the node spawned report back.
 enum Internal {
-    Dialed { peer: PeerId, conv: Option<Conversation> },
+    Dialed {
+        peer: PeerId,
+        conv: Option<Conversation>,
+    },
     /// A conversation a member opened, with its first message.
-    Incoming { peer: PeerId, first: Msg, conv: Conversation },
-    Frame { peer: PeerId, link: u64, msg: Msg },
-    Closed { peer: PeerId, link: u64 },
+    Incoming {
+        peer: PeerId,
+        first: Msg,
+        conv: Conversation,
+    },
+    Frame {
+        peer: PeerId,
+        link: u64,
+        msg: Msg,
+    },
+    Closed {
+        peer: PeerId,
+        link: u64,
+    },
     HandoffDone,
 }
 

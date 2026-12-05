@@ -123,10 +123,19 @@ pub enum WriteOutcome {
 /// One entry of the raw protocol log (diagnostics page, bug reports).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LogEntry {
-    Tx { at: Instant, frame: Vec<u8> },
-    Rx { at: Instant, chunk: Vec<u8> },
+    Tx {
+        at: Instant,
+        frame: Vec<u8>,
+    },
+    Rx {
+        at: Instant,
+        chunk: Vec<u8>,
+    },
     /// A decoded record the codec kept as `Unknown` / `Malformed`.
-    Undecoded { at: Instant, event: rose_proto::Event },
+    Undecoded {
+        at: Instant,
+        event: rose_proto::Event,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]

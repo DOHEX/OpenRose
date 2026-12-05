@@ -70,14 +70,11 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 static EARLY: Mutex<Option<(DeviceId, &'static ModelSpec)>> = Mutex::new(None);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock()
-        .expect("handoff state is never held across a panic")
+    m.lock().expect("handoff state is never held across a panic")
 }
 
 fn running() -> Result<&'static Handoff, String> {
-    HANDOFF
-        .get()
-        .ok_or_else(|| "handoff has not started".to_owned())
+    HANDOFF.get().ok_or_else(|| "handoff has not started".to_owned())
 }
 
 // ------------------------------------------------------------------ start
@@ -141,11 +138,7 @@ async fn run(dir: &Path, name: String) -> Result<(), String> {
     let saved = load(dir, &path)?;
     let secret =
         unhex::<32>(&saved.secret).ok_or_else(|| format!("{}: bad secret", path.display()))?;
-    let Bound {
-        net,
-        incoming,
-        mut paired,
-    } = Net::bind(secret, name.clone()).await?;
+    let Bound { net, incoming, mut paired } = Net::bind(secret, name.clone()).await?;
     let node = rose_handoff::start(
         HubAudio,
         net.clone(),
@@ -241,11 +234,11 @@ fn load(dir: &Path, path: &Path) -> Result<Saved, String> {
             let value: serde_json::Value =
                 serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
             if value["version"] == VERSION {
-                return serde_json::from_value(value).map_err(|e| format!("{}: {e}", path.display()));
+                return serde_json::from_value(value)
+                    .map_err(|e| format!("{}: {e}", path.display()));
             }
-            let secret = value["secret"]
-                .as_str()
-                .ok_or_else(|| format!("{}: no secret", path.display()))?;
+            let secret =
+                value["secret"].as_str().ok_or_else(|| format!("{}: no secret", path.display()))?;
             log::info!("handoff state from the first protocol: keeping the key, pair again");
             fresh(secret.to_owned())
         }
@@ -268,11 +261,8 @@ fn write(path: &Path, saved: &Saved) -> Result<(), String> {
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options
-        .open(&tmp)
-        .map_err(|e| format!("{}: {e}", tmp.display()))?;
-    file.write_all(&body)
-        .map_err(|e| format!("{}: {e}", tmp.display()))?;
+    let mut file = options.open(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    file.write_all(&body).map_err(|e| format!("{}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -316,7 +306,8 @@ fn target<'a>(h: &Handoff, view: &'a GroupView) -> Option<&'a rose_handoff::Head
 fn publish() {
     let Some(h) = HANDOFF.get() else { return };
     let group = h.node.view().borrow().clone();
-    let name_of = |peer: PeerId| group.members.iter().find(|m| m.peer == peer).map(|m| m.name.clone());
+    let name_of =
+        |peer: PeerId| group.members.iter().find(|m| m.peer == peer).map(|m| m.name.clone());
     let headphone = target(h, &group);
     let holder = headphone.and_then(|hp| hp.holder);
     let view = HandoffView {
@@ -415,10 +406,7 @@ fn on_event(event: Event) {
         }
         Event::Out { to, .. } => {
             let peer = Some(peer_name(h, to));
-            record(h, |seq| HandoffEventView {
-                peer,
-                ..blank(seq, HandoffKind::Out)
-            });
+            record(h, |seq| HandoffEventView { peer, ..blank(seq, HandoffKind::Out) });
         }
         Event::Restored { peer, ok, .. } => {
             let peer = Some(peer_name(h, peer));
@@ -448,10 +436,7 @@ pub(crate) fn remember(device: &DeviceId, model: &'static ModelSpec) {
         *lock(&EARLY) = Some((device.clone(), model));
         return;
     };
-    let headphone = Headphone {
-        model: ModelKey::of(model),
-        name: model.display_name.to_owned(),
-    };
+    let headphone = Headphone { model: ModelKey::of(model), name: model.display_name.to_owned() };
     h.node.add_headphone(mac, headphone);
     remember_local(h, mac, &device.control);
     publish_held();
@@ -498,16 +483,8 @@ pub(crate) async fn invite() -> Result<HandoffInvite, String> {
     let qr = qrcode::QrCode::with_error_correction_level(&code, qrcode::EcLevel::L)
         .map_err(|e| format!("QR code: {e}"))?;
     let size = u32::try_from(qr.width()).map_err(|e| e.to_string())?;
-    let modules = qr
-        .to_colors()
-        .into_iter()
-        .map(|c| c == qrcode::Color::Dark)
-        .collect();
-    Ok(HandoffInvite {
-        code,
-        size,
-        modules,
-    })
+    let modules = qr.to_colors().into_iter().map(|c| c == qrcode::Color::Dark).collect();
+    Ok(HandoffInvite { code, size, modules })
 }
 
 /// Pairs with the host whose code this is: both join one group, the rest of each side's
@@ -533,9 +510,7 @@ pub(crate) async fn pair(code: String) -> Result<PeerView, String> {
 /// Removes a host from the group, on every member; it has to pair again to rejoin.
 pub(crate) async fn forget(id: String) -> Result<(), String> {
     let h = running()?;
-    let peer = unhex::<32>(&id)
-        .map(PeerId)
-        .ok_or_else(|| format!("{id} is not a device id"))?;
+    let peer = unhex::<32>(&id).map(PeerId).ok_or_else(|| format!("{id} is not a device id"))?;
     let member = h.node.view().borrow().members.iter().any(|m| m.peer == peer);
     if !member {
         return Err(format!("{id} is not in the group"));
@@ -561,7 +536,9 @@ pub(crate) fn network_changed() {
 pub(crate) async fn claim() -> Result<(), String> {
     let h = running()?;
     let view = h.node.view().borrow().clone();
-    let mac = target(h, &view).map(|hp| hp.mac).ok_or("no headphone yet: connect one in the group first")?;
+    let mac = target(h, &view)
+        .map(|hp| hp.mac)
+        .ok_or("no headphone yet: connect one in the group first")?;
     if h.claiming.swap(true, Ordering::SeqCst) {
         return Err("a handoff is already running on this device".to_owned());
     }
@@ -635,10 +612,10 @@ fn follow_audio(mac: Mac) {
 async fn resolve_device_for_audio(hub: &'static crate::hub::Hub, mac: Mac) -> DeviceId {
     #[cfg(target_os = "macos")]
     {
-        if let Ok(found) = hub.platform().scan(std::time::Duration::from_secs(4)).await {
-            if let Some(a) = found.into_iter().find(|a| a.device.audio == Some(mac)) {
-                return a.device;
-            }
+        if let Ok(found) = hub.platform().scan(std::time::Duration::from_secs(4)).await
+            && let Some(a) = found.into_iter().find(|a| a.device.audio == Some(mac))
+        {
+            return a.device;
         }
     }
     let _ = hub;
@@ -653,11 +630,7 @@ struct HubAudio;
 
 impl Host for HubAudio {
     async fn holding(&self, mac: Mac) -> Result<bool, String> {
-        hub()
-            .platform()
-            .audio_connected(mac)
-            .await
-            .map_err(|e| e.to_string())
+        hub().platform().audio_connected(mac).await.map_err(|e| e.to_string())
     }
 
     async fn release(&self, mac: Mac) -> Result<(), String> {
@@ -671,9 +644,9 @@ impl Host for HubAudio {
         // pages the headphone only after both, and the LE teardown is the slower one.
         let hub = hub();
         let control = async {
-            let ours = hub.active_device().is_some_and(|d| {
-                d.audio == Some(mac) || d.control.eq_ignore_ascii_case(&device)
-            });
+            let ours = hub
+                .active_device()
+                .is_some_and(|d| d.audio == Some(mac) || d.control.eq_ignore_ascii_case(&device));
             if ours {
                 hub.disconnect().await;
             }
@@ -711,10 +684,7 @@ impl Host for HubAudio {
         let device = mac.to_string();
         let started = Instant::now();
         if let Err(e) = hub().platform().connect_audio(mac).await {
-            log::warn!(
-                "acquire {device}: failed after {} ms: {e}",
-                started.elapsed().as_millis()
-            );
+            log::warn!("acquire {device}: failed after {} ms: {e}", started.elapsed().as_millis());
             return Err(e.to_string());
         }
         let up_at = started.elapsed();
@@ -752,9 +722,8 @@ pub(crate) fn decode_qr_luma(
     if luma.len() < needed {
         return None;
     }
-    let mut img = rqrr::PreparedImage::prepare_from_greyscale(width, height, |x, y| {
-        luma[y * row_stride + x]
-    });
+    let mut img =
+        rqrr::PreparedImage::prepare_from_greyscale(width, height, |x, y| luma[y * row_stride + x]);
     for grid in img.detect_grids() {
         if let Ok((_, content)) = grid.decode() {
             return Some(content);

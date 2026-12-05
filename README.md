@@ -1,0 +1,44 @@
+# OpenRose
+
+OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端：
+
+- 常规耳机控制：电量、降噪、EQ、触控、多点连接等。
+- 在 HyperOS 上通过 LSPosed 接入系统界面（连接弹窗、超级岛、快捷面板）。
+- 自研的跨设备流转，同时支持局域网和跨网络。
+
+支持 Android、iOS、Windows、macOS 和 Linux。型号表覆盖 RoseLink 3.8.0 和 3.8.6 的 49 个耳机配置，但目前只有 EarFeel / EarFree i5 做过实机验证。每个型号、每项能力的验证程度记录在 [`fixtures/validation.toml`](fixtures/validation.toml)，只做过静态分析的写操作在界面上标为"实验性"。
+
+## 仓库结构
+
+| 目录 | 内容 |
+|---|---|
+| `crates/` | Rust 核心：协议编解码、型号表、会话引擎、平台蓝牙后端、流转 |
+| `cli/` | 命令行客户端 `openrose` |
+| `app/` | NSH 应用（TSX 界面，`app/ext/openrose` 是它的 Rust 模块） |
+| `android/` | Android Java 组件库和 LSPosed 模块，打包进 APK |
+| `fixtures/` | 型号能力的验证等级 |
+| `xtask/` | 代码生成、检查和 Android 打包 |
+| `docs/` | 设计方案和实机验证记录 |
+
+设计细节见 [`docs/architecture.md`](docs/architecture.md)，界面规范见 [`app/DESIGN.md`](app/DESIGN.md)。
+
+## 开发
+
+需要：
+
+- [rustup](https://rustup.rs)：编译器版本和 targets 由 `rust-toolchain.toml` 固定。
+- [mise](https://mise.jdx.dev)：`mise install` 安装 `.mise.toml` 固定版本的 `nsh` CLI。
+- Android SDK 和 NDK：用于 Android 的 clippy 和打包。默认在 Android Studio 的安装位置查找，也可以设置 `ANDROID_HOME`。
+
+常用命令：
+
+```sh
+cargo xtask check            # 格式、clippy、测试，覆盖全部 Rust 和 TSX 代码，提交前运行
+cargo run -p openrose-cli -- scan   # 命令行扫描附近的 ROSE 耳机
+(cd app && nsh run Sandbox.tsx)     # 不连耳机，模拟各型号和各种状态运行界面
+cargo xtask android --abi arm64-v8a # 构建 Android APK
+```
+
+## 许可证
+
+[GPL-3.0-or-later](LICENSE)

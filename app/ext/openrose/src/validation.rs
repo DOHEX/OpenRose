@@ -13,9 +13,7 @@ const SOURCE: &str = include_str!("../../../../fixtures/validation.toml");
 type Table = BTreeMap<String, BTreeMap<Cap, ValidationLevel>>;
 
 fn parse(source: &str) -> Result<Table, String> {
-    let root: toml::Table = source
-        .parse()
-        .map_err(|e| format!("validation.toml: {e}"))?;
+    let root: toml::Table = source.parse().map_err(|e| format!("validation.toml: {e}"))?;
     let mut table = Table::new();
     for (model, section) in root {
         let toml::Value::Table(section) = section else {
@@ -23,10 +21,8 @@ fn parse(source: &str) -> Result<Table, String> {
         };
         let mut levels = BTreeMap::new();
         for (name, value) in section {
-            let cap = Cap::ALL
-                .into_iter()
-                .find(|cap| format!("{cap:?}") == name)
-                .ok_or_else(|| {
+            let cap =
+                Cap::ALL.into_iter().find(|cap| format!("{cap:?}") == name).ok_or_else(|| {
                     format!("validation.toml: [{model}] has unknown capability `{name}`")
                 })?;
             let level = value
@@ -50,10 +46,7 @@ fn table() -> &'static Table {
 /// The recorded levels of one registry id (`ModelSpec::id`), in capability order.
 /// Branches of one id share a section.
 pub fn levels(model_id: &str) -> Vec<(Cap, ValidationLevel)> {
-    table()
-        .get(model_id)
-        .map(|m| m.iter().map(|(c, l)| (*c, *l)).collect())
-        .unwrap_or_default()
+    table().get(model_id).map(|m| m.iter().map(|(c, l)| (*c, *l)).collect()).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -64,11 +57,7 @@ mod tests {
     fn the_embedded_file_parses_and_covers_every_registered_model() {
         let table = parse(SOURCE).unwrap();
         for model in rose_registry::MODELS {
-            assert!(
-                table.contains_key(model.id),
-                "{} missing from validation.toml",
-                model.id
-            );
+            assert!(table.contains_key(model.id), "{} missing from validation.toml", model.id);
         }
     }
 

@@ -108,7 +108,12 @@ impl SimHeadphone {
             return Vec::new();
         };
         if payload.is_empty() {
-            return self.records.get(&(group, op)).map(|record| notification((group, op), record)).into_iter().collect();
+            return self
+                .records
+                .get(&(group, op))
+                .map(|record| notification((group, op), record))
+                .into_iter()
+                .collect();
         }
         if (group, op) == (0x0E, 0x82) {
             return self.find(payload);
@@ -141,7 +146,9 @@ impl SimHeadphone {
             (0x02, 0x82, _) if payload.len() == 10 => (CUSTOM_EQ, payload.to_vec()),
             (0x02, 0x83, &[1..=3]) => (GAIN, payload.to_vec()),
             (0x06, 0x83, &[0..=1]) => (GAME_MODE, payload.to_vec()),
-            (0x08, 0x81, &[wire]) if wire <= if headfeel { 3 } else { 1 } => (AUDIO, payload.to_vec()),
+            (0x08, 0x81, &[wire]) if wire <= if headfeel { 3 } else { 1 } => {
+                (AUDIO, payload.to_vec())
+            }
             (0x08, 0x82, &[0..=1]) => (MULTIPOINT, payload.to_vec()),
             (0x0A, 0x81, &[0..=1]) => (TOUCH_ENABLED, payload.to_vec()),
             (0x04, 0x81, &[side @ 0..=1, gesture @ 0..=3, action @ 0..=7]) => {
@@ -162,7 +169,9 @@ impl SimHeadphone {
     /// The `0602` payload (ANC, normal, wind, transparency) for a noise-mode
     /// setter, which must select exactly one mode.
     fn noise_record(&self, payload: &[u8]) -> Option<Vec<u8>> {
-        if payload.iter().any(|&flag| flag > 1) || payload.iter().filter(|&&flag| flag == 1).count() != 1 {
+        if payload.iter().any(|&flag| flag > 1)
+            || payload.iter().filter(|&&flag| flag == 1).count() != 1
+        {
             return None;
         }
         match (self.variant, payload) {
@@ -252,7 +261,8 @@ fn parse(frame: &[u8]) -> Option<(u8, u8, &[u8])> {
     let &[0x08, 0xEE, 0x00, 0x00, 0x00, group, op, low, high, ref payload @ ..] = body else {
         return None;
     };
-    (usize::from(u16::from_le_bytes([low, high])) == frame.len() && sum == sum8(body)).then_some((group, op, payload))
+    (usize::from(u16::from_le_bytes([low, high])) == frame.len() && sum == sum8(body))
+        .then_some((group, op, payload))
 }
 
 /// One notification; with an empty payload it is an acknowledgement.
@@ -288,7 +298,8 @@ mod tests {
     }
 
     fn handshake(sim: &mut SimHeadphone, codec: &mut dyn Codec) -> Vec<Event> {
-        let frames: Vec<Vec<u8>> = codec.init_sequence().into_iter().map(|step| step.frame).collect();
+        let frames: Vec<Vec<u8>> =
+            codec.init_sequence().into_iter().map(|step| step.frame).collect();
         exchange(sim, codec, &frames)
     }
 
@@ -319,7 +330,12 @@ mod tests {
     #[test]
     fn only_zt_models_are_simulated() {
         for model in MODELS {
-            assert_eq!(SimHeadphone::new(model).is_some(), model.family == Family::Zt, "{}", model.id);
+            assert_eq!(
+                SimHeadphone::new(model).is_some(),
+                model.family == Family::Zt,
+                "{}",
+                model.id
+            );
         }
     }
 
@@ -329,7 +345,9 @@ mod tests {
             let (mut sim, mut codec) = rig(id);
             let events = handshake(&mut sim, codec.as_mut());
             assert!(
-                !events.iter().any(|e| matches!(e, Event::Unknown { .. } | Event::Malformed { .. })),
+                !events
+                    .iter()
+                    .any(|e| matches!(e, Event::Unknown { .. } | Event::Malformed { .. })),
                 "{id}: {events:?}"
             );
             for &capability in codec.model().capabilities {
@@ -350,9 +368,15 @@ mod tests {
     fn i5_starts_with_the_documented_battery_firmware_and_noise_mode() {
         let (mut sim, mut codec) = rig("EARFREE_I5");
         let events = handshake(&mut sim, codec.as_mut());
-        let cell = |percent, charging| Some(BatteryCell { raw: percent, percent: Some(percent), charging, in_case: None });
+        let cell = |percent, charging| {
+            Some(BatteryCell { raw: percent, percent: Some(percent), charging, in_case: None })
+        };
         for expected in [
-            Event::Battery { left: cell(80, Some(false)), right: cell(75, Some(false)), case: cell(60, None) },
+            Event::Battery {
+                left: cell(80, Some(false)),
+                right: cell(75, Some(false)),
+                case: cell(60, None),
+            },
             Event::Firmware { raw: vec![1, 2, 5], display: "125".into() },
             Event::NoiseMode(NoiseMode::Anc),
         ] {
@@ -409,7 +433,9 @@ mod tests {
         let mut commands = Vec::new();
         commands.extend(model.noise_modes.iter().map(|&m| Command::SetNoiseMode(m)));
         commands.extend(model.anc_levels.iter().rev().map(|&l| Command::SetAncLevel(l)));
-        commands.extend(model.transparency_levels.iter().rev().map(|&l| Command::SetTransparencyLevel(l)));
+        commands.extend(
+            model.transparency_levels.iter().rev().map(|&l| Command::SetTransparencyLevel(l)),
+        );
         commands.extend([
             Command::SetAncCycle(vec![NoiseMode::Anc, NoiseMode::Transparency]),
             Command::SetAncCycle(vec![NoiseMode::Normal, NoiseMode::Wind]),
@@ -427,12 +453,18 @@ mod tests {
             ]);
         }
         for &slot in model.touch_slots {
-            commands.extend(model.touch_actions.iter().map(|o| Command::SetTouchAction { slot, action: o.value }));
+            commands.extend(
+                model
+                    .touch_actions
+                    .iter()
+                    .map(|o| Command::SetTouchAction { slot, action: o.value }),
+            );
         }
         commands.extend(model.prompt_volume_levels.iter().map(|&l| Command::SetPromptVolume(l)));
         commands.extend((0..=2).map(Command::SetGainLevel));
         commands.extend(
-            [FindTarget::Left, FindTarget::Right, FindTarget::Both, FindTarget::Stop].map(Command::FindDevice),
+            [FindTarget::Left, FindTarget::Right, FindTarget::Both, FindTarget::Stop]
+                .map(Command::FindDevice),
         );
         commands
     }
@@ -440,11 +472,15 @@ mod tests {
     /// The capability a command changes and whether `event` shows its value.
     fn expectation(command: &Command, event: &Event) -> (Capability, bool) {
         use Capability as C;
-        let action_of = |items: &[(TouchSlot, u8)], slot| items.iter().find(|(s, _)| *s == slot).map(|(_, a)| *a);
+        let action_of = |items: &[(TouchSlot, u8)], slot| {
+            items.iter().find(|(s, _)| *s == slot).map(|(_, a)| *a)
+        };
         match command {
             Command::SetNoiseMode(v) => (C::NoiseMode, *event == Event::NoiseMode(*v)),
             Command::SetAncLevel(v) => (C::AncLevel, *event == Event::AncLevel(*v)),
-            Command::SetTransparencyLevel(v) => (C::TransparencyLevel, *event == Event::TransparencyLevel(*v)),
+            Command::SetTransparencyLevel(v) => {
+                (C::TransparencyLevel, *event == Event::TransparencyLevel(*v))
+            }
             Command::SetAncCycle(v) => (
                 C::AncCycle,
                 matches!(event, Event::AncCycle(got) if got.len() == v.len() && v.iter().all(|m| got.contains(m))),
@@ -469,7 +505,10 @@ mod tests {
                     FindTarget::Right => (false, true),
                     FindTarget::Stop => (false, false),
                 };
-                (C::FindDevice, *event == Event::FindStatus { left: Some(left), right: Some(right) })
+                (
+                    C::FindDevice,
+                    *event == Event::FindStatus { left: Some(left), right: Some(right) },
+                )
             }
             other => panic!("not generated: {other:?}"),
         }
@@ -487,7 +526,10 @@ mod tests {
                 let capability = expectation(&command, &Event::GameMode(false)).0;
                 covered.push(capability);
                 if capability == Capability::FindDevice && id == "HEADFREE" {
-                    assert!(events.iter().all(|e| matches!(e, Event::Acknowledged { .. })), "{events:?}");
+                    assert!(
+                        events.iter().all(|e| matches!(e, Event::Acknowledged { .. })),
+                        "{events:?}"
+                    );
                     continue;
                 }
                 let shown = |events: &[Event]| events.iter().any(|e| expectation(&command, e).1);
@@ -517,7 +559,8 @@ mod tests {
     fn broken_frames_are_ignored() {
         for id in ZT_IDS {
             let (mut sim, mut codec) = rig(id);
-            let mut valid: Vec<Vec<u8>> = codec.init_sequence().into_iter().map(|s| s.frame).collect();
+            let mut valid: Vec<Vec<u8>> =
+                codec.init_sequence().into_iter().map(|s| s.frame).collect();
             for command in commands(codec.model()) {
                 valid.extend(codec.encode(&command).unwrap_or_default());
             }
@@ -563,7 +606,10 @@ mod tests {
                                 }
                             }
                             let replies = sim.write(&host_frame(group, op, &payload));
-                            assert!(replies.is_empty(), "{id}: {group:02x} {op:02x} {payload:02x?}");
+                            assert!(
+                                replies.is_empty(),
+                                "{id}: {group:02x} {op:02x} {payload:02x?}"
+                            );
                         }
                     }
                 }
@@ -576,9 +622,12 @@ mod tests {
     fn setters_of_capabilities_the_model_lacks_are_ignored() {
         let (mut i5, _) = rig("EARFREE_I5");
         // Custom EQ data, gain, HeadFeel multipoint, hide search.
-        for (group, op, payload) in
-            [(0x02, 0x82, &[0u8; 10][..]), (0x02, 0x83, &[1]), (0x08, 0x82, &[1]), (0x0B, 0x81, &[1])]
-        {
+        for (group, op, payload) in [
+            (0x02, 0x82, &[0u8; 10][..]),
+            (0x02, 0x83, &[1]),
+            (0x08, 0x82, &[1]),
+            (0x0B, 0x81, &[1]),
+        ] {
             assert!(i5.write(&host_frame(group, op, payload)).is_empty(), "{group:02x} {op:02x}");
         }
         let (mut i3, _) = rig("EARFREE_I3");

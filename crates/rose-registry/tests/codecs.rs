@@ -12,7 +12,12 @@ fn every_model_builds_a_codec_with_a_handshake() {
         assert!(!init.is_empty(), "{}: empty init sequence", model.id);
         assert!(init.iter().all(|s| !s.frame.is_empty()), "{}: empty init frame", model.id);
         let t = codec.transport();
-        assert_eq!(t.spp_uuid.is_some(), model.spp_allowed && model.spp_uuid.is_some(), "{}", model.id);
+        assert_eq!(
+            t.spp_uuid.is_some(),
+            model.spp_allowed && model.spp_uuid.is_some(),
+            "{}",
+            model.id
+        );
     }
 }
 
@@ -55,10 +60,13 @@ fn registry_options_are_accepted_by_codecs() {
             commands.extend(model.anc_levels.iter().map(|&l| Command::SetAncLevel(l)));
         }
         if model.has(Capability::TransparencyLevel) {
-            commands.extend(model.transparency_levels.iter().map(|&l| Command::SetTransparencyLevel(l)));
+            commands.extend(
+                model.transparency_levels.iter().map(|&l| Command::SetTransparencyLevel(l)),
+            );
         }
         if model.has(Capability::PromptVolume) {
-            commands.extend(model.prompt_volume_levels.iter().map(|&l| Command::SetPromptVolume(l)));
+            commands
+                .extend(model.prompt_volume_levels.iter().map(|&l| Command::SetPromptVolume(l)));
         }
         if model.has(Capability::BassBoost) {
             commands.extend(model.bass_boost_levels.iter().map(|&l| Command::SetBassBoost(l)));
@@ -66,13 +74,18 @@ fn registry_options_are_accepted_by_codecs() {
         if model.has(Capability::TouchActions) {
             for &slot in model.touch_slots {
                 commands.extend(
-                    model.touch_actions.iter().map(|o| Command::SetTouchAction { slot, action: o.value }),
+                    model
+                        .touch_actions
+                        .iter()
+                        .map(|o| Command::SetTouchAction { slot, action: o.value }),
                 );
             }
         }
         for command in commands {
             match codec.encode(&command) {
-                Ok(frames) => assert!(!frames.is_empty(), "{}: {command:?} gave no frames", model.id),
+                Ok(frames) => {
+                    assert!(!frames.is_empty(), "{}: {command:?} gave no frames", model.id)
+                }
                 Err(EncodeError::NoEncoding(_)) => {}
                 Err(e) => mismatches.push(format!("{}: {command:?} → {e}", model.id)),
             }

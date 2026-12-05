@@ -78,9 +78,8 @@ pub(crate) fn match_classic_mac(
     if let Some(ble_name) = name {
         let wanted = normalize(ble_name);
         if !wanted.is_empty() {
-            let mut hits = paired.iter().filter(|p| {
-                p.name.as_deref().is_some_and(|n| normalize(n) == wanted)
-            });
+            let mut hits =
+                paired.iter().filter(|p| p.name.as_deref().is_some_and(|n| normalize(n) == wanted));
             if let Some(first) = hits.next() {
                 return hits.next().is_none().then_some(first.mac);
             }
@@ -166,10 +165,7 @@ fn first_12_hex_mac(s: &str) -> Option<Mac> {
     for i in 0..=bytes.len() - 12 {
         let before_ok = i == 0 || !bytes[i - 1].is_ascii_hexdigit();
         let after_ok = i + 12 == bytes.len() || !bytes[i + 12].is_ascii_hexdigit();
-        if before_ok
-            && after_ok
-            && bytes[i..i + 12].iter().all(|b| b.is_ascii_hexdigit())
-        {
+        if before_ok && after_ok && bytes[i..i + 12].iter().all(|b| b.is_ascii_hexdigit()) {
             let mut out = [0u8; 6];
             for (idx, b) in out.iter_mut().enumerate() {
                 *b = u8::from_str_radix(&s[i + idx * 2..i + idx * 2 + 2], 16).ok()?;

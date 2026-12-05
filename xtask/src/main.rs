@@ -25,11 +25,7 @@ mod codegen;
 mod tasks;
 
 #[derive(Parser)]
-#[command(
-    name = "cargo-xtask",
-    bin_name = "cargo xtask",
-    about = "OpenRose repository automation"
-)]
+#[command(name = "cargo-xtask", bin_name = "cargo xtask", about = "OpenRose repository automation")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -47,7 +43,8 @@ enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "NSH_FLAG")]
         nsh_args: Vec<String>,
     },
-    /// Run clippy and tests for the workspace, app/ext/openrose (host + Android), and TSX app.
+    /// Check formatting, then run clippy and tests for the workspace, app/ext/openrose
+    /// (host + Android), and the TSX app.
     Check,
     /// Print a shell completion script to stdout.
     Completions {
@@ -80,9 +77,8 @@ fn main() -> ExitCode {
 
 fn run() -> Result<()> {
     let cli = Cli::parse();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("xtask sits in the repository");
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask sits in the repository");
     match cli.cmd {
         Cmd::GenRegistry(args) => codegen::gen_registry(root, &resolve_source(root, args.source)),
         Cmd::GenValidation(args) => {
@@ -116,14 +112,8 @@ mod tests {
 
     #[test]
     fn android_forwards_nsh_flags_without_separator() {
-        let cli = Cli::try_parse_from([
-            "cargo-xtask",
-            "android",
-            "--abi",
-            "arm64-v8a",
-            "--run",
-        ])
-        .unwrap();
+        let cli =
+            Cli::try_parse_from(["cargo-xtask", "android", "--abi", "arm64-v8a", "--run"]).unwrap();
         match cli.cmd {
             Cmd::Android { nsh_args } => {
                 assert_eq!(nsh_args, vec!["--abi", "arm64-v8a", "--run"]);
@@ -143,8 +133,8 @@ mod tests {
 
     #[test]
     fn gen_registry_accepts_equals_source_and_fallback() {
-        let cli = Cli::try_parse_from(["cargo-xtask", "gen-registry", "--source=/tmp/rev"])
-            .unwrap();
+        let cli =
+            Cli::try_parse_from(["cargo-xtask", "gen-registry", "--source=/tmp/rev"]).unwrap();
         match cli.cmd {
             Cmd::GenRegistry(args) => assert_eq!(args.source, Some(PathBuf::from("/tmp/rev"))),
             _ => panic!("expected GenRegistry subcommand"),

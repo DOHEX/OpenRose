@@ -81,8 +81,7 @@ impl From<Roster> for WireRoster {
 impl From<WireRoster> for Roster {
     fn from(w: WireRoster) -> Self {
         let members: BTreeMap<_, _> = w.members.into_iter().collect();
-        let headphones: BTreeMap<_, _> =
-            w.headphones.into_iter().map(|(m, e)| (m.0, e)).collect();
+        let headphones: BTreeMap<_, _> = w.headphones.into_iter().map(|(m, e)| (m.0, e)).collect();
         let clock = members
             .values()
             .map(|e| e.at.clock)
@@ -156,9 +155,7 @@ impl Roster {
 }
 
 fn live<K: Copy, T>(table: &BTreeMap<K, Entry<T>>) -> impl Iterator<Item = (K, &T)> {
-    table
-        .iter()
-        .filter_map(|(k, e)| Some((*k, e.value.as_ref()?)))
+    table.iter().filter_map(|(k, e)| Some((*k, e.value.as_ref()?)))
 }
 
 fn write<K: Ord, T: PartialEq>(

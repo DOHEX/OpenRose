@@ -36,12 +36,12 @@ use tokio::task::AbortHandle;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use uuid::Uuid;
 
-use bearer::{Bearer, Outcome};
 use crate::matching::{advert_hex, identify_device};
 use crate::{
     ActiveTransport, Advert, AudioChange, Capabilities, ControlTransport, DeviceId, Error, Result,
     Source,
 };
+use bearer::{Bearer, Outcome};
 
 pub(crate) const CAPABILITIES: Capabilities =
     Capabilities { control: true, spp: true, audio_link: true, audio_changes: true };
@@ -146,10 +146,7 @@ impl Uuids {
     }
 }
 
-fn control_characteristics(
-    p: &Peripheral,
-    u: &Uuids,
-) -> Option<(Characteristic, Characteristic)> {
+fn control_characteristics(p: &Peripheral, u: &Uuids) -> Option<(Characteristic, Characteristic)> {
     let chars = p.characteristics();
     let pick = |uuid| chars.iter().find(|c| c.uuid == uuid && c.service_uuid == u.service).cloned();
     Some((pick(u.write)?, pick(u.notify)?))
@@ -330,9 +327,9 @@ pub(crate) async fn connect(
             Ok((link, Handle::Gatt(gatt), ActiveTransport::Gatt))
         }
         ControlTransport::Spp => {
-            let uuid = transport
-                .spp_uuid
-                .ok_or_else(|| Error::Transport(format!("{} does not allow SPP", model.display_name)))?;
+            let uuid = transport.spp_uuid.ok_or_else(|| {
+                Error::Transport(format!("{} does not allow SPP", model.display_name))
+            })?;
             let (link, spp_handle) = spp::connect(address, uuid).await?;
             Ok((link, Handle::Spp(spp_handle), ActiveTransport::Spp))
         }
@@ -525,13 +522,9 @@ impl Writer {
         let rebound = async {
             link_down(&self.peripheral, &self.address).await;
             sleep(Duration::from_millis(500)).await;
-            let (write, notify) = connect_and_bind(
-                &self.peripheral,
-                &self.address,
-                &self.uuids,
-                self.service_name,
-            )
-            .await?;
+            let (write, notify) =
+                connect_and_bind(&self.peripheral, &self.address, &self.uuids, self.service_name)
+                    .await?;
             let stream = subscribe(&self.peripheral, &notify).await?;
             Ok::<_, Error>((write, stream))
         }

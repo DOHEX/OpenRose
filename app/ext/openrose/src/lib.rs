@@ -157,9 +157,7 @@ impl Rose {
         #[cfg(target_os = "android")]
         let _ = android::notification_permission().await;
         let hub = hub::hub();
-        hub.run(hub.connect(address))
-            .await
-            .unwrap_or_else(|e| Err(format!("connect task: {e}")))
+        hub.run(hub.connect(address)).await.unwrap_or_else(|e| Err(format!("connect task: {e}")))
     }
 
     /// Ends the session and disconnects the device. Does nothing when none is connected.
@@ -282,7 +280,6 @@ impl Rose {
         let hub = hub::hub();
         hub.run(handoff::forget(id)).await.unwrap_or_else(|e| Err(format!("forget task: {e}")))
     }
-
 
     /// Handoff: opens the mobile camera QR scanner and resolves with the decoded pairing code,
     /// or `None` if cancelled. Rejects on platforms without an in-app scanner or when camera

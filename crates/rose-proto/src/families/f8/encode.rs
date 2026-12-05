@@ -150,8 +150,7 @@ pub(super) fn encode(
             if !model.noise_modes.contains(mode) {
                 return Err(EncodeError::InvalidValue("noise mode"));
             }
-            let wire =
-                noise_wire(handler, *mode).ok_or(EncodeError::NoEncoding("noise mode"))?;
+            let wire = noise_wire(handler, *mode).ok_or(EncodeError::NoEncoding("noise mode"))?;
             Ok(command(CMD_NOISE_MODE, &[wire]))
         }
         Command::SetAncLevel(ui) => {

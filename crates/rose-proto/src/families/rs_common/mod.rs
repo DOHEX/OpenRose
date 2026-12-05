@@ -63,15 +63,13 @@ const CAMBRIAN_RESEND_MS: u32 = 500;
 const QUERY: u8 = 0xFA;
 /// IDs queried by `RsCommonSender.getInfo`, in wire order. `12` is queried but
 /// RoseLink never handles a reply tagged `12`.
-const GET_INFO_IDS: [u8; 14] = [
-    0x01, 0x07, 0x08, 0x09, 0x0C, 0x0D, 0x0E, 0x12, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x33,
-];
+const GET_INFO_IDS: [u8; 14] =
+    [0x01, 0x07, 0x08, 0x09, 0x0C, 0x0D, 0x0E, 0x12, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x33];
 /// BudsFree's extra init frame. `SS = 05` is hard-coded in RoseLink's
 /// `BudsfreeDeviceConfig.sendInitCommands` and is the only non-zero sequence
 /// byte seen anywhere in the family.
-const BUDSFREE_EXTRA_INIT: [u8; 12] = [
-    0xFF, 0x05, 0x08, 0xFA, 0x2A, 0x09, 0x0C, 0x0E, 0x07, 0x01, 0x2B, 0xAA,
-];
+const BUDSFREE_EXTRA_INIT: [u8; 12] =
+    [0xFF, 0x05, 0x08, 0xFA, 0x2A, 0x09, 0x0C, 0x0E, 0x07, 0x01, 0x2B, 0xAA];
 
 /// Command bytes (first BODY byte) of the setters.
 mod cmd {
@@ -145,11 +143,7 @@ fn query_frame(ids: &[u8]) -> Frame {
 
 impl RsCommonCodec {
     fn require(&self, capability: Capability) -> Result<(), EncodeError> {
-        if self.model.has(capability) {
-            Ok(())
-        } else {
-            Err(EncodeError::NotOffered(capability))
-        }
+        if self.model.has(capability) { Ok(()) } else { Err(EncodeError::NotOffered(capability)) }
     }
 
     fn body(&self, command: &Command) -> Result<Body, EncodeError> {
@@ -166,7 +160,9 @@ impl RsCommonCodec {
                     NoiseMode::Transparency => 0x06,
                     NoiseMode::Wind => 0x08,
                     NoiseMode::AutoAnc | NoiseMode::DeepAnc | NoiseMode::DynamicAnc => {
-                        return Err(EncodeError::InvalidValue("noise mode does not exist in RS Common"));
+                        return Err(EncodeError::InvalidValue(
+                            "noise mode does not exist in RS Common",
+                        ));
                     }
                 };
                 Ok(Body::two(cmd::NOISE_MODE, wire))
@@ -252,7 +248,9 @@ impl RsCommonCodec {
                 // RoseLink's Cambrian S find widget only starts the whole device (03)
                 // and stops it (04).
                 if m.id == "CAMBRIAN_S" && matches!(target, FindTarget::Left | FindTarget::Right) {
-                    return Err(EncodeError::InvalidValue("Cambrian S finds the whole device only"));
+                    return Err(EncodeError::InvalidValue(
+                        "Cambrian S finds the whole device only",
+                    ));
                 }
                 let wire = match target {
                     FindTarget::Left => 0x01,
@@ -398,18 +396,16 @@ impl Codec for RsCommonCodec {
     fn init_sequence(&mut self) -> Vec<InitStep> {
         let get_info = || InitStep { frame: query_frame(&GET_INFO_IDS), delay_ms: 0 };
         match self.model.id {
-            "BUDSFREE" => vec![
-                get_info(),
-                InitStep { frame: BUDSFREE_EXTRA_INIT.to_vec(), delay_ms: 0 },
-            ],
+            "BUDSFREE" => {
+                vec![get_info(), InitStep { frame: BUDSFREE_EXTRA_INIT.to_vec(), delay_ms: 0 }]
+            }
             "CAMBRIAN" | "CAMBRIAN_S" => vec![
                 get_info(),
                 InitStep { frame: query_frame(&GET_INFO_IDS), delay_ms: CAMBRIAN_RESEND_MS },
             ],
-            "OPENFREE" => vec![
-                get_info(),
-                InitStep { frame: query_frame(&[cmd::AUDIO]), delay_ms: 0 },
-            ],
+            "OPENFREE" => {
+                vec![get_info(), InitStep { frame: query_frame(&[cmd::AUDIO]), delay_ms: 0 }]
+            }
             _ => vec![get_info()],
         }
     }

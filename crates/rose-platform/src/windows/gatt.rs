@@ -82,12 +82,8 @@ async fn collect_paired(seen: &mut HashMap<Mac, Seen>) {
         let Ok(dev) = dev_op.await else { continue };
         if let Ok(addr) = dev.BluetoothAddress() {
             let mac = mac_from_u64(addr);
-            let name = dev
-                .Name()
-                .ok()
-                .map(|s| s.to_string())
-                .filter(|s| !s.is_empty())
-                .or(fallback_name);
+            let name =
+                dev.Name().ok().map(|s| s.to_string()).filter(|s| !s.is_empty()).or(fallback_name);
             let entry = seen.entry(mac).or_default();
             if entry.name.is_none() {
                 entry.name = name;
@@ -119,12 +115,8 @@ async fn collect_paired(seen: &mut HashMap<Mac, Seen>) {
         let Ok(dev) = dev_op.await else { continue };
         if let Ok(addr) = dev.BluetoothAddress() {
             let mac = mac_from_u64(addr);
-            let name = dev
-                .Name()
-                .ok()
-                .map(|s| s.to_string())
-                .filter(|s| !s.is_empty())
-                .or(fallback_name);
+            let name =
+                dev.Name().ok().map(|s| s.to_string()).filter(|s| !s.is_empty()).or(fallback_name);
             let entry = seen.entry(mac).or_default();
             if entry.name.is_none() {
                 entry.name = name;
@@ -194,9 +186,7 @@ pub(super) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
             .Received(&handler)
             .map_err(|e| Error::Bluetooth(format!("BLE watcher Received: {e}")))?
     };
-    watcher
-        .Start()
-        .map_err(|e| Error::Bluetooth(format!("BLE watcher Start: {e}")))?;
+    watcher.Start().map_err(|e| Error::Bluetooth(format!("BLE watcher Start: {e}")))?;
 
     sleep(duration).await;
 
@@ -266,9 +256,7 @@ pub(super) async fn connect(mac: Mac, transport: &Transport) -> Result<(Link, Ga
             .map_err(|e| Error::Bluetooth(format!("GATT services status: {e}")))?;
         if status != GattCommunicationStatus::Success {
             let _ = device.Close();
-            return Err(Error::Bluetooth(format!(
-                "GATT service discovery failed ({status:?})"
-            )));
+            return Err(Error::Bluetooth(format!("GATT service discovery failed ({status:?})")));
         }
         let services = services_res
             .Services()
@@ -338,9 +326,7 @@ pub(super) async fn connect(mac: Mac, transport: &Transport) -> Result<(Link, Ga
         }
     };
 
-    let props = write_char
-        .CharacteristicProperties()
-        .unwrap_or(GattCharacteristicProperties::None);
+    let props = write_char.CharacteristicProperties().unwrap_or(GattCharacteristicProperties::None);
     let write_option = if props.contains(GattCharacteristicProperties::Write) {
         GattWriteOption::WriteWithResponse
     } else {
@@ -407,7 +393,8 @@ pub(super) async fn connect(mac: Mac, transport: &Transport) -> Result<(Link, Ga
         )));
     }
 
-    let link = Link { notifications: rx, writer: Box::new(GattWriter { write_char, write_option }) };
+    let link =
+        Link { notifications: rx, writer: Box::new(GattWriter { write_char, write_option }) };
     let handle = GattHandle {
         inner: Mutex::new(Some(LiveGatt {
             device,
@@ -479,12 +466,9 @@ impl GattHandle {
             return;
         };
         live.rx_tx.lock().unwrap().take();
-        if let Ok(op) = live
-            .notify_char
-            .WriteClientCharacteristicConfigurationDescriptorAsync(
-                GattClientCharacteristicConfigurationDescriptorValue::None,
-            )
-        {
+        if let Ok(op) = live.notify_char.WriteClientCharacteristicConfigurationDescriptorAsync(
+            GattClientCharacteristicConfigurationDescriptorValue::None,
+        ) {
             let _ = timeout(Duration::from_secs(2), op).await;
         }
         let _ = live.notify_char.RemoveValueChanged(live.value_token);
