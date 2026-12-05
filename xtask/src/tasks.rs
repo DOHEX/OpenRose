@@ -23,8 +23,8 @@ pub fn android(root: &Path, nsh_args: Vec<String>) -> Result<()> {
     Ok(())
 }
 
-/// Lints and tests the workspace, the app's nshm on the host and on Android,
-/// and the TSX app. Stops at the first failure.
+/// Checks formatting, then lints and tests the workspace, the app's nshm on
+/// the host and on Android, and the TSX app. Stops at the first failure.
 pub fn check(root: &Path) -> Result<()> {
     let ext = root.join("app/ext/openrose");
     let app = root.join("app");
@@ -55,6 +55,8 @@ pub fn check(root: &Path) -> Result<()> {
     let mut nsh_test = Command::new("nsh");
     nsh_test.arg("test").current_dir(&app);
     let steps = [
+        cargo(root, &["fmt", "--all", "--check"]),
+        cargo(&ext, &["fmt", "--check"]),
         cargo(root, &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]),
         cargo(
             root,

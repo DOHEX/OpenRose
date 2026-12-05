@@ -43,7 +43,8 @@ enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "NSH_FLAG")]
         nsh_args: Vec<String>,
     },
-    /// Run clippy and tests for the workspace, app/ext/openrose (host + Android), and TSX app.
+    /// Check formatting, then run clippy and tests for the workspace, app/ext/openrose
+    /// (host + Android), and the TSX app.
     Check,
     /// Print a shell completion script to stdout.
     Completions {
