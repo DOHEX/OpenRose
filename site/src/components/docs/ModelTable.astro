@@ -1,15 +1,10 @@
 ---
 import { LEVELS, capLabel, models, type Level } from '../../lib/models';
-import type { Lang } from '../../i18n/landing';
 
-interface Props {
-  lang: Lang;
-}
-const { lang } = Astro.props;
-const zh = lang === 'zh';
-const levelName: Record<Level, string> = zh
-  ? { static: '静态分析', read: '已读取', written: '已写入', confirmed: '已确认' }
-  : { static: 'Static', read: 'Read', written: 'Written', confirmed: 'Confirmed' };
+// The page's Starlight locale picks the strings (src/content/i18n) and capability names.
+const { t, starlightRoute } = Astro.locals;
+const lang = starlightRoute.lang === 'en' ? 'en' : 'zh';
+const levelName = Object.fromEntries(LEVELS.map((l) => [l, t(`models.level.${l}`)])) as Record<Level, string>;
 const chip: Record<Level, string> = {
   static: 'border-dashed border-gray-300 text-gray-600 dark:border-gray-600 dark:text-gray-300',
   read: 'border-accent-200 bg-accent-50 text-accent-800 dark:border-accent-800 dark:bg-accent-950 dark:text-accent-200',
@@ -29,12 +24,12 @@ const dot: Record<Level, string> = {
     <input
       type="search"
       data-filter
-      placeholder={zh ? '按名称或 ID 筛选' : 'Filter by name or ID'}
+      placeholder={t('models.filter')}
       class="h-9 min-w-0 flex-1 rounded-lg border border-gray-300 bg-transparent px-3 text-sm outline-none focus:border-accent-500 dark:border-gray-700"
     />
     <label class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
       <input type="checkbox" data-tested class="accent-accent-600" />
-      {zh ? '只看实机测试过的' : 'Tested on hardware only'}
+      {t('models.testedOnly')}
     </label>
   </div>
   <ul class="mt-4 flex list-none flex-wrap ps-0 gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-gray-400">
@@ -74,7 +69,7 @@ const dot: Record<Level, string> = {
       ))
     }
   </div>
-  <p data-empty hidden class="mt-4 text-sm text-gray-500">{zh ? '没有匹配的型号。' : 'No matching model.'}</p>
+  <p data-empty hidden class="mt-4 text-sm text-gray-500">{t('models.empty')}</p>
 </div>
 
 <script>

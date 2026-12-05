@@ -1,0 +1,9 @@
+{
+  "models.filter": "按名称或 ID 筛选",
+  "models.testedOnly": "只看实机测试过的",
+  "models.empty": "没有匹配的型号。",
+  "models.level.static": "静态分析",
+  "models.level.read": "已读取",
+  "models.level.written": "已写入",
+  "models.level.confirmed": "已确认"
+}

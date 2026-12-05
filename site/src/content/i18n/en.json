@@ -1,0 +1,9 @@
+{
+  "models.filter": "Filter by name or ID",
+  "models.testedOnly": "Tested on hardware only",
+  "models.empty": "No matching model.",
+  "models.level.static": "Static",
+  "models.level.read": "Read",
+  "models.level.written": "Written",
+  "models.level.confirmed": "Confirmed"
+}
