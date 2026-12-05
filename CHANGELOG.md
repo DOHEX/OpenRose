@@ -10,10 +10,10 @@
 
 | 平台 | 安装包 | 实机验证 |
 |---|---|---|
-| Android | `OpenRose-0.1.0-android-arm64.apk` | Xiaomi 14 / HyperOS 4：连接、读写、前台服务通知、快捷面板、流转、LSPosed 增强（超级岛、系统耳机页、融合设备中心） |
-| Linux | `OpenRose-0.1.0-linux-x86_64.tar.gz`、命令行 `openrose-cli-0.1.0-linux-x86_64.tar.gz` | CachyOS / BlueZ 5.87–5.88：读写、流转 |
-| macOS | `OpenRose-0.1.0-macos-arm64.zip`（ad-hoc 签名）、命令行 `openrose-cli-0.1.0-macos-arm64.tar.gz` | Intel MacBook Pro / macOS 15.8：读写、音频切换、流转。Apple Silicon 包只做过构建 |
-| Windows | `OpenRose-0.1.0-windows-x86_64.zip`、命令行 `openrose-cli-0.1.0-windows-x86_64.zip` | **未经实机验证**：只做过编译和静态检查，蓝牙、音频链路和流转都可能不工作，欢迎反馈 |
+| Android | `OpenRose-0.1.0-android-{arm64,arm32,x86_64}.apk` 按处理器架构分包，`OpenRose-0.1.0-android-universal.apk` 三种架构都包含；不确定选哪个就用 universal | arm64 包在 Xiaomi 14 / HyperOS 4：连接、读写、前台服务通知、快捷面板、流转、LSPosed 增强（超级岛、系统耳机页、融合设备中心） |
+| Linux | `OpenRose-0.1.0-linux-{x86_64,arm64}.{AppImage,deb,rpm,tar.gz}`、命令行 `openrose-cli-0.1.0-linux-{x86_64,arm64}.tar.gz` | x86_64 在 CachyOS / BlueZ 5.87–5.88 上验证过读写、流转；arm64 包只做过构建 |
+| macOS | `OpenRose-0.1.0-macos-{arm64,x86_64,universal}.zip`（ad-hoc 签名，首次打开要右键选"打开"）、命令行 `openrose-cli-0.1.0-macos-{arm64,x86_64,universal}.tar.gz` | 源码构建版在 Intel MacBook Pro / macOS 15.8 上验证过读写、音频切换、流转；这几个安装包只做过构建 |
+| Windows | 安装版 `OpenRose-0.1.0-windows-x86_64-setup.exe`、便携版 `OpenRose-0.1.0-windows-x86_64.zip`、命令行 `openrose-cli-0.1.0-windows-x86_64.zip` | **未经实机验证**：只做过编译和静态检查，蓝牙、音频链路和流转都可能不工作，欢迎反馈 |
 
 iOS 本版不提供安装包。
 
