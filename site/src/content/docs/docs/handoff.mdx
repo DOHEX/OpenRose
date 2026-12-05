@@ -4,6 +4,7 @@ description: 在手机和电脑之间切换耳机的音频连接，支持局域�
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
+import HandoffDemo from '../../../components/HandoffDemo.astro';
 
 流转把耳机的音频连接从一台设备切到另一台，例如从电脑切到手机。OpenRose 的流转是自研的，不依赖厂商生态，在局域网和跨网络下都能用。
 
@@ -24,6 +25,8 @@ import { Steps, Aside } from '@astrojs/starlight/components';
 ## 切换
 
 在想要使用耳机的设备上发起流转：
+
+<HandoffDemo lang="zh" class="my-8" />
 
 1. 当前持有耳机的设备暂停播放，断开耳机；
 2. 目标设备连上耳机，并设为默认音频输出；

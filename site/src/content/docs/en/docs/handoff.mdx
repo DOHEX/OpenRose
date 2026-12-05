@@ -4,6 +4,7 @@ description: Move your headphones’ audio connection between phone and computer
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
+import HandoffDemo from '../../../../components/HandoffDemo.astro';
 
 Handoff moves the headphones’ audio connection from one device to another, say from your laptop to your phone. OpenRose’s handoff is its own, independent of any vendor ecosystem, and works on the same network or across networks.
 
@@ -24,6 +25,8 @@ There are no accounts. Each device generates its own key, and its public key is 
 ## Switching
 
 Start the handoff on the device that should get the headphones:
+
+<HandoffDemo lang="en" class="my-8" />
 
 1. The device holding the headphones pauses playback and disconnects them;
 2. The target connects and makes them the default audio output;

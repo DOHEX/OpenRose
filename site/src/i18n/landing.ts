@@ -45,6 +45,11 @@ const zh = {
     honest: ['如实标注验证程度', '每个型号的每项能力都记录了验证等级。没在真机上验证过的写操作，界面上会标为“实验性”。'],
     cli: ['命令行与开源', 'openrose 命令行可以扫描、读取和设置耳机，支持 JSON 输出。全部代码以 GPL-3.0 开源。'],
   },
+  handoffDemo: {
+    eyebrow: '流转',
+    title: '一次流转，四条消息',
+    lead: '设备之间直接协商，不需要账号，也没有云端调度。下面按实际协议一步步演示，也可以看看连接失败时会发生什么。',
+  },
   verification: {
     eyebrow: '验证等级',
     title: '只说测过的事',
@@ -136,6 +141,11 @@ const en: Strings = {
     planned: 'Planned',
     honest: ['Honest about what’s tested', 'Every capability of every model carries a verification level. Writes nobody has tested on hardware are marked “Experimental”.'],
     cli: ['Command line, open source', 'The openrose CLI scans, reads and changes settings, with JSON output. All code is GPL-3.0.'],
+  },
+  handoffDemo: {
+    eyebrow: 'Handoff',
+    title: 'One handoff, four messages',
+    lead: 'Devices negotiate directly, with no account and no cloud coordinator. Step through the actual protocol below, or see what happens when the connection fails.',
   },
   verification: {
     eyebrow: 'Verification',

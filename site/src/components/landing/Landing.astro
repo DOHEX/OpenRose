@@ -3,6 +3,7 @@ import Base from '../../layouts/Base.astro';
 import Header from './Header.astro';
 import Hero from './Hero.astro';
 import Features from './Features.astro';
+import Handoff from './Handoff.astro';
 import Verification from './Verification.astro';
 import Download from './Download.astro';
 import Footer from './Footer.astro';
@@ -19,6 +20,7 @@ const { lang } = Astro.props;
   <main>
     <Hero lang={lang} />
     <Features lang={lang} />
+    <Handoff lang={lang} />
     <Verification lang={lang} />
     <Download lang={lang} />
   </main>

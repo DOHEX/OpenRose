@@ -1,0 +1,453 @@
+---
+import Icon from './Icon.astro';
+import type { Lang } from '../i18n/landing';
+
+interface Props {
+  lang: Lang;
+  class?: string;
+}
+const { lang, class: cls } = Astro.props;
+
+type Side = 'idle' | 'holding' | 'releasing' | 'connecting' | 'failed';
+interface Step {
+  text: string;
+  a: Side;
+  b: Side;
+  msg?: { label: string; dir: 'ab' | 'ba' };
+  toast?: string;
+  ms: number;
+}
+
+// The reconnect handoff of docs/architecture.md 7.2, one entry per visible state.
+const copy = {
+  zh: {
+    branches: ['顺利切换', '连接失败时'],
+    play: '播放',
+    pause: '暂停',
+    replay: '重播',
+    lane: '组内消息：局域网直连，跨网络时打洞或走中继',
+    phone: '手机',
+    side: { idle: '未连接', holding: '正在播放', releasing: '正在断开', connecting: '正在连接', failed: '连接超时' },
+    common: [
+      'MacBook 正在用耳机播放。',
+      '在手机上点“切到本机”，手机向设备组发出 Claim。',
+      'MacBook 回复 Releasing，暂停播放并断开耳机。',
+      '断开完成，MacBook 回复 Released。',
+    ],
+    ok: ['手机连上耳机，设为默认输出。', '手机回复 Done，两端都弹出结果通知。'],
+    okToast: '已从 MacBook 切到本机',
+    fail: ['手机 8 秒内没能连上耳机。', '手机回复 Failed，MacBook 立即重新连接。', 'MacBook 连回耳机，回复 Restored。耳机不会落空。'],
+    failToast: '没能切到手机，MacBook 已连回',
+  },
+  en: {
+    branches: ['Successful switch', 'If the connection fails'],
+    play: 'Play',
+    pause: 'Pause',
+    replay: 'Replay',
+    lane: 'Group messages: direct on a LAN, hole-punched or relayed across networks',
+    phone: 'Phone',
+    side: { idle: 'Not connected', holding: 'Playing', releasing: 'Disconnecting', connecting: 'Connecting', failed: 'Timed out' },
+    common: [
+      'The MacBook is playing through the headphones.',
+      'You tap “Switch here” on the phone, which sends Claim to the group.',
+      'The MacBook answers Releasing, pauses playback and disconnects the headphones.',
+      'Once disconnected, the MacBook answers Released.',
+    ],
+    ok: ['The phone connects the headphones and makes them its default output.', 'The phone answers Done, and both devices show the result.'],
+    okToast: 'Switched here from MacBook',
+    fail: ['The phone can’t connect the headphones within 8 seconds.', 'The phone answers Failed, and the MacBook reconnects right away.', 'The MacBook has the headphones back and answers Restored. They’re never left stranded.'],
+    failToast: 'Couldn’t switch to the phone; the MacBook reconnected',
+  },
+}[lang];
+
+const head: Step[] = [
+  { text: copy.common[0], a: 'holding', b: 'idle', ms: 2200 },
+  { text: copy.common[1], a: 'holding', b: 'idle', msg: { label: 'Claim', dir: 'ba' }, ms: 1900 },
+  { text: copy.common[2], a: 'releasing', b: 'idle', msg: { label: 'Releasing', dir: 'ab' }, ms: 1900 },
+  { text: copy.common[3], a: 'idle', b: 'idle', msg: { label: 'Released', dir: 'ab' }, ms: 1900 },
+];
+const branches: Step[][] = [
+  [
+    ...head,
+    { text: copy.ok[0], a: 'idle', b: 'connecting', ms: 1900 },
+    { text: copy.ok[1], a: 'idle', b: 'holding', msg: { label: 'Done', dir: 'ba' }, toast: copy.okToast, ms: 3600 },
+  ],
+  [
+    ...head,
+    { text: copy.fail[0], a: 'idle', b: 'failed', ms: 2600 },
+    { text: copy.fail[1], a: 'connecting', b: 'idle', msg: { label: 'Failed', dir: 'ba' }, ms: 1900 },
+    { text: copy.fail[2], a: 'holding', b: 'idle', msg: { label: 'Restored', dir: 'ab' }, toast: copy.failToast, ms: 3600 },
+  ],
+];
+---
+
+<div
+  data-handoff-demo
+  data-branches={JSON.stringify(branches)}
+  data-labels={JSON.stringify({ play: copy.play, pause: copy.pause, side: copy.side })}
+  class:list={['not-content grid gap-8 lg:grid-cols-[1.25fr_1fr] lg:items-start', cls]}
+>
+  <div>
+    <div class="stage relative aspect-[600/380] overflow-hidden rounded-[1.75rem] bg-sunken ring-1 ring-line" data-a="holding" data-b="idle" data-fail="false">
+      <svg viewBox="0 0 600 380" class="absolute inset-0 size-full" aria-hidden="true">
+        <path class="track" d="M140 232 Q170 120 276 92" pathLength="100" />
+        <path class="track" d="M460 232 Q430 120 324 92" pathLength="100" />
+        <path class="link link-a" d="M140 232 Q170 120 276 92" pathLength="100" />
+        <path class="link link-b" d="M460 232 Q430 120 324 92" pathLength="100" />
+        <path class="flow flow-a" d="M140 232 Q170 120 276 92" pathLength="100" />
+        <path class="flow flow-b" d="M460 232 Q430 120 324 92" pathLength="100" />
+        <path class="lane" d="M150 338 H450" />
+      </svg>
+
+      <div class="node absolute top-[24%] left-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
+        <span class="mx-auto grid size-14 place-items-center rounded-2xl bg-raised text-ink shadow-sm ring-1 ring-line">
+          <Icon name="headphones" class="size-7" />
+        </span>
+        <span class="mt-2 block text-xs font-medium">EarFree i5</span>
+      </div>
+
+      <div class="node device device-a absolute top-[64%] left-[19%] -translate-x-1/2 -translate-y-1/2 text-center">
+        <span class="tile-dev mx-auto grid size-16 place-items-center rounded-2xl">
+          <Icon name="laptop" class="size-8" />
+        </span>
+        <span class="mt-2 block text-sm font-semibold">MacBook</span>
+        <span class="status block text-xs text-ink-muted" data-status="a"></span>
+      </div>
+
+      <div class="node device device-b absolute top-[64%] left-[81%] -translate-x-1/2 -translate-y-1/2 text-center">
+        <span class="tile-dev mx-auto grid size-16 place-items-center rounded-2xl">
+          <Icon name="smartphone" class="size-8" />
+        </span>
+        <span class="mt-2 block text-sm font-semibold">{copy.phone}</span>
+        <span class="status block text-xs text-ink-muted" data-status="b"></span>
+      </div>
+
+      <span class="msg absolute top-[89%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-raised px-2.5 py-1 font-mono text-xs font-medium text-brand shadow-md ring-1 ring-line" data-msg></span>
+      <p class="absolute inset-x-0 bottom-2 hidden text-center text-[11px] text-ink-faint sm:block">{copy.lane}</p>
+
+      <div class="toast absolute top-4 right-4 flex max-w-[60%] items-center gap-2 rounded-xl bg-raised/95 px-3 py-2 text-xs font-medium shadow-lg ring-1 ring-line" data-toast role="status">
+        <Icon name="swap" class="size-4 shrink-0 text-brand" />
+        <span data-toast-text></span>
+      </div>
+    </div>
+
+    <div class="mt-4 flex flex-wrap items-center gap-3">
+      <div class="flex rounded-full bg-sunken p-1 text-sm ring-1 ring-line" role="radiogroup">
+        {
+          copy.branches.map((label, i) => (
+            <button type="button" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-branch={i} class="branch rounded-full px-3.5 py-1.5 text-ink-muted transition-colors">
+              {label}
+            </button>
+          ))
+        }
+      </div>
+      <button type="button" data-toggle class="ml-auto rounded-full px-3.5 py-1.5 text-sm text-ink-muted ring-1 ring-line transition-colors hover:text-ink">
+        {copy.pause}
+      </button>
+      <button type="button" data-replay class="rounded-full px-3.5 py-1.5 text-sm text-ink-muted ring-1 ring-line transition-colors hover:text-ink">
+        {copy.replay}
+      </button>
+    </div>
+  </div>
+
+  {
+    branches.map((steps, bi) => (
+      <ol class="steps space-y-1" data-steps={bi} hidden={bi !== 0}>
+        {steps.map((s, si) => (
+          <li>
+            <button type="button" data-step={si} class="step flex w-full gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] leading-relaxed text-ink-muted transition-colors">
+              <span class="num mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums ring-1 ring-line">{si + 1}</span>
+              <span>{s.text}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    ))
+  }
+</div>
+
+<style>
+  .track {
+    fill: none;
+    stroke: var(--or-line);
+    stroke-width: 2;
+  }
+  .link {
+    fill: none;
+    stroke: var(--or-brand);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    transition:
+      stroke-dashoffset 1.2s cubic-bezier(0.6, 0, 0.3, 1),
+      stroke 0.3s,
+      opacity 0.4s;
+  }
+  .flow {
+    fill: none;
+    stroke: var(--or-brand);
+    stroke-width: 5;
+    stroke-linecap: round;
+    stroke-dasharray: 0.5 7.5;
+    opacity: 0;
+    transition: opacity 0.4s;
+    animation: flow 1.4s linear infinite;
+  }
+  @keyframes flow {
+    to {
+      stroke-dashoffset: -8;
+    }
+  }
+  .lane {
+    stroke: var(--or-line);
+    stroke-width: 2;
+    stroke-dasharray: 2 6;
+    stroke-linecap: round;
+  }
+
+  /* A link drawn means a live audio connection; the moving dots mean audio playing. */
+  .stage[data-a='holding'] .link-a,
+  .stage[data-a='releasing'] .link-a,
+  .stage[data-b='holding'] .link-b {
+    stroke-dashoffset: 0;
+  }
+  .stage[data-a='holding'] .flow-a,
+  .stage[data-b='holding'] .flow-b {
+    opacity: 1;
+  }
+  .stage[data-a='releasing'] .link-a {
+    stroke: var(--or-ink-faint);
+    opacity: 0.5;
+  }
+  .stage[data-a='connecting'] .link-a,
+  .stage[data-b='connecting'] .link-b {
+    stroke-dashoffset: 0;
+    transition-duration: 1.6s;
+  }
+  .stage[data-b='failed'] .link-b {
+    stroke: var(--or-warn);
+    stroke-dashoffset: 55;
+    transition-duration: 2s;
+    animation: blink 0.8s 1.6s steps(2) infinite;
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0.2;
+    }
+  }
+
+  .tile-dev {
+    background: var(--or-raised);
+    color: var(--or-ink-muted);
+    box-shadow: inset 0 0 0 1px var(--or-line);
+    transition:
+      background-color 0.4s,
+      color 0.4s,
+      box-shadow 0.4s;
+  }
+  .stage[data-a='holding'] .device-a .tile-dev,
+  .stage[data-b='holding'] .device-b .tile-dev {
+    background: var(--or-brand);
+    color: white;
+    box-shadow: 0 12px 30px -10px color-mix(in oklch, var(--or-brand) 70%, transparent);
+  }
+  .stage[data-a='connecting'] .device-a .tile-dev,
+  .stage[data-b='connecting'] .device-b .tile-dev {
+    color: var(--or-brand);
+    box-shadow: inset 0 0 0 2px var(--or-brand);
+  }
+  .stage[data-b='failed'] .device-b .tile-dev {
+    color: var(--or-warn);
+    box-shadow: inset 0 0 0 2px var(--or-warn);
+  }
+
+  .msg {
+    left: 25%;
+    opacity: 0;
+  }
+  .msg.go-ab {
+    animation: msg-ab 1.3s cubic-bezier(0.5, 0, 0.3, 1) forwards;
+  }
+  .msg.go-ba {
+    animation: msg-ba 1.3s cubic-bezier(0.5, 0, 0.3, 1) forwards;
+  }
+  /* The message stays at the receiver until the next step, so a paused step still shows it. */
+  @keyframes msg-ab {
+    0% {
+      left: 25%;
+      opacity: 0;
+    }
+    15% {
+      opacity: 1;
+    }
+    100% {
+      left: 75%;
+      opacity: 1;
+    }
+  }
+  @keyframes msg-ba {
+    0% {
+      left: 75%;
+      opacity: 0;
+    }
+    15% {
+      opacity: 1;
+    }
+    100% {
+      left: 25%;
+      opacity: 1;
+    }
+  }
+
+  .toast {
+    opacity: 0;
+    translate: 0 -0.5rem;
+    transition:
+      opacity 0.4s,
+      translate 0.4s;
+  }
+  .toast.show {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  .branch[aria-checked='true'] {
+    background: var(--or-raised);
+    color: var(--or-ink);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  }
+  .step:hover {
+    background: color-mix(in oklch, var(--or-sunken) 70%, transparent);
+  }
+  .step[aria-current='step'] {
+    background: var(--or-sunken);
+    color: var(--or-ink);
+  }
+  .step[aria-current='step'] .num {
+    background: var(--or-brand);
+    color: white;
+    box-shadow: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .link,
+    .flow,
+    .toast,
+    .tile-dev {
+      transition: none;
+      animation: none;
+    }
+    .stage[data-b='failed'] .link-b {
+      animation: none;
+    }
+    .msg.go-ab,
+    .msg.go-ba {
+      animation: none;
+      left: 50%;
+      opacity: 1;
+    }
+  }
+</style>
+
+<script>
+  interface Step {
+    a: string;
+    b: string;
+    msg?: { label: string; dir: 'ab' | 'ba' };
+    toast?: string;
+    ms: number;
+  }
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-handoff-demo]')) {
+    const branches = JSON.parse(root.dataset.branches!) as Step[][];
+    const labels = JSON.parse(root.dataset.labels!) as { play: string; pause: string; side: Record<string, string> };
+    const stage = root.querySelector<HTMLElement>('.stage')!;
+    const msg = root.querySelector<HTMLElement>('[data-msg]')!;
+    const toast = root.querySelector<HTMLElement>('[data-toast]')!;
+    const toastText = root.querySelector<HTMLElement>('[data-toast-text]')!;
+    const toggle = root.querySelector<HTMLButtonElement>('[data-toggle]')!;
+    const status = { a: root.querySelector<HTMLElement>('[data-status="a"]')!, b: root.querySelector<HTMLElement>('[data-status="b"]')! };
+
+    let branch = 0;
+    let step = 0;
+    let playing = false;
+    let visible = false;
+    let timer: number | undefined;
+
+    const show = (i: number) => {
+      step = i;
+      const s = branches[branch][i];
+      stage.dataset.a = s.a;
+      stage.dataset.b = s.b;
+      status.a.textContent = labels.side[s.a];
+      status.b.textContent = labels.side[s.b];
+      msg.classList.remove('go-ab', 'go-ba');
+      if (s.msg) {
+        msg.textContent = s.msg.label;
+        void msg.offsetWidth; // restart the animation
+        msg.classList.add(`go-${s.msg.dir}`);
+      }
+      toastText.textContent = s.toast ?? '';
+      toast.classList.toggle('show', Boolean(s.toast));
+      root.querySelectorAll<HTMLElement>('[data-steps]').forEach((list) => {
+        list.hidden = Number(list.dataset.steps) !== branch;
+        list.querySelectorAll<HTMLElement>('[data-step]').forEach((b) => {
+          if (Number(b.dataset.step) === i && !list.hidden) b.setAttribute('aria-current', 'step');
+          else b.removeAttribute('aria-current');
+        });
+      });
+    };
+
+    const schedule = () => {
+      clearTimeout(timer);
+      if (!playing || !visible) return;
+      timer = window.setTimeout(() => {
+        show((step + 1) % branches[branch].length);
+        schedule();
+      }, branches[branch][step].ms);
+    };
+
+    const setPlaying = (on: boolean) => {
+      playing = on;
+      toggle.textContent = on ? labels.pause : labels.play;
+      schedule();
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-branch]').forEach((b) =>
+      b.addEventListener('click', () => {
+        branch = Number(b.dataset.branch);
+        root.querySelectorAll('[data-branch]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+        show(0);
+        setPlaying(!reduced.matches);
+      }),
+    );
+    root.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((b) =>
+      b.addEventListener('click', () => {
+        show(Number(b.dataset.step));
+        setPlaying(false);
+      }),
+    );
+    toggle.addEventListener('click', () => {
+      if (!playing && step === branches[branch].length - 1) show(0);
+      setPlaying(!playing);
+    });
+    root.querySelector('[data-replay]')!.addEventListener('click', () => {
+      show(0);
+      setPlaying(true);
+    });
+
+    new IntersectionObserver(
+      ([entry]) => {
+        visible = entry.isIntersecting;
+        schedule();
+      },
+      { threshold: 0.4 },
+    ).observe(stage);
+
+    show(0);
+    setPlaying(!reduced.matches);
+  }
+</script>
