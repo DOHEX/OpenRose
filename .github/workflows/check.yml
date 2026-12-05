@@ -26,7 +26,7 @@ jobs:
       # rust-toolchain.toml: the pinned compiler, clippy, rustfmt and targets.
       - run: rustup toolchain install
       # .mise.toml: the nsh CLI that matches nsh-core.
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v5
       - uses: Swatinem/rust-cache@v2
         with:
           # app/target: where `nsh check` and `nsh test` build the app's Rust (the
