@@ -612,10 +612,10 @@ fn follow_audio(mac: Mac) {
 async fn resolve_device_for_audio(hub: &'static crate::hub::Hub, mac: Mac) -> DeviceId {
     #[cfg(target_os = "macos")]
     {
-        if let Ok(found) = hub.platform().scan(std::time::Duration::from_secs(4)).await {
-            if let Some(a) = found.into_iter().find(|a| a.device.audio == Some(mac)) {
-                return a.device;
-            }
+        if let Ok(found) = hub.platform().scan(std::time::Duration::from_secs(4)).await
+            && let Some(a) = found.into_iter().find(|a| a.device.audio == Some(mac))
+        {
+            return a.device;
         }
     }
     let _ = hub;
