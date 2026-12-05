@@ -729,10 +729,12 @@ mod tests {
     }
 
     #[test]
-    fn only_i5_live_reads_are_above_static() {
-        // Initial state: everything static except what the 2026-10-18 live read
-        // of EARFREE_I5 covered (analysis/i5_live_validation_2026-10-18.json).
+    fn only_i5_hardware_evidence_is_above_static() {
+        // Everything static except what the 2026-10-18 live read of EARFREE_I5
+        // covered (analysis/i5_live_validation_2026-10-18.json), and the writes
+        // read back on firmware 125 (docs/architecture.md 12.3, 12.6).
         let table = validation();
+        let confirmed: BTreeSet<&str> = ["NoiseMode", "EqPreset", "GameMode"].into();
         let read: BTreeSet<&str> = [
             "Battery",
             "Firmware",
@@ -753,7 +755,9 @@ mod tests {
         for (model, caps) in &table {
             for (cap, level) in caps.as_table().unwrap() {
                 let level = level.as_str().unwrap();
-                let want = if model == "EARFREE_I5" && read.contains(cap.as_str()) {
+                let want = if model == "EARFREE_I5" && confirmed.contains(cap.as_str()) {
+                    "confirmed"
+                } else if model == "EARFREE_I5" && read.contains(cap.as_str()) {
                     "read"
                 } else {
                     "static"

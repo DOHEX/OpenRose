@@ -1310,6 +1310,9 @@ fn render_validation(models: &[Model], existing: Option<&str>) -> Result<String>
         writeln!(o, "\n# {} ({:?})", m.display_name, m.family).unwrap();
         if m.id == "EARFREE_I5" {
             o.push_str("# `read`: live Linux session 2026-10-18 (rose_reverse analysis/i5_live_validation_2026-10-18.json).\n");
+            o.push_str("# `confirmed`: firmware 125, Linux CLI 2026-11-30 (docs/architecture.md 12.3): noise ANC / wind,\n");
+            o.push_str("# EQ ROCK / HIFI and game mode on / off each read back as written, ANC heard taking effect;\n");
+            o.push_str("# again on macOS 2026-12-03 (noise transparency / ANC read back, 12.6).\n");
         }
         writeln!(o, "[{}]", m.id).unwrap();
         for c in caps {

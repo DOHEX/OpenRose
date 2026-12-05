@@ -666,7 +666,8 @@ mod tests {
         assert_eq!(view.eq_presets.len(), 4);
         assert_eq!(view.touch_slots.len(), 8);
         let level = |cap| view.validation.iter().find(|v| v.capability == cap).map(|v| v.level);
-        assert_eq!(level(Cap::NoiseMode), Some(ValidationLevel::Read));
+        assert_eq!(level(Cap::NoiseMode), Some(ValidationLevel::Confirmed));
+        assert_eq!(level(Cap::AncLevel), Some(ValidationLevel::Read));
         assert_eq!(level(Cap::FindDevice), Some(ValidationLevel::Static));
         assert_eq!(view.validation.len(), view.capabilities.len());
     }

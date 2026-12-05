@@ -62,11 +62,12 @@ mod tests {
     }
 
     #[test]
-    fn i5_has_read_levels_except_find_device() {
+    fn i5_levels_follow_its_hardware_evidence() {
         let i5 = levels("EARFREE_I5");
         let level = |cap| i5.iter().find(|(c, _)| *c == cap).map(|(_, l)| *l);
         assert_eq!(level(Cap::Battery), Some(ValidationLevel::Read));
-        assert_eq!(level(Cap::NoiseMode), Some(ValidationLevel::Read));
+        assert_eq!(level(Cap::NoiseMode), Some(ValidationLevel::Confirmed));
+        assert_eq!(level(Cap::AncLevel), Some(ValidationLevel::Read));
         assert_eq!(level(Cap::FindDevice), Some(ValidationLevel::Static));
         assert_eq!(level(Cap::CustomEq), None);
     }

@@ -8,6 +8,10 @@ OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端
 
 支持 Android、iOS、Windows、macOS 和 Linux。型号表覆盖 RoseLink 3.8.0 和 3.8.6 的 49 个耳机配置，但目前只有 EarFeel / EarFree i5 做过实机验证。每个型号、每项能力的验证程度记录在 [`fixtures/validation.toml`](fixtures/validation.toml)，只做过静态分析的写操作在界面上标为"实验性"。
 
+## 下载
+
+安装包在 [Releases](https://github.com/DOHEX/OpenRose/releases)，每个版本的变化见 [`CHANGELOG.md`](CHANGELOG.md)。Windows 包尚未经过实机验证。
+
 ## 仓库结构
 
 | 目录 | 内容 |
