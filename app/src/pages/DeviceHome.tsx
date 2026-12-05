@@ -7,7 +7,7 @@ import { ConnectionControl } from "../components/ConnectionControl";
 import { EqControl } from "../components/EqControl";
 import { NoiseControl } from "../components/NoiseControl";
 import { PhaseBadge } from "../components/PhaseBadge";
-import { leaveDevice, openDiagnostics, pushDevice } from "../nav";
+import { leaveDevice, pushDevice } from "../nav";
 import { connect, disconnect, model, progress, refresh, reported, state } from "../rose/store";
 import { AppIcon, Page } from "../ui";
 import { DeviceMoreCard } from "./MoreSettings";
@@ -57,10 +57,6 @@ export function DeviceHeaderActions() {
 /** The device home: battery, noise control, EQ, connection & audio, more settings links, from what the model offers. */
 export function DeviceHome() {
   const firmware = reported("firmware");
-  const untested = () => {
-    const m = model();
-    return !!m && m.validation.length > 0 && m.validation.every((v) => v.level === "static");
-  };
   return (
     <Page testID="home">
       <If when={progress() === "lost" || progress() === "failed"}>
@@ -78,18 +74,6 @@ export function DeviceHome() {
               onPress={() => state().address && void connect(state().address!)}
             >
               {t("home.reconnect")}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      </If>
-      <If when={untested()}>
-        <Alert testID="untested">
-          <AppIcon name="info" size="sm" tone="muted" />
-          <AlertTitle>{t("home.untestedTitle")}</AlertTitle>
-          <AlertDescription>
-            <Text class="text-xs text-muted-foreground">{t("home.untestedBody")}</Text>
-            <Button size="sm" variant="outline" onPress={() => openDiagnostics()}>
-              {t("home.openDiagnostics")}
             </Button>
           </AlertDescription>
         </Alert>

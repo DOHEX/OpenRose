@@ -2,7 +2,6 @@
 //!
 //! ```text
 //! cargo xtask gen-registry   [--source <rose_reverse>]
-//! cargo xtask gen-validation [--source <rose_reverse>]
 //! cargo xtask android        [<nsh package flags>]
 //! cargo xtask check
 //! cargo xtask completions    <shell> [--bin-name <name>]
@@ -33,10 +32,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Rewrite crates/rose-registry/src/generated.rs from the research repository.
+    /// Rewrite crates/rose-registry/src/generated.rs and fixtures/models.toml from the
+    /// research repository.
     GenRegistry(SourceArgs),
-    /// Create or extend fixtures/validation.toml without lowering verification levels.
-    GenValidation(SourceArgs),
     /// Build rose-host with Gradle, then package the Android APK with `nsh package`.
     Android {
         /// Extra flags forwarded verbatim to `nsh package --target android`.
@@ -81,9 +79,6 @@ fn run() -> Result<()> {
         Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask sits in the repository");
     match cli.cmd {
         Cmd::GenRegistry(args) => codegen::gen_registry(root, &resolve_source(root, args.source)),
-        Cmd::GenValidation(args) => {
-            codegen::gen_validation(root, &resolve_source(root, args.source))
-        }
         Cmd::Android { nsh_args } => tasks::android(root, nsh_args),
         Cmd::Check => tasks::check(root),
         Cmd::Completions { shell, bin_name } => {

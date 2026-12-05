@@ -691,84 +691,28 @@ mod tests {
         assert_eq!(mag.prefixes, ["0b0e0a0d"]);
     }
 
-    // --- fixtures/validation.toml ------------------------------------------------
-
-    const VALIDATION: &str = include_str!("../../../fixtures/validation.toml");
-    const LEVELS: [&str; 4] = ["static", "read", "written", "confirmed"];
-
-    fn validation() -> toml::Table {
-        VALIDATION.parse().expect("fixtures/validation.toml parses")
-    }
+    // --- fixtures/models.toml ----------------------------------------------------
 
     #[test]
-    fn validation_covers_every_model_and_capability_exactly() {
-        let table = validation();
+    fn model_catalog_matches_the_registry() {
+        // `cargo xtask gen-registry` writes it with generated.rs; the website reads it.
+        let table: toml::Table = include_str!("../../../fixtures/models.toml")
+            .parse()
+            .expect("fixtures/models.toml parses");
         let known: BTreeSet<_> = MODELS.iter().map(|m| m.id).collect();
-        for section in table.keys() {
-            assert!(
-                known.contains(section.as_str()),
-                "validation.toml has unknown model [{section}]"
-            );
-        }
+        let listed: BTreeSet<_> = table.keys().map(String::as_str).collect();
+        assert_eq!(listed, known, "fixtures/models.toml sections differ from the registry");
         for m in MODELS {
-            let caps = table
-                .get(m.id)
-                .and_then(|v| v.as_table())
-                .unwrap_or_else(|| panic!("validation.toml lacks [{}]", m.id));
             // Branches of one id share a section: the union of their capabilities.
             let expected: BTreeSet<String> =
                 by_id(m.id).iter().flat_map(|b| b.capabilities.iter().map(cap_name)).collect();
-            let actual: BTreeSet<String> = caps.keys().cloned().collect();
-            assert_eq!(actual, expected, "[{}] capability keys differ from the registry", m.id);
-            for (cap, level) in caps {
-                let level =
-                    level.as_str().unwrap_or_else(|| panic!("{}.{cap} is not a string", m.id));
-                assert!(LEVELS.contains(&level), "{}.{cap} = {level}", m.id);
-            }
-        }
-    }
-
-    #[test]
-    fn only_i5_hardware_evidence_is_above_static() {
-        // Everything static except what the 2026-10-18 live read of EARFREE_I5
-        // covered (analysis/i5_live_validation_2026-10-18.json), and the writes
-        // read back on firmware 125 (docs/architecture.md 12.3, 12.6).
-        let table = validation();
-        let confirmed: BTreeSet<&str> = ["NoiseMode", "EqPreset", "GameMode"].into();
-        let read: BTreeSet<&str> = [
-            "Battery",
-            "Firmware",
-            "NoiseMode",
-            "AncLevel",
-            "TransparencyLevel",
-            "AncCycle",
-            "EqPreset",
-            "GameMode",
-            "Multipoint",
-            "AudioMode",
-            "TouchEnabled",
-            "TouchActions",
-            "EarDetection",
-            "PromptVolume",
-        ]
-        .into();
-        for (model, caps) in &table {
-            for (cap, level) in caps.as_table().unwrap() {
-                let level = level.as_str().unwrap();
-                let want = if model == "EARFREE_I5" && confirmed.contains(cap.as_str()) {
-                    "confirmed"
-                } else if model == "EARFREE_I5" && read.contains(cap.as_str()) {
-                    "read"
-                } else {
-                    "static"
-                };
-                assert_eq!(level, want, "{model}.{cap}");
-            }
-        }
-        let i5 = table["EARFREE_I5"].as_table().unwrap();
-        assert_eq!(i5["FindDevice"].as_str(), Some("static"), "no find query was sent live");
-        for cap in &read {
-            assert!(i5.contains_key(*cap), "i5 lacks {cap}");
+            let actual: BTreeSet<String> = table[m.id]["capabilities"]
+                .as_array()
+                .unwrap_or_else(|| panic!("[{}] lacks capabilities", m.id))
+                .iter()
+                .map(|c| c.as_str().expect("capability name").to_owned())
+                .collect();
+            assert_eq!(actual, expected, "[{}] capabilities differ from the registry", m.id);
         }
     }
 }

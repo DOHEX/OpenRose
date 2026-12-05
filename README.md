@@ -21,7 +21,7 @@ OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端
 
 官网和文档：<https://dohex.github.io/OpenRose/>
 
-支持 Android、iOS、Windows、macOS 和 Linux。型号表覆盖 RoseLink 3.8.0 和 3.8.6 的 49 个耳机配置，但目前只有 EarFeel / EarFree i5 做过实机验证。每个型号、每项能力的验证程度记录在 [`fixtures/validation.toml`](fixtures/validation.toml)，只做过静态分析的写操作在界面上标为"实验性"。
+支持 Android、iOS、Windows、macOS 和 Linux。型号表覆盖 RoseLink 3.8.0 和 3.8.6 的 49 个耳机配置，每个型号的设置默认全部可用。目前只有 EarFeel / EarFree i5 做过系统的实机测试，其他型号的协议来自逆向；某项设置没生效时，App 会提示一键报告到 [Issues](https://github.com/DOHEX/OpenRose/issues/new?template=device-problem.yml)，并附上原始报文。
 
 ## 下载
 
@@ -35,7 +35,7 @@ OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端
 | `cli/` | 命令行客户端 `openrose` |
 | `app/` | NSH 应用（TSX 界面，`app/ext/openrose` 是它的 Rust 模块） |
 | `android/` | Android Java 组件库和 LSPosed 模块，打包进 APK |
-| `fixtures/` | 型号能力的验证等级 |
+| `fixtures/` | 网站用的型号目录（由型号表生成） |
 | `xtask/` | 代码生成、检查和 Android 打包 |
 | `docs/` | 设计方案和实机验证记录 |
 | `site/` | 官网和用户文档（Astro + Starlight，见 [`site/`](site/)） |

@@ -90,7 +90,7 @@ mirror! {
 }
 
 mirror! {
-    /// A control the model offers: the unit of capability checks, validation levels and pending writes.
+    /// A control the model offers: the unit of capability checks and pending writes.
     Cap <=> Capability {
         Battery, Firmware, NoiseMode, AncLevel, TransparencyLevel, AncCycle, EqPreset, CustomEq,
         BassBoost, GameMode, Multipoint, AudioMode, TouchEnabled, TouchActions, EarDetection,
@@ -129,31 +129,6 @@ impl Cap {
         Cap::IndependentMic,
         Cap::TimeSync,
     ];
-}
-
-/// How far a model's capability has been verified on hardware (`fixtures/validation.toml`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, PropEnum)]
-pub enum ValidationLevel {
-    /// Derived from the decompiled configuration only; writes are experimental.
-    Static,
-    /// The device's reply was received and decoded on hardware.
-    Read,
-    /// A write was acknowledged at the protocol level.
-    Written,
-    /// A write was followed by a read-back showing the device applied it.
-    Confirmed,
-}
-
-impl ValidationLevel {
-    pub(crate) fn parse(text: &str) -> Option<Self> {
-        match text {
-            "static" => Some(Self::Static),
-            "read" => Some(Self::Read),
-            "written" => Some(Self::Written),
-            "confirmed" => Some(Self::Confirmed),
-            _ => None,
-        }
-    }
 }
 
 /// Where the connection to the device stands, as the platform layer sees it.
@@ -295,13 +270,5 @@ mod tests {
         }
         assert_eq!(Capability::from(Cap::from(Capability::TimeSync)), Capability::TimeSync);
         assert_eq!(Gesture::from(GestureName::Long), Gesture::Long);
-    }
-
-    #[test]
-    fn validation_levels_parse_and_order() {
-        assert_eq!(ValidationLevel::parse("static"), Some(ValidationLevel::Static));
-        assert_eq!(ValidationLevel::parse("confirmed"), Some(ValidationLevel::Confirmed));
-        assert_eq!(ValidationLevel::parse("nope"), None);
-        assert!(ValidationLevel::Static < ValidationLevel::Read);
     }
 }

@@ -1,5 +1,5 @@
-//! Registry (`crates/rose-registry/src/generated.rs`) and validation table
-//! (`fixtures/validation.toml`) generators driven by the `rose_reverse` JSONs.
+//! Registry (`crates/rose-registry/src/generated.rs`) and model catalog
+//! (`fixtures/models.toml`) generators driven by the `rose_reverse` JSONs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -59,31 +59,6 @@ const V2_DEFAULT_GET_INFO: [u8; 29] = [
     0x33, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3f, 0x45, 0x46, 0x49,
 ];
 
-/// EARFREE_I5 capabilities whose state was read from a live device on
-/// 2026-10-18 (rose_reverse `analysis/i5_live_validation_2026-10-18.json`,
-/// `analysis/i5_live_read_2026-10-18.jsonl`). Evidence per capability, by
-/// reply tag: `0101` battery, `0d01` firmware, `0602` noise mode, `0607` /
-/// `0604` ANC / transparency level, `0605` ANC cycle, `0201` EQ, `0603` game
-/// mode, `0801` audio mode + multipoint flag, `0401` touch actions, `0a01`
-/// touch enable, `0c01` ear detection, `0e03` prompt volume. Find device has no
-/// read query, so it stays `static`.
-const I5_READ: [Capability; 14] = [
-    Capability::Battery,
-    Capability::Firmware,
-    Capability::NoiseMode,
-    Capability::AncLevel,
-    Capability::TransparencyLevel,
-    Capability::AncCycle,
-    Capability::EqPreset,
-    Capability::GameMode,
-    Capability::Multipoint,
-    Capability::AudioMode,
-    Capability::TouchEnabled,
-    Capability::TouchActions,
-    Capability::EarDetection,
-    Capability::PromptVolume,
-];
-
 /// Configurations whose RoseLink multipoint widget passes
 /// `useAudioModeNotMulDeviceMode: true` (the constructor default is false):
 /// multipoint is a value of the audio-mode byte, not a setting of its own.
@@ -112,22 +87,9 @@ pub fn gen_registry(root: &Path, source: &Path) -> Result<()> {
     let path = root.join("crates/rose-registry/src/generated.rs");
     std::fs::write(&path, render_registry(&models, &src.hashes))?;
     println!("wrote {} models to {}", models.len(), path.display());
-    Ok(())
-}
-
-pub fn gen_validation(root: &Path, source: &Path) -> Result<()> {
-    let src = Source::load(source)?;
-    let models = build_models(&src)?;
-    let path = root.join("fixtures/validation.toml");
-    let existing = match std::fs::read_to_string(&path) {
-        Ok(text) => Some(text),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e.into()),
-    };
-    let text = render_validation(&models, existing.as_deref())?;
-    std::fs::create_dir_all(path.parent().expect("fixtures dir"))?;
-    std::fs::write(&path, text)?;
-    println!("wrote {}", path.display());
+    let catalog = root.join("fixtures/models.toml");
+    std::fs::write(&catalog, render_models(&models))?;
+    println!("wrote {}", catalog.display());
     Ok(())
 }
 
@@ -1220,55 +1182,11 @@ fn render_model(o: &mut String, m: &Model) {
 }
 
 // ---------------------------------------------------------------------------
-// fixtures/validation.toml
+// fixtures/models.toml
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Level {
-    Static,
-    Read,
-    Written,
-    Confirmed,
-}
-
-impl Level {
-    fn parse(s: &str) -> Option<Level> {
-        Some(match s {
-            "static" => Level::Static,
-            "read" => Level::Read,
-            "written" => Level::Written,
-            "confirmed" => Level::Confirmed,
-            _ => return None,
-        })
-    }
-    fn as_str(self) -> &'static str {
-        match self {
-            Level::Static => "static",
-            Level::Read => "read",
-            Level::Written => "written",
-            Level::Confirmed => "confirmed",
-        }
-    }
-}
-
-/// Builds the file: every model × capability from the registry, at least the
-/// default level (`read` for the i5 live reads, else `static`), never lower than
-/// an existing entry. An existing entry above `static` for a capability that no
-/// longer exists is an error rather than a silent drop.
-fn render_validation(models: &[Model], existing: Option<&str>) -> Result<String> {
-    let mut old: BTreeMap<String, BTreeMap<String, Level>> = BTreeMap::new();
-    if let Some(text) = existing {
-        let table: toml::Table = toml::from_str(text)?;
-        for (model, caps) in table {
-            let caps = caps.as_table().ok_or_else(|| format!("[{model}] is not a table"))?;
-            for (cap, level) in caps {
-                let level = level.as_str().and_then(Level::parse).ok_or_else(|| {
-                    format!("{model}.{cap}: level must be static|read|written|confirmed")
-                })?;
-                old.entry(model.clone()).or_default().insert(cap.clone(), level);
-            }
-        }
-    }
-    // One section per id; branches of one id share it (union of capabilities).
+/// The website's model catalog: one section per id, in registry order, listing
+/// its capabilities; branches of one id share a section (union of capabilities).
+fn render_models(models: &[Model]) -> String {
     let mut sections: Vec<(&Model, Vec<Capability>)> = Vec::new();
     for m in models {
         match sections.iter_mut().find(|(first, _)| first.id == m.id) {
@@ -1282,50 +1200,20 @@ fn render_validation(models: &[Model], existing: Option<&str>) -> Result<String>
             None => sections.push((m, m.capabilities.clone())),
         }
     }
-    for (_, caps) in &mut sections {
+    let mut o = String::new();
+    o.push_str("# @generated by `cargo xtask gen-registry`; do not edit.\n");
+    o.push_str("#\n");
+    o.push_str("# The capabilities each registry model offers (`rose_proto::Capability` variant\n");
+    o.push_str("# names), for the website's model table. Branches of one model (OPENFREE,\n");
+    o.push_str("# OPENFUN) share a section: the union of their capabilities.\n");
+    for (m, caps) in &mut sections {
         caps.sort_by_key(|c| {
             CAPABILITY_ORDER.iter().position(|o| o == c).expect("capability in order table")
         });
-    }
-    for (model, caps) in &old {
-        let spec = sections.iter().find(|(m, _)| &m.id == model);
-        for (cap, level) in caps {
-            let alive = spec.is_some_and(|(_, cs)| cs.iter().any(|c| format!("{c:?}") == *cap));
-            if !alive && *level > Level::Static {
-                bail!(
-                    "validation.toml: {model}.{cap} = {} but the registry no longer has it; resolve by hand",
-                    level.as_str()
-                );
-            }
-        }
-    }
-
-    let mut o = String::new();
-    o.push_str("# Verification level per model x capability. See fixtures/README.md.\n");
-    o.push_str("# Keys are `rose_proto::Capability` variant names. `cargo run -p xtask --\n");
-    o.push_str("# gen-validation` adds new entries and never lowers an existing level; raise\n");
-    o.push_str("# levels by hand (with evidence) after a hardware test. Branches of one model\n");
-    o.push_str("# (OPENFREE, OPENFUN) share a section: the union of their capabilities.\n");
-    for (m, caps) in &sections {
+        let names: Vec<String> = caps.iter().map(|c| format!("\"{c:?}\"")).collect();
         writeln!(o, "\n# {} ({:?})", m.display_name, m.family).unwrap();
-        if m.id == "EARFREE_I5" {
-            o.push_str("# `read`: live Linux session 2026-10-18 (rose_reverse analysis/i5_live_validation_2026-10-18.json).\n");
-            o.push_str("# `confirmed`: firmware 125, Linux CLI 2026-11-30 (docs/architecture.md 12.3): noise ANC / wind,\n");
-            o.push_str("# EQ ROCK / HIFI and game mode on / off each read back as written, ANC heard taking effect;\n");
-            o.push_str("# again on macOS 2026-12-03 (noise transparency / ANC read back, 12.6).\n");
-        }
         writeln!(o, "[{}]", m.id).unwrap();
-        for c in caps {
-            let name = format!("{c:?}");
-            let mut level = Level::Static;
-            if m.id == "EARFREE_I5" && I5_READ.contains(c) {
-                level = Level::Read;
-            }
-            if let Some(prev) = old.get(&m.id).and_then(|caps| caps.get(&name)) {
-                level = level.max(*prev);
-            }
-            writeln!(o, "{name} = \"{}\"", level.as_str()).unwrap();
-        }
+        writeln!(o, "capabilities = [{}]", names.join(", ")).unwrap();
     }
-    Ok(o)
+    o
 }

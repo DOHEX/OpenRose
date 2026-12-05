@@ -13,9 +13,8 @@ use rose_session::{Battery, DeviceState, Firmware, LogEntry, TouchSlotKey, Value
 use crate::names::{
     BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, GestureName, HandoffFailure,
     HandoffKind, LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia, SideName,
-    SpatialContentName, SpatialModeName, TransportName, ValidationLevel,
+    SpatialContentName, SpatialModeName, TransportName,
 };
-use crate::validation;
 
 /// The key of a model in TSX: its registry id, plus `#branch` for the per-prefix branches.
 pub fn model_key(spec: &ModelSpec) -> String {
@@ -73,15 +72,6 @@ pub struct ThresholdView {
     pub min_firmware: u32,
 }
 
-/// The verification level of one capability of a model.
-#[derive(Debug, Clone, PartialEq, JsObject)]
-pub struct ValidationView {
-    /// The capability.
-    pub capability: Cap,
-    /// How far it has been verified on hardware.
-    pub level: ValidationLevel,
-}
-
 /// Everything the UI needs to know about a model, from the registry: what it offers and with which options.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct ModelView {
@@ -128,8 +118,6 @@ pub struct ModelView {
     pub touch_actions: Vec<OptionView>,
     /// The firmware gates.
     pub thresholds: Vec<ThresholdView>,
-    /// Verification level per capability.
-    pub validation: Vec<ValidationView>,
 }
 
 fn options(list: &[OptionValue]) -> Vec<OptionView> {
@@ -176,11 +164,6 @@ impl ModelView {
                     value: t.value.map(u32::from),
                     min_firmware: t.min_firmware,
                 })
-                .collect(),
-            validation: validation::levels(spec.id)
-                .into_iter()
-                .filter(|(cap, _)| spec.capabilities.iter().any(|c| Cap::from(*c) == *cap))
-                .map(|(capability, level)| ValidationView { capability, level })
                 .collect(),
         }
     }
@@ -665,11 +648,6 @@ mod tests {
         assert_eq!(view.anc_levels, [1, 3, 5]);
         assert_eq!(view.eq_presets.len(), 4);
         assert_eq!(view.touch_slots.len(), 8);
-        let level = |cap| view.validation.iter().find(|v| v.capability == cap).map(|v| v.level);
-        assert_eq!(level(Cap::NoiseMode), Some(ValidationLevel::Confirmed));
-        assert_eq!(level(Cap::AncLevel), Some(ValidationLevel::Read));
-        assert_eq!(level(Cap::FindDevice), Some(ValidationLevel::Static));
-        assert_eq!(view.validation.len(), view.capabilities.len());
     }
 
     #[test]

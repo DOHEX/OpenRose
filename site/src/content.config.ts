@@ -12,12 +12,7 @@ export const collections = {
     schema: i18nSchema({
       extend: z.object({
         'models.filter': z.string(),
-        'models.testedOnly': z.string(),
         'models.empty': z.string(),
-        'models.level.static': z.string(),
-        'models.level.read': z.string(),
-        'models.level.written': z.string(),
-        'models.level.confirmed': z.string(),
       }),
     }),
   }),

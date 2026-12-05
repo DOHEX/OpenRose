@@ -18,8 +18,8 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
 - **Primary task:** see the state of the headphones and change a setting with confidence about what happened.
 - **Navigation and object:** three top-level tabs (`设备`, `诊断`, `设置`), each backed by its own flat `NavStack` (desktop shows a left sidebar at `horizontalSizeClass() === "regular"`, compact widths show a bottom bar, hidden when a tab pushes a subpage):
   - **设备:** root switches between the scan list (when disconnected) and the connected device home (a `ModelView` from the registry: battery, noise control, EQ, connection & audio, and a `更多设置` card). From device home, the header offers `切换设备` (pushes the scan list) and `⋯` (`重新读取` / `断开连接`), and `更多设置` rows push capability-gated subpages (`触控与手势`, `声音与提示音`, `佩戴与麦克风`, `查找设备`).
-  - **诊断:** verification levels and raw TX/RX log while a device session is active, or an empty state leading back to `设备`.
-  - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底 and, from API 31 where Android draws `backdropFilter`, a 底栏模糊 switch (on by default); all in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
+  - **诊断:** while a device session is active, 概览 (the link, and 报告问题, which opens the GitHub issue form filled from the session) and the raw TX/RX log; otherwise an empty state leading back to `设备`.
+  - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底 and, from API 31 where Android draws `backdropFilter`, a 底栏模糊 switch (on by default); all in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), feedback (`FeedbackControl`: whether a setting that did not take offers a report, on by default, in `src/report.ts`, kept in `Storage`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
   - On Android also the 快捷面板, a `Sheet` the connection notification opens (`host.params.panel`: its own activity, the same session, no navigation chrome).
 - **Everything is driven by the model**, never by a model id: a control exists when `ModelView.capabilities` has it,
   its options are `ModelView`'s lists. The audio-mode / multipoint coupling notice follows
@@ -54,7 +54,12 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
   flight per capability. A control shows the value the device *reported*, never the value just written.
 - **Honesty about writes.** A write is pending, then one of: confirmed (the device reported the value), mismatch (it
   reported another), unconfirmed (no report), or refused (invalid, firmware, transport, closed). Nothing says "done"
-  for a write alone. Capabilities whose validation level is `static` carry the 实验性 badge.
+  for a write alone. Every capability the model offers is live: there are no verification levels or experimental badges.
+- **Reporting what did not take.** A mismatch, or an unconfirmed write to a capability with a read-back (not find device,
+  not time sync), shows under its outcome, once per model and capability, a line asking to report it with 报告 and
+  不再提示. 报告 opens the GitHub `device-problem` form with the model, firmware, platform, app version and the newest
+  raw log lines in its fields (the clipboard takes the link where no browser opens it); closing the outcome declines
+  the offer for that capability; 不再提示 turns the 反馈 switch off (`src/report.ts`).
 
 ## Foundations
 
@@ -137,6 +142,14 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 | Island time row appears / leaves with the switch | `LayoutAnimation.easeInEaseOut()` for that update: the rows below glide, the row fades, `base` | Instant |
 | Island time selection moves | `Tabs` sliding selection, `base` | Instant |
 | Card appears when the platform reports the system | None: the snapshot arrives with the first frame of the page | Same |
+
+### Write outcome: report offer
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Offer appears under a mismatch / unconfirmed outcome | Rises 4pt and fades in with the outcome (`motion.enter.rise`) | Instant |
+| 报告 pressed → 已打开 / 已复制 | Text swap in place, the buttons leave with it, no motion | Same |
+| 不再提示 pressed, or the outcome closed | The offer leaves with no transition | Same |
 
 ### Handoff: 流转 card on the scan list
 

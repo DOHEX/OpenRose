@@ -1,0 +1,47 @@
+name: 设置没生效 / A setting doesn't work
+description: 某项设置在你的耳机上没生效、显示不对，或连不上。The app fills most of this in from Diagnostics or the prompt under a setting.
+labels: ["device"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        App 的"诊断 → 报告问题"，或设置下方的"报告"按钮会自动填好下面的内容。只需补充"发生了什么"。
+        The app's Diagnostics → Report a problem, or Report under a setting, fills the fields below. Add what happened.
+  - type: input
+    id: model
+    attributes:
+      label: 型号 / Model
+      description: 名称和型号键，例如 EARFREE-i5 (EARFREE_I5)。Name and model key.
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: 固件 / Firmware
+  - type: input
+    id: platform
+    attributes:
+      label: 系统 / Platform
+      description: 例如 android 15、macos 15.8、linux。
+  - type: input
+    id: version
+    attributes:
+      label: OpenRose 版本 / Version
+  - type: input
+    id: setting
+    attributes:
+      label: 设置与结果 / Setting and outcome
+      description: 例如 noiseMode: mismatch（设备报告了不同的值）或 unconfirmed（设备没有回报）。
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么 / What happened
+      description: 你做了什么，耳机实际怎样（听感、提示音、App 显示）。What you did and what the headphones actually did.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: 原始报文 / Raw log
+      description: 诊断页"原始报文"复制的内容，或命令行加 --log 的输出。From Diagnostics → Raw log → Copy, or the CLI with --log.
+      render: text

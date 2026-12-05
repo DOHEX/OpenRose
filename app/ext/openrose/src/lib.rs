@@ -1,8 +1,8 @@
 //! OpenRose's NSH module.
 //!
 //! The headphone session lives here, in Rust: scan, connect, the live device
-//! state, typed commands with their write outcomes, the raw protocol log and
-//! the verification level of every capability. TSX imports [`Rose`] from
+//! state, typed commands with their write outcomes and the raw protocol log.
+//! TSX imports [`Rose`] from
 //! `openrose` and listens to three feeds that Rust pushes (`Rose.onState`,
 //! `Rose.onScan`, `Rose.onLog`: no polling), reading the current value with
 //! `snapshot`, `scanResults` and `log`. Changes are asked for through `scan`, `connect`, `disconnect`, `send`,
@@ -19,7 +19,6 @@ mod command;
 mod handoff;
 mod hub;
 mod names;
-mod validation;
 mod view;
 
 use std::time::Duration;
@@ -31,12 +30,12 @@ pub use hub::WriteReport;
 pub use names::{
     BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, FindTargetName, GestureName,
     HandoffFailure, HandoffKind, LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia,
-    SideName, SpatialContentName, SpatialModeName, TransportName, ValidationLevel, WriteResult,
+    SideName, SpatialContentName, SpatialModeName, TransportName, WriteResult,
 };
 pub use view::{
     BatteryView, CellView, FirmwareView, HandoffEventView, HandoffInvite, HandoffView,
     HeadphoneView, LogLine, LogView, ModelView, OptionView, PeerView, ScanDevice, ScanView,
-    SlotAction, SlotView, Snapshot, ThresholdView, ValidationView, ValuesView,
+    SlotAction, SlotView, Snapshot, ThresholdView, ValuesView,
 };
 
 /// What TSX imports from `openrose`.
@@ -59,7 +58,7 @@ impl Rose {
         8
     }
 
-    /// What the registry says about a model: capabilities, options and verification levels.
+    /// What the registry says about a model: capabilities and options.
     /// Absent for an unknown key. Keys come from `Snapshot.modelKey` and `ScanDevice.modelKey`.
     pub fn model(key: String) -> Option<ModelView> {
         view::model_by_key(&key).map(ModelView::of)

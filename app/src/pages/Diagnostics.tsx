@@ -1,6 +1,6 @@
 import { Clipboard, computed, List, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import type { LogKind, LogLine, ValidationLevel } from "openrose";
+import type { LogKind, LogLine } from "openrose";
 import {
   Badge,
   Button,
@@ -19,23 +19,15 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-  type BadgeVariant,
 } from "shadcn-nsh";
 import type { Tone } from "shadcn-nsh/theme";
 import { colors } from "shadcn-nsh/theme";
-import { named } from "../i18n";
 import { selectTab, showingDevice } from "../nav";
+import { report } from "../report";
 import { followLog, logState, model, reported, state } from "../rose/store";
 import { AppIcon, bottomBarInset, Page } from "../ui";
 
-const levelStyle: Record<ValidationLevel, { variant: BadgeVariant; tone: Tone }> = {
-  static: { variant: "outline", tone: "neutral" },
-  read: { variant: "default", tone: "neutral" },
-  written: { variant: "default", tone: "accent" },
-  confirmed: { variant: "default", tone: "success" },
-};
-
-type View_ = "validation" | "log";
+type View_ = "overview" | "log";
 type Filter = "all" | LogKind;
 
 function KeyValueRow(props: { label: string; value: string; selectable?: boolean; tabular?: boolean }) {
@@ -51,8 +43,9 @@ function KeyValueRow(props: { label: string; value: string; selectable?: boolean
   );
 }
 
-function Validation() {
+function Overview() {
   const firmware = reported("firmware");
+  const sent = signal<"opened" | "copied" | null>(null);
   const phaseLabel = () => {
     const phase = state().phase;
     return phase ? t(`diag.phases.${phase}`) : "—";
@@ -62,7 +55,7 @@ function Validation() {
     return transport ? t(`diag.transports.${transport}`) : "—";
   };
   return (
-    <Page testID="validation">
+    <Page testID="overview">
       <Card>
         <CardHeader>
           <CardTitle>{t("diag.link")}</CardTitle>
@@ -79,29 +72,17 @@ function Validation() {
           <KeyValueRow label={t("diag.model")} value={model()?.internalName ?? "—"} />
         </CardContent>
       </Card>
-      <Card testID="levels-list">
+      <Card testID="report">
         <CardHeader>
-          <CardTitle>{t("diag.levels")}</CardTitle>
+          <CardTitle>{t("diag.report")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <Each of={model()?.validation ?? []} key={(v) => v.capability}>
-            {(v, index) => (
-              <>
-                <If when={index() > 0}>
-                  <Separator />
-                </If>
-                <View class="flex-row items-center justify-between gap-3" testID={`level-${v().capability}`}>
-                  <Text class="min-w-0 flex-1 text-sm text-foreground">{named("cap", v().capability)}</Text>
-                  <Badge variant={levelStyle[v().level].variant} tone={levelStyle[v().level].tone}>
-                    {t(`level.${v().level}`)}
-                  </Badge>
-                </View>
-              </>
-            )}
-          </Each>
+          <Text class="text-sm text-muted-foreground">{t(sent() === "opened" ? "report.opened" : sent() === "copied" ? "report.copied" : "diag.reportHint")}</Text>
         </CardContent>
         <CardFooter>
-          <Text class="text-xs text-muted-foreground">{t("diag.levelsFooter")}</Text>
+          <Button variant="outline" testID="diag-report" onPress={() => void report().then(sent.set)}>
+            {t("diag.reportSend")}
+          </Button>
         </CardFooter>
       </Card>
     </Page>
@@ -227,9 +208,9 @@ function DiagnosticsEmpty() {
   );
 }
 
-/** Diagnostics: verification level per capability, and the raw TX/RX log with the undecoded records. */
+/** Diagnostics: the link, a problem report with this session's log, and the raw TX/RX log with the undecoded records. */
 export function Diagnostics() {
-  const view = signal<View_>("validation");
+  const view = signal<View_>("overview");
   return (
     <If when={showingDevice()} else={<DiagnosticsEmpty />}>
       <View class="flex-1" testID="diagnostics">
@@ -237,8 +218,8 @@ export function Diagnostics() {
           <View class="w-full max-w-xl">
             <Tabs value={view()} onChange={({ value }) => view.set(value as View_)}>
               <TabsList fill testID="diag-view" accessibilityLabel={t("diag.view")}>
-                <TabsTrigger value="validation" class="flex-1">
-                  {t("diag.levels")}
+                <TabsTrigger value="overview" class="flex-1">
+                  {t("diag.overview")}
                 </TabsTrigger>
                 <TabsTrigger value="log" class="flex-1">
                   {t("diag.log")}
@@ -247,8 +228,8 @@ export function Diagnostics() {
             </Tabs>
           </View>
         </View>
-        <If when={view() === "validation"} else={<Log />}>
-          <Validation />
+        <If when={view() === "overview"} else={<Log />}>
+          <Overview />
         </If>
       </View>
     </If>

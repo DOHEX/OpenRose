@@ -1,28 +1,15 @@
 import { computed, Text, View, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import type { Cap } from "openrose";
-import { Badge } from "shadcn-nsh";
-import { isExperimental } from "../rose/model";
-import { isPending, model, progress } from "../rose/store";
+import { isPending, progress } from "../rose/store";
 import { AppIcon, type IconName } from "../ui";
 import { WriteStatus } from "./WriteStatus";
 
 /** True while the session can take writes: the device answered at least once. */
 export const canWrite = computed(() => progress() === "connected" || progress() === "loaded");
 
-/** The 实验性 badge of a capability no device has confirmed even a read for. */
-export function ExperimentalBadge(props: { cap: Cap }) {
-  return (
-    <If when={isExperimental(model(), props.cap)}>
-      <Badge tone="warning" testID={`experimental-${props.cap}`}>
-        {t("experimental")}
-      </Badge>
-    </If>
-  );
-}
-
 export interface SettingProps {
-  /** The capability the row controls: pending state, outcomes and the experimental badge follow it. */
+  /** The capability the row controls: pending state and outcomes follow it. */
   cap: Cap;
   icon?: IconName;
   title: string;
@@ -49,10 +36,7 @@ export function Setting(props: SettingProps) {
           )}
         </If>
         <View class="min-w-0 flex-1 gap-0.5">
-          <View class="flex-row flex-wrap items-center gap-2">
-            <Text class="text-sm font-medium text-foreground">{props.title}</Text>
-            <ExperimentalBadge cap={props.cap} />
-          </View>
+          <Text class="text-sm font-medium text-foreground">{props.title}</Text>
           <If when={props.description}>{(d) => <Text class="text-xs text-muted-foreground">{d()}</Text>}</If>
         </View>
         {props.trailing}

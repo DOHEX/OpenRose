@@ -19,7 +19,7 @@ All of OpenRose’s logic is written in Rust and shared by every platform. The p
 - cli/ the openrose command line client
 - app/ the NSH app: TSX UI, with its Rust module in app/ext/openrose
 - android/ Android Java library and LSPosed module, packaged into the APK
-- fixtures/ verification levels of model capabilities
+- fixtures/ the model catalog for this site
 - xtask/ code generation, checks and Android packaging
 - site/ this website
 </FileTree>
@@ -29,7 +29,7 @@ All of OpenRose’s logic is written in Rust and shared by every platform. The p
 1. **Logic lives in the Rust core.** The platform layer implements just two interfaces, Bluetooth transport and audio link; the UI shell can be replaced without touching the core.
 2. **One control connection per headphone at a time.** OpenRose’s session on that device holds it; notifications, the quick panel, the main UI and the HyperOS module all read and write through it.
 3. **Models are data-driven.** The model table is generated from RoseLink’s configuration and the UI follows each model’s capabilities, with no per-model special cases.
-4. **Honest verification.** A capability’s level rises only on real-hardware evidence; see [Supported models](../../models/).
+4. **Live by default, fixed when broken.** Every setting a model’s configuration offers is open; when a write doesn’t take, the app offers to report it with the raw log. See [Report a problem](../../troubleshooting/#report-a-problem).
 
 ## UI
 

@@ -7,14 +7,8 @@ interface Props {
   lang: Lang;
 }
 const { lang } = Astro.props;
-const t = { ...strings[lang].features, levels: Object.fromEntries(Object.entries(strings[lang].verification.levels).map(([k, v]) => [k, v[0]])) as Record<'static' | 'read' | 'written' | 'confirmed', string> };
+const t = strings[lang].features;
 const chips = capabilities.slice(0, 16).map((c) => capLabel(c, lang));
-const levels = [
-  ['static', 'bg-ink-faint'],
-  ['read', 'bg-brand'],
-  ['written', 'bg-warn'],
-  ['confirmed', 'bg-ok'],
-] as const;
 const platforms: { icon: IconName; name: string; planned?: boolean }[] = [
   { icon: 'smartphone', name: 'Android' },
   { icon: 'laptop', name: 'macOS' },
@@ -89,20 +83,14 @@ const platforms: { icon: IconName; name: string; planned?: boolean }[] = [
     </article>
 
     <article class="card reveal md:col-span-3">
-      <span class="tile"><Icon name="shield" /></span>
-      <h3 class="card-title">{t.honest[0]}</h3>
-      <p class="card-body">{t.honest[1]}</p>
-      <ul aria-hidden="true" class="mt-6 flex flex-wrap gap-2 text-[13px]">
-        {
-          levels.map(([level, cls]) => (
-            <li class="flex items-center gap-2 rounded-full bg-sunken py-1 pr-3 pl-2.5 ring-1 ring-line">
-              <span class:list={['size-2 rounded-full', cls]} />
-              {t.levels[level]}
-              <code class="font-mono text-[11px] text-ink-faint">{level}</code>
-            </li>
-          ))
-        }
-      </ul>
+      <span class="tile"><Icon name="alert" /></span>
+      <h3 class="card-title">{t.report[0]}</h3>
+      <p class="card-body">{t.report[1]}</p>
+      <div aria-hidden="true" class="mt-6 flex items-center gap-3 rounded-xl bg-sunken px-4 py-3 text-[13px] ring-1 ring-line">
+        <span class="size-2 shrink-0 rounded-full bg-warn"></span>
+        <span class="min-w-0 flex-1 text-ink-muted">{t.reportMock[0]}</span>
+        <span class="rounded-full bg-canvas px-3 py-1 font-medium ring-1 ring-line">{t.reportMock[1]}</span>
+      </div>
     </article>
 
     <article class="card reveal md:col-span-3">

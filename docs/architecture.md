@@ -68,7 +68,7 @@ openrose/
   cli/                 命令行客户端（openrose）：扫描、读状态、改配置
   android/             Java 组件库（aar）：前台服务、快捷面板 Activity、
                        CompanionDeviceService、BLE GATT 封装、LSPosed 模块
-  fixtures/            从 rose_reverse 提取的报文、期望状态向量、validation.toml
+  fixtures/            网站用的型号目录 models.toml（由型号表生成）
   xtask/               注册表代码生成、Android bundle 构建
   docs/                本文、平台验证记录、架构决策
 ```
@@ -103,15 +103,13 @@ openrose/
 - 连接状态分四级：链路已连接 → 已订阅通知 → 收到首个回包 → 各字段已加载。
 - 断线后清空队列。设置命令不会自动重发。
 
-### 3.4 验证分级
+### 3.4 默认可用，按反馈修复
 
-每个"型号 × 能力"组合都标一个验证等级：`静态` → `已读取` → `已写入` → `已确认生效`。等级记录在 `fixtures/validation.toml` 里，每次实测后升级。
+（2026-12-05 起取代原来的四级验证分级和 `fixtures/validation.toml`。）型号配置提供的每项能力在界面上默认全部可用，不再按"型号 × 能力"标验证等级，也没有"实验性"标记。
 
-- 只有 `静态` 等级的写操作，在 UI 上显示"实验性"标记。
-- 第一次连接只有静态数据的型号时，提示用户打开原始报文日志，方便反馈。
-- 任何界面都不能把"写入成功"表述成"设备已执行"。
-
-当前状态：只有 i5 在 Linux 上完成了初始化读取。全部型号的设置命令都还停留在 `静态`。
+- 写入的结果照实显示：设备报告了新值才说"已报告新值"；任何界面都不能把"写入成功"表述成"设备已执行"。
+- 写入以 `mismatch`（设备报告了别的值）或 `unconfirmed`（没有回报）结束时，在该设置下方提示一次"报告"（每个型号的每项能力一次；寻找耳机和对时没有回读，不提示）。点它打开 GitHub 的 `device-problem` 表单，自动填好型号、固件、系统、版本和本次连接的原始报文（`app/src/report.ts`）。提示可以在"设置 → 反馈"里关闭；诊断页随时可以报告。
+- 收到报告后按报文修复协议；实机结论照常记进本文档的硬件记录。
 
 ## 4. 各平台方案
 
@@ -574,7 +572,7 @@ impl Handle {
 ## 8. UI
 
 - 桌面端、iOS 和 Android 都使用 NSH mixed 模式（TSX 界面 + Rust nshm）；Android 的系统组件在 Java 组件库里（4.1）。
-- 页面：设备列表、设备主页（电量、降噪、EQ，按能力显示）、更多设置（触控、提示音、寻机）、流转（设备组、配对、当前持有者）、诊断（原始报文日志、验证等级），以及 Android 快捷面板。
+- 页面：设备列表、设备主页（电量、降噪、EQ，按能力显示）、更多设置（触控、提示音、寻机）、流转（设备组、配对、当前持有者）、诊断（连接信息、问题报告、原始报文日志），以及 Android 快捷面板。
 - 界面基础控件直接使用 `shadcn-nsh`（`github:aningdev/shadcn-nsh`）的 **Apple** 主题（`app/theme.json` 配启动时 `selectTheme(apple)`）；`app/src/ui/` 仅保留应用级辅助封装（`AppBar`、`Page`、`AppIcon`、`confirm`、`motion`），设计规范记录在 `app/DESIGN.md`。
 
 ## 9. 路线图
@@ -588,7 +586,7 @@ impl Handle {
 | 4 | 流转：配对、手动切换（Android ↔ Linux） | 局域网和跨网络各切换 20 次，记录成功率和耗时；切换结果在通知中显示 |
 | 5 | HyperOS 4 Hook：唤醒、识别、电量、降噪、超级岛权限，以及流转入口 | 系统卡片电量与 App 一致；在系统界面切换降噪，耳机生效；显示超级岛大岛和小岛，点击能打开面板；关掉模块后自动降级为普通通知；"连接提示"互斥选项生效；装和不装模块两种情况下，杀掉进程后连接都能弹出通知 |
 | 6 | macOS、Windows、iOS 外壳 | 各平台控制可用；完成 Windows 音频链路控制的验证 |
-| 7 | 自动流转；按实机反馈逐个提升其他型号的验证等级 | — |
+| 7 | 自动流转；按用户报告逐个修复其他型号 | — |
 
 ## 10. NSH 技术验证门槛
 
@@ -604,7 +602,7 @@ impl Handle {
 
 | 风险 | 应对 |
 |---|---|
-| 49 个配置里只有 i5 有实机数据 | 验证分级；"实验性"标记；提供原始报文日志，方便用户反馈 |
+| 49 个配置里只有 i5 有实机数据 | 设置默认全部可用；写入没生效时提示一键报告，附原始报文（3.4） |
 | Windows 主动连接和释放音频依赖非公开路径 | Windows 在流转中先只做"释放方"，验证通过后再升级 |
 | HyperOS 更新导致 Hook 点失效 | 按特征定位，按版本维护特征表，失败时静默退出；通知和面板不依赖 Hook，照常可用 |
 | i5 被释放后的回连行为在更长时间、或入盒再出盒时未知 | 12.6 已测 30–40 s 内不回连；更长时间和入盒再出盒的情况，在阶段 4 实测时观察，结果回写第 7 节 |
@@ -634,7 +632,7 @@ NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编�
 
 - `rose-proto`：四个协议族编解码器（`families/{f8,zt,rs_common,rs_common_v2}`），统一的 `Codec` 接口，无 IO、无依赖。
 - `rose-registry`：49 个配置生成 52 个 `ModelSpec`（OpenFeel 按前缀拆 3 个分支、OpenFun 拆 2 个），`identify` 按 12→8→6 最长前缀匹配。`cargo run -p xtask -- gen-registry` 可逐字节重现。
-- `fixtures/validation.toml`：49 个型号 × 能力的验证等级；只有 i5 的 14 项为 `read`，其余为 `static`。
+- `fixtures/validation.toml`：49 个型号 × 能力的验证等级；只有 i5 的 14 项为 `read`，其余为 `static`。（2026-12-05 移除，见 3.4；网站改读 `fixtures/models.toml`。）
 - 跨 crate 测试（`crates/rose-registry/tests/codecs.rs`）：每个型号都能构建编解码器和握手；型号表里的每个选项都被对应编解码器接受；i5 实机回包端到端解码为左 100%、右 98%、盒缺失。
 
 唯一有实机数据的是 i5 的 13 条初始化回包。其余族的接收布局都由 RoseLink 的解析偏移推得，下列问题需要实机确认：
@@ -655,7 +653,7 @@ NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编�
 - `rose-session`：单任务持有编解码器和链路；FIFO 发送，写完成后等 `write_gap_ms`；握手、缺字段每 1800 ms 补查（最多 4 轮）；写入后 1 s 内等回包，没有就补查一次再等 1 s，结果为 一致 / 不一致 / 未确认；设置命令不自动重发；固件门槛在编码前检查。测试使用模拟链路和暂停时钟，i5 的实机回包可以走到 `Loaded`。
 - `rose-platform`（Linux，btleplug）：`scan`、`connect`；移植了 BlueZ 的几个问题处理（重复 Connect 直到控制服务出现、首次写入 `NotConnected` 后重绑一次、断开两次）。
 - `openrose` 命令行：`scan`、`read`、`set`，支持 `--json`、`--log`。
-- NSH 桌面应用 `app/` + `app/ext/openrose/`：设备列表、设备主页、更多设置、诊断四个页面，界面按 `ModelSpec` 能力生成；`static` 等级的能力显示"实验性"；写入显示等待中，再显示会话给出的结果。
+- NSH 桌面应用 `app/` + `app/ext/openrose/`：设备列表、设备主页、更多设置、诊断四个页面，界面按 `ModelSpec` 能力生成；写入显示等待中，再显示会话给出的结果。
 
 实机情况（2026-11-30，i5 固件 125）：
 
@@ -674,7 +672,7 @@ NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编�
 | i5 音频模式与多点耦合由应用推断 | `ModelSpec::audio_multipoint_coupled`，即 RoseLink `useAudioModeNotMulDeviceMode`。Blutter 配置里显式传 `true` 的 9 个型号：EARFREE_I5、EARFREE_I3、SPORTFREE、OPENLINK、OPENFUN、OPENFREE、CERAMICS_X、CERAMICS_X_7034、EXPLORER（构造函数默认 `false`）。研究 JSON 没有控件参数，所以清单写在 xtask 里并注明证据。应用只在同时有音频模式和多点两项时显示联动提示，文案不再写死 LDAC / AAC |
 | btleplug 在本机 BlueZ 下读不到 RSSI | 原因：BlueZ 停止扫描时会清掉 `Device1.RSSI`，而扫描结果是在 `stop_scan` 之后读的。现在先读设备列表再停止扫描 |
 
-F8 多点状态（2026-12-01 修复）：F8 解码器原来从不发出 `Event::Multipoint`，CERAMICS_X、CERAMICS_X_7034、EXPLORER 的多点开关一直显示"未回报"，补查用满 4 轮。现在对 `audio_multipoint_coupled` 的型号，音频模式回包同时给出多点状态：音频模式为 7 即开启，其他即关闭（RoseLink `_checkValueIsOn`：`audioMode == audioModeIsMulDeviceValue`，F8 配置用默认值 7）。没有实机数据，验证等级仍为 `static`。
+F8 多点状态（2026-12-01 修复）：F8 解码器原来从不发出 `Event::Multipoint`，CERAMICS_X、CERAMICS_X_7034、EXPLORER 的多点开关一直显示"未回报"，补查用满 4 轮。现在对 `audio_multipoint_coupled` 的型号，音频模式回包同时给出多点状态：音频模式为 7 即开启，其他即关闭（RoseLink `_checkValueIsOn`：`audioMode == audioModeIsMulDeviceValue`，F8 配置用默认值 7）。没有实机数据。
 
 ### 12.4 阶段 3：Android（完成）
 

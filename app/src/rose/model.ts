@@ -1,5 +1,5 @@
 // What the UI knows about a model comes from the registry through `Rose.model`, never from a model id.
-import type { Cap, ModelView, ValidationLevel } from "openrose";
+import type { Cap, ModelView } from "openrose";
 import { Rose } from "./native";
 
 const cache = new Map<string, ModelView | null>();
@@ -18,16 +18,6 @@ export function modelFor(key: string | null | undefined): ModelView | null {
 /** Whether the model's configuration builds this control. */
 export function offers(model: ModelView | null | undefined, cap: Cap): boolean {
   return !!model && model.capabilities.includes(cap);
-}
-
-/** How far the model's capability has been verified on hardware. */
-export function levelOf(model: ModelView | null | undefined, cap: Cap): ValidationLevel {
-  return model?.validation.find((v) => v.capability === cap)?.level ?? "static";
-}
-
-/** Only `static` capabilities are experimental: no device has confirmed even a read. */
-export function isExperimental(model: ModelView | null | undefined, cap: Cap): boolean {
-  return levelOf(model, cap) === "static";
 }
 
 /** The firmware gate on a capability, if the model has one: the smallest version any of its thresholds names. */

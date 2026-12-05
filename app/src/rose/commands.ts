@@ -77,7 +77,7 @@ const capabilities: Record<Command["kind"], Cap> = {
   setIndependentMicMode: "independentMic",
 };
 
-/** The capability a command changes: the unit of pending state, write outcomes and validation level. */
+/** The capability a command changes: the unit of pending state, write outcomes and problem reports. */
 export function capabilityOf(command: Command): Cap {
   return capabilities[command.kind];
 }

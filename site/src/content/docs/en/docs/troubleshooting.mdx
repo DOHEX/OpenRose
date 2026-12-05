@@ -17,9 +17,9 @@ The i5 accepts one BLE control connection at a time. If the headphones are also 
 
 Only Xiaomi’s system gets background handling so far (the battery saver walkthrough). On Huawei, OPPO and others, allow OpenRose to run in the background and turn off battery optimization for it by hand.
 
-### A setting says “Experimental”
+### A setting doesn’t take
 
-There is no hardware data for that capability on your model yet, so writing it may have no effect. Writes for every model but the i5 are experimental, and the SPP channel hasn’t been tested on headphones that support it. See [Supported models](../models/).
+Outside the i5, the protocol comes from reverse-engineering, so a setting may not work yet; the SPP channel hasn’t been tested on headphones that support it either. Press Report when it shows under the setting, or report it as below.
 
 ### Linux notifications show the app name `nsh`
 
@@ -35,11 +35,6 @@ The packages aren’t code-signed. Click More info → Run anyway. The Windows b
 
 ## Report a problem
 
-Open a [GitHub issue](https://github.com/DOHEX/OpenRose/issues) with:
+The quickest way is from the app: press Report under a setting that didn’t take, or open Diagnostics → Report a problem. The GitHub form opens with the model, firmware, system, OpenRose version and this session’s raw log filled in; you only describe what happened.
 
-- the headphone model and firmware version;
-- your system and its version, e.g. HyperOS 4, macOS 15.8, Ubuntu 26.04;
-- the OpenRose version;
-- how to reproduce it.
-
-For an untested model, the raw frames help most: the app’s Diagnostics page shows and copies the frame log, and the CLI prints it with `--log`.
+You can also open a [GitHub issue](https://github.com/DOHEX/OpenRose/issues/new?template=device-problem.yml) directly with the headphone model and firmware, your system and its version, the OpenRose version and how to reproduce it. Copy the raw log from Diagnostics → Raw log, or print it from the CLI with `--log`.

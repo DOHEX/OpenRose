@@ -1,8 +1,9 @@
-import { createMotion, Text, View } from "nsh";
+import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { Cap, WriteReport, WriteResult } from "openrose";
-import { IconButton, Spinner } from "shadcn-nsh";
+import { Button, IconButton, Spinner } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
+import { chooseProblemPrompt, offersReport, problemPromptOn, report, settleReport } from "../report";
 import { clearWrite, isPending, writeOf } from "../rose/store";
 import { AppIcon, motion, type IconName, type IconTone } from "../ui";
 
@@ -29,27 +30,74 @@ function outcomeText(report: WriteReport): string {
   }
 }
 
+/**
+ * The offer under a write that did not take: send this session's log to the issue form, or stop offering. Once per
+ * model and capability (`report.ts`).
+ */
+function ReportOffer(props: { cap: Cap; report: WriteReport }) {
+  const sent = signal<"opened" | "copied" | null>(null);
+  const enter = createMotion({ enter: motion.enter.rise });
+  return (
+    <View style={enter.style} testID={`report-${props.cap}`} class="gap-2 pl-6">
+      <Text class="text-xs text-muted-foreground">
+        {t(sent() === "opened" ? "report.opened" : sent() === "copied" ? "report.copied" : "report.hint")}
+      </Text>
+      <If when={!sent()}>
+        <View class="flex-row flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            testID={`report-${props.cap}-send`}
+            onPress={() => void report({ cap: props.cap, result: props.report.result }).then(sent.set)}
+          >
+            {t("report.send")}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            testID={`report-${props.cap}-never`}
+            onPress={() => chooseProblemPrompt(false)}
+          >
+            {t("report.never")}
+          </Button>
+        </View>
+      </If>
+    </View>
+  );
+}
+
 function Done(props: { cap: Cap; report: WriteReport }) {
   const look = () => results[props.report.result];
   const enter = createMotion({ enter: motion.enter.rise });
+  // Read once: reporting retires the offer for later writes, while this outcome keeps its "copied" note.
+  const offered = offersReport(props.cap, props.report.result);
   return (
-    <View
-      style={enter.style}
-      testID={`write-${props.cap}-${props.report.result}`}
-      role="text"
-      class="flex-row items-center gap-2"
-    >
-      <AppIcon name={look().icon} size="sm" tone={look().tone} />
-      <Text class="flex-1 text-xs text-muted-foreground">{outcomeText(props.report)}</Text>
-      <If when={props.report.result !== "confirmed"}>
-        <IconButton
-          variant="ghost"
-          size="sm"
-          accessibilityLabel={t("write.dismiss")}
-          onPress={() => clearWrite(props.cap)}
-        >
-          <AppIcon name="x" size="sm" tone="muted" />
-        </IconButton>
+    <View class="gap-2">
+      <View
+        style={enter.style}
+        testID={`write-${props.cap}-${props.report.result}`}
+        role="text"
+        class="flex-row items-center gap-2"
+      >
+        <AppIcon name={look().icon} size="sm" tone={look().tone} />
+        <Text class="flex-1 text-xs text-muted-foreground">{outcomeText(props.report)}</Text>
+        <If when={props.report.result !== "confirmed"}>
+          <IconButton
+            variant="ghost"
+            size="sm"
+            accessibilityLabel={t("write.dismiss")}
+            onPress={() => {
+              // Closing an outcome that carried the offer declines it for this capability.
+              if (offered) settleReport(props.cap);
+              clearWrite(props.cap);
+            }}
+          >
+            <AppIcon name="x" size="sm" tone="muted" />
+          </IconButton>
+        </If>
+      </View>
+      <If when={offered && problemPromptOn()}>
+        <ReportOffer cap={props.cap} report={props.report} />
       </If>
     </View>
   );

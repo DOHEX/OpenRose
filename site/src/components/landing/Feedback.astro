@@ -1,0 +1,58 @@
+---
+import Icon from '../Icon.astro';
+import { prefix, strings, type Lang } from '../../i18n/landing';
+import { stats } from '../../lib/models';
+import { url } from '../../lib/url';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = strings[lang].feedback;
+const numbers = [
+  [stats.models, t.stats.models],
+  [stats.families, t.stats.families],
+  [stats.capabilities, t.stats.capabilities],
+] as const;
+---
+
+<section id="feedback" class="border-y border-line bg-sunken/60">
+  <div class="mx-auto grid max-w-6xl gap-14 px-5 py-24 lg:grid-cols-[0.95fr_1.05fr] lg:py-32">
+    <div class="reveal">
+      <p class="eyebrow">{t.eyebrow}</p>
+      <h2 class="mt-3 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">{t.title}</h2>
+      <p class="mt-5 text-lg leading-relaxed text-pretty text-ink-muted">{t.lead}</p>
+      <dl class="mt-10 grid grid-cols-3 gap-x-6 gap-y-8">
+        {
+          numbers.map(([n, label]) => (
+            <div>
+              <dt class="sr-only">{label}</dt>
+              <dd class="text-4xl font-semibold tracking-tight tabular-nums">{n}</dd>
+              <dd class="mt-1 text-sm text-ink-muted">{label}</dd>
+            </div>
+          ))
+        }
+      </dl>
+      <a href={url(`${prefix(lang)}docs/models/`)} class="mt-9 inline-flex items-center gap-1.5 font-medium text-brand hover:underline">
+        {t.cta}
+        <Icon name="arrow" class="size-4" />
+      </a>
+    </div>
+
+    <ol class="reveal relative space-y-3">
+      {
+        t.steps.map(([title, body], i) => (
+          <li class="card flex gap-4 p-5">
+            <span class="grid size-7 shrink-0 place-items-center rounded-full bg-brand text-sm font-semibold text-white tabular-nums">
+              {i + 1}
+            </span>
+            <div class="min-w-0 flex-1">
+              <h3 class="font-semibold">{title}</h3>
+              <p class="mt-1.5 text-[15px] leading-relaxed text-ink-muted">{body}</p>
+            </div>
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+</section>

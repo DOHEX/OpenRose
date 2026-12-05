@@ -9,9 +9,6 @@ _version: 2
 "cancel":
   zh-CN: "取消"
   en: "Cancel"
-"experimental":
-  zh-CN: "实验性"
-  en: "Experimental"
 "choice.placeholder":
   zh-CN: "请选择"
   en: "Choose"
@@ -82,8 +79,8 @@ _version: 2
   zh-CN: "未连接设备"
   en: "No device connected"
 "diag.emptyBody":
-  zh-CN: "连接耳机后，这里会显示验证等级和原始报文。"
-  en: "Connect headphones to see verification levels and the raw log."
+  zh-CN: "连接耳机后，这里会显示连接信息和原始报文，也能把问题报告给我们。"
+  en: "Connect headphones to see the link and the raw log, and to report a problem."
 "diag.goDevice":
   zh-CN: "前往设备"
   en: "Go to Device"
@@ -105,6 +102,18 @@ _version: 2
 "about.repo":
   zh-CN: "GitHub 仓库"
   en: "GitHub repository"
+"feedback.title":
+  zh-CN: "反馈"
+  en: "Feedback"
+"feedback.prompt":
+  zh-CN: "设置没生效时提示报告"
+  en: "Offer to report settings that don't take"
+"feedback.promptOn":
+  zh-CN: "每款耳机的每项设置只提示一次"
+  en: "Once per setting on each pair of headphones"
+"feedback.promptOff":
+  zh-CN: "不再提示；仍可在诊断页报告问题"
+  en: "Off; Diagnostics can still report a problem"
 "about.issues":
   zh-CN: "问题反馈"
   en: "Report an issue"
@@ -300,15 +309,6 @@ _version: 2
 "home.reconnect":
   zh-CN: "重新连接"
   en: "Reconnect"
-"home.untestedTitle":
-  zh-CN: "此型号尚未实测"
-  en: "This model hasn't been tested"
-"home.untestedBody":
-  zh-CN: "所有设置目前只来自资料，写入可能没有效果。请打开诊断，把原始报文反馈给我们。"
-  en: "Every setting still comes from research only, and writes may do nothing. Open Diagnostics and send us the raw log."
-"home.openDiagnostics":
-  zh-CN: "打开诊断"
-  en: "Open Diagnostics"
 "home.firmware":
   zh-CN: "固件 %{version}"
   en: "Firmware %{version}"
@@ -726,6 +726,21 @@ _version: 2
 "write.closed":
   zh-CN: "连接已关闭，结果未知"
   en: "The connection closed; outcome unknown"
+"report.hint":
+  zh-CN: "这项设置可能还没适配好你的耳机。把这次的原始报文报告给我们？"
+  en: "This setting may not work on your headphones yet. Send us this session's raw log?"
+"report.send":
+  zh-CN: "报告"
+  en: "Report"
+"report.never":
+  zh-CN: "不再提示"
+  en: "Don't ask again"
+"report.opened":
+  zh-CN: "已在浏览器打开反馈表单，提交后我们会尽快修复。"
+  en: "The form is open in your browser; we'll fix it once it's in."
+"report.copied":
+  zh-CN: "打不开浏览器，反馈链接已复制，粘贴到浏览器里打开即可。"
+  en: "Couldn't open a browser; the form's link is copied. Paste it into one."
 "write.dismiss":
   zh-CN: "关闭提示"
   en: "Dismiss"
@@ -765,30 +780,24 @@ _version: 2
 "diag.model":
   zh-CN: "型号"
   en: "Model"
-"diag.levels":
-  zh-CN: "验证等级"
-  en: "Verification"
-"diag.levelsFooter":
-  zh-CN: "静态：只来自资料，设备没有确认过，写入标为实验性。已读取：设备的回报已在实机上解码。已写入：设备在协议层确认收到。已确认生效：写入后读回了新值。"
-  en: "Static: from research only, never confirmed by a device; writes are marked experimental. Read: the device's report was decoded on hardware. Written: the device acknowledged a write at the protocol level. Confirmed: a write was read back."
+"diag.overview":
+  zh-CN: "概览"
+  en: "Overview"
+"diag.report":
+  zh-CN: "报告问题"
+  en: "Report a problem"
+"diag.reportHint":
+  zh-CN: "某项设置没生效、显示不对或连不上时，打开 GitHub 上的反馈表单，型号、固件、系统和本次连接的原始报文会自动填好。"
+  en: "When a setting doesn't take, shows wrong or won't connect, open the GitHub form with the model, firmware, system and this session's raw log filled in."
+"diag.reportSend":
+  zh-CN: "打开反馈表单"
+  en: "Open the form"
 "diag.log":
   zh-CN: "原始报文"
   en: "Raw log"
 "diag.view":
   zh-CN: "诊断视图"
   en: "Diagnostics view"
-"level.static":
-  zh-CN: "静态"
-  en: "Static"
-"level.read":
-  zh-CN: "已读取"
-  en: "Read"
-"level.written":
-  zh-CN: "已写入"
-  en: "Written"
-"level.confirmed":
-  zh-CN: "已确认生效"
-  en: "Confirmed"
 "log.all":
   zh-CN: "全部"
   en: "All"

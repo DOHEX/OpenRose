@@ -9,6 +9,7 @@ import { initLanguage } from "./src/i18n";
 import { followNav, openPair } from "./src/nav";
 import { pendingPairCode } from "./src/rose/handoff";
 import { initPrompt } from "./src/prompt";
+import { initReport } from "./src/report";
 import { QuickPanel } from "./src/pages/QuickPanel";
 import { follow, synced } from "./src/rose/store";
 
@@ -20,6 +21,7 @@ mount(() => {
   initAppearance();
   initLanguage();
   initPrompt();
+  initReport();
   follow();
   followNav();
   const windowOpen = signal(true);

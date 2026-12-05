@@ -85,11 +85,6 @@ export function selectTab(tab: Tab) {
   currentTab.set(tab);
 }
 
-/** Opens the Diagnostics tab. */
-export function openDiagnostics() {
-  selectTab("diagnostics");
-}
-
 /** Shows the connected device at the root of the Device tab. */
 export function openDevice() {
   showingDeviceSignal.set(true);

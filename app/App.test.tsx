@@ -90,9 +90,6 @@ test("home for the i5 is driven by its capabilities", async () => {
   expect(app.shows("id:multipoint")).toBe(true);
   expect(app.shows("id:coupling")).toBe(true);
   expect(app.shows("text:多点连接与音频模式联动")).toBe(true);
-  // Nothing here is `static`, so no experimental badge on the home.
-  expect(app.count("text:实验性")).toBe(0);
-  expect(app.shows("id:untested")).toBe(false);
   expect(app.shows("text:固件 125")).toBe(true);
 });
 
@@ -105,7 +102,7 @@ test("the level control follows the reported noise mode", async () => {
   expect(app.shows("id:level-ancLevel")).toBe(false);
 });
 
-test("home for a model with custom EQ and only static capabilities is experimental and untested", async () => {
+test("home for a model with custom EQ shows its controls as live", async () => {
   const world = createWorld();
   world.connectTo = {
     link: "connected",
@@ -119,9 +116,8 @@ test("home for a model with custom EQ and only static capabilities is experiment
   // Custom EQ appears because this model offers it, with one slider per reported band.
   expect(app.shows("id:eq-bands")).toBe(true);
   expect(app.count("label:/^第 \\d+ 段$/")).toBe(10);
-  // Static capabilities are marked experimental and the model is flagged untested.
-  expect(app.count("text:实验性")).toBeGreaterThan(3);
-  expect(app.shows("id:untested")).toBe(true);
+  // Every control the configuration offers is live: nothing is marked or held back.
+  expect(app.shows("id:untested")).toBe(false);
   expect(app.shows("id:coupling")).toBe(false);
 });
 
@@ -164,6 +160,90 @@ test("a mismatch and an unconfirmed write stay visible until dismissed", async (
   await held.done;
   await app.waitFor("id:write-noiseMode-unconfirmed");
   expect(app.shows("text:已写入，设备没有回报")).toBe(true);
+});
+
+test("a write that did not take offers a report once per setting", async () => {
+  const { app, world } = await connected();
+  let held = await pressHolding(app, world, "role:tab[关闭]");
+  held.write.resolve({ result: "mismatch" });
+  await held.done;
+  await app.waitFor("id:report-noiseMode");
+  expect(app.shows("text:这项设置可能还没适配好你的耳机。把这次的原始报文报告给我们？")).toBe(true);
+  await app.press("id:report-noiseMode-send");
+  await app.waitFor("text:已在浏览器打开反馈表单，提交后我们会尽快修复。");
+  const url = app.openedUrls()[0] ?? "";
+  expect(url.includes(`title=${encodeURIComponent("[EARFREE-i5] noiseMode: mismatch")}`)).toBe(true);
+  expect(url.includes(`setting=${encodeURIComponent("noiseMode: mismatch")}`)).toBe(true);
+  // Reported: the next failure of the same setting does not ask again.
+  held = await pressHolding(app, world, "role:tab[风噪]");
+  held.write.resolve({ result: "unconfirmed" });
+  await held.done;
+  await app.waitFor("id:write-noiseMode-unconfirmed");
+  expect(app.shows("id:report-noiseMode")).toBe(false);
+  // Another setting still does.
+  held = await pressHolding(app, world, "id:game-mode");
+  held.write.resolve({ result: "unconfirmed" });
+  await held.done;
+  await app.waitFor("id:report-gameMode");
+});
+
+test("closing an offered outcome declines it, and a confirmed write offers nothing", async () => {
+  const { app, world } = await connected();
+  let held = await pressHolding(app, world, "role:tab[关闭]");
+  held.write.resolve({ result: "confirmed" });
+  await held.done;
+  await app.waitFor("id:write-noiseMode-confirmed");
+  expect(app.shows("id:report-noiseMode")).toBe(false);
+  held = await pressHolding(app, world, "role:tab[风噪]");
+  held.write.resolve({ result: "mismatch" });
+  await held.done;
+  await app.waitFor("id:report-noiseMode");
+  await app.press("label:关闭提示");
+  await app.waitFor("id:report-noiseMode", { state: "gone" });
+  held = await pressHolding(app, world, "role:tab[通透]");
+  held.write.resolve({ result: "mismatch" });
+  await held.done;
+  await app.waitFor("id:write-noiseMode-mismatch");
+  expect(app.shows("id:report-noiseMode")).toBe(false);
+  expect(app.openedUrls()).toEqual([]);
+});
+
+test("don't ask again turns the offer off, and settings turn it back on", async () => {
+  const { app, world } = await connected();
+  let held = await pressHolding(app, world, "role:tab[关闭]");
+  held.write.resolve({ result: "mismatch" });
+  await held.done;
+  await app.press("id:report-noiseMode-never");
+  await app.waitFor("id:report-noiseMode", { state: "gone" });
+  held = await pressHolding(app, world, "id:game-mode");
+  held.write.resolve({ result: "mismatch" });
+  await held.done;
+  await app.waitFor("id:write-gameMode-mismatch");
+  expect(app.shows("id:report-gameMode")).toBe(false);
+
+  await app.press("id:nav-settings");
+  await app.waitFor("id:feedback");
+  expect(app.accessibility("id:feedback-prompt")?.checked).toBe("false");
+  expect(app.shows("text:不再提示；仍可在诊断页报告问题")).toBe(true);
+  await app.press("id:feedback-prompt");
+  expect(await until(() => app.accessibility("id:feedback-prompt")?.checked === "true")).toBe(true);
+  await app.press("id:nav-device");
+  await app.waitFor("id:home");
+  held = await pressHolding(app, world, "id:game-mode");
+  held.write.resolve({ result: "mismatch" });
+  await held.done;
+  await app.waitFor("id:report-gameMode");
+});
+
+test("a report the browser cannot open copies the link", async () => {
+  const { app, world } = await connected();
+  await app.failOpenUrls("https://github.com/*");
+  const held = await pressHolding(app, world, "role:tab[关闭]");
+  held.write.resolve({ result: "mismatch" });
+  await held.done;
+  await app.press("id:report-noiseMode-send");
+  await app.waitFor("text:打不开浏览器，反馈链接已复制，粘贴到浏览器里打开即可。");
+  expect(app.clipboard()).toBe(app.openedUrls()[0] ?? "");
 });
 
 test("a refusal says why nothing was written", async () => {
@@ -237,9 +317,7 @@ test("more settings: touch slots, prompt volume, ear detection, the ANC cycle an
 
   await app.press("id:more-find");
   await app.waitFor("id:sub-find");
-  // Find device is the one i5 capability no device has read: experimental.
-  expect(app.shows("id:experimental-findDevice")).toBe(true);
-  expect(app.count("text:实验性")).toBe(1);
+  expect(app.shows("id:find")).toBe(true);
 });
 
 test("find device asks before ringing", async () => {
@@ -252,9 +330,12 @@ test("find device asks before ringing", async () => {
   expect(app.dialogs()[0]?.title).toBe("让耳机响铃？");
   held.write.resolve({ result: "unconfirmed" });
   await held.done;
+  // Ringing has no read-back: unconfirmed is its normal end, so nothing offers a report.
+  await app.waitFor("id:write-findDevice-unconfirmed");
+  expect(app.shows("id:report-findDevice")).toBe(false);
 });
 
-test("diagnostics: verification levels and the raw log with undecoded records", async () => {
+test("diagnostics: a problem report with the session's log, and the raw log with undecoded records", async () => {
   const world = createWorld();
   world.log = {
     rev: 2,
@@ -269,9 +350,15 @@ test("diagnostics: verification levels and the raw log with undecoded records", 
   await app.press("id:nav-diagnostics");
   await app.waitFor("id:diagnostics");
   expect(app.shows("text:EARFREE-i5")).toBe(true);
-  expect(app.shows("id:level-noiseMode")).toBe(true);
-  expect(app.count("text:已读取")).toBeGreaterThan(10);
-  expect(app.shows("text:静态")).toBe(true);
+  expect(app.shows("id:report")).toBe(true);
+  await app.press("id:diag-report");
+  await app.waitFor("text:已在浏览器打开反馈表单，提交后我们会尽快修复。");
+  const url = app.openedUrls()[0] ?? "";
+  expect(url.startsWith("https://github.com/DOHEX/OpenRose/issues/new?template=device-problem.yml&")).toBe(true);
+  expect(url.includes(`model=${encodeURIComponent("EARFREE-i5 (EARFREE_I5)")}`)).toBe(true);
+  expect(url.includes("firmware=125")).toBe(true);
+  expect(url.includes("09ff00000101011100000164620000ffe2")).toBe(true);
+  expect(url.includes("setting=")).toBe(false);
   await app.press("role:tab[原始报文]");
   await app.waitFor("id:log");
   expect(app.shows("text:共 3 条，未解码 1 条")).toBe(true);

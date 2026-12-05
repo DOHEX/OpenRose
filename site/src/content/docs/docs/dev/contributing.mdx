@@ -1,25 +1,15 @@
 ---
 title: 参与贡献
-description: 提交实机测试结果、代码和问题反馈的方法。
+description: 报告问题、提交代码和上游反馈的方法。
 ---
 
-## 提交实机测试结果
+## 报告问题
 
-OpenRose 最缺的是真机数据。如果你有 i5 以外的 ROSE 耳机，测试结果就能帮其他型号脱离"实验性"。
+OpenRose 最缺的是真机数据。i5 以外的型号，设置默认全部可用，但协议来自逆向，难免有没适配好的地方。
 
-1. 在 App 的"诊断"页或命令行（加 `--log`）里操作一项设置，记下原始报文。
-2. 观察设置是否真的生效，例如降噪听感变了，或回读的值和写入一致。
-3. 到 [Issues](https://github.com/DOHEX/OpenRose/issues) 提交：型号、固件版本、平台、操作、报文日志和观察结果。
-
-验证等级只按证据升级：
-
-| 证据 | 等级 |
-|---|---|
-| 收到并解析了设备的回复 | `read` |
-| 设备在协议层确认了写入 | `written` |
-| 写入后回读一致，或观察到实际变化 | `confirmed` |
-
-协议层的确认（ACK）只算 `written`，不能写成"设备已生效"。等级记录在 [`fixtures/validation.toml`](https://github.com/DOHEX/OpenRose/blob/main/fixtures/validation.toml)，修改时附上证据（日志、日期、固件）。
+- 某项设置写入后设备报告了不同的值，或者一直没有回报，App 会在这项设置下方提示一次。点"报告"会打开 GitHub 上的反馈表单，型号、固件、系统、版本和本次连接的原始报文都已填好，补充"发生了什么"即可。不想看到提示，可以在"设置 → 反馈"里关闭。
+- 其他问题（显示不对、连不上）在"诊断 → 报告问题"里提交，同样会带上原始报文。
+- 用命令行时，加 `--log` 输出原始报文，再到 [Issues](https://github.com/DOHEX/OpenRose/issues/new?template=device-problem.yml) 手动提交。
 
 ## 提交代码
 

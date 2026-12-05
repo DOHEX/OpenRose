@@ -7,7 +7,7 @@ const zh = {
     description:
       'OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端：耳机控制、HyperOS 系统级集成和跨设备流转，支持 Android、macOS、Linux 和 Windows。',
   },
-  nav: { features: '功能', verification: '验证', download: '下载', docs: '文档', github: 'GitHub', theme: '切换深浅色', lang: 'English', langShort: 'EN' },
+  nav: { features: '功能', feedback: '反馈', download: '下载', docs: '文档', github: 'GitHub', theme: '切换深浅色', lang: 'English', langShort: 'EN' },
   hero: {
     badgeRelease: (v: string) => `${v} 已发布`,
     badgeNone: '首个预览版准备中',
@@ -42,7 +42,8 @@ const zh = {
     handoffTo: '手机',
     platforms: ['一套核心，多个平台', 'Android、macOS、Linux、Windows 共用同一套 Rust 核心。iOS 暂未提供安装包。'],
     planned: '计划中',
-    honest: ['如实标注验证程度', '每个型号的每项能力都记录了验证等级。没在真机上验证过的写操作，界面上会标为“实验性”。'],
+    report: ['坏了就报告', '每个型号的设置默认全部可用。哪项没生效，App 会在它下方提示一次，一键把原始报文带去反馈。'],
+    reportMock: ['设备报告了不同的值', '报告'],
     cli: ['命令行与开源', 'openrose 命令行可以扫描、读取和设置耳机，支持 JSON 输出。全部代码以 GPL-3.0 开源。'],
   },
   handoffDemo: {
@@ -50,19 +51,17 @@ const zh = {
     title: '一次流转，四条消息',
     lead: '设备之间直接协商，不需要账号，也没有云端调度。下面按实际协议一步步演示，也可以看看连接失败时会发生什么。',
   },
-  verification: {
-    eyebrow: '验证等级',
-    title: '只说测过的事',
-    lead: '型号表来自 RoseLink 3.8.0 和 3.8.6 的配置，但有配置不等于能用。每项能力按证据分四级，只有在真机上得到证实才会升级。',
-    stats: { models: '个耳机配置', families: '个协议族', capabilities: '项能力', tested: '款型号已实机测试' },
-    levels: {
-      static: ['静态分析', '只来自 RoseLink 配置和逆向资料，没有设备确认过。写操作标为实验性。'],
-      read: ['已读取', '在真机上收到并解析了设备的回复，还没有写入过。'],
-      written: ['已写入', '设备在协议层确认收到写入，但还不能说明设置真的生效。'],
-      confirmed: ['已确认', '写入后回读或观察到实际变化，证明设备确实应用了设置。'],
-    },
-    entries: (n: number) => `${n} 项`,
-    cta: '查看型号支持表',
+  feedback: {
+    eyebrow: '反馈',
+    title: '全部可用，坏了就修',
+    lead: '型号表来自 RoseLink 3.8.0 和 3.8.6 的配置，每项设置默认都能用。哪项在你的耳机上没生效，告诉我们，我们照着报文修。',
+    stats: { models: '个耳机配置', families: '个协议族', capabilities: '项能力' },
+    steps: [
+      ['发现', '写入后，设备报告了不同的值，或者一直没有回报。'],
+      ['报告', '设置下方出现一次“报告”，或在诊断页随时报告。型号、固件和原始报文自动填进 GitHub 表单。'],
+      ['修复', '照着报文修正协议，随下个版本发布。'],
+    ],
+    cta: '查看支持的型号',
   },
   download: {
     eyebrow: '下载',
@@ -104,7 +103,7 @@ const en: Strings = {
     description:
       'OpenRose is an open-source, cross-platform client for ROSE / ROSESELSA headphones: headphone controls, HyperOS system integration and cross-device handoff on Android, macOS, Linux and Windows.',
   },
-  nav: { features: 'Features', verification: 'Verification', download: 'Download', docs: 'Docs', github: 'GitHub', theme: 'Toggle dark mode', lang: '简体中文', langShort: '中' },
+  nav: { features: 'Features', feedback: 'Feedback', download: 'Download', docs: 'Docs', github: 'GitHub', theme: 'Toggle dark mode', lang: '简体中文', langShort: '中' },
   hero: {
     badgeRelease: (v: string) => `${v} is out`,
     badgeNone: 'First preview in the works',
@@ -139,7 +138,8 @@ const en: Strings = {
     handoffTo: 'Phone',
     platforms: ['One core, every desktop and Android', 'Android, macOS, Linux and Windows share one Rust core. iOS has no package yet.'],
     planned: 'Planned',
-    honest: ['Honest about what’s tested', 'Every capability of every model carries a verification level. Writes nobody has tested on hardware are marked “Experimental”.'],
+    report: ['Broken? One tap to report', 'Every setting of every model is live. When one doesn’t take, the app offers once, right under it, to send the raw log.'],
+    reportMock: ['The device reported a different value', 'Report'],
     cli: ['Command line, open source', 'The openrose CLI scans, reads and changes settings, with JSON output. All code is GPL-3.0.'],
   },
   handoffDemo: {
@@ -147,18 +147,16 @@ const en: Strings = {
     title: 'One handoff, four messages',
     lead: 'Devices negotiate directly, with no account and no cloud coordinator. Step through the actual protocol below, or see what happens when the connection fails.',
   },
-  verification: {
-    eyebrow: 'Verification',
-    title: 'We only claim what we’ve tested',
-    lead: 'The model table comes from RoseLink 3.8.0 and 3.8.6, but a configuration is not proof that a control works. Each capability sits on one of four levels and moves up only on real-hardware evidence.',
-    stats: { models: 'headphone configurations', families: 'protocol families', capabilities: 'capabilities', tested: 'tested on hardware' },
-    levels: {
-      static: ['Static', 'Derived from RoseLink’s configuration and research only. No device has confirmed it; writes are marked experimental.'],
-      read: ['Read', 'The device’s reply was received and decoded on real hardware. Nothing was written yet.'],
-      written: ['Written', 'The device acknowledged a write at the protocol level, which doesn’t yet show the setting took effect.'],
-      confirmed: ['Confirmed', 'A read-back or an observable change after the write shows the device applied it.'],
-    },
-    entries: (n: number) => `${n} ${n === 1 ? 'entry' : 'entries'}`,
+  feedback: {
+    eyebrow: 'Feedback',
+    title: 'Everything on, fixed when it breaks',
+    lead: 'The model table comes from RoseLink 3.8.0 and 3.8.6, and every setting is live by default. When one doesn’t work on your headphones, tell us and we fix it from the raw log.',
+    stats: { models: 'headphone configurations', families: 'protocol families', capabilities: 'capabilities' },
+    steps: [
+      ['Spot', 'After a write, the device reports a different value, or never reports back.'],
+      ['Report', 'Report shows once under the setting, or any time in Diagnostics. The model, firmware and raw log fill the GitHub form.'],
+      ['Fix', 'We correct the protocol from the log and ship it in the next release.'],
+    ],
     cta: 'See supported models',
   },
   download: {

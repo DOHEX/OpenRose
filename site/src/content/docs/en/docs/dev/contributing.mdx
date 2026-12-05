@@ -1,25 +1,15 @@
 ---
 title: Contributing
-description: How to send hardware test results, code and bug reports.
+description: How to report problems, contribute code and file upstream issues.
 ---
 
-## Report hardware tests
+## Report problems
 
-What OpenRose needs most is data from real headphones. If you own a ROSE model other than the i5, your results can move it out of “Experimental”.
+What OpenRose needs most is data from real headphones. Every setting of every model is live, but outside the i5 the protocol comes from reverse-engineering, so some will not work yet.
 
-1. Change a setting from the app’s Diagnostics page or the CLI (with `--log`) and keep the raw frames.
-2. Check whether the setting really took effect: the noise cancelling sounds different, or a read-back matches what was written.
-3. Open an [issue](https://github.com/DOHEX/OpenRose/issues) with the model, firmware, platform, what you did, the frame log and what you observed.
-
-Verification levels rise only on evidence:
-
-| Evidence | Level |
-|---|---|
-| The device’s reply was received and decoded | `read` |
-| The device acknowledged a write at the protocol level | `written` |
-| A read-back matched, or the change was observed | `confirmed` |
-
-A protocol acknowledgement is only `written`, never “the device did it”. Levels are recorded in [`fixtures/validation.toml`](https://github.com/DOHEX/OpenRose/blob/main/fixtures/validation.toml); include the evidence (log, date, firmware) with any change.
+- When the device reports a different value after a write, or never reports back, the app offers once, under that setting, to report it. Report opens the GitHub form with the model, firmware, system, version and this session’s raw log filled in; add what happened. Turn the offer off in Settings → Feedback.
+- For anything else (wrong display, no connection), use Diagnostics → Report a problem, which attaches the raw log too.
+- From the CLI, add `--log` to print the raw frames and open an [issue](https://github.com/DOHEX/OpenRose/issues/new?template=device-problem.yml) by hand.
 
 ## Contribute code
 

@@ -41,7 +41,7 @@ pub struct OptionValue {
 /// A user-facing control the model's RoseLink configuration exposes.
 ///
 /// Presence means the configuration builds the widget; it does not prove the
-/// firmware accepts the command (see `fixtures/validation.toml`).
+/// firmware accepts the command; users report the ones that do not take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Capability {
     Battery,
