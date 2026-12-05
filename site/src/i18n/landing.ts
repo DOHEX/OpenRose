@@ -73,7 +73,7 @@ const zh = {
     more: '其他格式',
     platforms: {
       android: { status: '已实机验证（arm64）', note: '近几年的手机都是 arm64，不确定就选 universal。HyperOS 增强需要 LSPosed。', primary: 'APK · universal' },
-      macos: { status: '源码构建已实机验证', note: 'universal 同时支持 Apple 芯片和 Intel。应用未经公证，首次打开请右键选“打开”。', primary: 'ZIP · universal' },
+      macos: { status: '源码构建已实机验证', note: 'universal 同时支持 Apple 芯片和 Intel。应用未经公证，首次打开请右键选“打开”。', primary: 'DMG · universal' },
       linux: { status: '已实机验证（x86_64）', note: 'AppImage 加上执行权限即可运行，也提供 deb、rpm 和 tar.gz。需要 BlueZ。', primary: 'AppImage · x86_64' },
       windows: { status: '未经实机验证', note: '蓝牙、音频切换和流转都可能不工作，欢迎反馈。安装包没有代码签名。', primary: '安装版 · x86_64' },
     },
@@ -169,7 +169,7 @@ const en: Strings = {
     more: 'Other formats',
     platforms: {
       android: { status: 'Tested on hardware (arm64)', note: 'Recent phones are arm64; pick universal if unsure. HyperOS extras need LSPosed.', primary: 'APK · universal' },
-      macos: { status: 'Tested from a source build', note: 'Universal runs on Apple silicon and Intel. The app is not notarized: right-click it and choose Open the first time.', primary: 'ZIP · universal' },
+      macos: { status: 'Tested from a source build', note: 'Universal runs on Apple silicon and Intel. The app is not notarized: right-click it and choose Open the first time.', primary: 'DMG · universal' },
       linux: { status: 'Tested on hardware (x86_64)', note: 'Make the AppImage executable and run it; deb, rpm and tar.gz are available too. Needs BlueZ.', primary: 'AppImage · x86_64' },
       windows: { status: 'Not tested on hardware', note: 'Bluetooth, audio switching and handoff may not work; reports are welcome. The installer is not code-signed.', primary: 'Installer · x86_64' },
     },

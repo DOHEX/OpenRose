@@ -64,10 +64,10 @@ row "**Android**" \
   "$(cell apk "OpenRose-$v-android-arm32.apk")" \
   "$(cell apk "OpenRose-$v-android-universal.apk")"
 row "**macOS**" \
-  "$(cell zip "OpenRose-$v-macos-x86_64.zip")" \
-  "$(cell zip "OpenRose-$v-macos-arm64.zip")" \
+  "$(cell dmg "OpenRose-$v-macos-x86_64.dmg" zip "OpenRose-$v-macos-x86_64.zip")" \
+  "$(cell dmg "OpenRose-$v-macos-arm64.dmg" zip "OpenRose-$v-macos-arm64.zip")" \
   "—" \
-  "$(cell zip "OpenRose-$v-macos-universal.zip")"
+  "$(cell dmg "OpenRose-$v-macos-universal.dmg" zip "OpenRose-$v-macos-universal.zip")"
 linux() {
   cell AppImage "OpenRose-$v-linux-$1.AppImage" deb "OpenRose-$v-linux-$1.deb" \
     rpm "OpenRose-$v-linux-$1.rpm" tar.gz "OpenRose-$v-linux-$1.tar.gz"
@@ -106,7 +106,7 @@ cat <<EOF
 |---|---|---|---|---|
 $rows
 - **Android**：不确定就下载 universal，它包含全部架构；近几年的手机都是 arm64。HyperOS 增强功能（超级岛、系统耳机页）需要在 LSPosed 管理器里启用 OpenRose 模块，然后重启手机。
-- **macOS**：universal 同时支持 Apple 芯片和 Intel。安装包没有经过 Apple 公证，第一次打开时请右键点应用，选"打开"。
+- **macOS**：universal 同时支持 Apple 芯片和 Intel。dmg 打开后把 OpenRose 拖进"应用程序"；zip 解压即得 OpenRose.app。安装包没有经过 Apple 公证，第一次打开时请右键点应用，选"打开"。
 - **Linux**：AppImage 下载后执行 \`chmod +x\` 就能运行；Debian / Ubuntu 用 deb，Fedora / openSUSE 用 rpm。
 - **Windows**：安装版可以从开始菜单打开和卸载，便携版解压即用。安装包没有代码签名，SmartScreen 拦截时点"更多信息 → 仍要运行"。
 - 每个文件的 SHA-256 在 [\`SHA256SUMS\`]($base/SHA256SUMS) 里。

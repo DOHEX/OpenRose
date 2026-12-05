@@ -161,6 +161,7 @@ jobs:
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: jdx/mise-action@v5
       # Apple silicon, Intel, and one universal app of both; the universal build reuses the other two.
+      # nsh writes only the .app: each goes out as a zip and as a drag-to-Applications disk image.
       - name: Package the app
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -169,7 +170,18 @@ jobs:
           for arch in arm64 x86_64 universal; do
             (cd app && nsh package --target macos --arch "$arch")
             ditto -c -k --keepParent app/.nsh/out/OpenRose.app "dist/OpenRose-$VERSION-macos-$arch.zip"
-            rm -rf app/.nsh/out/OpenRose.app
+            stage=$RUNNER_TEMP/dmg-$arch
+            mkdir -p "$stage"
+            ditto app/.nsh/out/OpenRose.app "$stage/OpenRose.app"
+            ln -s /Applications "$stage/Applications"
+            # hdiutil now and then fails with "Resource busy" on the runners: try again.
+            for attempt in 1 2 3; do
+              hdiutil create -volname OpenRose -srcfolder "$stage" -fs HFS+ -format UDZO -ov \
+                "dist/OpenRose-$VERSION-macos-$arch.dmg" && break
+              [[ $attempt == 3 ]] && exit 1
+              sleep 5
+            done
+            rm -rf app/.nsh/out/OpenRose.app "$stage"
           done
       - name: Build the command line
         env:
@@ -198,6 +210,21 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-universal.zip
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-arm64.dmg
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-x86_64.dmg
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-universal.dmg
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
@@ -387,10 +414,12 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: git-cliff
+      # Every artifact is one package uploaded as is: keep the .zip packages zipped.
       - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
+          skip-decompress: true
       - name: Notes
         env:
           VERSION: ${{ needs.version.outputs.version }}

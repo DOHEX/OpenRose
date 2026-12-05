@@ -40,10 +40,11 @@ const platforms: Platform[] = [
     name: 'macOS',
     icon: 'laptop',
     ok: true,
-    primary: app('-macos-universal.zip'),
+    primary: app('-macos-universal.dmg'),
     extras: [
-      [t.extras.apple, app('-macos-arm64.zip')],
-      [t.extras.intel, app('-macos-x86_64.zip')],
+      [t.extras.apple, app('-macos-arm64.dmg')],
+      [t.extras.intel, app('-macos-x86_64.dmg')],
+      ['ZIP · universal', app('-macos-universal.zip')],
     ],
   },
   {
