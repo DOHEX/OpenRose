@@ -20,12 +20,14 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
+          missing=0
           for name in KEYSTORE_BASE64 KEY_ALIAS PW; do
             if [[ -z "${!name}" ]]; then
-              echo "::error::missing secret for $name"
-              exit 1
+              echo "::error::the secret for $name is empty"
+              missing=1
             fi
           done
+          [[ $missing == 0 ]] || exit 1
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           keytool -list -v -keystore "$RUNNER_TEMP/release.jks" -alias "$KEY_ALIAS" -storepass:env PW \
             | grep -E 'Entry type|SHA256:'
