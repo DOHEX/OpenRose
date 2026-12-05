@@ -156,8 +156,8 @@ proptest! {
         let [a, b, c] = run(&ops);
         prop_assert_eq!(merged(&a, &b), merged(&b, &a));
         prop_assert_eq!(merged(&merged(&a, &b), &c), merged(&a, &merged(&b, &c)));
-        prop_assert_eq!(merged(&a, &a), a.clone());
-        prop_assert!(!merged(&a, &b).clone().merge(&b));
+        prop_assert!(!merged(&a, &b).merge(&b));
+        prop_assert_eq!(merged(&a, &a), a);
     }
 
     #[test]

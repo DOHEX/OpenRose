@@ -30,6 +30,8 @@ OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端
 - [mise](https://mise.jdx.dev)：`mise install` 安装 `.mise.toml` 固定版本的 `nsh` CLI。
 - Android SDK 和 NDK：用于 Android 的 clippy 和打包。默认在 Android Studio 的安装位置查找，也可以设置 `ANDROID_HOME`。
 
+提交前的格式检查放在 `.githooks/`，每个克隆启用一次：`git config core.hooksPath .githooks`。
+
 常用命令：
 
 ```sh

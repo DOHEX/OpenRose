@@ -6,6 +6,9 @@ license.workspace = true
 publish.workspace = true
 description = "Registered RoseLink headphone configurations, generated from the rose_reverse research data."
 
+[lints]
+workspace = true
+
 [dependencies]
 rose-proto.workspace = true
 

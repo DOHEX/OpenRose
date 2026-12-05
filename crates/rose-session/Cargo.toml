@@ -6,6 +6,9 @@ license.workspace = true
 publish.workspace = true
 description = "Control session for one connected headphone: send queue, handshake, re-query, write confirmation and the device state store."
 
+[lints]
+workspace = true
+
 [dependencies]
 rose-proto.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

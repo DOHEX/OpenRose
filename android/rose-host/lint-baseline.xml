@@ -1,0 +1,719 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.5.3" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.3)" variant="all" version="9.5.3">
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="            if (scanCallback != null) scanner.stopScan(scanCallback);"
+        errorLine2="                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="90"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="                adapter.getBluetoothLeScanner().stopScan(scanCallback);"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="121"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="            Set&lt;BluetoothDevice> devices = adapter.getBondedDevices();"
+        errorLine2="                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="152"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="                String name = d.getName();"
+        errorLine2="                              ~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="155"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="            c.gatt = device.connectGatt(context, false, c, BluetoothDevice.TRANSPORT_LE);"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="180"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="                    g.disconnect();"
+        errorLine2="                    ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="241"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="                    g.close();"
+        errorLine2="                    ~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="242"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="                if (!g.discoverServices()) fail(&quot;discoverServices refused&quot;);"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="253"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="            if (!g.setCharacteristicNotification(n, true)) {"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="279"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="                return g.writeDescriptor(d, value) == BluetoothGatt.GATT_SUCCESS;"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="300"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="            return g.writeDescriptor(d);"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="303"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="                int code = g.writeCharacteristic(write, frame, type);"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="324"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="MissingPermission"
+        message="Call requires permission which may be rejected by user: code should explicitly check to see if permission is available (with `checkPermission`) or explicitly handle a potential `SecurityException`"
+        errorLine1="            return g.writeCharacteristic(write) ? null : &quot;writeCharacteristic refused&quot;;"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="329"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="InlinedApi"
+        message="Field requires API level 33 (current min is 26): `android.content.Context#RECEIVER_EXPORTED`"
+        errorLine1="                            permission, null, Context.RECEIVER_EXPORTED);"
+        errorLine2="                                              ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/BluetoothAudioLink.java"
+            line="57"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="InlinedApi"
+        message="Field requires API level 33 (current min is 26): `android.content.Context#RECEIVER_EXPORTED`"
+        errorLine1="        }, changes, null, null, Context.RECEIVER_EXPORTED);"
+        errorLine2="                                ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseAudioLink.java"
+            line="89"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InlinedApi"
+        message="Field requires API level 33 (current min is 26): `android.content.Context#RECEIVER_EXPORTED`"
+        errorLine1="                RoseWakeReceiver.PERMISSION, null, Context.RECEIVER_EXPORTED);"
+        errorLine2="                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="153"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 34 (current min is 26): `android.content.Context#sendBroadcast`"
+        errorLine1="                        ((Context) chain.getThisObject()).sendBroadcast(intent, null, options);"
+        errorLine2="                                                          ~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/BluetoothWake.java"
+            line="52"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 34 (current min is 26): `android.content.Context#sendBroadcast`"
+        errorLine1="        context.sendBroadcast(intent, null,"
+        errorLine2="                ~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/Disguise.java"
+            line="95"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 34 (current min is 26): `android.app.BroadcastOptions#makeBasic`"
+        errorLine1="                BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle());"
+        errorLine2="                                 ~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/Disguise.java"
+            line="96"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 34 (current min is 26): `android.app.BroadcastOptions#setShareIdentityEnabled`"
+        errorLine1="                BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle());"
+        errorLine2="                                             ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/Disguise.java"
+            line="96"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 34 (current min is 26): `android.app.BroadcastOptions#toBundle`"
+        errorLine1="                BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle());"
+        errorLine2="                                                                           ~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/Disguise.java"
+            line="96"
+            column="76"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Class requires API level 31 (current min is 26): `android.companion.CompanionDeviceService`"
+        errorLine1="public final class RoseCompanionService extends CompanionDeviceService {"
+        errorLine2="                                                ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseCompanionService.java"
+            line="15"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 36 (current min is 26): `android.companion.DevicePresenceEvent#getAssociationId`"
+        errorLine1="        String address = RoseHost.get().addressOf(event.getAssociationId());"
+        errorLine2="                                                        ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseCompanionService.java"
+            line="42"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 36 (current min is 26): `android.companion.DevicePresenceEvent#getEvent`"
+        errorLine1="        Log.i(RoseHost.TAG, &quot;companion presence event &quot; + event.getEvent() + &quot;: &quot; + address);"
+        errorLine2="                                                                ~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseCompanionService.java"
+            line="43"
+            column="65"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 36 (current min is 26): `android.companion.DevicePresenceEvent#getEvent`"
+        errorLine1="        if (event.getEvent() == DevicePresenceEvent.EVENT_BT_CONNECTED) {"
+        errorLine2="                  ~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseCompanionService.java"
+            line="45"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 36 (current min is 26): `android.companion.DevicePresenceEvent#getEvent`"
+        errorLine1="        } else if (event.getEvent() == DevicePresenceEvent.EVENT_BT_DISCONNECTED) {"
+        errorLine2="                         ~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseCompanionService.java"
+            line="47"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 33 (current min is 26): `android.companion.AssociationInfo#getDeviceMacAddress`"
+        errorLine1="        MacAddress mac = info.getDeviceMacAddress();"
+        errorLine2="                              ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseCompanionService.java"
+            line="58"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 28 (current min is 26): `android.content.Context#getMainExecutor`"
+        errorLine1="        cdm.associate(request, app.getMainExecutor(), new CompanionDeviceManager.Callback() {"
+        errorLine2="                                   ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="742"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 33 (current min is 26): `android.companion.CompanionDeviceManager#associate`"
+        errorLine1="        cdm.associate(request, app.getMainExecutor(), new CompanionDeviceManager.Callback() {"
+        errorLine2="            ~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="742"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 31 (current min is 26): `android.companion.CompanionDeviceManager#startObservingDevicePresence`"
+        errorLine1="            cdm.startObservingDevicePresence(info.getDeviceMacAddress().toString().toUpperCase(Locale.ROOT));"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="776"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 33 (current min is 26): `android.companion.AssociationInfo#getDeviceMacAddress`"
+        errorLine1="            cdm.startObservingDevicePresence(info.getDeviceMacAddress().toString().toUpperCase(Locale.ROOT));"
+        errorLine2="                                                  ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="776"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 31 (current min is 26): `android.companion.CompanionDeviceManager#stopObservingDevicePresence`"
+        errorLine1="            cdm.stopObservingDevicePresence(info.getDeviceMacAddress().toString().toUpperCase(Locale.ROOT));"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="786"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 33 (current min is 26): `android.companion.AssociationInfo#getDeviceMacAddress`"
+        errorLine1="            cdm.stopObservingDevicePresence(info.getDeviceMacAddress().toString().toUpperCase(Locale.ROOT));"
+        errorLine2="                                                 ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="786"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 33 (current min is 26): `android.companion.AssociationInfo#getDeviceMacAddress`"
+        errorLine1="        MacAddress mac = info.getDeviceMacAddress();"
+        errorLine2="                              ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="894"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 34 (current min is 26): `android.content.BroadcastReceiver#getSentFromPackage`"
+        errorLine1="            String sender = getSentFromPackage();"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="998"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 29 (current min is 26): `getDefaultClassLoader`"
+        errorLine1="                        BluetoothWake.install(this, param.getDefaultClassLoader());"
+        errorLine2="                                                          ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/RoseModule.java"
+            line="22"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 29 (current min is 26): `getDefaultClassLoader`"
+        errorLine1="                    BluetoothAudioLink.install(this, param.getDefaultClassLoader());"
+        errorLine2="                                                           ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/RoseModule.java"
+            line="26"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 29 (current min is 26): `getDefaultClassLoader`"
+        errorLine1="                    SystemUiFocus.install(this, param.getDefaultClassLoader());"
+        errorLine2="                                                      ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/RoseModule.java"
+            line="29"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 29 (current min is 26): `getDefaultClassLoader`"
+        errorLine1="                    XiaomiHeadset.install(this, param.getDefaultClassLoader(), new Disguise(this));"
+        errorLine2="                                                      ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/RoseModule.java"
+            line="32"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 29 (current min is 26): `getDefaultClassLoader`"
+        errorLine1="                    MilinkHeadset.install(this, param.getDefaultClassLoader(), new Disguise(this));"
+        errorLine2="                                                      ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/RoseModule.java"
+            line="35"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="        Class&lt;?> service = Class.forName(ADAPTER_SERVICE, false, loader);"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/BluetoothAudioLink.java"
+            line="35"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="        Method changed = Class.forName(ADAPTER_SERVICE, false, loader).getDeclaredMethod("
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/BluetoothWake.java"
+            line="33"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="            return Class.forName(UTIL, false, loader).getDeclaredMethod(&quot;getTempBroadcastBundle&quot;);"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/BluetoothWake.java"
+            line="68"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="        Method create = Class.forName(PLUGIN_FACTORY, false, loader).getDeclaredMethod(&quot;createPluginContext&quot;);"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/SystemUiFocus.java"
+            line="25"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="        Class&lt;?> service = Class.forName(SERVICE, false, loader);"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/XiaomiHeadset.java"
+            line="52"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="        Class&lt;?> binder = Class.forName(SERVICE + &quot;$HeadsetBinder&quot;, false, loader);"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/XiaomiHeadset.java"
+            line="53"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="        Method getString = Class.forName(&quot;android.app.SharedPreferencesImpl&quot;)"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/XiaomiHeadset.java"
+            line="58"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="        hook(module, Class.forName(NOTIFICATION, false, loader).getDeclaredMethod(&quot;showConnectedToast&quot;,"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/xposed/XiaomiHeadset.java"
+            line="102"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="UnusedAttribute"
+        message="Attribute `usesPermissionFlags` is only used in API level 31 and higher (current min is 26)"
+        errorLine1="        android:usesPermissionFlags=&quot;neverForLocation&quot; />"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/AndroidManifest.xml"
+            line="7"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one of: BluetoothStatusCodes.SUCCESS, BluetoothStatusCodes.ERROR_MISSING_BLUETOOTH_CONNECT_PERMISSION, BluetoothStatusCodes.ERROR_PROFILE_SERVICE_NOT_BOUND, BluetoothStatusCodes.ERROR_GATT_WRITE_NOT_ALLOWED, BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY, BluetoothStatusCodes.ERROR_UNKNOWN"
+        errorLine1="                return g.writeDescriptor(d, value) == BluetoothGatt.GATT_SUCCESS;"
+        errorLine2="                                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="300"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="AppBundleLocaleChanges"
+        message="Found dynamic locale changes, but did not find corresponding Play Core library calls for downloading languages and splitting by language is not disabled in the `bundle` configuration"
+        errorLine1="        config.setLocale(Locale.forLanguageTag(tag));"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="687"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="BatteryLife"
+        message="Use of `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` violates the Play Store Content Policy regarding acceptable use cases, as described in https://developer.android.com/training/monitoring-device-state/doze-standby.html"
+        errorLine1="        Intent request = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,"
+        errorLine2="                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="843"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="AndroidGradlePluginVersion"
+        message="A newer version of Gradle than 9.9.1 is available: 9.9.3"
+        errorLine1="distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.1-bin.zip"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="$HOME/Developer/personal/OpenRose/android/gradle/wrapper/gradle-wrapper.properties"
+            line="3"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="DiscouragedApi"
+        message="Fixed screen orientations will be ignored in most cases, starting from Android 16. Android is moving toward a model where apps are expected to adapt to various orientations, display sizes, and aspect ratios."
+        errorLine1="            android:screenOrientation=&quot;portrait&quot;"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/AndroidManifest.xml"
+            line="105"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ExportedContentProvider"
+        message="Exported content providers can provide access to potentially sensitive data"
+        errorLine1="        &lt;provider"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="src/main/AndroidManifest.xml"
+            line="88"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 26"
+        errorLine1="            if (Build.VERSION.SDK_INT >= 26) {"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/QrScanActivity.java"
+            line="426"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 26"
+        errorLine1="        if (Build.VERSION.SDK_INT >= 26) notifications.deleteNotificationChannel(&quot;service&quot;);"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="146"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 26"
+        errorLine1="            if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(intent);"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="378"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 26"
+        errorLine1="        Notification.Builder b = Build.VERSION.SDK_INT >= 26"
+        errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="421"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 26"
+        errorLine1="        Notification.Builder b = Build.VERSION.SDK_INT >= 26"
+        errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="448"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is never &lt; 26"
+        errorLine1="        if (Build.VERSION.SDK_INT &lt; 26) return;"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="524"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 26"
+        errorLine1="        Notification.Builder b = Build.VERSION.SDK_INT >= 26"
+        errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="543"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Context app;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseAudioLink.java"
+            line="47"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields; this is a memory leak"
+        errorLine1="    private static Context context;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
+            line="38"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="StaticFieldLeak"
+        message="Do not place Android context classes in static fields (static reference to `RoseHost` which has field `app` pointing to `Context`); this is a memory leak"
+        errorLine1="    private static RoseHost instance;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="src/main/java/io/github/dohex/openrose/android/RoseHost.java"
+            line="96"
+            column="13"/>
+    </issue>
+
+</issues>

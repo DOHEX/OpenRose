@@ -6,4 +6,7 @@ license.workspace = true
 publish.workspace = true
 description = "Pure codecs for ROSE / ROSESELSA headphone control protocols (F8, ZT, RS Common, RS Common V2). No IO."
 
+[lints]
+workspace = true
+
 [dependencies]
