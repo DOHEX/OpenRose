@@ -9,10 +9,10 @@
     },
     {
       "name": "shadcn-nsh",
-      "version": "0.15.0",
+      "version": "0.16.1",
       "source": "git+https://github.com/aningdev/shadcn-nsh",
-      "commit": "c667196bc82820664c8e5a98d449674e02440873",
-      "dir": "github.com/aningdev/shadcn-nsh/0.15.0",
+      "commit": "a6494f3a6737d7bfb3676f14c428a26a62840419",
+      "dir": "github.com/aningdev/shadcn-nsh/0.16.1",
       "exports": {
         "shadcn-nsh": "packages/ui/index.ts",
         "shadcn-nsh/accordion": "packages/ui/accordion.tsx",

@@ -22,11 +22,11 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # rust-toolchain.toml: the pinned compiler, clippy, rustfmt and targets.
       - run: rustup toolchain install
       # .mise.toml: the nsh CLI that matches nsh-core.
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v5
       - uses: Swatinem/rust-cache@v2
         with:
           # app/target: where `nsh check` and `nsh test` build the app's Rust (the
@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
@@ -54,11 +54,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew :rose-host:assembleRelease :rose-host:lintRelease --console=plain
         working-directory: android

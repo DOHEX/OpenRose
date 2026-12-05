@@ -40,6 +40,7 @@ export function QuickPanel() {
       <SheetContent
         side="bottom"
         detents={["medium", "large"]}
+        scroll={false}
         accessibilityLabel={t("panel.title")}
         testID="panel"
         footer={

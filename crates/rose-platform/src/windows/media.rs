@@ -15,7 +15,7 @@ use windows::Media::Control::{
 };
 use windows::Win32::Media::Audio::{ERole, eCommunications, eConsole, eMultimedia};
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
-use windows_core::{GUID, HRESULT, IUnknown, IUnknown_Vtbl, PCWSTR, interface};
+use windows_core::{GUID, HRESULT, IUnknown, PCWSTR, interface};
 
 use super::audio;
 use crate::{Error, Result};

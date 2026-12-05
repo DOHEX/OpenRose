@@ -70,7 +70,7 @@ async fn collect_paired(seen: &mut HashMap<Mac, Seen>) {
                 let info = infos.GetAt(i).ok()?;
                 let id = info.Id().ok()?;
                 let fallback_name =
-                    info.Name().ok().map(|s| s.to_string()).filter(|s| !s.is_empty());
+                    info.Name().ok().map(|s| s.to_string_lossy()).filter(|s| !s.is_empty());
                 Some((id, fallback_name))
             })
             .collect::<Vec<_>>()
@@ -82,8 +82,12 @@ async fn collect_paired(seen: &mut HashMap<Mac, Seen>) {
         let Ok(dev) = dev_op.await else { continue };
         if let Ok(addr) = dev.BluetoothAddress() {
             let mac = mac_from_u64(addr);
-            let name =
-                dev.Name().ok().map(|s| s.to_string()).filter(|s| !s.is_empty()).or(fallback_name);
+            let name = dev
+                .Name()
+                .ok()
+                .map(|s| s.to_string_lossy())
+                .filter(|s| !s.is_empty())
+                .or(fallback_name);
             let entry = seen.entry(mac).or_default();
             if entry.name.is_none() {
                 entry.name = name;
@@ -103,7 +107,7 @@ async fn collect_paired(seen: &mut HashMap<Mac, Seen>) {
                 let info = infos.GetAt(i).ok()?;
                 let id = info.Id().ok()?;
                 let fallback_name =
-                    info.Name().ok().map(|s| s.to_string()).filter(|s| !s.is_empty());
+                    info.Name().ok().map(|s| s.to_string_lossy()).filter(|s| !s.is_empty());
                 Some((id, fallback_name))
             })
             .collect::<Vec<_>>()
@@ -115,8 +119,12 @@ async fn collect_paired(seen: &mut HashMap<Mac, Seen>) {
         let Ok(dev) = dev_op.await else { continue };
         if let Ok(addr) = dev.BluetoothAddress() {
             let mac = mac_from_u64(addr);
-            let name =
-                dev.Name().ok().map(|s| s.to_string()).filter(|s| !s.is_empty()).or(fallback_name);
+            let name = dev
+                .Name()
+                .ok()
+                .map(|s| s.to_string_lossy())
+                .filter(|s| !s.is_empty())
+                .or(fallback_name);
             let entry = seen.entry(mac).or_default();
             if entry.name.is_none() {
                 entry.name = name;
@@ -150,7 +158,7 @@ pub(super) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
                 let mut mfgs = Vec::new();
                 if let Ok(adv) = args.Advertisement() {
                     if let Ok(name) = adv.LocalName() {
-                        let s = name.to_string();
+                        let s = name.to_string_lossy();
                         if !s.is_empty() {
                             local_name = Some(s);
                         }
