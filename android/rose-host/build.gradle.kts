@@ -20,6 +20,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    lint {
+        // The findings from before lint ran in CI; new ones fail the build.
+        // `./gradlew :rose-host:updateLintBaseline` after fixing some.
+        baseline = file("lint-baseline.xml")
+    }
 }
 
 dependencies {
