@@ -1,0 +1,56 @@
+# cargo-deny: licenses compatible with GPL-3.0-or-later, RustSec advisories,
+# and crates only from crates.io. Checks the workspace and app/ext/openrose:
+#   cargo deny check
+#   cargo deny --manifest-path app/ext/openrose/Cargo.toml check --config deny.toml
+
+[graph]
+# Every platform the code ships on, so target-specific dependencies count too.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "aarch64-linux-android",
+    "aarch64-apple-ios",
+]
+
+[advisories]
+ignore = [
+    # chrono is unmaintained (no fix). rose-session uses it only for local wall-clock
+    # time; iroh's netwatch pulls it in too. Drop once both have moved off it.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no replacement yet; see comment" },
+]
+
+[licenses]
+# Each of these can be combined into a GPL-3.0-or-later program.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-1-Clause",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "GPL-3.0-or-later",
+    "ISC",
+    "LGPL-2.1-or-later",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+# iroh, windows and NSH pull several versions of common crates; not worth failing on.
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
