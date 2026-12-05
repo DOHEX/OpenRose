@@ -34,7 +34,19 @@ jobs:
             app/ext/openrose
       - run: cargo xtask check
 
-  # The Java component library that `cargo xtask android` packages into the APK.
+  # deny.toml: licenses, RustSec advisories and sources, for both Cargo workspaces.
+  cargo-deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: app/ext/openrose/Cargo.toml
+
+  # The Java component library that `cargo xtask android` packages into the APK,
+  # and Android Lint over it (android/rose-host/lint-baseline.xml holds the old findings).
   rose-host:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -45,5 +57,5 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :rose-host:assembleRelease --console=plain
+      - run: ./gradlew :rose-host:assembleRelease :rose-host:lintRelease --console=plain
         working-directory: android

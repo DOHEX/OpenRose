@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: ["/", "/app/ext/openrose"]
+    schedule:
+      interval: weekly
+    ignore:
+      # nsh-core moves with the nsh CLI in .mise.toml; `nsh package` rejects a mismatch.
+      - dependency-name: "nsh-*"
+    groups:
+      cargo:
+        update-types: [minor, patch]
+
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    groups:
+      gradle:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
