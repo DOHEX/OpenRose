@@ -1,21 +1,20 @@
 # 更新记录
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。每一节是对应 GitHub Release 的说明。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。每一节是对应 GitHub Release 说明里人写的部分；提交记录生成的"变更"和下载矩阵由 release workflow 补在后面（`packaging/release-notes.sh`）。
 
-## [0.1.0] - 未发布
+还没发布的内容记在 `## [Unreleased]` 下。发版时把这个标题改成 `## [版本] - YYYY-MM-DD`，与 `app/nsh.json` 的版本一致，再打 tag；标题不对，release workflow 会失败。
+
+## [Unreleased]
 
 第一个预览版。实机验证只覆盖 ROSE EarFree / EarFeel i5（固件 125），其他型号的控制都标为"实验性"。
 
-### 各平台状态
+### 验证情况
 
-| 平台 | 安装包 | 实机验证 |
-|---|---|---|
-| Android | `OpenRose-0.1.0-android-{arm64,arm32,x86_64}.apk` 按处理器架构分包，`OpenRose-0.1.0-android-universal.apk` 三种架构都包含；不确定选哪个就用 universal | arm64 包在 Xiaomi 14 / HyperOS 4：连接、读写、前台服务通知、快捷面板、流转、LSPosed 增强（超级岛、系统耳机页、融合设备中心） |
-| Linux | `OpenRose-0.1.0-linux-{x86_64,arm64}.{AppImage,deb,rpm,tar.gz}`、命令行 `openrose-cli-0.1.0-linux-{x86_64,arm64}.tar.gz` | x86_64 在 CachyOS / BlueZ 5.87–5.88 上验证过读写、流转；arm64 包只做过构建 |
-| macOS | `OpenRose-0.1.0-macos-{arm64,x86_64,universal}.zip`（ad-hoc 签名，首次打开要右键选"打开"）、命令行 `openrose-cli-0.1.0-macos-{arm64,x86_64,universal}.tar.gz` | 源码构建版在 Intel MacBook Pro / macOS 15.8 上验证过读写、音频切换、流转；这几个安装包只做过构建 |
-| Windows | 安装版 `OpenRose-0.1.0-windows-x86_64-setup.exe`、便携版 `OpenRose-0.1.0-windows-x86_64.zip`、命令行 `openrose-cli-0.1.0-windows-x86_64.zip` | **未经实机验证**：只做过编译和静态检查，蓝牙、音频链路和流转都可能不工作，欢迎反馈 |
-
-iOS 本版不提供安装包。
+- **Android**：arm64 包在 Xiaomi 14 / HyperOS 4 上验证过连接、读写、前台服务通知、快捷面板、流转和 LSPosed 增强（超级岛、系统耳机页、融合设备中心）。arm32、x86_64 包只做过构建。
+- **Linux**：x86_64 在 CachyOS / BlueZ 5.87–5.88 上验证过读写和流转。arm64 包只做过构建。
+- **macOS**：源码构建版在 Intel MacBook Pro / macOS 15.8 上验证过读写、音频切换和流转。安装包只做过构建。
+- **Windows**：**未经实机验证**，只做过编译和静态检查，蓝牙、音频链路和流转都可能不工作，欢迎反馈。
+- iOS 本版不提供安装包。
 
 ### 功能
 

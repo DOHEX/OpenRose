@@ -1,0 +1,31 @@
+# git-cliff (https://git-cliff.org): the "变更" list of a GitHub release, from the
+# Conventional Commits since the previous tag. .github/workflows/release.yml runs
+# `git cliff --current` on a tag (`--unreleased` on a manual run) and
+# packaging/release-notes.sh puts the result under the CHANGELOG.md section.
+# Only user-facing types are listed; chore, ci, docs, refactor and test are left out.
+
+[changelog]
+header = ""
+body = """
+{% for group, commits in commits | group_by(attribute="group") %}
+#### {{ group | striptags | trim }}
+{% for commit in commits %}
+- {% if commit.breaking %}**不兼容：** {% endif %}{% if commit.scope %}**{{ commit.scope }}**: {% endif %}{{ commit.message | upper_first }} ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/DOHEX/OpenRose/commit/{{ commit.id }}))
+{%- endfor %}
+{% endfor %}
+"""
+trim = true
+footer = ""
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+filter_commits = true
+tag_pattern = "v[0-9].*"
+# The HTML comments order the groups; striptags drops them from the headings.
+commit_parsers = [
+  { message = "^feat", group = "<!-- 0 -->新功能" },
+  { message = "^fix", group = "<!-- 1 -->修复" },
+  { message = "^perf", group = "<!-- 2 -->性能" },
+  { message = ".*", skip = true },
+]

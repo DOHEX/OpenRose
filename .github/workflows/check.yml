@@ -23,18 +23,19 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      # rust-toolchain.toml: the pinned compiler, clippy, rustfmt and targets.
-      - run: rustup toolchain install
-      # .mise.toml: the nsh CLI that matches nsh-core.
-      - uses: jdx/mise-action@v5
-      - uses: Swatinem/rust-cache@v2
+      # rust-toolchain.toml: the pinned compiler, clippy, rustfmt and targets, and the
+      # Rust cache (rust-cache). app/target: where `nsh check` and `nsh test` build the
+      # app's Rust (the cold build is most of their time).
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
-          # app/target: where `nsh check` and `nsh test` build the app's Rust (the
-          # cold build is most of their time).
-          workspaces: |
+          # Cargo's default; clippy's -D warnings in xtask already fails on our own warnings.
+          build-warnings: warn
+          cache-workspaces: |
             .
             app/ext/openrose
             app/ext/openrose -> ../../target
+      # .mise.toml: the nsh CLI that matches nsh-core.
+      - uses: jdx/mise-action@v5
       - run: cargo xtask check
 
   # deny.toml: licenses, RustSec advisories and sources, for both Cargo workspaces.

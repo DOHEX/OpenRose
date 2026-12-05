@@ -18,6 +18,12 @@ default-members = [
     "cli",
 ]
 
+# The CLI's release build (the app's Rust is built by nsh, with a profile of its own):
+# whole-program LTO and no symbols, for a smaller download.
+[profile.release]
+lto = true
+strip = true
+
 [workspace.package]
 edition = "2024"
 license = "GPL-3.0-or-later"
