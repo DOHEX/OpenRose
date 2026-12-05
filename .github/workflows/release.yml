@@ -11,6 +11,7 @@ name: release
 #   ANDROID_KEYSTORE_BASE64    the keystore file, base64-encoded
 #   ANDROID_KEY_ALIAS          the key alias in it
 #   ANDROID_KEYSTORE_PASSWORD  the keystore password
+# check-signing.yml checks them without building.
 
 on:
   push:

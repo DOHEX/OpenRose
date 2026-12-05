@@ -1,0 +1,35 @@
+name: check-signing
+
+# Checks the Android release key secrets (see release.yml) without building anything:
+# the keystore decodes, the password opens it, the alias exists, and the same password
+# unlocks the private key, as `nsh package` needs. Prints the certificate's SHA-256 to
+# compare with `keytool -list -v` on the 1Password copy. Run it by hand after setting
+# or rotating the secrets: gh workflow run check-signing.yml
+
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  keystore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 KEY_ALIAS PW; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::missing secret for $name"
+              exit 1
+            fi
+          done
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          keytool -list -v -keystore "$RUNNER_TEMP/release.jks" -alias "$KEY_ALIAS" -storepass:env PW \
+            | grep -E 'Entry type|SHA256:'
+          # Signs a certificate request: fails unless the key opens with the keystore password.
+          keytool -certreq -keystore "$RUNNER_TEMP/release.jks" -alias "$KEY_ALIAS" \
+            -storepass:env PW -keypass:env PW -file /dev/null
+          echo "keystore OK"
