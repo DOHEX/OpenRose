@@ -84,7 +84,7 @@ fn registry_options_are_accepted_by_codecs() {
         for command in commands {
             match codec.encode(&command) {
                 Ok(frames) => {
-                    assert!(!frames.is_empty(), "{}: {command:?} gave no frames", model.id)
+                    assert!(!frames.is_empty(), "{}: {command:?} gave no frames", model.id);
                 }
                 Err(EncodeError::NoEncoding(_)) => {}
                 Err(e) => mismatches.push(format!("{}: {command:?} → {e}", model.id)),

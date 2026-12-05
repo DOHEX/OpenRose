@@ -381,7 +381,7 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeSetB
 pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeSetFocus(
     _env: JNIEnv,
     _class: JClass,
-    protocol: jni::sys::jint,
+    protocol: jint,
 ) {
     hub().set_focus_protocol(protocol);
 }

@@ -6,6 +6,9 @@ license.workspace = true
 publish.workspace = true
 description = "Bluetooth platform backends: scan for ROSE headphones, connect, and hand a rose-session Link to the session engine."
 
+[lints]
+workspace = true
+
 [dependencies]
 rose-proto.workspace = true
 rose-registry.workspace = true
