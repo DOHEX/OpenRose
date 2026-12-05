@@ -936,7 +936,7 @@ fn ceramics_x_group_keys_read_eight_entries_consistent_with_the_ss_codes() {
         Event::Malformed { .. }
     ));
     // An action above 9 is not a RoseLink code.
-    let mut bad = frame.clone();
+    let mut bad = frame;
     bad[30] = 0x0A;
     assert_eq!(feed_one(&EXPLORER, &bad), unknown(&bad));
 }

@@ -150,7 +150,7 @@ impl Source {
                 .map_err(|e| format!("cannot read {}: {e}", root.join(rel).display()))?;
             let digest = Sha256::digest(&bytes);
             let mut hex = String::with_capacity(64);
-            for b in digest.iter() {
+            for b in &digest {
                 write!(hex, "{b:02x}").unwrap();
             }
             hashes.push((rel, hex));

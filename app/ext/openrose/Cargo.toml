@@ -6,6 +6,18 @@ license = "GPL-3.0-or-later"
 publish = false
 description = "OpenRose's NSH module: scan, connect and control ROSE headphones from TSX. The session lives in Rust; TSX gets a live state feed and typed commands."
 
+# The root Cargo.toml's [workspace.lints]: this crate is a workspace of its own.
+[lints.rust]
+unused_qualifications = "warn"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+explicit_iter_loop = "warn"
+redundant_clone = "warn"
+semicolon_if_nothing_returned = "warn"
+
 # Own workspace: `nsh` builds this crate with its own target directory.
 [workspace]
 

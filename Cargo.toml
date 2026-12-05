@@ -23,6 +23,19 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
 
+# Project-wide lints on top of clippy's defaults; `cargo xtask check` denies
+# warnings. app/ext/openrose is a workspace of its own and repeats this list.
+[workspace.lints.rust]
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+explicit_iter_loop = "warn"
+redundant_clone = "warn"
+semicolon_if_nothing_returned = "warn"
+
 [workspace.dependencies]
 rose-platform = { path = "crates/rose-platform" }
 rose-proto = { path = "crates/rose-proto" }

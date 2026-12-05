@@ -6,6 +6,9 @@ license.workspace = true
 publish.workspace = true
 description = "Handoff: moves a headphone's audio link between the hosts of a paired group (claim, release, connect, restore)."
 
+[lints]
+workspace = true
+
 [dependencies]
 # Each step of a handoff, with its timing: logcat (`nsh` tag) on Android, the app log on the desktop.
 log = "0.4"

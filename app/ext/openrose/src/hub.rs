@@ -774,7 +774,7 @@ mod tests {
         let world = rose_platform::FakeWorld::new();
         let i5 = rose_registry::by_key("EARFREE_I5", None).unwrap();
         world.add(rose_platform::FakeHeadphone::new(i5, FAKE_I5));
-        Hub::new(rose_platform::Platform::fake(&world))
+        Hub::new(Platform::fake(&world))
     });
 
     #[test]
