@@ -530,7 +530,8 @@ test("beside the sidebar, the header menu opens under its trigger and only the a
   await app.press("id:menu-refresh");
   await app.press("id:nav-settings");
   await app.waitFor("text:语言");
-  expect(app.shows("id:device-menu-button")).toBe(false);
+  // The device tab's header leaves with its stack once the settings tab has faded in over it.
+  await app.waitUntil(() => !app.shows("id:device-menu-button"));
 });
 
 test("compact bottom bar hides on pushed subpages and returns on back", async () => {
