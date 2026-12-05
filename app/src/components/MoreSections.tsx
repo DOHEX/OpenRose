@@ -19,7 +19,7 @@ import {
 } from "shadcn-nsh";
 import type { Command } from "../rose/commands";
 import { named } from "../i18n";
-import { offers } from "../rose/model";
+import { offers, spatialTuning } from "../rose/model";
 import { model, reported, write } from "../rose/store";
 import { AppIcon, confirm, type IconName } from "../ui";
 import { Choice } from "./Choice";
@@ -416,7 +416,7 @@ export function SpatialSection() {
             icon="headphones"
             title={t("spatial.enabled")}
           />
-          <If when={on() === true}>
+          <If when={on() === true && spatialTuning(m())}>
             <>
               <Separator />
               <Setting

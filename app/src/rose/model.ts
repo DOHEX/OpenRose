@@ -27,6 +27,14 @@ export function minFirmware(model: ModelView | null | undefined, cap: Cap): numb
 }
 
 /**
+ * Whether the model's spatial audio has head tracking and a content profile besides the switch: RS Common V2 encodes
+ * them, RS Common (SportFeel) only has the switch.
+ */
+export function spatialTuning(model: ModelView | null | undefined): boolean {
+  return offers(model, "spatialAudio") && model?.family === "rsCommonV2";
+}
+
+/**
  * Whether the UI explains the coupling: the registry's `audioMultipointCoupled` (multipoint is a value of the audio-mode
  * byte) on a model that shows both controls. A model with only the multipoint switch has nothing to explain.
  */

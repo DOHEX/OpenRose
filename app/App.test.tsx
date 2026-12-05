@@ -320,6 +320,22 @@ test("more settings: touch slots, prompt volume, ear detection, the ANC cycle an
   expect(app.shows("id:find")).toBe(true);
 });
 
+test("spatial audio offers head tracking and content only where the family encodes them", async () => {
+  for (const [modelKey, tuning] of [
+    ["SPORTFREE", false],
+    ["ASTROX", true],
+  ] as const) {
+    const world = createWorld();
+    world.connectTo = { link: "connected", address: I5_ADDRESS, modelKey, phase: "loaded", values: { spatialAudio: true } };
+    const { app } = await connected(world);
+    await app.press("id:more-sound");
+    await app.waitFor("id:sub-sound");
+    expect(app.shows("id:spatial")).toBe(true);
+    expect(app.shows("id:spatial-mode")).toBe(tuning);
+    expect(app.shows("id:spatial-content")).toBe(tuning);
+  }
+});
+
 test("find device asks before ringing", async () => {
   const { app, world } = await connected();
   await app.press("id:more-find");
