@@ -342,6 +342,17 @@ test("the language setting switches to English and back, and the notifications f
   expect(world.calls.language).toEqual(["zh-CN", "en", "zh-CN"]);
 });
 
+test("switching tabs fades the new one in over the old one, which then leaves", async () => {
+  const { app } = await start();
+  await app.waitFor("id:list");
+  await app.press("id:nav-settings");
+  await app.waitFor("id:settings");
+  await app.waitUntil(() => !app.shows("id:list"));
+  await app.press("id:nav-device");
+  await app.waitFor("id:list");
+  await app.waitUntil(() => !app.shows("id:settings"));
+});
+
 test("keyboard: Tab reaches the scan button and the device row, Enter presses them", async () => {
   const { app, world } = await start();
   await app.waitFor("id:list");

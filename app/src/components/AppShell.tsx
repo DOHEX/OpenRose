@@ -1,4 +1,4 @@
-import { cleanup, effect, horizontalSizeClass, platform, signal, Text, View } from "nsh";
+import { cleanup, createAnimatedValue, effect, horizontalSizeClass, platform, reduceMotion, signal, Text, untracked, View, type JSX } from "nsh";
 import { isAvailable as isDesktopAvailable, titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { isAvailable as isMobileAvailable, TabBar as SystemTabBar, type TabBarItem as SystemTabBarItem } from "nsh/mobile";
@@ -9,7 +9,7 @@ import {
   SplitView,
   SplitViewSidebar,
 } from "shadcn-nsh";
-import { colors, surface } from "shadcn-nsh/theme";
+import { animate, colors, motion, surface } from "shadcn-nsh/theme";
 import {
   activeStackDepth,
   activeTab,
@@ -328,19 +328,62 @@ function SettingsStack() {
   );
 }
 
-/** Every tab's stack stays mounted; the inactive ones are `display: none`, keeping their pages' state. */
+/**
+ * One tab's stack, stacked over the others. The tab coming in rises to the top and fades in (`motion.default`) over
+ * the one going out, which stays as it was under it and leaves layout (`display: none`) once covered, keeping its
+ * pages' state. Reduced motion swaps at once.
+ */
+function TabLayer(props: { tab: Tab; children?: JSX.Element }) {
+  const active = () => activeTab() === props.tab;
+  const initial = untracked(active);
+  const fade = createAnimatedValue(initial ? 1 : 0);
+  const present = signal(initial);
+  let shown = initial;
+  effect(() => {
+    const on = active();
+    if (on === shown) return;
+    shown = on;
+    if (on) {
+      fade.set(0);
+      present.set(true);
+      void animate(fade, 1, motion.default);
+      return;
+    }
+    // Under the incoming tab until it has faded in.
+    const id = setTimeout(() => {
+      if (!untracked(active)) present.set(false);
+    }, reduceMotion() ? 0 : motion.default.duration);
+    cleanup(() => clearTimeout(id));
+  });
+  return (
+    <View
+      class="absolute inset-0"
+      accessibilityElementsHidden={!active()}
+      style={{
+        display: present() ? "flex" : "none",
+        zIndex: active() ? 1 : 0,
+        pointerEvents: active() ? "auto" : "none",
+        opacity: fade,
+      }}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/** Every tab's stack stays mounted (`TabLayer`); switching cross-fades between them. */
 function TabStacks() {
   return (
     <View class="min-h-0 min-w-0 flex-1">
-      <View class="flex-1" style={{ display: activeTab() === "device" ? "flex" : "none" }}>
+      <TabLayer tab="device">
         <DeviceStack />
-      </View>
-      <View class="flex-1" style={{ display: activeTab() === "diagnostics" ? "flex" : "none" }}>
+      </TabLayer>
+      <TabLayer tab="diagnostics">
         <DiagnosticsStack />
-      </View>
-      <View class="flex-1" style={{ display: activeTab() === "settings" ? "flex" : "none" }}>
+      </TabLayer>
+      <TabLayer tab="settings">
         <SettingsStack />
-      </View>
+      </TabLayer>
     </View>
   );
 }

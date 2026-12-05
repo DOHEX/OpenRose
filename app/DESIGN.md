@@ -106,7 +106,7 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 
 | Change | Motion | Reduced motion |
 |---|---|---|
-| Top-level tab / sidebar switch | Instant swap (`display` toggle; no slide or fade) | Same |
+| Top-level tab / sidebar switch | Cross-fade (`TabLayer`): the incoming tab's stack rises to the top and fades in over the outgoing one (`motion.default`), which stays put under it and leaves layout (`display: none`) once covered, keeping its pages. Sibling sections fade rather than slide (Design Guides); iOS's regular-width split keeps the system's swap | Instant swap |
 | Push / pop inside `NavStack` | Platform-native `NavStack` transition | Platform default |
 | Sidebar / compact tab press & hover | `Pressable` / theme wash (`instant`, ease-out); app `TabBar` tabs: `feedback.press` scale, hover wash on desktop | Instant |
 | App `TabBar` selection moves | Icon and label cross from muted to `primary` (`motion.default`); floating: the selection pill glides natively to the tab; Android selection haptic | Instant |
