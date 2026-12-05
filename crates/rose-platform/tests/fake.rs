@@ -30,7 +30,8 @@ async fn a_session_loads_and_confirms_a_write_against_a_simulated_i5() {
     assert_eq!(connected.transport, ActiveTransport::Gatt);
     let (session, _log) = rose_session::start(model, connected.link);
     let mut state = session.state();
-    let loaded = timeout(Duration::from_secs(30), state.wait_for(|s| s.phase == Phase::Loaded)).await;
+    let loaded =
+        timeout(Duration::from_secs(30), state.wait_for(|s| s.phase == Phase::Loaded)).await;
     let loaded = loaded.expect("handshake finished").unwrap().clone();
     assert_eq!(loaded.values.noise_mode.map(|r| r.value), Some(NoiseMode::Anc));
     assert!(loaded.values.battery.is_some() && loaded.values.firmware.is_some());
@@ -39,7 +40,8 @@ async fn a_session_loads_and_confirms_a_write_against_a_simulated_i5() {
     assert_eq!(outcome, Ok(WriteOutcome::Confirmed));
 
     connected.handle.disconnect().await;
-    let closed = timeout(Duration::from_secs(5), state.wait_for(|s| s.phase == Phase::Closed)).await;
+    let closed =
+        timeout(Duration::from_secs(5), state.wait_for(|s| s.phase == Phase::Closed)).await;
     assert!(closed.is_ok(), "closing the handle ends the session");
 }
 

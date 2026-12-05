@@ -39,10 +39,9 @@ const WRITE_GAP_MS: u32 = 100;
 
 /// `getInfo` of RoseLink 3.8.0: used when the model has no per-panel list.
 const LEGACY_INFO_IDS: [u8; 29] = [
-    0x01, 0x07, 0x08, 0x09, 0x0c, 0x0d, 0x0e, 0x12, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x31,
-    0x32, 0x33, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3f, 0x45, 0x46, 0x49,
+    0x01, 0x07, 0x08, 0x09, 0x0c, 0x0d, 0x0e, 0x12, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x31, 0x32,
+    0x33, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3f, 0x45, 0x46, 0x49,
 ];
-
 
 pub fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
     Box::new(RsCommonV2::new(model))
@@ -107,7 +106,11 @@ impl RsCommonV2 {
                         NoiseMode::Wind => 1,
                         NoiseMode::Normal => 2,
                         NoiseMode::Transparency => 3,
-                        _ => return Err(EncodeError::InvalidValue("mode cannot join the ANC cycle")),
+                        _ => {
+                            return Err(EncodeError::InvalidValue(
+                                "mode cannot join the ANC cycle",
+                            ));
+                        }
                     };
                     if !m.noise_modes.is_empty() && !m.noise_modes.contains(mode) {
                         return Err(EncodeError::InvalidValue("noise mode not offered by model"));
@@ -287,7 +290,11 @@ impl RsCommonV2 {
                 let gesture = match slot.gesture {
                     Gesture::Double => 2,
                     Gesture::Triple => 3,
-                    _ => return Err(EncodeError::InvalidValue("tap supports double and triple only")),
+                    _ => {
+                        return Err(EncodeError::InvalidValue(
+                            "tap supports double and triple only",
+                        ));
+                    }
                 };
                 if !m.touch_actions.iter().any(|o| o.value == *action) {
                     return Err(EncodeError::InvalidValue("tap action not offered by model"));

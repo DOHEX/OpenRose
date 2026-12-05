@@ -293,23 +293,14 @@ mod tests {
         ] {
             assert_eq!(NoiseMode::from(NoiseModeName::from(mode)), mode);
         }
-        assert_eq!(
-            Capability::from(Cap::from(Capability::TimeSync)),
-            Capability::TimeSync
-        );
+        assert_eq!(Capability::from(Cap::from(Capability::TimeSync)), Capability::TimeSync);
         assert_eq!(Gesture::from(GestureName::Long), Gesture::Long);
     }
 
     #[test]
     fn validation_levels_parse_and_order() {
-        assert_eq!(
-            ValidationLevel::parse("static"),
-            Some(ValidationLevel::Static)
-        );
-        assert_eq!(
-            ValidationLevel::parse("confirmed"),
-            Some(ValidationLevel::Confirmed)
-        );
+        assert_eq!(ValidationLevel::parse("static"), Some(ValidationLevel::Static));
+        assert_eq!(ValidationLevel::parse("confirmed"), Some(ValidationLevel::Confirmed));
         assert_eq!(ValidationLevel::parse("nope"), None);
         assert!(ValidationLevel::Static < ValidationLevel::Read);
     }

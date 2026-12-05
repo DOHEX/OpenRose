@@ -22,7 +22,7 @@ use objc2_core_audio::{
     kAudioHardwarePropertyDevices, kAudioHardwarePropertyRunLoop, kAudioObjectPropertyElementMain,
     kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
 };
-use objc2_core_foundation::{CFRunLoop, CFRetained, CFString};
+use objc2_core_foundation::{CFRetained, CFRunLoop, CFString};
 use rose_session::Mac;
 use tokio::sync::broadcast;
 
@@ -234,9 +234,8 @@ pub(super) async fn route_output(mac: Mac) -> Result<bool> {
     tokio::task::spawn_blocking(move || {
         let deadline = Instant::now() + ROUTE_WAIT;
         loop {
-            if let Some(dev) = list_bluetooth_audio_devices()
-                .into_iter()
-                .find(|d| d.mac == mac && d.has_output)
+            if let Some(dev) =
+                list_bluetooth_audio_devices().into_iter().find(|d| d.mac == mac && d.has_output)
             {
                 set_default_output_device(dev.id)?;
                 return Ok(true);
@@ -262,15 +261,16 @@ pub(super) fn watch_audio_devices(tx: broadcast::Sender<AudioChange>) {
     let initial: HashSet<Mac> = list_bluetooth_audio_devices().into_iter().map(|d| d.mac).collect();
     let known = Mutex::new(initial);
     let queue = DispatchQueue::new("io.github.dohex.openrose.audio", DispatchQueueAttr::SERIAL);
-    let block = RcBlock::new(move |_num_addrs: u32, _addrs: NonNull<AudioObjectPropertyAddress>| {
-        let current: HashSet<Mac> =
-            list_bluetooth_audio_devices().into_iter().map(|d| d.mac).collect();
-        let mut prev = known.lock().unwrap();
-        for mac in current.symmetric_difference(&prev) {
-            let _ = tx.send(AudioChange { mac: *mac });
-        }
-        *prev = current;
-    });
+    let block =
+        RcBlock::new(move |_num_addrs: u32, _addrs: NonNull<AudioObjectPropertyAddress>| {
+            let current: HashSet<Mac> =
+                list_bluetooth_audio_devices().into_iter().map(|d| d.mac).collect();
+            let mut prev = known.lock().unwrap();
+            for mac in current.symmetric_difference(&prev) {
+                let _ = tx.send(AudioChange { mac: *mac });
+            }
+            *prev = current;
+        });
 
     let addr = AudioObjectPropertyAddress {
         mSelector: kAudioHardwarePropertyDevices,

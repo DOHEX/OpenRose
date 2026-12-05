@@ -47,9 +47,9 @@ pub(crate) async fn connect(
             Ok((link, Handle::Gatt(handle), ActiveTransport::Gatt))
         }
         ControlTransport::Spp => {
-            let uuid = transport
-                .spp_uuid
-                .ok_or_else(|| Error::Transport(format!("{} does not allow SPP", model.display_name)))?;
+            let uuid = transport.spp_uuid.ok_or_else(|| {
+                Error::Transport(format!("{} does not allow SPP", model.display_name))
+            })?;
             let mac = classic_mac_for_spp(device)?;
             let (link, handle) = classic::connect_spp(mac, uuid).await?;
             Ok((link, Handle::Spp(handle), ActiveTransport::Spp))

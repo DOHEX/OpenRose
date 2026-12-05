@@ -10,9 +10,8 @@
 //! None of these are captures from hardware.
 
 use crate::{
-    BatterySlot, BatteryCell, Capability as C, Command, EarType, EncodeError, Event,
-    Family, FindTarget, Gesture, ModelSpec, NoiseMode, OptionValue, PromptLanguage, Side,
-    TouchSlot,
+    BatteryCell, BatterySlot, Capability as C, Command, EarType, EncodeError, Event, Family,
+    FindTarget, Gesture, ModelSpec, NoiseMode, OptionValue, PromptLanguage, Side, TouchSlot,
 };
 
 use super::codec;
@@ -51,12 +50,8 @@ static BUDSFEEL_MK2: ModelSpec = ModelSpec {
     ..BASE
 };
 
-static CORAL: ModelSpec = ModelSpec {
-    id: "CORAL",
-    capabilities: &[C::BassBoost],
-    bass_boost_levels: &[1, 2, 3],
-    ..BASE
-};
+static CORAL: ModelSpec =
+    ModelSpec { id: "CORAL", capabilities: &[C::BassBoost], bass_boost_levels: &[1, 2, 3], ..BASE };
 
 macro_rules! options {
     ($(($name:expr, $value:expr)),* $(,)?) => {
@@ -92,7 +87,8 @@ const BASE: ModelSpec = ModelSpec {
     audio_multipoint_coupled: false,
 };
 
-const ALL_GESTURES: &[Gesture] = &[Gesture::Single, Gesture::Double, Gesture::Triple, Gesture::Long];
+const ALL_GESTURES: &[Gesture] =
+    &[Gesture::Single, Gesture::Double, Gesture::Triple, Gesture::Long];
 
 const fn slot(side: Side, gesture: Gesture) -> TouchSlot {
     TouchSlot { side, gesture }
@@ -212,7 +208,14 @@ static MOKA: ModelSpec = ModelSpec {
     ear_type: EarType::Head,
     battery_slots: &[BatterySlot::Case],
     single_battery: true,
-    capabilities: &[C::EqPreset, C::CustomEq, C::GameMode, C::Multipoint, C::AudioMode, C::PromptVolume],
+    capabilities: &[
+        C::EqPreset,
+        C::CustomEq,
+        C::GameMode,
+        C::Multipoint,
+        C::AudioMode,
+        C::PromptVolume,
+    ],
     eq_presets: options![("POP", 0), ("HIFI", 1), ("ROCK", 2)],
     audio_modes: options![("aacSbc", 0), ("ldac", 1)],
     prompt_volume_levels: &[1, 2, 3, 4, 5],
@@ -255,7 +258,13 @@ static SPEAKFREE: ModelSpec = ModelSpec {
     battery_slots: &[BatterySlot::Case],
     single_battery: true,
     capabilities: &[C::AudioMode],
-    audio_modes: options![("aacSbc", 0), ("ldac", 1), ("aptx", 4), ("aptxHD", 5), ("aptxAdaptive", 6)],
+    audio_modes: options![
+        ("aacSbc", 0),
+        ("ldac", 1),
+        ("aptx", 4),
+        ("aptxHD", 5),
+        ("aptxAdaptive", 6)
+    ],
     ..BASE
 };
 
@@ -467,10 +476,7 @@ fn not_offered_reports_the_capability() {
         c.encode(&Command::SetNoiseMode(NoiseMode::Anc)),
         Err(EncodeError::NotOffered(C::NoiseMode))
     );
-    assert_eq!(
-        c.encode(&Command::SetGainLevel(1)),
-        Err(EncodeError::NotOffered(C::GainLevel))
-    );
+    assert_eq!(c.encode(&Command::SetGainLevel(1)), Err(EncodeError::NotOffered(C::GainLevel)));
 }
 
 #[test]
@@ -575,7 +581,9 @@ fn model_without_id_list_uses_the_3_8_0_get_info() {
     // docs/families/rs-common-v2.md "初始化与查询".
     assert_eq!(
         init[0].frame,
-        hex("ff 00 1e fa 01 07 08 09 0c 0d 0e 12 2a 2b 2c 2d 2e 2f 31 32 33 36 37 38 39 3a 3b 3c 3d 3f 45 46 49 e9 aa")
+        hex(
+            "ff 00 1e fa 01 07 08 09 0c 0d 0e 12 2a 2b 2c 2d 2e 2f 31 32 33 36 37 38 39 3a 3b 3c 3d 3f 45 46 49 e9 aa"
+        )
     );
 }
 
@@ -711,7 +719,10 @@ fn leading_garbage_is_reported_and_stream_resynchronizes() {
     assert_eq!(
         c.feed(&chunk),
         vec![
-            Event::Malformed { raw: hex("dd009988"), reason: "discarded bytes before a valid frame" },
+            Event::Malformed {
+                raw: hex("dd009988"),
+                reason: "discarded bytes before a valid frame"
+            },
             Event::Unknown { key: vec![0x99], raw: hex("0599aadd0100") },
         ]
     );
@@ -727,10 +738,7 @@ fn ff_prefixed_frame_is_not_a_response() {
     // test_i7_protocol.py: ff00020901e9aa is rejected.
     let mut c = codec(&I7);
     let raw = hex("ff00020901e9aa");
-    assert_eq!(
-        c.feed(&raw),
-        vec![Event::Malformed { raw, reason: "no DD frame start" }]
-    );
+    assert_eq!(c.feed(&raw), vec![Event::Malformed { raw, reason: "no DD frame start" }]);
 }
 
 #[test]
@@ -754,7 +762,10 @@ fn reset_drops_partial_frame() {
     c.reset();
     // Without the reset these bytes would complete the stale prefix.
     let events = c.feed(&hex("0901faaa"));
-    assert_eq!(events, vec![Event::Malformed { raw: hex("0901faaa"), reason: "no DD frame start" }]);
+    assert_eq!(
+        events,
+        vec![Event::Malformed { raw: hex("0901faaa"), reason: "no DD frame start" }]
+    );
 }
 
 #[test]
@@ -783,10 +794,10 @@ fn eq_single_and_double_byte_formats() {
     assert_eq!(one(&I7, "02 2a 01"), vec![Event::EqPreset(0)]);
     assert_eq!(one(&I7, "02 2a 02"), vec![Event::EqPreset(2)]);
     assert_eq!(one(&I7, "02 2a 04"), vec![Event::EqPreset(4)]);
-    assert_eq!(one(&I7, "03 2a 00 00"), vec![
-        Event::EqPreset(0),
-        Event::Unknown { key: vec![0x2a], raw: hex("032a0000") }
-    ]);
+    assert_eq!(
+        one(&I7, "03 2a 00 00"),
+        vec![Event::EqPreset(0), Event::Unknown { key: vec![0x2a], raw: hex("032a0000") }]
+    );
     // FIRST ANGEL game EQ passes through unswapped: A0 = 160.
     assert_eq!(one(&FIRST_ANGEL, "02 2a a0"), vec![Event::EqPreset(160)]);
     assert!(matches!(one(&I7, "01 2a")[0], Event::Malformed { .. }));
@@ -818,8 +829,18 @@ fn battery_flags_ff_and_case_validity() {
     assert_eq!(
         ev,
         vec![Event::Battery {
-            left: Some(BatteryCell { raw: 0xe4, percent: Some(100), charging: None, in_case: Some(true) }),
-            right: Some(BatteryCell { raw: 0x32, percent: Some(50), charging: None, in_case: Some(false) }),
+            left: Some(BatteryCell {
+                raw: 0xe4,
+                percent: Some(100),
+                charging: None,
+                in_case: Some(true)
+            }),
+            right: Some(BatteryCell {
+                raw: 0x32,
+                percent: Some(50),
+                charging: None,
+                in_case: Some(false)
+            }),
             case: Some(BatteryCell { raw: 0x50, percent: Some(80), charging: None, in_case: None }),
         }]
     );
@@ -828,7 +849,12 @@ fn battery_flags_ff_and_case_validity() {
         one(&I7, "04 0c ff 32 50"),
         vec![Event::Battery {
             left: Some(BatteryCell { raw: 0xff, percent: None, charging: None, in_case: None }),
-            right: Some(BatteryCell { raw: 0x32, percent: Some(50), charging: None, in_case: Some(false) }),
+            right: Some(BatteryCell {
+                raw: 0x32,
+                percent: Some(50),
+                charging: None,
+                in_case: Some(false)
+            }),
             case: Some(BatteryCell { raw: 0x50, percent: None, charging: None, in_case: None }),
         }]
     );
@@ -849,7 +875,9 @@ fn battery_layout_follows_model_slots() {
         }]
     );
     // Jasmine shows left/right only.
-    let Event::Battery { left, right, case } = &one(&JASMINE, "04 0c 10 11 12")[0] else { panic!() };
+    let Event::Battery { left, right, case } = &one(&JASMINE, "04 0c 10 11 12")[0] else {
+        panic!()
+    };
     assert!(left.is_some() && right.is_some() && case.is_none());
     // Short records are malformed.
     assert!(matches!(one(&I7, "03 0c 01 02")[0], Event::Malformed { .. }));
@@ -1102,11 +1130,11 @@ fn time_sync_matches_documented_body_and_is_gated() {
     use crate::LocalTime;
     // astro-x-protocol.md: 2026-11-20 09:05:08 → BODY 35 14 1a 0b 14 09 05 08.
     let t = LocalTime { year: 2026, month: 11, day: 20, hour: 9, minute: 5, second: 8 };
-    assert_eq!(first(codec(&ASTROX).encode(&Command::SyncTime(t))), hex("ff000835141a0b140905089faa"));
     assert_eq!(
-        codec(&I7).encode(&Command::SyncTime(t)),
-        Err(EncodeError::NotOffered(C::TimeSync))
+        first(codec(&ASTROX).encode(&Command::SyncTime(t))),
+        hex("ff000835141a0b140905089faa")
     );
+    assert_eq!(codec(&I7).encode(&Command::SyncTime(t)), Err(EncodeError::NotOffered(C::TimeSync)));
     for bad in [
         LocalTime { month: 13, ..t },
         LocalTime { month: 0, ..t },
@@ -1127,7 +1155,10 @@ fn independent_mic_frames_and_bass_levels_from_spec() {
     // analysis/i7_sender_commands.json: 49 00 01 / 49 01 01 at seq 0.
     let mut c = codec(&SPEAKFEEL2);
     assert_eq!(first(c.encode(&Command::SetIndependentMicActive(true))), hex("ff00034900014caa"));
-    assert_eq!(first(codec(&SPEAKFEEL2).encode(&Command::SetIndependentMicMode(true))), hex("ff00034901014daa"));
+    assert_eq!(
+        first(codec(&SPEAKFEEL2).encode(&Command::SetIndependentMicMode(true))),
+        hex("ff00034901014daa")
+    );
     assert_eq!(first(c.encode(&Command::SetIndependentMicActive(false)))[5], 0);
     // SpeakFeel 2 draws two bass segments (2A 05 00/01).
     assert_eq!(first(c.encode(&Command::SetBassBoost(2)))[5], 1);
@@ -1150,7 +1181,10 @@ static ONE_SLOT: ModelSpec = ModelSpec {
 #[test]
 fn touch_slots_are_validated_against_the_model() {
     let mut c = codec(&ONE_SLOT);
-    assert!(c.encode(&Command::SetTouchAction { slot: slot(Side::Left, Gesture::Single), action: 1 }).is_ok());
+    assert!(
+        c.encode(&Command::SetTouchAction { slot: slot(Side::Left, Gesture::Single), action: 1 })
+            .is_ok()
+    );
     assert!(matches!(
         c.encode(&Command::SetTouchAction { slot: slot(Side::Right, Gesture::Single), action: 1 }),
         Err(EncodeError::InvalidValue(_))

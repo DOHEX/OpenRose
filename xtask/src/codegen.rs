@@ -55,8 +55,8 @@ const CAPABILITY_ORDER: [Capability; 26] = [
 /// (`docs/models/magician-protocol.md` "初始化"), because it has no per-model
 /// 3.8.6 `FA` list.
 const V2_DEFAULT_GET_INFO: [u8; 29] = [
-    0x01, 0x07, 0x08, 0x09, 0x0c, 0x0d, 0x0e, 0x12, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x31,
-    0x32, 0x33, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3f, 0x45, 0x46, 0x49,
+    0x01, 0x07, 0x08, 0x09, 0x0c, 0x0d, 0x0e, 0x12, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x31, 0x32,
+    0x33, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3f, 0x45, 0x46, 0x49,
 ];
 
 /// EARFREE_I5 capabilities whose state was read from a live device on
@@ -223,7 +223,9 @@ impl Caps {
         self.0.contains(&c)
     }
     fn into_sorted(mut self) -> Vec<Capability> {
-        self.0.sort_by_key(|c| CAPABILITY_ORDER.iter().position(|o| o == c).expect("capability in order table"));
+        self.0.sort_by_key(|c| {
+            CAPABILITY_ORDER.iter().position(|o| o == c).expect("capability in order table")
+        });
         self.0
     }
 }
@@ -506,10 +508,9 @@ fn thresholds(id: &str, eq: &[Opt]) -> Result<Vec<Thr>> {
             thr(Capability::GainLevel, None, 152),
             thr(Capability::HearingProtection, None, 152),
         ],
-        "CERAMICS_MK2" => vec![
-            thr(Capability::CustomEq, None, 154),
-            thr(Capability::PromptVolume, Some(0), 153),
-        ],
+        "CERAMICS_MK2" => {
+            vec![thr(Capability::CustomEq, None, 154), thr(Capability::PromptVolume, Some(0), 153)]
+        }
         "CERAMICS_U" => vec![
             thr(Capability::CustomEq, None, 33),
             thr(Capability::GainLevel, None, 33),
@@ -529,10 +530,9 @@ fn thresholds(id: &str, eq: &[Opt]) -> Result<Vec<Thr>> {
             ]
         }
         "FIRST_ANGEL" => vec![thr(Capability::PromptVolume, Some(0), 510)],
-        "HEADFREE" => vec![
-            thr(Capability::CustomEq, None, 130),
-            thr(Capability::GainLevel, None, 130),
-        ],
+        "HEADFREE" => {
+            vec![thr(Capability::CustomEq, None, 130), thr(Capability::GainLevel, None, 130)]
+        }
         _ => vec![],
     })
 }
@@ -546,9 +546,7 @@ fn thresholds(id: &str, eq: &[Opt]) -> Result<Vec<Thr>> {
 fn has_custom_eq(id: &str, v2: Option<&Value>) -> bool {
     match id {
         "HEADFREE" | "BUDSFEEL_AE_NEO" | "EARFEEL_IE_NEO" | "EARFEEL_IE2" => true,
-        _ => v2
-            .and_then(|e| e["custom_eq"].as_str())
-            .is_some_and(|t| t != "无显式启用"),
+        _ => v2.and_then(|e| e["custom_eq"].as_str()).is_some_and(|t| t != "无显式启用"),
     }
 }
 
@@ -608,7 +606,11 @@ fn branch_variants(base: Model, ol: &Value) -> Result<Vec<Model>> {
         if base.prefixes == prefixes {
             Ok(())
         } else {
-            Err(format!("{}: prefixes {:?} differ from the documented branches", base.id, base.prefixes).into())
+            Err(format!(
+                "{}: prefixes {:?} differ from the documented branches",
+                base.id, base.prefixes
+            )
+            .into())
         }
     };
     let split = |p: &String| {
@@ -685,7 +687,9 @@ fn widget_caps(widget: &str) -> &'static [Capability] {
         "RDeviceHideSearchItemWidgetModel" => &[Capability::HideSearch],
         "RDeviceLangItemWidgetModel" => &[Capability::PromptLanguage],
         "RDeviceTapControlItemWidgetModel" => &[Capability::TapControl],
-        "RDeviceTouchSettingItemWidgetModel" => &[Capability::TouchEnabled, Capability::TouchActions],
+        "RDeviceTouchSettingItemWidgetModel" => {
+            &[Capability::TouchEnabled, Capability::TouchActions]
+        }
         _ => &[],
     }
 }
@@ -739,9 +743,12 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
     let count = |f: Family| {
         out.iter().filter(|m| m.family == f).map(|m| m.id.as_str()).collect::<BTreeSet<_>>().len()
     };
-    let counts = (count(Family::F8), count(Family::Zt), count(Family::RsCommon), count(Family::RsCommonV2));
+    let counts =
+        (count(Family::F8), count(Family::Zt), count(Family::RsCommon), count(Family::RsCommonV2));
     if counts != (6, 3, 8, 32) {
-        bail!("unexpected family counts (F8, ZT, RS Common, V2) = {counts:?}, expected (6, 3, 8, 32)");
+        bail!(
+            "unexpected family counts (F8, ZT, RS Common, V2) = {counts:?}, expected (6, 3, 8, 32)"
+        );
     }
     let mut seen = BTreeSet::new();
     for m in &out {
@@ -861,7 +868,8 @@ fn from_386(m: &Value, v2: Option<&Value>, in_380: bool) -> Result<Vec<Model>> {
             .collect::<Result<_>>()?;
         let mut actions = list_options(ol, "IntValueModel")?;
         if actions.is_empty() {
-            actions = touch_actions_fallback(&id).ok_or_else(|| format!("{id}: no touch action data"))?;
+            actions =
+                touch_actions_fallback(&id).ok_or_else(|| format!("{id}: no touch action data"))?;
         }
         (touch_slots(&id, &gestures), actions)
     } else {
@@ -875,7 +883,10 @@ fn from_386(m: &Value, v2: Option<&Value>, in_380: bool) -> Result<Vec<Model>> {
             .iter()
             .map(|s| {
                 let s = s.as_str().ok_or("query id is not a string")?;
-                to_u8(u64::from_str_radix(s, 16).map_err(|e| format!("query id `{s}`: {e}"))?, "query id")
+                to_u8(
+                    u64::from_str_radix(s, 16).map_err(|e| format!("query id `{s}`: {e}"))?,
+                    "query id",
+                )
             })
             .collect::<Result<_>>()?;
         // The touch master switch is hidden (and its `07` query removed from the
@@ -994,7 +1005,8 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
     }
     let battery: Vec<BatterySlot> =
         v2_battery(e).iter().map(|b| parse_battery(b)).collect::<Result<_>>()?;
-    let prompt_volume_levels = if caps.has(Capability::PromptVolume) { (1..=5).collect() } else { vec![] };
+    let prompt_volume_levels =
+        if caps.has(Capability::PromptVolume) { (1..=5).collect() } else { vec![] };
     Ok(Model {
         id: id.to_owned(),
         branch: None,
@@ -1050,8 +1062,14 @@ fn check(m: &Model) -> Result<()> {
         has(Capability::TouchActions) == (!m.touch_actions.is_empty() && !m.touch_slots.is_empty()),
         "TouchActions vs touch lists",
     )?;
-    need(has(Capability::BassBoost) == !m.bass_boost_levels.is_empty(), "BassBoost vs bass_boost_levels")?;
-    need(has(Capability::PromptVolume) == !m.prompt_volume_levels.is_empty(), "PromptVolume vs levels")?;
+    need(
+        has(Capability::BassBoost) == !m.bass_boost_levels.is_empty(),
+        "BassBoost vs bass_boost_levels",
+    )?;
+    need(
+        has(Capability::PromptVolume) == !m.prompt_volume_levels.is_empty(),
+        "PromptVolume vs levels",
+    )?;
     need(!m.battery_slots.is_empty(), "no battery slots")?;
     for t in &m.thresholds {
         need(has(t.capability), "threshold on a capability the model lacks")?;
@@ -1103,7 +1121,9 @@ fn opt_lit(s: &Option<String>) -> String {
 }
 
 fn opts(list: &[Opt]) -> Vec<String> {
-    list.iter().map(|o| format!("OptionValue {{ name: {}, value: {} }}", lit(&o.name), o.value)).collect()
+    list.iter()
+        .map(|o| format!("OptionValue {{ name: {}, value: {} }}", lit(&o.name), o.value))
+        .collect()
 }
 
 fn field(o: &mut String, name: &str, items: Vec<String>) {
@@ -1153,7 +1173,11 @@ fn render_model(o: &mut String, m: &Model) {
     field(o, "prefixes", m.prefixes.iter().map(|p| lit(p)).collect());
     writeln!(o, "        spp_allowed: {},", m.spp_allowed).unwrap();
     writeln!(o, "        spp_uuid: {},", opt_lit(&m.spp_uuid)).unwrap();
-    field(o, "battery_slots", m.battery_slots.iter().map(|b| format!("BatterySlot::{b:?}")).collect());
+    field(
+        o,
+        "battery_slots",
+        m.battery_slots.iter().map(|b| format!("BatterySlot::{b:?}")).collect(),
+    );
     writeln!(o, "        single_battery: {},", m.single_battery).unwrap();
     field(o, "capabilities", m.capabilities.iter().map(|c| format!("Capability::{c:?}")).collect());
     field(o, "noise_modes", m.noise_modes.iter().map(|n| format!("NoiseMode::{n:?}")).collect());
@@ -1237,10 +1261,9 @@ fn render_validation(models: &[Model], existing: Option<&str>) -> Result<String>
         for (model, caps) in table {
             let caps = caps.as_table().ok_or_else(|| format!("[{model}] is not a table"))?;
             for (cap, level) in caps {
-                let level = level
-                    .as_str()
-                    .and_then(Level::parse)
-                    .ok_or_else(|| format!("{model}.{cap}: level must be static|read|written|confirmed"))?;
+                let level = level.as_str().and_then(Level::parse).ok_or_else(|| {
+                    format!("{model}.{cap}: level must be static|read|written|confirmed")
+                })?;
                 old.entry(model.clone()).or_default().insert(cap.clone(), level);
             }
         }
@@ -1260,14 +1283,19 @@ fn render_validation(models: &[Model], existing: Option<&str>) -> Result<String>
         }
     }
     for (_, caps) in &mut sections {
-        caps.sort_by_key(|c| CAPABILITY_ORDER.iter().position(|o| o == c).expect("capability in order table"));
+        caps.sort_by_key(|c| {
+            CAPABILITY_ORDER.iter().position(|o| o == c).expect("capability in order table")
+        });
     }
     for (model, caps) in &old {
         let spec = sections.iter().find(|(m, _)| &m.id == model);
         for (cap, level) in caps {
             let alive = spec.is_some_and(|(_, cs)| cs.iter().any(|c| format!("{c:?}") == *cap));
             if !alive && *level > Level::Static {
-                bail!("validation.toml: {model}.{cap} = {} but the registry no longer has it; resolve by hand", level.as_str());
+                bail!(
+                    "validation.toml: {model}.{cap} = {} but the registry no longer has it; resolve by hand",
+                    level.as_str()
+                );
             }
         }
     }

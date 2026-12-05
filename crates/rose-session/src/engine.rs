@@ -44,10 +44,19 @@ enum Tag {
     /// Re-query round or time sync: nobody waits for it.
     Internal,
     /// A frame of a `send`; reports count once the `last` frame is on the wire.
-    Command { id: u64, last: bool },
-    Refresh { id: u64, last: bool },
+    Command {
+        id: u64,
+        last: bool,
+    },
+    Refresh {
+        id: u64,
+        last: bool,
+    },
     /// The single re-query that follows a silent write.
-    ConfirmQuery { id: u64, last: bool },
+    ConfirmQuery {
+        id: u64,
+        last: bool,
+    },
 }
 
 impl Tag {
@@ -202,7 +211,11 @@ impl Engine {
 
     fn enqueue_handshake(&mut self) {
         for step in self.codec.init_sequence() {
-            self.queue.push_back(Job { frame: step.frame, delay_ms: step.delay_ms, tag: Tag::Handshake });
+            self.queue.push_back(Job {
+                frame: step.frame,
+                delay_ms: step.delay_ms,
+                tag: Tag::Handshake,
+            });
             self.handshake_left += 1;
         }
         if self.handshake_left == 0 {
@@ -476,9 +489,9 @@ impl Engine {
         let frames = match self.codec.encode(&command) {
             Ok(frames) if !frames.is_empty() => frames,
             Ok(_) => {
-                let _ = reply.send(Err(CommandError::Encode(rose_proto::EncodeError::InvalidValue(
-                    "command produced no frames",
-                ))));
+                let _ = reply.send(Err(CommandError::Encode(
+                    rose_proto::EncodeError::InvalidValue("command produced no frames"),
+                )));
                 return;
             }
             Err(e) => {

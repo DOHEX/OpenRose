@@ -52,9 +52,7 @@ pub(crate) async fn connect(
     let mac = device
         .audio
         .or_else(|| device.control.parse::<Mac>().ok())
-        .ok_or_else(|| {
-            Error::Bluetooth(format!("invalid Bluetooth address {}", device.control))
-        })?;
+        .ok_or_else(|| Error::Bluetooth(format!("invalid Bluetooth address {}", device.control)))?;
     let transport = codec_for(model).transport();
     match preference {
         ControlTransport::Gatt => {
@@ -62,9 +60,9 @@ pub(crate) async fn connect(
             Ok((link, Handle::Gatt(handle), ActiveTransport::Gatt))
         }
         ControlTransport::Spp => {
-            let uuid = transport
-                .spp_uuid
-                .ok_or_else(|| Error::Transport(format!("{} does not allow SPP", model.display_name)))?;
+            let uuid = transport.spp_uuid.ok_or_else(|| {
+                Error::Transport(format!("{} does not allow SPP", model.display_name))
+            })?;
             let (link, handle) = spp::connect(mac, uuid).await?;
             Ok((link, Handle::Spp(handle), ActiveTransport::Spp))
         }

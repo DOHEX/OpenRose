@@ -9,8 +9,8 @@
 use super::codec;
 use crate::adv::hex;
 use crate::{
-    BatteryCell, BatterySlot, Capability, Command, EarType, EncodeError, Event, Family,
-    FindTarget, Gesture, ModelSpec, NoiseMode, OptionValue, PromptLanguage, Side, TouchSlot,
+    BatteryCell, BatterySlot, Capability, Command, EarType, EncodeError, Event, Family, FindTarget,
+    Gesture, ModelSpec, NoiseMode, OptionValue, PromptLanguage, Side, TouchSlot,
 };
 
 const fn opt(name: &'static str, value: u8) -> OptionValue {
@@ -49,13 +49,8 @@ const OPENFEEL_LDAC: &[OptionValue] =
     &[opt("aacSbc", 0), opt("ldac", 1), opt("lc3", 3), opt("mulDevice", 7)];
 const OPENFEEL_LHDC: &[OptionValue] =
     &[opt("aacSbc", 0), opt("lhdc", 2), opt("lc3", 3), opt("mulDevice", 7)];
-const OPENFEEL_BOTH: &[OptionValue] = &[
-    opt("aacSbc", 0),
-    opt("ldac", 1),
-    opt("lhdc", 2),
-    opt("lc3", 3),
-    opt("mulDevice", 7),
-];
+const OPENFEEL_BOTH: &[OptionValue] =
+    &[opt("aacSbc", 0), opt("ldac", 1), opt("lhdc", 2), opt("lc3", 3), opt("mulDevice", 7)];
 const fn slot(side: Side, gesture: Gesture) -> TouchSlot {
     TouchSlot { side, gesture }
 }
@@ -133,12 +128,7 @@ static GENERIC: ModelSpec = ModelSpec {
         Capability::SpatialAudio,
         Capability::AncCycle,
     ],
-    noise_modes: &[
-        NoiseMode::Anc,
-        NoiseMode::Wind,
-        NoiseMode::Normal,
-        NoiseMode::Transparency,
-    ],
+    noise_modes: &[NoiseMode::Anc, NoiseMode::Wind, NoiseMode::Normal, NoiseMode::Transparency],
     anc_levels: &[1, 2, 3],
     transparency_levels: &[1, 2, 3],
     prompt_volume_levels: &[1, 2, 3, 4, 5],
@@ -205,12 +195,7 @@ static CAMBRIAN: ModelSpec = ModelSpec {
         Capability::TouchActions,
         Capability::PromptVolume,
     ],
-    noise_modes: &[
-        NoiseMode::Anc,
-        NoiseMode::Wind,
-        NoiseMode::Normal,
-        NoiseMode::Transparency,
-    ],
+    noise_modes: &[NoiseMode::Anc, NoiseMode::Wind, NoiseMode::Normal, NoiseMode::Transparency],
     transparency_levels: &[1, 2, 3],
     prompt_volume_levels: &[1, 2, 3, 4, 5],
     eq_presets: POP_HIFI_ROCK,
@@ -249,18 +234,12 @@ static OPENFEEL_D: ModelSpec = ModelSpec {
 };
 
 /// 0b0a0a0b: LDAC, five actions.
-static OPENFEEL_B: ModelSpec = ModelSpec {
-    audio_modes: OPENFEEL_LDAC,
-    touch_actions: ACTIONS_1_5,
-    ..OPENFEEL_D
-};
+static OPENFEEL_B: ModelSpec =
+    ModelSpec { audio_modes: OPENFEEL_LDAC, touch_actions: ACTIONS_1_5, ..OPENFEEL_D };
 
 /// 0b0a0a0c: LHDC, five actions.
-static OPENFEEL_C: ModelSpec = ModelSpec {
-    audio_modes: OPENFEEL_LHDC,
-    touch_actions: ACTIONS_1_5,
-    ..OPENFEEL_D
-};
+static OPENFEEL_C: ModelSpec =
+    ModelSpec { audio_modes: OPENFEEL_LHDC, touch_actions: ACTIONS_1_5, ..OPENFEEL_D };
 
 const SIDE_CAPS: &[Capability] = &[
     Capability::Battery,
@@ -283,12 +262,8 @@ static OPENFUN: ModelSpec = ModelSpec {
     ..BASE
 };
 
-static SPORTFREE: ModelSpec = ModelSpec {
-    id: "SPORTFREE",
-    display_name: "SportFeel",
-    internal_name: "sportfree",
-    ..OPENFUN
-};
+static SPORTFREE: ModelSpec =
+    ModelSpec { id: "SPORTFREE", display_name: "SportFeel", internal_name: "sportfree", ..OPENFUN };
 
 static OPENLINK: ModelSpec = ModelSpec {
     id: "OPENLINK",
@@ -298,9 +273,7 @@ static OPENLINK: ModelSpec = ModelSpec {
 };
 
 fn bytes(s: &str) -> Vec<u8> {
-    s.split_whitespace()
-        .map(|b| u8::from_str_radix(b, 16).expect("hex byte"))
-        .collect()
+    s.split_whitespace().map(|b| u8::from_str_radix(b, 16).expect("hex byte")).collect()
 }
 
 fn enc(model: &'static ModelSpec, command: Command) -> Result<Vec<u8>, EncodeError> {
@@ -411,14 +384,10 @@ fn query_batches_ids_into_one_frame() {
     );
     // Order is preserved, duplicates are dropped.
     assert_eq!(
-        c.query(&[Capability::EqPreset, Capability::NoiseMode, Capability::EqPreset])
-            .unwrap(),
+        c.query(&[Capability::EqPreset, Capability::NoiseMode, Capability::EqPreset]).unwrap(),
         vec![bytes("FF 00 03 FA 2A 09 AA")]
     );
-    assert_eq!(
-        c.query(&[Capability::PromptLanguage]).unwrap(),
-        vec![bytes("FF 00 02 FA 31 AA")]
-    );
+    assert_eq!(c.query(&[Capability::PromptLanguage]).unwrap(), vec![bytes("FF 00 02 FA 31 AA")]);
 }
 
 #[test]
@@ -437,10 +406,7 @@ fn query_rejects_what_the_model_does_not_offer_or_cannot_read_back() {
         c.query(&[Capability::Battery, Capability::NoiseMode]),
         Err(EncodeError::NotOffered(Capability::NoiseMode))
     );
-    assert!(matches!(
-        c.query(&[Capability::FindDevice]),
-        Err(EncodeError::NoEncoding(_))
-    ));
+    assert!(matches!(c.query(&[Capability::FindDevice]), Err(EncodeError::NoEncoding(_))));
     assert_eq!(c.query(&[]).unwrap(), Vec::<Vec<u8>>::new());
 }
 
@@ -550,44 +516,20 @@ fn openfeel_branches_offer_different_audio_modes() {
 #[test]
 fn touch_actions_use_the_slot_catalog() {
     // Catalog example `ff 00 03 01 01 01 aa`.
-    assert_eq!(
-        ok(&SPORTFREE, touch(left(Gesture::Single), 1)),
-        bytes("FF 00 03 01 01 01 AA")
-    );
-    assert_eq!(
-        ok(&SPORTFREE, touch(left(Gesture::Double), 2)),
-        bytes("FF 00 03 01 02 02 AA")
-    );
-    assert_eq!(
-        ok(&SPORTFREE, touch(left(Gesture::Triple), 3)),
-        bytes("FF 00 03 01 03 03 AA")
-    );
-    assert_eq!(
-        ok(&SPORTFREE, touch(right(Gesture::Single), 4)),
-        bytes("FF 00 03 01 11 04 AA")
-    );
-    assert_eq!(
-        ok(&SPORTFREE, touch(right(Gesture::Double), 5)),
-        bytes("FF 00 03 01 12 05 AA")
-    );
-    assert_eq!(
-        ok(&SPORTFREE, touch(right(Gesture::Triple), 0)),
-        bytes("FF 00 03 01 13 00 AA")
-    );
+    assert_eq!(ok(&SPORTFREE, touch(left(Gesture::Single), 1)), bytes("FF 00 03 01 01 01 AA"));
+    assert_eq!(ok(&SPORTFREE, touch(left(Gesture::Double), 2)), bytes("FF 00 03 01 02 02 AA"));
+    assert_eq!(ok(&SPORTFREE, touch(left(Gesture::Triple), 3)), bytes("FF 00 03 01 03 03 AA"));
+    assert_eq!(ok(&SPORTFREE, touch(right(Gesture::Single), 4)), bytes("FF 00 03 01 11 04 AA"));
+    assert_eq!(ok(&SPORTFREE, touch(right(Gesture::Double), 5)), bytes("FF 00 03 01 12 05 AA"));
+    assert_eq!(ok(&SPORTFREE, touch(right(Gesture::Triple), 0)), bytes("FF 00 03 01 13 00 AA"));
 }
 
 #[test]
 fn touch_long_press_uses_slot_04_and_14_when_a_model_offers_it() {
     // Catalog example `ff 00 03 01 14 01 aa`; no current model lists Long.
     let with_long = &SPORTFREE_WITH_LONG;
-    assert_eq!(
-        ok(with_long, touch(right(Gesture::Long), 1)),
-        bytes("FF 00 03 01 14 01 AA")
-    );
-    assert_eq!(
-        ok(with_long, touch(left(Gesture::Long), 1)),
-        bytes("FF 00 03 01 04 01 AA")
-    );
+    assert_eq!(ok(with_long, touch(right(Gesture::Long), 1)), bytes("FF 00 03 01 14 01 AA"));
+    assert_eq!(ok(with_long, touch(left(Gesture::Long), 1)), bytes("FF 00 03 01 04 01 AA"));
     assert_eq!(
         enc(&SPORTFREE, touch(left(Gesture::Long), 1)),
         Err(EncodeError::InvalidValue("touch slot not offered by model"))
@@ -597,14 +539,8 @@ fn touch_long_press_uses_slot_04_and_14_when_a_model_offers_it() {
 #[test]
 fn touch_actions_are_checked_against_the_model_list() {
     // BudsFree: volume up/down are 5/6 on the wire, 4 does not exist.
-    assert_eq!(
-        ok(&BUDSFREE, touch(left(Gesture::Single), 5)),
-        bytes("FF 00 03 01 01 05 AA")
-    );
-    assert_eq!(
-        ok(&BUDSFREE, touch(left(Gesture::Single), 6)),
-        bytes("FF 00 03 01 01 06 AA")
-    );
+    assert_eq!(ok(&BUDSFREE, touch(left(Gesture::Single), 5)), bytes("FF 00 03 01 01 05 AA"));
+    assert_eq!(ok(&BUDSFREE, touch(left(Gesture::Single), 6)), bytes("FF 00 03 01 01 06 AA"));
     assert_eq!(
         enc(&BUDSFREE, touch(left(Gesture::Single), 4)),
         Err(EncodeError::InvalidValue("touch action not offered by model"))
@@ -627,10 +563,7 @@ fn two_digit_touch_actions_are_rejected_instead_of_breaking_the_frame() {
 fn levels_are_sent_as_the_ui_value() {
     assert_eq!(ok(&GENERIC, Command::SetAncLevel(1)), bytes("FF 00 02 58 01 AA"));
     assert_eq!(ok(&GENERIC, Command::SetAncLevel(3)), bytes("FF 00 02 58 03 AA"));
-    assert_eq!(
-        ok(&CAMBRIAN, Command::SetTransparencyLevel(2)),
-        bytes("FF 00 02 5A 02 AA")
-    );
+    assert_eq!(ok(&CAMBRIAN, Command::SetTransparencyLevel(2)), bytes("FF 00 02 5A 02 AA"));
     assert_eq!(ok(&CAMBRIAN, Command::SetPromptVolume(1)), bytes("FF 00 02 5C 01 AA"));
     assert_eq!(ok(&CAMBRIAN, Command::SetPromptVolume(5)), bytes("FF 00 02 5C 05 AA"));
 }
@@ -750,8 +683,18 @@ fn battery_with_left_right_and_case() {
     assert_eq!(
         feed(&BUDSFREE, rx),
         vec![Event::Battery {
-            left: Some(BatteryCell { raw: 0xE4, percent: Some(100), charging: None, in_case: Some(true) }),
-            right: Some(BatteryCell { raw: 0x32, percent: Some(50), charging: None, in_case: Some(false) }),
+            left: Some(BatteryCell {
+                raw: 0xE4,
+                percent: Some(100),
+                charging: None,
+                in_case: Some(true)
+            }),
+            right: Some(BatteryCell {
+                raw: 0x32,
+                percent: Some(50),
+                charging: None,
+                in_case: Some(false)
+            }),
             case: Some(BatteryCell { raw: 0xFF, percent: None, charging: None, in_case: None }),
         }]
     );
@@ -765,7 +708,12 @@ fn single_battery_models_report_only_the_third_byte_as_case() {
             vec![Event::Battery {
                 left: None,
                 right: None,
-                case: Some(BatteryCell { raw: 0x4D, percent: Some(77), charging: None, in_case: None }),
+                case: Some(BatteryCell {
+                    raw: 0x4D,
+                    percent: Some(77),
+                    charging: None,
+                    in_case: None
+                }),
             }],
             "{}",
             model.id
@@ -780,7 +728,12 @@ fn battery_percentages_outside_1_to_100_are_unavailable() {
         events,
         vec![Event::Battery {
             left: Some(BatteryCell { raw: 0, percent: None, charging: None, in_case: Some(false) }),
-            right: Some(BatteryCell { raw: 0x65, percent: None, charging: None, in_case: Some(false) }),
+            right: Some(BatteryCell {
+                raw: 0x65,
+                percent: None,
+                charging: None,
+                in_case: Some(false)
+            }),
             case: Some(BatteryCell { raw: 0x65, percent: None, charging: None, in_case: None }),
         }]
     );
@@ -863,14 +816,8 @@ fn level_reports() {
     assert_eq!(feed(&CAMBRIAN, "FF 00 02 2D 02 AA"), vec![Event::TransparencyLevel(2)]);
     assert_eq!(feed(&CAMBRIAN, "FF 00 02 2E 05 AA"), vec![Event::PromptVolume(5)]);
     // 0 and hex letters are not levels.
-    assert!(matches!(
-        feed(&CAMBRIAN, "FF 00 02 2E 00 AA").as_slice(),
-        [Event::Unknown { .. }]
-    ));
-    assert!(matches!(
-        feed(&CAMBRIAN, "FF 00 02 2E 0A AA").as_slice(),
-        [Event::Unknown { .. }]
-    ));
+    assert!(matches!(feed(&CAMBRIAN, "FF 00 02 2E 00 AA").as_slice(), [Event::Unknown { .. }]));
+    assert!(matches!(feed(&CAMBRIAN, "FF 00 02 2E 0A AA").as_slice(), [Event::Unknown { .. }]));
 }
 
 #[test]
@@ -886,10 +833,7 @@ fn audio_mode_reports_per_model() {
     );
     assert_eq!(feed(&CAMBRIAN, "FF 00 02 2B 04 AA"), vec![Event::Multipoint(true)]);
     for rx in ["FF 00 02 2B 02 AA", "FF 00 02 2B 03 AA"] {
-        assert_eq!(
-            feed(&CAMBRIAN, rx),
-            vec![Event::Unknown { key: vec![0x2B], raw: bytes(rx) }]
-        );
+        assert_eq!(feed(&CAMBRIAN, rx), vec![Event::Unknown { key: vec![0x2B], raw: bytes(rx) }]);
     }
     // OpenFeel handler: 4 → mulDevice (app 7).
     assert_eq!(
@@ -905,10 +849,7 @@ fn audio_mode_reports_per_model() {
         vec![Event::AudioMode(3), Event::Multipoint(false)]
     );
     // 0b0a0a0c offers no LDAC: wire 1 stays raw.
-    assert!(matches!(
-        feed(&OPENFEEL_C, "FF 00 02 2B 01 AA").as_slice(),
-        [Event::Unknown { .. }]
-    ));
+    assert!(matches!(feed(&OPENFEEL_C, "FF 00 02 2B 01 AA").as_slice(), [Event::Unknown { .. }]));
     // Multipoint-only models just report the switch.
     assert_eq!(feed(&OPENFUN, "FF 00 02 2B 04 AA"), vec![Event::Multipoint(true)]);
     assert_eq!(feed(&OPENFUN, "FF 00 02 2B 00 AA"), vec![Event::Multipoint(false)]);
@@ -923,10 +864,8 @@ fn key_actions_are_read_from_roselink_character_offsets() {
     let s = roselink_view(KEY_FRAME);
     assert_eq!(&s[6..8], "01");
     // The single characters RoseLink reads: 11, 15, 19, 31, 35, 39.
-    let digits: Vec<char> = [11, 15, 19, 31, 35, 39]
-        .iter()
-        .map(|&i| s.as_bytes()[i] as char)
-        .collect();
+    let digits: Vec<char> =
+        [11, 15, 19, 31, 35, 39].iter().map(|&i| s.as_bytes()[i] as char).collect();
     assert_eq!(digits, ['1', '3', '5', '2', '4', '0']);
     assert_eq!(
         feed(&SPORTFREE, KEY_FRAME),
@@ -962,20 +901,13 @@ fn short_key_records_report_what_they_cover() {
 #[test]
 fn key_actions_that_are_not_decimal_digits_keep_the_record_raw() {
     let rx = "FF 00 11 01 01 0A 02 03 03 05 00 00 00 00 11 02 12 04 13 00 AA";
-    assert_eq!(
-        feed(&SPORTFREE, rx),
-        vec![Event::Unknown { key: vec![0x01], raw: bytes(rx) }]
-    );
+    assert_eq!(feed(&SPORTFREE, rx), vec![Event::Unknown { key: vec![0x01], raw: bytes(rx) }]);
 }
 
 #[test]
 fn tags_without_a_semantic_event_stay_unknown() {
     // 12 (queried, never handled by RoseLink), 5E find (no status tag), and an unmapped tag.
-    for rx in [
-        "FF 00 02 12 04 AA",
-        "FF 00 02 5E 03 AA",
-        "FF 00 03 7F 01 02 AA",
-    ] {
+    for rx in ["FF 00 02 12 04 AA", "FF 00 02 5E 03 AA", "FF 00 03 7F 01 02 AA"] {
         assert_eq!(
             feed(&SPORTFREE, rx),
             vec![Event::Unknown { key: vec![bytes(rx)[3]], raw: bytes(rx) }],
@@ -994,7 +926,12 @@ fn several_frames_in_one_notification_decode_in_wire_order() {
             Event::Battery {
                 left: None,
                 right: None,
-                case: Some(BatteryCell { raw: 0x32, percent: Some(50), charging: None, in_case: None }),
+                case: Some(BatteryCell {
+                    raw: 0x32,
+                    percent: Some(50),
+                    charging: None,
+                    in_case: None
+                }),
             },
             Event::TouchEnabled(false),
         ]
@@ -1071,14 +1008,8 @@ fn undecodable_bytes_are_reported_not_dropped() {
             reason: "battery record shorter than 3 bytes",
         }]
     );
-    assert!(matches!(
-        feed(&SWIFT, "FF 00 03 0D 01 02 AA").as_slice(),
-        [Event::Malformed { .. }]
-    ));
-    assert!(matches!(
-        feed(&SWIFT, "FF 00 01 0E AA").as_slice(),
-        [Event::Malformed { .. }]
-    ));
+    assert!(matches!(feed(&SWIFT, "FF 00 03 0D 01 02 AA").as_slice(), [Event::Malformed { .. }]));
+    assert!(matches!(feed(&SWIFT, "FF 00 01 0E AA").as_slice(), [Event::Malformed { .. }]));
 }
 
 #[test]
@@ -1092,15 +1023,10 @@ fn reset_keeps_the_codec_usable() {
 
 static GENERIC_WITH_SPP_UUID: ModelSpec = ModelSpec { spp_uuid: Some(SPP_UUID), ..GENERIC };
 
-static SPORTFREE_WITH_LONG: ModelSpec = ModelSpec {
-    touch_slots: SLOTS_WITH_LONG,
-    ..SPORTFREE
-};
+static SPORTFREE_WITH_LONG: ModelSpec = ModelSpec { touch_slots: SLOTS_WITH_LONG, ..SPORTFREE };
 
-static SPORTFREE_WIDE_ACTION: ModelSpec = ModelSpec {
-    touch_actions: &[opt("ten", 10)],
-    ..SPORTFREE
-};
+static SPORTFREE_WIDE_ACTION: ModelSpec =
+    ModelSpec { touch_actions: &[opt("ten", 10)], ..SPORTFREE };
 
 #[test]
 fn spatial_audio_switch() {
@@ -1156,9 +1082,7 @@ fn touch_slots_are_validated_per_key_group() {
     );
 }
 
-static SPORTFREE_SPATIAL: ModelSpec = ModelSpec {
-    capabilities: &[Capability::Battery, Capability::SpatialAudio],
-    ..SPORTFREE
-};
+static SPORTFREE_SPATIAL: ModelSpec =
+    ModelSpec { capabilities: &[Capability::Battery, Capability::SpatialAudio], ..SPORTFREE };
 
 static SPORTFREE_LEFT_ONLY: ModelSpec = ModelSpec { touch_slots: LEFT_ONLY_SLOTS, ..SPORTFREE };

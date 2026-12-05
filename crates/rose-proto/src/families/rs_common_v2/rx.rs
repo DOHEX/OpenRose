@@ -18,8 +18,7 @@
 //! [`Event::Malformed`].
 
 use crate::{
-    BatteryCell, BatterySlot, Event, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side,
-    TouchSlot,
+    BatteryCell, BatterySlot, Event, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side, TouchSlot,
 };
 
 const HEAD: u8 = 0xdd;
@@ -308,12 +307,8 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 out.push(unknown());
                 return;
             }
-            let order = [
-                NoiseMode::Anc,
-                NoiseMode::Wind,
-                NoiseMode::Normal,
-                NoiseMode::Transparency,
-            ];
+            let order =
+                [NoiseMode::Anc, NoiseMode::Wind, NoiseMode::Normal, NoiseMode::Transparency];
             out.push(Event::AncCycle(
                 order.iter().zip(&v[..4]).filter(|(_, f)| **f == 1).map(|(m, _)| *m).collect(),
             ));
@@ -357,7 +352,9 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
             actions.sort_by_key(|&(id, _)| id);
             let mut known = Vec::new();
             for (id, action) in actions {
-                match touch_slot(id).filter(|s| matches!(s.gesture, Gesture::Double | Gesture::Triple)) {
+                match touch_slot(id)
+                    .filter(|s| matches!(s.gesture, Gesture::Double | Gesture::Triple))
+                {
                     Some(slot) => known.push((slot, action)),
                     None => out.push(Event::Unknown { key: vec![t, id], raw: vec![id, action] }),
                 }
@@ -414,10 +411,12 @@ fn battery(model: &ModelSpec, left: u8, right: u8, case: u8) -> Event {
             .flatten()
     };
     Event::Battery {
-        left: shown(BatterySlot::Left)
-            .then(|| cell(left, percent(left), earbud_in_case(left).filter(|_| !model.single_battery))),
-        right: shown(BatterySlot::Right)
-            .then(|| cell(right, percent(right), earbud_in_case(right).filter(|_| !model.single_battery))),
+        left: shown(BatterySlot::Left).then(|| {
+            cell(left, percent(left), earbud_in_case(left).filter(|_| !model.single_battery))
+        }),
+        right: shown(BatterySlot::Right).then(|| {
+            cell(right, percent(right), earbud_in_case(right).filter(|_| !model.single_battery))
+        }),
         case: shown(BatterySlot::Case).then(|| cell(case, case_percent, None)),
     }
 }

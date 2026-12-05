@@ -47,10 +47,8 @@ fn with_host<T>(
     f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>,
 ) -> Result<T, String> {
     let host = HOST.get().ok_or("the Android host has not started")?;
-    let mut env = host
-        .vm
-        .attach_current_thread_permanently()
-        .map_err(|e| format!("JNI attach: {e}"))?;
+    let mut env =
+        host.vm.attach_current_thread_permanently().map_err(|e| format!("JNI attach: {e}"))?;
     let result = env.with_local_frame(16, |env| f(env, host.host.as_obj()));
     result.map_err(|e| {
         let _ = env.exception_clear();
@@ -66,10 +64,7 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeStar
     host: JObject,
 ) {
     let started = (|| -> jni::errors::Result<Host> {
-        Ok(Host {
-            vm: env.get_java_vm()?,
-            host: env.new_global_ref(host)?,
-        })
+        Ok(Host { vm: env.get_java_vm()?, host: env.new_global_ref(host)? })
     })();
     let Ok(started) = started else {
         let _ = env.exception_clear();
@@ -113,11 +108,7 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeStar
 /// right, case, charging, noise)`; a battery slot the device did not report is -1, and
 /// `charging` has bit 0 for the left earbud, bit 1 for the right one and bit 2 for the case.
 fn report(snapshot: &Snapshot) -> Result<(), String> {
-    let model_name = snapshot
-        .model_key
-        .as_deref()
-        .and_then(model_by_key)
-        .map(|m| m.display_name);
+    let model_name = snapshot.model_key.as_deref().and_then(model_by_key).map(|m| m.display_name);
     let battery = snapshot.values.battery.as_ref();
     let percent = |cell: Option<&CellView>| cell.and_then(|c| c.percent).map_or(-1, |p| p as i32);
     let left = percent(battery.and_then(|b| b.left.as_ref()));
@@ -161,23 +152,20 @@ fn report(snapshot: &Snapshot) -> Result<(), String> {
 /// running while paired devices exist and posts transient notices for handoff outcomes.
 fn report_handoff(handoff: &HandoffView) -> Result<(), String> {
     let standby = handoff.error.is_none() && !handoff.peers.is_empty();
-    let headphone_name = handoff.headphone.as_ref().map(|hp| {
-        model_by_key(&hp.model_key).map_or(hp.model_key.as_str(), |m| m.display_name)
-    });
+    let headphone_name = handoff
+        .headphone
+        .as_ref()
+        .map(|hp| model_by_key(&hp.model_key).map_or(hp.model_key.as_str(), |m| m.display_name));
     let last = handoff.last.as_ref();
     let last_seq = last.map_or(0, |e| i32::try_from(e.seq).unwrap_or(i32::MAX));
     let last_kind = last.map(|e| handoff_kind_name(e.kind));
     let last_peer = last.and_then(|e| e.peer.as_deref());
-    let last_release_ms = last
-        .and_then(|e| e.release_ms)
-        .map_or(-1, |ms| i32::try_from(ms).unwrap_or(i32::MAX));
-    let last_connect_ms = last
-        .and_then(|e| e.connect_ms)
-        .map_or(-1, |ms| i32::try_from(ms).unwrap_or(i32::MAX));
+    let last_release_ms =
+        last.and_then(|e| e.release_ms).map_or(-1, |ms| i32::try_from(ms).unwrap_or(i32::MAX));
+    let last_connect_ms =
+        last.and_then(|e| e.connect_ms).map_or(-1, |ms| i32::try_from(ms).unwrap_or(i32::MAX));
     let last_ok = last.and_then(|e| e.ok).map_or(-1, i32::from);
-    let last_failure = last
-        .and_then(|e| e.failure)
-        .map(handoff_failure_name);
+    let last_failure = last.and_then(|e| e.failure).map(handoff_failure_name);
     with_host(|env, host| {
         let headphone_name = optional(env, headphone_name)?;
         let last_kind = optional(env, last_kind)?;
@@ -434,9 +422,8 @@ pub(crate) fn set_companion(
 /// Asks `RoseHost.openBatterySettings` to show the app's battery settings.
 pub(crate) fn open_battery_settings() -> Result<(), String> {
     let refused = with_host(|env, host| {
-        let answer = env
-            .call_method(host, "openBatterySettings", OPEN_BATTERY_SETTINGS, &[])?
-            .l()?;
+        let answer =
+            env.call_method(host, "openBatterySettings", OPEN_BATTERY_SETTINGS, &[])?.l()?;
         if answer.is_null() {
             Ok(None)
         } else {
@@ -457,9 +444,15 @@ pub(crate) fn set_language(tag: &str) -> Result<(), String> {
 
 /// Asks `RoseHost.setPrompt` to pop the connection notification up (with the island) or keep it quiet.
 pub(crate) fn set_prompt(on: bool, island_timeout: u32) -> Result<(), String> {
-    let timeout = i32::try_from(island_timeout).map_err(|_| format!("island timeout {island_timeout} s"))?;
+    let timeout =
+        i32::try_from(island_timeout).map_err(|_| format!("island timeout {island_timeout} s"))?;
     with_host(|env, host| {
-        env.call_method(host, "setPrompt", SET_PROMPT, &[JValue::Bool(on.into()), JValue::Int(timeout)])?;
+        env.call_method(
+            host,
+            "setPrompt",
+            SET_PROMPT,
+            &[JValue::Bool(on.into()), JValue::Int(timeout)],
+        )?;
         Ok(())
     })
 }
@@ -489,15 +482,11 @@ pub(crate) async fn scan_qr() -> Result<Option<String>, String> {
     }
     let (tx, rx) = oneshot::channel();
     {
-        let mut guard = SCAN_PENDING
-            .lock()
-            .expect("scan channel mutex is never poisoned");
+        let mut guard = SCAN_PENDING.lock().expect("scan channel mutex is never poisoned");
         *guard = Some(tx);
     }
     let refused = with_host(|env, host| {
-        let answer = env
-            .call_method(host, "openQrScanner", OPEN_QR_SCANNER, &[])?
-            .l()?;
+        let answer = env.call_method(host, "openQrScanner", OPEN_QR_SCANNER, &[])?.l()?;
         if answer.is_null() {
             Ok(None)
         } else {
@@ -541,7 +530,9 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeScan
 /// `QrScanActivity.nativeDecodeQr(ByteBuffer yPlane, int width, int height, int rowStride)`:
 /// decodes the first QR code in a direct Camera2 luma buffer, returning null if none found.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_dohex_openrose_android_QrScanActivity_nativeDecodeQr<'local>(
+pub extern "system" fn Java_io_github_dohex_openrose_android_QrScanActivity_nativeDecodeQr<
+    'local,
+>(
     env: JNIEnv<'local>,
     _class: JClass<'local>,
     buffer: JByteBuffer<'local>,
@@ -549,17 +540,14 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_QrScanActivity_nati
     height: jint,
     row_stride: jint,
 ) -> JString<'local> {
-    let (Ok(w), Ok(h), Ok(stride)) = (
-        usize::try_from(width),
-        usize::try_from(height),
-        usize::try_from(row_stride),
-    ) else {
+    let (Ok(w), Ok(h), Ok(stride)) =
+        (usize::try_from(width), usize::try_from(height), usize::try_from(row_stride))
+    else {
         return JString::default();
     };
-    let (Ok(ptr), Ok(cap)) = (
-        env.get_direct_buffer_address(&buffer),
-        env.get_direct_buffer_capacity(&buffer),
-    ) else {
+    let (Ok(ptr), Ok(cap)) =
+        (env.get_direct_buffer_address(&buffer), env.get_direct_buffer_capacity(&buffer))
+    else {
         let _ = env.exception_clear();
         return JString::default();
     };

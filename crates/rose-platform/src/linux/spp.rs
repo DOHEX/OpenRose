@@ -100,7 +100,8 @@ fn registry() -> Result<Arc<Registry>> {
     if let Some(reg) = guard.as_ref() {
         return Ok(reg.clone());
     }
-    let reg = Arc::new(start_registry().map_err(|e| Error::Bluetooth(format!("SPP profile: {e}")))?);
+    let reg =
+        Arc::new(start_registry().map_err(|e| Error::Bluetooth(format!("SPP profile: {e}")))?);
     *guard = Some(reg.clone());
     Ok(reg)
 }
@@ -191,8 +192,11 @@ fn register_profile(
     opts.insert("AutoConnect".into(), Variant(Box::new(false)));
     opts.insert("Name".into(), Variant(Box::new("OpenRose SPP".to_owned())));
     let dbus_path = Path::new(path).map_err(|e| format!("profile path {path}: {e}"))?;
-    match proxy.method_call::<(), _, _, _>(PROFILE_MANAGER, "RegisterProfile", (dbus_path, uuid, opts))
-    {
+    match proxy.method_call::<(), _, _, _>(
+        PROFILE_MANAGER,
+        "RegisterProfile",
+        (dbus_path, uuid, opts),
+    ) {
         Ok(()) => {}
         Err(e) if e.name() == Some("org.bluez.Error.AlreadyExists") => {}
         Err(e) => {
@@ -220,11 +224,8 @@ fn handle_profile_call(
                     // SAFETY: `DbusOwnedFd::into_raw_fd` transfers ownership of the fd.
                     let owned = unsafe { OwnedFd::from_raw_fd(fd.into_raw_fd()) };
                     if let Some(addr) = device_address(&device)
-                        && let Some(waiter) = state
-                            .lock()
-                            .unwrap()
-                            .waiters
-                            .remove(&(path.to_owned(), addr))
+                        && let Some(waiter) =
+                            state.lock().unwrap().waiters.remove(&(path.to_owned(), addr))
                     {
                         let _ = waiter.send(owned);
                     }
@@ -241,11 +242,8 @@ fn handle_profile_call(
         "RequestDisconnection" => {
             if let Ok(device) = msg.read1::<Path<'static>>()
                 && let Some(addr) = device_address(&device)
-                && let Some(shutdown) = state
-                    .lock()
-                    .unwrap()
-                    .active
-                    .remove(&(path.to_owned(), addr))
+                && let Some(shutdown) =
+                    state.lock().unwrap().active.remove(&(path.to_owned(), addr))
             {
                 shutdown.trigger();
             }
@@ -310,7 +308,8 @@ impl Drop for WaiterGuard {
 
 /// Finds the device object path in BlueZ and verifies it is paired.
 fn find_paired_device(address: &str) -> Result<Path<'static>> {
-    let conn = Connection::new_system().map_err(|e| Error::Bluetooth(format!("system bus: {e}")))?;
+    let conn =
+        Connection::new_system().map_err(|e| Error::Bluetooth(format!("system bus: {e}")))?;
     let objects = conn
         .with_proxy(BLUEZ, "/", DBUS_TIMEOUT)
         .get_managed_objects()
@@ -483,9 +482,8 @@ fn stream_link(
             };
             let n = loop {
                 // SAFETY: `buf` is valid for writes up to `buf.len()` bytes.
-                let rc = unsafe {
-                    libc::read(read_fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len())
-                };
+                let rc =
+                    unsafe { libc::read(read_fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
                 if rc < 0 {
                     let err = io::Error::last_os_error();
                     if err.kind() == io::ErrorKind::Interrupted {
@@ -644,10 +642,8 @@ mod tests {
         peer.write_all(&[0x01, 0x02]).unwrap();
         let mut received = Vec::new();
         while received.len() < 5 {
-            let chunk = timeout(Duration::from_secs(2), link.notifications.recv())
-                .await
-                .unwrap()
-                .unwrap();
+            let chunk =
+                timeout(Duration::from_secs(2), link.notifications.recv()).await.unwrap().unwrap();
             received.extend_from_slice(&chunk);
         }
         assert_eq!(received, [0x09, 0xFF, 0x00, 0x01, 0x02]);
@@ -749,9 +745,8 @@ mod tests {
         drop(peer);
 
         let mut events = Vec::new();
-        while let Some(chunk) = timeout(Duration::from_secs(2), link.notifications.recv())
-            .await
-            .unwrap()
+        while let Some(chunk) =
+            timeout(Duration::from_secs(2), link.notifications.recv()).await.unwrap()
         {
             events.extend(codec.feed(&chunk));
         }

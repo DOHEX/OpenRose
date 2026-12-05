@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send, sel};
-use objc2_core_foundation::{CFRunLoop, CFRetained, kCFRunLoopDefaultMode};
+use objc2_core_foundation::{CFRetained, CFRunLoop, kCFRunLoopDefaultMode};
 use objc2_foundation::NSString;
 use objc2_io_bluetooth::{
     BluetoothRFCOMMChannelID, IOBluetoothDevice, IOBluetoothRFCOMMChannel,
@@ -59,9 +59,7 @@ struct WorkerClient {
 
 impl WorkerClient {
     fn send(&self, cmd: Cmd) -> Result<()> {
-        self.tx
-            .send(cmd)
-            .map_err(|_| Error::Bluetooth("IOBluetooth worker stopped".into()))?;
+        self.tx.send(cmd).map_err(|_| Error::Bluetooth("IOBluetooth worker stopped".into()))?;
         self.wake.wake();
         Ok(())
     }
@@ -252,12 +250,7 @@ fn start_worker() -> std::result::Result<WorkerClient, String> {
 
             loop {
                 while let Ok(cmd) = cmd_rx.try_recv() {
-                    handle_cmd(
-                        cmd,
-                        &mut spp_channels,
-                        &mut _connect_observer,
-                        &mut _connect_note,
-                    );
+                    handle_cmd(cmd, &mut spp_channels, &mut _connect_observer, &mut _connect_note);
                 }
                 // SAFETY: `kCFRunLoopDefaultMode` is a constant CoreFoundation mode; we run
                 // a short slice so both IOBluetooth callbacks and queued commands progress.
@@ -268,9 +261,8 @@ fn start_worker() -> std::result::Result<WorkerClient, String> {
         })
         .map_err(|e| format!("spawn iobluetooth worker: {e}"))?;
 
-    let wake = ready_rx
-        .recv()
-        .map_err(|_| "iobluetooth worker exited before starting".to_owned())??;
+    let wake =
+        ready_rx.recv().map_err(|_| "iobluetooth worker exited before starting".to_owned())??;
     Ok(WorkerClient { tx: cmd_tx, wake })
 }
 
@@ -371,12 +363,10 @@ unsafe fn read_paired_devices() -> Vec<PairedClassic> {
 /// # Safety
 /// Must be called on the IOBluetooth worker thread.
 unsafe fn open_classic_device(mac: Mac) -> Result<()> {
-    let dev = unsafe { device_by_mac(mac) }
-        .ok_or_else(|| Error::DeviceNotFound(mac.to_string()))?;
+    let dev =
+        unsafe { device_by_mac(mac) }.ok_or_else(|| Error::DeviceNotFound(mac.to_string()))?;
     if !unsafe { dev.isPaired() } {
-        return Err(Error::Bluetooth(format!(
-            "{mac} is not paired in macOS Bluetooth settings"
-        )));
+        return Err(Error::Bluetooth(format!("{mac} is not paired in macOS Bluetooth settings")));
     }
     let status = unsafe { dev.openConnection() };
     if status == K_IO_RETURN_SUCCESS {
@@ -420,8 +410,8 @@ unsafe fn open_spp_channel(
     uuid: Uuid,
     spp_channels: &mut HashMap<u64, ActiveSpp>,
 ) -> Result<(u64, u16, mpsc::Receiver<Vec<u8>>)> {
-    let dev = unsafe { device_by_mac(mac) }
-        .ok_or_else(|| Error::DeviceNotFound(mac.to_string()))?;
+    let dev =
+        unsafe { device_by_mac(mac) }.ok_or_else(|| Error::DeviceNotFound(mac.to_string()))?;
     if !unsafe { dev.isPaired() } {
         return Err(Error::Bluetooth(format!(
             "{mac} is not paired in macOS Bluetooth settings; pair it before using SPP"
@@ -430,7 +420,10 @@ unsafe fn open_spp_channel(
 
     let bytes = *uuid.as_bytes();
     let sdp_uuid = unsafe {
-        IOBluetoothSDPUUID::uuidWithBytes_length(bytes.as_ptr().cast::<c_void>(), bytes.len() as u32)
+        IOBluetoothSDPUUID::uuidWithBytes_length(
+            bytes.as_ptr().cast::<c_void>(),
+            bytes.len() as u32,
+        )
     }
     .ok_or_else(|| Error::Transport(format!("invalid SPP UUID {uuid}")))?;
 
@@ -493,9 +486,7 @@ unsafe fn write_spp_channel(
     for chunk in data.chunks(mtu) {
         let mut buf = chunk.to_vec();
         let status = unsafe {
-            active
-                .channel
-                .writeSync_length(buf.as_mut_ptr().cast::<c_void>(), buf.len() as u16)
+            active.channel.writeSync_length(buf.as_mut_ptr().cast::<c_void>(), buf.len() as u16)
         };
         if status != K_IO_RETURN_SUCCESS {
             return Err(TransportError::Write(format!(
@@ -545,8 +536,9 @@ pub(super) async fn disconnect_audio(mac: Mac) -> Result<()> {
     let w = worker()?;
     let (tx, rx) = oneshot::channel();
     w.send(Cmd::CloseClassic { mac, reply: tx })?;
-    rx.await
-        .map_err(|_| Error::Bluetooth("IOBluetooth worker dropped disconnect_audio reply".into()))??;
+    rx.await.map_err(|_| {
+        Error::Bluetooth("IOBluetooth worker dropped disconnect_audio reply".into())
+    })??;
 
     let deadline = Instant::now() + AUDIO_DISCONNECT_TIMEOUT;
     loop {

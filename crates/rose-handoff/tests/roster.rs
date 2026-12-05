@@ -16,20 +16,11 @@ fn member(name: &str) -> Member {
 }
 
 fn headphone(name: &str) -> Headphone {
-    Headphone {
-        model: ModelKey {
-            id: "EARFREE_I5".into(),
-            branch: None,
-        },
-        name: name.into(),
-    }
+    Headphone { model: ModelKey { id: "EARFREE_I5".into(), branch: None }, name: name.into() }
 }
 
 fn names(roster: &Roster) -> Vec<(PeerId, String)> {
-    roster
-        .members()
-        .map(|(peer, m)| (peer, m.name.clone()))
-        .collect()
+    roster.members().map(|(peer, m)| (peer, m.name.clone())).collect()
 }
 
 #[test]
@@ -42,10 +33,7 @@ fn a_member_learns_members_it_never_paired_with() {
 
     assert!(a.merge(&b));
 
-    assert_eq!(
-        names(&a),
-        [(A, "laptop".into()), (B, "phone".into()), (C, "tablet".into())]
-    );
+    assert_eq!(names(&a), [(A, "laptop".into()), (B, "phone".into()), (C, "tablet".into())]);
 }
 
 #[test]
@@ -119,8 +107,11 @@ fn op() -> impl Strategy<Value = Op> {
     let replica = 0..PEERS.len();
     let name = prop::option::of(0..3u8);
     prop_oneof![
-        (replica.clone(), replica.clone(), name.clone())
-            .prop_map(|(by, peer, name)| Op::Member { by, peer, name }),
+        (replica.clone(), replica.clone(), name.clone()).prop_map(|(by, peer, name)| Op::Member {
+            by,
+            peer,
+            name
+        }),
         (replica.clone(), 0..3u8, name).prop_map(|(by, mac, name)| Op::Headphone { by, mac, name }),
         (replica.clone(), replica).prop_map(|(into, from)| Op::Merge { into, from }),
     ]

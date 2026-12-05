@@ -35,7 +35,8 @@ pub fn check(root: &Path) -> Result<()> {
         c
     };
     let lint = ["clippy", "--all-targets", "--", "-D", "warnings"];
-    let mut android_lint = cargo(&ext, &["clippy", "--target", "aarch64-linux-android", "--", "-D", "warnings"]);
+    let mut android_lint =
+        cargo(&ext, &["clippy", "--target", "aarch64-linux-android", "--", "-D", "warnings"]);
     // `ring` compiles C for the target, with the NDK's clang.
     if env::var_os("CC_aarch64_linux_android").is_none() {
         let bin = ndk_bin(&android_sdk()?)?;
@@ -120,12 +121,12 @@ fn android_sdk() -> Result<PathBuf> {
         return Ok(sdk.into());
     }
     let sdk = match env::consts::OS {
-        "macos" => PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?)
-            .join("Library/Android/sdk"),
+        "macos" => {
+            PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?).join("Library/Android/sdk")
+        }
         "windows" => PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?)
             .join("Android/Sdk"),
-        _ => PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?)
-            .join("Android/Sdk"),
+        _ => PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?).join("Android/Sdk"),
     };
     if !sdk.is_dir() {
         bail!("no Android SDK: set ANDROID_HOME (looked in {})", sdk.display());

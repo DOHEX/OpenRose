@@ -11,8 +11,8 @@
 //! value as the device's state.
 
 mod engine;
-mod mac;
 pub mod link;
+mod mac;
 pub mod state;
 
 use std::fmt;
@@ -31,7 +31,10 @@ pub enum CommandError {
     Encode(EncodeError),
     /// The model needs firmware `min_firmware` or newer for this; `current`
     /// is `None` while the firmware version has not been reported.
-    Firmware { min_firmware: u32, current: Option<u32> },
+    Firmware {
+        min_firmware: u32,
+        current: Option<u32>,
+    },
     Transport(TransportError),
     /// The session has ended.
     Closed,

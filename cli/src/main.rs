@@ -11,7 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use rose_platform::{ActiveTransport, Advert, ControlTransport, DeviceHandle, DeviceId, Platform, Source};
+use rose_platform::{
+    ActiveTransport, Advert, ControlTransport, DeviceHandle, DeviceId, Platform, Source,
+};
 use rose_proto::adv::hex;
 use rose_proto::{Command, ModelSpec, NoiseMode};
 use rose_session::{LogEntry, Mac, Phase, SessionHandle, WriteOutcome};
@@ -241,11 +243,15 @@ async fn resolve(t: &Target) -> Res<(DeviceId, &'static ModelSpec)> {
             || a.device.audio.is_some_and(|m| m.to_string().eq_ignore_ascii_case(&t.address))
     };
     let pick = adverts.iter().find(|a| {
-        matches_target(a) && a.model.is_some() && forced.is_none_or(|f| a.model.is_some_and(|m| m == f))
+        matches_target(a)
+            && a.model.is_some()
+            && forced.is_none_or(|f| a.model.is_some_and(|m| m == f))
     });
     match pick {
         Some(a) => Ok((a.device.clone(), a.model.expect("filtered on model"))),
-        None if auto => Err("no ROSE headphones found: take them out of the case, or pair them first".into()),
+        None if auto => {
+            Err("no ROSE headphones found: take them out of the case, or pair them first".into())
+        }
         None => match adverts.iter().find(|a| matches_target(a)) {
             Some(a) => Err(format!(
                 "{} ({}) is not a known ROSE model; pass --model <ID> to force one",
@@ -253,7 +259,11 @@ async fn resolve(t: &Target) -> Res<(DeviceId, &'static ModelSpec)> {
                 a.name.as_deref().unwrap_or("unnamed")
             )
             .into()),
-            None => Err(format!("{} not seen in {} s; pass --model <ID> to skip the scan", t.address, t.scan_secs).into()),
+            None => Err(format!(
+                "{} not seen in {} s; pass --model <ID> to skip the scan",
+                t.address, t.scan_secs
+            )
+            .into()),
         },
     }
 }
@@ -276,9 +286,7 @@ async fn bring_up(t: &Target) -> Res<Up> {
     let (device, model) = resolve(t).await?;
     let address = device.control.clone();
     eprintln!("connecting to {address} ({})…", model.display_name);
-    let connected = Platform::native()
-        .open_with(&device, model, t.transport.into())
-        .await?;
+    let connected = Platform::native().open_with(&device, model, t.transport.into()).await?;
     let rose_platform::Connected { transport, link, handle, .. } = connected;
 
     let t0 = Instant::now();
@@ -509,9 +517,8 @@ async fn set_on(up: &Up, t: &Target, what: &SetCmd, show_log: bool, json: bool) 
         Err(e) => Some(e.to_string()),
         Ok(_) => None,
     };
-    let reported = values::rows(&up.session.state().borrow().values)
-        .into_iter()
-        .find(|r| r.name == row);
+    let reported =
+        values::rows(&up.session.state().borrow().values).into_iter().find(|r| r.name == row);
     let entries = up.log_entries();
     if json {
         let mut out = json!({
@@ -594,7 +601,8 @@ async fn cmd_audio(action: AudioCmd, address: Mac, json: bool) -> Res<ExitCode> 
         }
         if let Some((routed, linked)) = routed {
             eprintln!("link up after {linked} ms");
-            let note = if routed { "made it the default output" } else { "no audio output appeared" };
+            let note =
+                if routed { "made it the default output" } else { "no audio output appeared" };
             eprintln!("{note}");
         }
         if !matches!(action, AudioCmd::Status) {

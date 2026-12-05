@@ -250,11 +250,7 @@ define_class!(
 
     unsafe impl CBPeripheralDelegate for BleDelegate {
         #[unsafe(method(peripheral:didDiscoverServices:))]
-        unsafe fn did_discover_services(
-            &self,
-            peripheral: &CBPeripheral,
-            error: Option<&NSError>,
-        ) {
+        unsafe fn did_discover_services(&self, peripheral: &CBPeripheral, error: Option<&NSError>) {
             let id = unsafe { peripheral.identifier().UUIDString().to_string() };
             let mut state = self.ivars().state.lock().unwrap();
             if let Some(slot) = state.sessions.get_mut(&id)
@@ -547,10 +543,8 @@ async fn resolve_peripheral_id(c: &'static Central, device: &DeviceId) -> Result
     let target_clone = target.clone();
     c.queue.exec_async(move || {
         let mut o = owned.0.lock().unwrap();
-        if let Some((k, _)) = o
-            .peripherals
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(&target_clone))
+        if let Some((k, _)) =
+            o.peripherals.iter().find(|(k, _)| k.eq_ignore_ascii_case(&target_clone))
         {
             let _ = tx.send(Some(k.clone()));
             return;
@@ -597,7 +591,10 @@ async fn resolve_peripheral_id(c: &'static Central, device: &DeviceId) -> Result
     Err(Error::DeviceNotFound(target))
 }
 
-pub(super) async fn connect(device: &DeviceId, transport: &Transport) -> Result<(Link, GattHandle)> {
+pub(super) async fn connect(
+    device: &DeviceId,
+    transport: &Transport,
+) -> Result<(Link, GattHandle)> {
     let c = ensure_powered_on().await?;
     let id = resolve_peripheral_id(c, device).await?;
 
@@ -789,9 +786,8 @@ pub(super) async fn connect(device: &DeviceId, transport: &Transport) -> Result<
             }
         }
         let (Some(write_ch), Some(notify_ch)) = (write_c, notify_c) else {
-            let _ = bind_tx.send(Err(
-                "control service is missing write or notify characteristic".into(),
-            ));
+            let _ = bind_tx
+                .send(Err("control service is missing write or notify characteristic".into()));
             return;
         };
         let props = unsafe { write_ch.properties() };
@@ -889,12 +885,11 @@ impl FrameWriter for GattWriter {
                 let data = NSData::with_bytes(&bytes);
                 // SAFETY: writing characteristic value on the central's serial queue.
                 unsafe { p.writeValue_forCharacteristic_type(&data, ch, *write_type) };
-                let _ = dispatch_tx.send(Ok(*write_type == CBCharacteristicWriteType::WithResponse));
+                let _ =
+                    dispatch_tx.send(Ok(*write_type == CBCharacteristicWriteType::WithResponse));
             });
 
-            let needs_ack = dispatch_rx
-                .await
-                .map_err(|_| TransportError::Disconnected)??;
+            let needs_ack = dispatch_rx.await.map_err(|_| TransportError::Disconnected)??;
             if !needs_ack {
                 let mut s = c.state.lock().unwrap();
                 if let Some(slot) = s.sessions.get_mut(&id) {

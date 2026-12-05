@@ -166,9 +166,9 @@ pub(crate) fn capability_of(command: &Command) -> Capability {
         Command::SetGainLevel(_) => Capability::GainLevel,
         Command::SetHearingProtection(_) => Capability::HearingProtection,
         Command::SetHideSearch(_) => Capability::HideSearch,
-        Command::SetSpatialAudio(_) | Command::SetSpatialMode(_) | Command::SetSpatialContent(_) => {
-            Capability::SpatialAudio
-        }
+        Command::SetSpatialAudio(_)
+        | Command::SetSpatialMode(_)
+        | Command::SetSpatialContent(_) => Capability::SpatialAudio,
         Command::SetEarAdaptive(_) => Capability::EarAdaptive,
         Command::SetTapEnabled(_) | Command::SetTapAction { .. } => Capability::TapControl,
         Command::SetIndependentMicActive(_) | Command::SetIndependentMicMode(_) => {
@@ -314,14 +314,21 @@ mod tests {
         apply_event(&m, &mut v, &Event::FindStatus { left: Some(false), right: None }, at);
         assert!(!v.find_left.unwrap().value);
         assert!(v.find_right.unwrap().value);
-        assert!(!apply_event(&m, &mut Values::default(), &Event::FindStatus { left: None, right: None }, at));
+        assert!(!apply_event(
+            &m,
+            &mut Values::default(),
+            &Event::FindStatus { left: None, right: None },
+            at
+        ));
     }
 
     #[test]
     fn firmware_number_only_for_all_digit_display() {
         let m = model(Family::Zt);
         let at = Instant::now();
-        for (display, number) in [("125", Some(125)), ("304", Some(304)), ("1.2.5", None), ("", None)] {
+        for (display, number) in
+            [("125", Some(125)), ("304", Some(304)), ("1.2.5", None), ("", None)]
+        {
             let mut v = Values::default();
             apply_event(&m, &mut v, &Event::Firmware { raw: vec![], display: display.into() }, at);
             assert_eq!(v.firmware.unwrap().value.number, number, "{display}");
@@ -368,7 +375,10 @@ mod tests {
         assert_eq!(compare(&anc, &Event::GameMode(true)), None);
 
         let cycle = Command::SetAncCycle(vec![NoiseMode::Anc, NoiseMode::Normal]);
-        assert_eq!(compare(&cycle, &Event::AncCycle(vec![NoiseMode::Normal, NoiseMode::Anc])), Some(true));
+        assert_eq!(
+            compare(&cycle, &Event::AncCycle(vec![NoiseMode::Normal, NoiseMode::Anc])),
+            Some(true)
+        );
         assert_eq!(compare(&cycle, &Event::AncCycle(vec![NoiseMode::Anc])), Some(false));
 
         let l1 = slot(Side::Left, Gesture::Single);

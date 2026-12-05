@@ -133,12 +133,7 @@ pub struct ModelView {
 }
 
 fn options(list: &[OptionValue]) -> Vec<OptionView> {
-    list.iter()
-        .map(|o| OptionView {
-            name: o.name.to_owned(),
-            value: u32::from(o.value),
-        })
-        .collect()
+    list.iter().map(|o| OptionView { name: o.name.to_owned(), value: u32::from(o.value) }).collect()
 }
 
 fn levels(list: &[u8]) -> Vec<u32> {
@@ -170,10 +165,7 @@ impl ModelView {
             touch_slots: spec
                 .touch_slots
                 .iter()
-                .map(|s| SlotView {
-                    side: s.side.into(),
-                    gesture: s.gesture.into(),
-                })
+                .map(|s| SlotView { side: s.side.into(), gesture: s.gesture.into() })
                 .collect(),
             touch_actions: options(spec.touch_actions),
             thresholds: spec
@@ -251,10 +243,7 @@ pub struct FirmwareView {
 
 impl From<&Firmware> for FirmwareView {
     fn from(f: &Firmware) -> Self {
-        Self {
-            display: f.display.clone(),
-            number: f.number,
-        }
+        Self { display: f.display.clone(), number: f.number }
     }
 }
 
@@ -328,12 +317,7 @@ fn slot_actions(map: &std::collections::BTreeMap<TouchSlotKey, u8>) -> Vec<SlotA
     use rose_proto::{Gesture, Side};
     map.iter()
         .map(|(key, action)| SlotAction {
-            side: if key.side == 0 {
-                Side::Left
-            } else {
-                Side::Right
-            }
-            .into(),
+            side: if key.side == 0 { Side::Left } else { Side::Right }.into(),
             gesture: match key.gesture {
                 0 => Gesture::Single,
                 1 => Gesture::Double,
@@ -354,10 +338,7 @@ impl From<&Values> for ValuesView {
             noise_mode: v.noise_mode.as_ref().map(|r| r.value.into()),
             anc_level: v.anc_level.as_ref().map(|r| u32::from(r.value)),
             transparency_level: v.transparency_level.as_ref().map(|r| u32::from(r.value)),
-            anc_cycle: v
-                .anc_cycle
-                .as_ref()
-                .map(|r| r.value.iter().map(|m| (*m).into()).collect()),
+            anc_cycle: v.anc_cycle.as_ref().map(|r| r.value.iter().map(|m| (*m).into()).collect()),
             eq_preset: v.eq_preset.as_ref().map(|r| u32::from(r.value)),
             custom_eq: v
                 .custom_eq
@@ -371,24 +352,15 @@ impl From<&Values> for ValuesView {
             touch_actions: v.touch_actions.as_ref().map(|r| slot_actions(&r.value)),
             ear_detection: v.ear_detection.as_ref().map(|r| r.value),
             prompt_volume: v.prompt_volume.as_ref().map(|r| u32::from(r.value)),
-            prompt_language: v
-                .prompt_language
-                .as_ref()
-                .map(|r| PromptLanguageName::from(r.value)),
+            prompt_language: v.prompt_language.as_ref().map(|r| PromptLanguageName::from(r.value)),
             find_left: v.find_left.as_ref().map(|r| r.value),
             find_right: v.find_right.as_ref().map(|r| r.value),
             gain_level: v.gain_level.as_ref().map(|r| u32::from(r.value)),
             hearing_protection: v.hearing_protection.as_ref().map(|r| u32::from(r.value)),
             hide_search: v.hide_search.as_ref().map(|r| r.value),
             spatial_audio: v.spatial_audio.as_ref().map(|r| r.value),
-            spatial_mode: v
-                .spatial_mode
-                .as_ref()
-                .map(|r| SpatialModeName::from(r.value)),
-            spatial_content: v
-                .spatial_content
-                .as_ref()
-                .map(|r| SpatialContentName::from(r.value)),
+            spatial_mode: v.spatial_mode.as_ref().map(|r| SpatialModeName::from(r.value)),
+            spatial_content: v.spatial_content.as_ref().map(|r| SpatialContentName::from(r.value)),
             ear_adaptive: v.ear_adaptive.as_ref().map(|r| r.value),
             tap_enabled: v.tap_enabled.as_ref().map(|r| r.value),
             tap_actions: v.tap_actions.as_ref().map(|r| slot_actions(&r.value)),
@@ -621,12 +593,10 @@ pub struct LogView {
 /// Lowercase hex of `bytes`.
 pub fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
-    bytes
-        .iter()
-        .fold(String::with_capacity(bytes.len() * 2), |mut out, b| {
-            let _ = write!(out, "{b:02x}");
-            out
-        })
+    bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
 }
 
 impl LogLine {
@@ -636,20 +606,12 @@ impl LogLine {
             u32::try_from(at.saturating_duration_since(start).as_millis()).unwrap_or(u32::MAX)
         };
         match entry {
-            LogEntry::Tx { at, frame } => Self {
-                seq,
-                at_ms: at_ms(at),
-                kind: LogKind::Tx,
-                hex: hex(frame),
-                note: None,
-            },
-            LogEntry::Rx { at, chunk } => Self {
-                seq,
-                at_ms: at_ms(at),
-                kind: LogKind::Rx,
-                hex: hex(chunk),
-                note: None,
-            },
+            LogEntry::Tx { at, frame } => {
+                Self { seq, at_ms: at_ms(at), kind: LogKind::Tx, hex: hex(frame), note: None }
+            }
+            LogEntry::Rx { at, chunk } => {
+                Self { seq, at_ms: at_ms(at), kind: LogKind::Rx, hex: hex(chunk), note: None }
+            }
             LogEntry::Undecoded { at, event } => {
                 let (raw, note) = match event {
                     rose_proto::Event::Unknown { key, raw } => {
@@ -703,12 +665,7 @@ mod tests {
         assert_eq!(view.anc_levels, [1, 3, 5]);
         assert_eq!(view.eq_presets.len(), 4);
         assert_eq!(view.touch_slots.len(), 8);
-        let level = |cap| {
-            view.validation
-                .iter()
-                .find(|v| v.capability == cap)
-                .map(|v| v.level)
-        };
+        let level = |cap| view.validation.iter().find(|v| v.capability == cap).map(|v| v.level);
         assert_eq!(level(Cap::NoiseMode), Some(ValidationLevel::Read));
         assert_eq!(level(Cap::FindDevice), Some(ValidationLevel::Static));
         assert_eq!(view.validation.len(), view.capabilities.len());
@@ -716,10 +673,7 @@ mod tests {
 
     #[test]
     fn branch_models_have_keys_that_resolve() {
-        let branched = rose_registry::MODELS
-            .iter()
-            .find(|m| m.branch.is_some())
-            .unwrap();
+        let branched = rose_registry::MODELS.iter().find(|m| m.branch.is_some()).unwrap();
         let key = model_key(branched);
         assert!(key.contains('#'));
         assert_eq!(
@@ -774,10 +728,7 @@ mod tests {
             start,
             &LogEntry::Undecoded {
                 at: start,
-                event: rose_proto::Event::Unknown {
-                    key: vec![1, 2],
-                    raw: vec![1, 2, 3],
-                },
+                event: rose_proto::Event::Unknown { key: vec![1, 2], raw: vec![1, 2, 3] },
             },
         );
         assert_eq!(unknown.hex, "010203");

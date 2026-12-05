@@ -8,9 +8,7 @@
 
 use super::encode::{audio_wire, eq_wire};
 use super::{Handler, tag};
-use crate::{
-    BatteryCell, Event, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side, TouchSlot,
-};
+use crate::{BatteryCell, Event, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side, TouchSlot};
 
 /// Upper bound for an unfinished F8 frame. Real frames are a few dozen bytes.
 const MAX_BUFFER: usize = 4096;
@@ -36,7 +34,10 @@ impl Reassembler {
                 let keep = trailing_prefix(&self.buf);
                 let discard = self.buf.len() - keep;
                 if discard > 0 {
-                    events.push(malformed(&self.buf.drain(..discard).collect::<Vec<_>>(), "no F8 frame start"));
+                    events.push(malformed(
+                        &self.buf.drain(..discard).collect::<Vec<_>>(),
+                        "no F8 frame start",
+                    ));
                 }
                 return events;
             };
@@ -274,10 +275,7 @@ fn keys(handler: Handler, raw: &[u8]) -> Event {
         return unknown(raw);
     }
     Event::TouchActions(
-        layout
-            .iter()
-            .map(|&(side, gesture, at)| (TouchSlot { side, gesture }, raw[at]))
-            .collect(),
+        layout.iter().map(|&(side, gesture, at)| (TouchSlot { side, gesture }, raw[at])).collect(),
     )
 }
 

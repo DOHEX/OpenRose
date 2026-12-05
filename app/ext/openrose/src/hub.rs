@@ -94,19 +94,11 @@ pub struct WriteReport {
 
 impl WriteReport {
     fn of(result: WriteResult) -> Self {
-        Self {
-            result,
-            message: None,
-            min_firmware: None,
-            current_firmware: None,
-        }
+        Self { result, message: None, min_firmware: None, current_firmware: None }
     }
 
     pub(crate) fn failed(result: WriteResult, message: impl Into<String>) -> Self {
-        Self {
-            message: Some(message.into()),
-            ..Self::of(result)
-        }
+        Self { message: Some(message.into()), ..Self::of(result) }
     }
 
     pub(crate) fn from_outcome(outcome: Result<WriteOutcome, CommandError>) -> Self {
@@ -115,10 +107,7 @@ impl WriteReport {
             Ok(WriteOutcome::Mismatch) => Self::of(WriteResult::Mismatch),
             Ok(WriteOutcome::Unconfirmed) => Self::of(WriteResult::Unconfirmed),
             Err(CommandError::Encode(e)) => Self::failed(WriteResult::Invalid, e.to_string()),
-            Err(CommandError::Firmware {
-                min_firmware,
-                current,
-            }) => Self {
+            Err(CommandError::Firmware { min_firmware, current }) => Self {
                 min_firmware: Some(min_firmware),
                 current_firmware: current,
                 ..Self::of(WriteResult::Firmware)
@@ -155,7 +144,10 @@ pub(crate) fn simulate() -> Result<(), String> {
         let world = FakeWorld::new();
         let models = rose_registry::MODELS.iter().filter(|m| FakeWorld::simulates(m));
         for (n, model) in (0u8..).zip(models) {
-            world.add(FakeHeadphone::new(model, rose_session::Mac([0xD1, 0x02, 0x03, 0x04, 0x00, n])));
+            world.add(FakeHeadphone::new(
+                model,
+                rose_session::Mac([0xD1, 0x02, 0x03, 0x04, 0x00, n]),
+            ));
         }
         SIMULATED.store(true, std::sync::atomic::Ordering::Relaxed);
         Hub::new(Platform::fake(&world))
@@ -217,9 +209,7 @@ impl Hub {
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner
-            .lock()
-            .expect("hub state is never held across a panic")
+        self.inner.lock().expect("hub state is never held across a panic")
     }
 
     /// Runs `work` on the hub's runtime; await the handle from any executor.
@@ -259,8 +249,7 @@ impl Hub {
 
     fn publish_snapshot(&self, inner: &mut Inner) {
         inner.snapshot_rev += 1;
-        self.snapshot
-            .send_replace(compose_snapshot(inner, inner.snapshot_rev));
+        self.snapshot.send_replace(compose_snapshot(inner, inner.snapshot_rev));
     }
 
     fn publish_scan(&self, inner: &mut Inner) {
@@ -432,10 +421,7 @@ impl Hub {
             if current {
                 inner.link = LinkState::Connected;
                 inner.transport = Some(transport);
-                inner.active = Some(Active {
-                    session: session.clone(),
-                    handle,
-                });
+                inner.active = Some(Active { session: session.clone(), handle });
                 self.publish_snapshot(&mut inner);
                 None
             } else {
@@ -608,13 +594,9 @@ impl Drop for Settling {
 #[cfg(target_os = "android")]
 pub(crate) async fn bluetooth_permission() -> Result<(), String> {
     use nsh::permissions::{Permission, request};
-    const NEEDED: [&str; 2] = [
-        "android.permission.BLUETOOTH_SCAN",
-        "android.permission.BLUETOOTH_CONNECT",
-    ];
-    let answers = request(&NEEDED)
-        .await
-        .map_err(|e| format!("Bluetooth permission: {e}"))?;
+    const NEEDED: [&str; 2] =
+        ["android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT"];
+    let answers = request(&NEEDED).await.map_err(|e| format!("Bluetooth permission: {e}"))?;
     if answers.iter().all(|a| *a == Permission::Granted) {
         Ok(())
     } else {
@@ -713,11 +695,8 @@ pub(crate) async fn follow() {
     }
     let _ended = Ended;
     let hub = hub();
-    let (mut state, mut scan, mut log) = (
-        hub.snapshot.subscribe(),
-        hub.scan.subscribe(),
-        hub.log.subscribe(),
-    );
+    let (mut state, mut scan, mut log) =
+        (hub.snapshot.subscribe(), hub.scan.subscribe(), hub.log.subscribe());
     loop {
         tokio::select! {
             Ok(()) = state.changed() => post(|l| &mut l.state, state.borrow_and_update().clone()),
@@ -730,9 +709,7 @@ pub(crate) async fn follow() {
 
 fn post<T: JsValue + Clone + 'static>(feed: Feed<T>, value: T) {
     LISTENERS.with(|listeners| {
-        feed(&mut listeners.borrow_mut())
-            .iter()
-            .for_each(|(_, cb)| cb.post(value.clone()));
+        feed(&mut listeners.borrow_mut()).iter().for_each(|(_, cb)| cb.post(value.clone()));
     });
 }
 
@@ -773,8 +750,8 @@ async fn watch_log(hub: &'static Hub, epoch: u64, mut log: broadcast::Receiver<L
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::LazyLock;
     use crate::names::DevicePhase;
+    use std::sync::LazyLock;
 
     /// Waits up to 10 s for the snapshot to satisfy `done`.
     fn until(hub: &Hub, done: impl Fn(&Snapshot) -> bool) -> Snapshot {
@@ -832,21 +809,14 @@ mod tests {
         let report = |o| WriteReport::from_outcome(o).result;
         assert_eq!(report(Ok(WriteOutcome::Confirmed)), WriteResult::Confirmed);
         assert_eq!(report(Ok(WriteOutcome::Mismatch)), WriteResult::Mismatch);
-        assert_eq!(
-            report(Ok(WriteOutcome::Unconfirmed)),
-            WriteResult::Unconfirmed
-        );
+        assert_eq!(report(Ok(WriteOutcome::Unconfirmed)), WriteResult::Unconfirmed);
         assert_eq!(report(Err(CommandError::Closed)), WriteResult::Closed);
         let firmware = WriteReport::from_outcome(Err(CommandError::Firmware {
             min_firmware: 304,
             current: Some(125),
         }));
         assert_eq!(
-            (
-                firmware.result,
-                firmware.min_firmware,
-                firmware.current_firmware
-            ),
+            (firmware.result, firmware.min_firmware, firmware.current_firmware),
             (WriteResult::Firmware, Some(304), Some(125))
         );
     }
@@ -855,10 +825,7 @@ mod tests {
     fn model_key_is_used_for_link_only_snapshots() {
         let spec = rose_registry::by_key("EARFREE_I5", None).unwrap();
         let snapshot = Snapshot::link_only(1, LinkState::Connecting, Some("AA"), Some(spec), None);
-        assert_eq!(
-            snapshot.model_key.as_deref(),
-            Some(crate::view::model_key(spec).as_str())
-        );
+        assert_eq!(snapshot.model_key.as_deref(), Some(crate::view::model_key(spec).as_str()));
         assert!(snapshot.phase.is_none());
     }
 }

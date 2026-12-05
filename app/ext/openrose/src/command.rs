@@ -133,10 +133,7 @@ impl CommandArg {
                 Command::SetTransparencyLevel(byte(self.value, kind)?)
             }
             CommandKind::SetAncCycle => Command::SetAncCycle(
-                need(self.modes.as_ref(), "modes", kind)?
-                    .iter()
-                    .map(|m| (*m).into())
-                    .collect(),
+                need(self.modes.as_ref(), "modes", kind)?.iter().map(|m| (*m).into()).collect(),
             ),
             CommandKind::SetEqPreset => Command::SetEqPreset(byte(self.value, kind)?),
             CommandKind::SetCustomEq => {
@@ -220,20 +217,14 @@ mod tests {
     use rose_proto::{Gesture, NoiseMode, Side, TouchSlot};
 
     fn arg(kind: CommandKind) -> CommandArg {
-        CommandArg {
-            kind: Some(kind),
-            ..CommandArg::default()
-        }
+        CommandArg { kind: Some(kind), ..CommandArg::default() }
     }
 
     #[test]
     fn maps_the_fields_a_kind_needs() {
         let mut a = arg(CommandKind::SetNoiseMode);
         a.mode = Some(NoiseModeName::Transparency);
-        assert_eq!(
-            a.to_command(),
-            Ok(Command::SetNoiseMode(NoiseMode::Transparency))
-        );
+        assert_eq!(a.to_command(), Ok(Command::SetNoiseMode(NoiseMode::Transparency)));
 
         let mut a = arg(CommandKind::SetTouchAction);
         a.side = Some(SideName::Right);
@@ -242,10 +233,7 @@ mod tests {
         assert_eq!(
             a.to_command(),
             Ok(Command::SetTouchAction {
-                slot: TouchSlot {
-                    side: Side::Right,
-                    gesture: Gesture::Long
-                },
+                slot: TouchSlot { side: Side::Right, gesture: Gesture::Long },
                 action: 7
             })
         );
@@ -257,12 +245,7 @@ mod tests {
 
     #[test]
     fn missing_or_oversized_fields_are_errors() {
-        assert!(
-            arg(CommandKind::SetGameMode)
-                .to_command()
-                .unwrap_err()
-                .contains("enabled")
-        );
+        assert!(arg(CommandKind::SetGameMode).to_command().unwrap_err().contains("enabled"));
         let mut a = arg(CommandKind::SetAncLevel);
         a.value = Some(300);
         assert!(a.to_command().unwrap_err().contains("byte"));

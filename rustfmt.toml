@@ -1,0 +1,3 @@
+# Shared by the workspace and app/ext/openrose (rustfmt walks up to this file).
+max_width = 100
+use_small_heuristics = "Max"

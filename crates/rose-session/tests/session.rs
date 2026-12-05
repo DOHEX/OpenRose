@@ -290,11 +290,12 @@ async fn astro_x_gets_the_host_time_after_the_handshake() {
 #[tokio::test(start_paused = true)]
 async fn set_noise_mode_confirmed_by_matching_report() {
     let rig = loaded_i5().await;
-    let (outcome, ()) = tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
-        sleep(ms(50)).await;
-        assert_eq!(rig.handle.state().borrow().pending, [Capability::NoiseMode]);
-        rig.feed.send(h(I5_NOISE_ANC)).await.unwrap();
-    });
+    let (outcome, ()) =
+        tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
+            sleep(ms(50)).await;
+            assert_eq!(rig.handle.state().borrow().pending, [Capability::NoiseMode]);
+            rig.feed.send(h(I5_NOISE_ANC)).await.unwrap();
+        });
     assert_eq!(outcome, Ok(WriteOutcome::Confirmed));
     let frames = rig.frames();
     assert_eq!(frames.len(), 14);
@@ -310,14 +311,18 @@ async fn set_noise_mode_confirmed_by_matching_report() {
 #[tokio::test(start_paused = true)]
 async fn set_noise_mode_mismatch_when_the_device_reports_another_mode() {
     let rig = loaded_i5().await;
-    let (outcome, ()) = tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
-        sleep(ms(50)).await;
-        rig.feed.send(h(I5_NOISE_NORMAL)).await.unwrap();
-    });
+    let (outcome, ()) =
+        tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
+            sleep(ms(50)).await;
+            rig.feed.send(h(I5_NOISE_NORMAL)).await.unwrap();
+        });
     assert_eq!(outcome, Ok(WriteOutcome::Mismatch));
     assert_eq!(rig.frames().len(), 14, "a report arrived, so no re-query");
     // The state shows what the device said, never what was asked for.
-    assert_eq!(rig.handle.state().borrow().values.noise_mode.as_ref().unwrap().value, NoiseMode::Normal);
+    assert_eq!(
+        rig.handle.state().borrow().values.noise_mode.as_ref().unwrap().value,
+        NoiseMode::Normal
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -332,17 +337,21 @@ async fn set_noise_mode_unconfirmed_when_silent_with_exactly_one_requery() {
     assert_eq!(frames[14], h(I5_QUERY_NOISE));
     sleep(Duration::from_secs(30)).await;
     assert_eq!(rig.frames().len(), 15, "the setter is never resent");
-    assert_eq!(rig.handle.state().borrow().values.noise_mode.as_ref().unwrap().value, NoiseMode::Wind);
+    assert_eq!(
+        rig.handle.state().borrow().values.noise_mode.as_ref().unwrap().value,
+        NoiseMode::Wind
+    );
 }
 
 #[tokio::test(start_paused = true)]
 async fn the_requery_answer_can_confirm_a_silent_write() {
     let rig = loaded_i5().await;
-    let (outcome, ()) = tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
-        sleep(ms(1500)).await;
-        assert_eq!(rig.frames().len(), 15);
-        rig.feed.send(h(I5_NOISE_ANC)).await.unwrap();
-    });
+    let (outcome, ()) =
+        tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
+            sleep(ms(1500)).await;
+            assert_eq!(rig.frames().len(), 15);
+            rig.feed.send(h(I5_NOISE_ANC)).await.unwrap();
+        });
     assert_eq!(outcome, Ok(WriteOutcome::Confirmed));
 }
 
@@ -360,10 +369,7 @@ async fn commands_without_read_back_resolve_unconfirmed_after_the_write() {
 async fn not_offered_is_rejected_without_a_frame() {
     let rig = loaded_i5().await;
     let outcome = rig.handle.send(Command::SetBassBoost(1)).await;
-    assert_eq!(
-        outcome,
-        Err(CommandError::Encode(EncodeError::NotOffered(Capability::BassBoost)))
-    );
+    assert_eq!(outcome, Err(CommandError::Encode(EncodeError::NotOffered(Capability::BassBoost))));
     assert_eq!(rig.frames().len(), 13);
 }
 
@@ -418,11 +424,12 @@ async fn a_failed_write_fails_only_that_request() {
     assert_eq!(rig.phase(), Phase::Loaded);
     assert!(rig.handle.state().borrow().pending.is_empty());
 
-    let (outcome, ()) = tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
-        // The write waits out the 100 ms gap; reports before it do not count.
-        sleep(ms(150)).await;
-        rig.feed.send(h(I5_NOISE_ANC)).await.unwrap();
-    });
+    let (outcome, ()) =
+        tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
+            // The write waits out the 100 ms gap; reports before it do not count.
+            sleep(ms(150)).await;
+            rig.feed.send(h(I5_NOISE_ANC)).await.unwrap();
+        });
     assert_eq!(outcome, Ok(WriteOutcome::Confirmed));
 }
 

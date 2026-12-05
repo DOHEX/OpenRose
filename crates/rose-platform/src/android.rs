@@ -14,7 +14,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
-use jni::objects::{GlobalRef, JByteArray, JClass, JIntArray, JObject, JObjectArray, JString, JValue};
+use jni::objects::{
+    GlobalRef, JByteArray, JClass, JIntArray, JObject, JObjectArray, JString, JValue,
+};
 use jni::sys::{jint, jlong};
 use jni::{JNIEnv, JavaVM};
 use rose_proto::{ModelSpec, Transport, codec_for};
@@ -79,9 +81,9 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseNative_init(
 /// frame, so local references never pile up on a long-lived Tokio thread. A Java exception
 /// is cleared and reported as the error.
 fn with_env<T>(f: impl FnOnce(&mut JNIEnv, &JClass) -> jni::errors::Result<T>) -> Result<T> {
-    let java = JAVA
-        .get()
-        .ok_or_else(|| Error::Bluetooth("the Android Bluetooth bridge is not initialised".into()))?;
+    let java = JAVA.get().ok_or_else(|| {
+        Error::Bluetooth("the Android Bluetooth bridge is not initialised".into())
+    })?;
     let mut env = java.vm.attach_current_thread_permanently().map_err(|e| bt("JNI attach", e))?;
     let class = <&JClass>::from(java.ble.as_obj());
     let out = env.with_local_frame(32, |env| f(env, class));
@@ -188,7 +190,8 @@ fn bonded() -> Result<Vec<(String, String)>> {
 pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
     let (tx, mut rx) = mpsc::unbounded_channel();
     *SCAN.lock().unwrap() = Some(tx);
-    let started = with_env(|env, class| call_checked(env, class, "startScan", "()Ljava/lang/String;", &[]));
+    let started =
+        with_env(|env, class| call_checked(env, class, "startScan", "()Ljava/lang/String;", &[]));
     match started {
         Ok(None) => {}
         Ok(Some(e)) => {
@@ -225,7 +228,8 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
     let mut out: Vec<Advert> = live
         .into_values()
         .map(|s| {
-            let entries: Vec<(u16, &[u8])> = s.manufacturer.iter().map(|(id, d)| (*id, d.as_slice())).collect();
+            let entries: Vec<(u16, &[u8])> =
+                s.manufacturer.iter().map(|(id, d)| (*id, d.as_slice())).collect();
             Advert {
                 model: identify_device(s.name.as_deref(), &entries),
                 manufacturer_hex: advert_hex(&entries),
@@ -404,9 +408,7 @@ async fn connect_once(address: &str, t: &Transport) -> Result<(Link, Handle)> {
     }
 
     match timeout(CONNECT_TIMEOUT, ready_rx).await {
-        Ok(Ok(Ok(()))) => {
-            Ok((Link { writer: Box::new(Writer { token }), notifications }, handle))
-        }
+        Ok(Ok(Ok(()))) => Ok((Link { writer: Box::new(Writer { token }), notifications }, handle)),
         // Java closed the connection when it failed.
         Ok(Ok(Err(e))) => Err(Error::Bluetooth(e)),
         Ok(Err(_)) => Err(Error::Bluetooth("connection closed before it was ready".into())),
@@ -433,7 +435,13 @@ impl Writer {
         let token = self.token;
         let asked = with_env(|env, class| {
             let bytes = env.byte_array_from_slice(frame)?;
-            call_checked(env, class, "write", "(J[B)Ljava/lang/String;", &[JValue::Long(token), JValue::Object(&bytes)])
+            call_checked(
+                env,
+                class,
+                "write",
+                "(J[B)Ljava/lang/String;",
+                &[JValue::Long(token), JValue::Object(&bytes)],
+            )
         });
         match asked {
             Ok(None) => {}
@@ -475,7 +483,8 @@ impl Handle {
         if open {
             let token = self.token;
             let _ = with_env(|env, class| {
-                env.call_static_method(class, "disconnect", "(J)V", &[JValue::Long(token)]).map(drop)
+                env.call_static_method(class, "disconnect", "(J)V", &[JValue::Long(token)])
+                    .map(drop)
             });
         }
         conns().remove(&self.token);
@@ -557,14 +566,16 @@ pub(crate) async fn disconnect_audio(address: &str) -> Result<()> {
         return Ok(());
     }
     request_audio(address, false).await?;
-    wait_audio(address, |s| s == AUDIO_NONE, Duration::from_secs(5), "audio disconnect (5 s)").await?;
+    wait_audio(address, |s| s == AUDIO_NONE, Duration::from_secs(5), "audio disconnect (5 s)")
+        .await?;
     // Let the HCI BR/EDR ACL disconnect finish on the earbud before the peer starts paging it.
     sleep(Duration::from_millis(250)).await;
     Ok(())
 }
 
 pub(crate) async fn pause_playback() -> Result<usize> {
-    let paused = with_env(|env, class| env.call_static_method(class, "pausePlayback", "()I", &[])?.i())?;
+    let paused =
+        with_env(|env, class| env.call_static_method(class, "pausePlayback", "()I", &[])?.i())?;
     Ok(paused as usize)
 }
 

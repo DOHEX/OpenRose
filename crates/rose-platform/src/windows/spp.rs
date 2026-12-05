@@ -31,8 +31,9 @@ pub(super) async fn connect(mac: Mac, uuid_str: &str) -> Result<(Link, SppHandle
 
     let device = timeout(
         CONNECT_TIMEOUT,
-        BluetoothDevice::FromBluetoothAddressAsync(addr_u64)
-            .map_err(|e| Error::Bluetooth(format!("BluetoothDevice::FromBluetoothAddressAsync: {e}")))?,
+        BluetoothDevice::FromBluetoothAddressAsync(addr_u64).map_err(|e| {
+            Error::Bluetooth(format!("BluetoothDevice::FromBluetoothAddressAsync: {e}"))
+        })?,
     )
     .await
     .map_err(|_| Error::Timeout("opening Classic Bluetooth device"))?
@@ -63,18 +64,15 @@ pub(super) async fn connect(mac: Mac, uuid_str: &str) -> Result<(Link, SppHandle
     .map_err(|e| Error::Bluetooth(format!("RFCOMM discovery: {e}")))?;
 
     let service = {
-        let services = res
-            .Services()
-            .map_err(|e| Error::Bluetooth(format!("RFCOMM services list: {e}")))?;
+        let services =
+            res.Services().map_err(|e| Error::Bluetooth(format!("RFCOMM services list: {e}")))?;
         if services.Size().unwrap_or(0) == 0 {
             let _ = device.Close();
             return Err(Error::Bluetooth(format!(
                 "SPP service {uuid_str} not advertised by {mac}"
             )));
         }
-        services
-            .GetAt(0)
-            .map_err(|e| Error::Bluetooth(format!("RFCOMM service GetAt(0): {e}")))?
+        services.GetAt(0).map_err(|e| Error::Bluetooth(format!("RFCOMM service GetAt(0): {e}")))?
     };
 
     let host = service
@@ -87,8 +85,8 @@ pub(super) async fn connect(mac: Mac, uuid_str: &str) -> Result<(Link, SppHandle
         .ProtectionLevel()
         .map_err(|e| Error::Bluetooth(format!("RFCOMM protection level: {e}")))?;
 
-    let socket = StreamSocket::new()
-        .map_err(|e| Error::Bluetooth(format!("StreamSocket::new: {e}")))?;
+    let socket =
+        StreamSocket::new().map_err(|e| Error::Bluetooth(format!("StreamSocket::new: {e}")))?;
     timeout(
         CONNECT_TIMEOUT,
         socket
@@ -99,12 +97,10 @@ pub(super) async fn connect(mac: Mac, uuid_str: &str) -> Result<(Link, SppHandle
     .map_err(|_| Error::Timeout("connecting RFCOMM SPP socket"))?
     .map_err(|e| Error::Bluetooth(format!("RFCOMM socket connect: {e}")))?;
 
-    let input = socket
-        .InputStream()
-        .map_err(|e| Error::Bluetooth(format!("RFCOMM InputStream: {e}")))?;
-    let output = socket
-        .OutputStream()
-        .map_err(|e| Error::Bluetooth(format!("RFCOMM OutputStream: {e}")))?;
+    let input =
+        socket.InputStream().map_err(|e| Error::Bluetooth(format!("RFCOMM InputStream: {e}")))?;
+    let output =
+        socket.OutputStream().map_err(|e| Error::Bluetooth(format!("RFCOMM OutputStream: {e}")))?;
 
     let reader = DataReader::CreateDataReader(&input)
         .map_err(|e| Error::Bluetooth(format!("DataReader: {e}")))?;

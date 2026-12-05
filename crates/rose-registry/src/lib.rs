@@ -62,7 +62,9 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use rose_proto::adv::manufacturer_hex;
-    use rose_proto::{BatterySlot, Capability, EarType, Family, Gesture, NoiseMode, OptionValue, Side};
+    use rose_proto::{
+        BatterySlot, Capability, EarType, Family, Gesture, NoiseMode, OptionValue, Side,
+    };
 
     use super::*;
 
@@ -160,7 +162,8 @@ mod tests {
         }
         assert_eq!(model("MAGICIAN").seen_in, ["3.8.0"]);
         assert_eq!(model("EARFREE_I5").seen_in, ["3.8.0", "3.8.6"]);
-        let both = MODELS.iter().filter(|m| m.seen_in.len() == 2).map(|m| m.id).collect::<BTreeSet<_>>();
+        let both =
+            MODELS.iter().filter(|m| m.seen_in.len() == 2).map(|m| m.id).collect::<BTreeSet<_>>();
         assert_eq!(both.len(), 42, "42 configs are registered by both versions");
     }
 
@@ -194,7 +197,12 @@ mod tests {
                 for b in MODELS {
                     for pb in b.prefixes {
                         if a.id != b.id && pb.len() > pa.len() {
-                            assert!(!pb.starts_with(pa), "{pa} ({}) is a prefix of {pb} ({})", a.id, b.id);
+                            assert!(
+                                !pb.starts_with(pa),
+                                "{pa} ({}) is a prefix of {pb} ({})",
+                                a.id,
+                                b.id
+                            );
                         }
                     }
                 }
@@ -209,7 +217,14 @@ mod tests {
                 // Padding bytes must not matter, upper case must work too.
                 let padded = format!("{p}00ff1234abcd");
                 let hit = identify(&padded).unwrap_or_else(|| panic!("{p} not identified"));
-                assert!(std::ptr::eq(hit, m), "{p}: got {}/{:?}, want {}/{:?}", hit.id, hit.branch, m.id, m.branch);
+                assert!(
+                    std::ptr::eq(hit, m),
+                    "{p}: got {}/{:?}, want {}/{:?}",
+                    hit.id,
+                    hit.branch,
+                    m.id,
+                    m.branch
+                );
                 let hit = identify(&padded.to_uppercase()).unwrap();
                 assert!(std::ptr::eq(hit, m), "{p} upper");
             }
@@ -245,8 +260,14 @@ mod tests {
             assert_eq!((hit.id, hit.branch), ("OPENFREE", Some(p)), "{p}");
         }
         // Neighbouring 8-char prefixes belong to other models.
-        assert_eq!(identify("0b0a0a0e00").map(|m| (m.id, m.branch)), Some(("OPENFUN", Some("0b0a0a0e"))));
-        assert_eq!(identify("0b0a0a1000").map(|m| (m.id, m.branch)), Some(("OPENFUN", Some("0b0a0a10"))));
+        assert_eq!(
+            identify("0b0a0a0e00").map(|m| (m.id, m.branch)),
+            Some(("OPENFUN", Some("0b0a0a0e")))
+        );
+        assert_eq!(
+            identify("0b0a0a1000").map(|m| (m.id, m.branch)),
+            Some(("OPENFUN", Some("0b0a0a10")))
+        );
         assert_eq!(identify("0b0a0a0f00").map(|m| m.id), Some("SPORTFREE"));
         assert_eq!(identify("0b0a0a1100").map(|m| m.id), Some("JASMINE"));
         assert!(identify("0b0a0a0a00").is_none());
@@ -330,7 +351,11 @@ mod tests {
                 ("transparency_levels", m.transparency_levels),
                 ("prompt_volume_levels", m.prompt_volume_levels),
             ] {
-                assert!(levels.windows(2).all(|w| w[0] < w[1]), "{} {what} not strictly ascending", m.id);
+                assert!(
+                    levels.windows(2).all(|w| w[0] < w[1]),
+                    "{} {what} not strictly ascending",
+                    m.id
+                );
             }
             assert!(all_distinct(m.touch_slots), "{} duplicate touch slots", m.id);
             assert!(all_distinct(m.noise_modes), "{} duplicate noise modes", m.id);
@@ -359,15 +384,35 @@ mod tests {
                 assert!(has(Capability::EqPreset), "{id} custom EQ without EQ panel");
             }
             assert_eq!(has(Capability::AudioMode), !m.audio_modes.is_empty(), "{id} audio");
-            assert_eq!(has(Capability::TouchActions), !m.touch_actions.is_empty(), "{id} touch actions");
-            assert_eq!(has(Capability::TouchActions), !m.touch_slots.is_empty(), "{id} touch slots");
-            assert_eq!(has(Capability::BassBoost), !m.bass_boost_levels.is_empty(), "{id} bass boost");
+            assert_eq!(
+                has(Capability::TouchActions),
+                !m.touch_actions.is_empty(),
+                "{id} touch actions"
+            );
+            assert_eq!(
+                has(Capability::TouchActions),
+                !m.touch_slots.is_empty(),
+                "{id} touch slots"
+            );
+            assert_eq!(
+                has(Capability::BassBoost),
+                !m.bass_boost_levels.is_empty(),
+                "{id} bass boost"
+            );
             if has(Capability::TouchEnabled) {
                 assert!(has(Capability::TouchActions), "{id} touch switch without touch panel");
             }
-            assert_eq!(has(Capability::PromptVolume), !m.prompt_volume_levels.is_empty(), "{id} prompt");
+            assert_eq!(
+                has(Capability::PromptVolume),
+                !m.prompt_volume_levels.is_empty(),
+                "{id} prompt"
+            );
             assert!(!m.battery_slots.is_empty(), "{id}");
-            assert_eq!(m.single_battery, m.battery_slots == [BatterySlot::Case], "{id} single battery");
+            assert_eq!(
+                m.single_battery,
+                m.battery_slots == [BatterySlot::Case],
+                "{id} single battery"
+            );
             assert!(all_distinct(m.battery_slots), "{id} duplicate battery slot");
             for t in m.thresholds {
                 assert!(has(t.capability), "{id} threshold on missing {:?}", t.capability);
@@ -405,7 +450,10 @@ mod tests {
         assert_eq!(m.family, Family::Zt);
         assert!(!m.spp_allowed);
         assert_eq!(m.battery_slots, [BatterySlot::Left, BatterySlot::Right, BatterySlot::Case]);
-        assert_eq!(m.noise_modes, [NoiseMode::Anc, NoiseMode::Wind, NoiseMode::Normal, NoiseMode::Transparency]);
+        assert_eq!(
+            m.noise_modes,
+            [NoiseMode::Anc, NoiseMode::Wind, NoiseMode::Normal, NoiseMode::Transparency]
+        );
         assert_eq!((m.anc_levels, m.transparency_levels), (&[1u8, 3, 5][..], &[1u8, 3, 5][..]));
         assert_eq!(m.prompt_volume_levels, [1, 2, 3, 4, 5]);
         // docs/models/earfeel-i5-protocol.md: POP/HIFI/ROCK/LIGHT = 0..3, AAC/SBC=0 LDAC=1.
@@ -424,7 +472,12 @@ mod tests {
         let mut acts = values(m.touch_actions);
         acts.sort_unstable();
         assert_eq!(acts, [0, 1, 2, 3, 4, 5, 6, 7]);
-        for c in [Capability::AncCycle, Capability::EarDetection, Capability::FindDevice, Capability::Firmware] {
+        for c in [
+            Capability::AncCycle,
+            Capability::EarDetection,
+            Capability::FindDevice,
+            Capability::Firmware,
+        ] {
             assert!(m.has(c), "{c:?}");
         }
         assert!(!m.has(Capability::PromptLanguage) && !m.has(Capability::CustomEq));
@@ -531,13 +584,15 @@ mod tests {
         assert_eq!(levels("CORAL"), [1, 2, 3]);
         assert_eq!(levels("OPENFEEL_MK2"), [1, 2, 3]);
         assert_eq!(levels("SPEAKFEEL2"), [1, 2]);
-        let with: Vec<_> = MODELS.iter().filter(|m| m.has(Capability::BassBoost)).map(|m| m.id).collect();
+        let with: Vec<_> =
+            MODELS.iter().filter(|m| m.has(Capability::BassBoost)).map(|m| m.id).collect();
         assert_eq!(with, ["OPENFEEL_MK2", "CORAL", "BUDSFEEL_MK2", "SPEAKFEEL2"]);
     }
 
     #[test]
     fn time_sync_and_widget_driven_extras() {
-        let with = |c: Capability| MODELS.iter().filter(|m| m.has(c)).map(|m| m.id).collect::<Vec<_>>();
+        let with =
+            |c: Capability| MODELS.iter().filter(|m| m.has(c)).map(|m| m.id).collect::<Vec<_>>();
         assert_eq!(with(Capability::TimeSync), ["ASTROX"]);
         assert_eq!(with(Capability::TapControl), ["ASTROX"]);
         assert_eq!(with(Capability::EarAdaptive), ["ASTROX"]);
@@ -560,7 +615,8 @@ mod tests {
     #[test]
     fn v2_thresholds_and_levels() {
         let i7 = model("EARFEEL_I7");
-        let t: Vec<_> = i7.thresholds.iter().map(|t| (t.capability, t.value, t.min_firmware)).collect();
+        let t: Vec<_> =
+            i7.thresholds.iter().map(|t| (t.capability, t.value, t.min_firmware)).collect();
         assert_eq!(
             t,
             [
@@ -573,7 +629,10 @@ mod tests {
         assert_eq!(i7.prompt_volume_levels, [0, 1, 2, 3, 4, 5]);
         assert_eq!(
             i7.init_query_ids,
-            [0x0d, 0x0c, 0x09, 0x2c, 0x2d, 0x2a, 0x45, 0x46, 0x0e, 0x32, 0x2b, 0x01, 0x07, 0x2f, 0x08, 0x2e, 0x36]
+            [
+                0x0d, 0x0c, 0x09, 0x2c, 0x2d, 0x2a, 0x45, 0x46, 0x0e, 0x32, 0x2b, 0x01, 0x07, 0x2f,
+                0x08, 0x2e, 0x36
+            ]
         );
         for id in ["CERAMICS_U", "CERAMICS_U_HSC_2710"] {
             assert_eq!(model(id).anc_levels, [1, 3, 5], "{id}");
@@ -587,12 +646,17 @@ mod tests {
         assert_eq!(model("FIRST_ANGEL").thresholds[0].min_firmware, 510);
         assert_eq!(model("ASTROX").thresholds.len(), 2);
         // MK2 5736 has no charge slot (docs/analysis/v2_capabilities.md).
-        assert_eq!(model("CERAMICS_MK2_5736").battery_slots, [BatterySlot::Left, BatterySlot::Right]);
+        assert_eq!(
+            model("CERAMICS_MK2_5736").battery_slots,
+            [BatterySlot::Left, BatterySlot::Right]
+        );
     }
 
     #[test]
     fn v2_models_without_prompt_off_offer_one_to_five() {
-        for id in ["JASMINE", "SWIFT2", "BUDSFEEL_MK2", "HYACINTH", "MOKA", "MAGICIAN", "EARFEEL_IE2"] {
+        for id in
+            ["JASMINE", "SWIFT2", "BUDSFEEL_MK2", "HYACINTH", "MOKA", "MAGICIAN", "EARFEEL_IE2"]
+        {
             assert_eq!(model(id).prompt_volume_levels, [1, 2, 3, 4, 5], "{id}");
         }
         for id in ["OPENFEEL_MK2", "SPORTFEEL_8912F", "BUDSFEEL_AE_NEO"] {
@@ -606,7 +670,10 @@ mod tests {
         assert_eq!(coral.noise_modes, [NoiseMode::Anc, NoiseMode::Normal]);
         assert!(coral.anc_levels.is_empty());
         let i7 = model("EARFEEL_I7");
-        assert!(i7.noise_modes.contains(&NoiseMode::AutoAnc) && i7.noise_modes.contains(&NoiseMode::DynamicAnc));
+        assert!(
+            i7.noise_modes.contains(&NoiseMode::AutoAnc)
+                && i7.noise_modes.contains(&NoiseMode::DynamicAnc)
+        );
         assert!(model("FURINA").noise_modes.contains(&NoiseMode::DeepAnc));
         // SPEAKFEEL has a touch panel but its handshake omits 07 (no master switch).
         let s = model("SPEAKFEEL2");
@@ -638,7 +705,10 @@ mod tests {
         let table = validation();
         let known: BTreeSet<_> = MODELS.iter().map(|m| m.id).collect();
         for section in table.keys() {
-            assert!(known.contains(section.as_str()), "validation.toml has unknown model [{section}]");
+            assert!(
+                known.contains(section.as_str()),
+                "validation.toml has unknown model [{section}]"
+            );
         }
         for m in MODELS {
             let caps = table
@@ -651,7 +721,8 @@ mod tests {
             let actual: BTreeSet<String> = caps.keys().cloned().collect();
             assert_eq!(actual, expected, "[{}] capability keys differ from the registry", m.id);
             for (cap, level) in caps {
-                let level = level.as_str().unwrap_or_else(|| panic!("{}.{cap} is not a string", m.id));
+                let level =
+                    level.as_str().unwrap_or_else(|| panic!("{}.{cap} is not a string", m.id));
                 assert!(LEVELS.contains(&level), "{}.{cap} = {level}", m.id);
             }
         }
@@ -682,7 +753,11 @@ mod tests {
         for (model, caps) in &table {
             for (cap, level) in caps.as_table().unwrap() {
                 let level = level.as_str().unwrap();
-                let want = if model == "EARFREE_I5" && read.contains(cap.as_str()) { "read" } else { "static" };
+                let want = if model == "EARFREE_I5" && read.contains(cap.as_str()) {
+                    "read"
+                } else {
+                    "static"
+                };
                 assert_eq!(level, want, "{model}.{cap}");
             }
         }

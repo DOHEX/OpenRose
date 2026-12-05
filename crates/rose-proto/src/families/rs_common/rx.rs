@@ -8,9 +8,7 @@
 //! `FF SS LL TAG VALUE.. [AA]` records and reads the same fields from the byte
 //! positions; value nibbles are masked like RoseLink's single-character reads.
 
-use crate::{
-    BatteryCell, Event, Gesture, ModelSpec, NoiseMode, Side, TouchSlot,
-};
+use crate::{BatteryCell, Event, Gesture, ModelSpec, NoiseMode, Side, TouchSlot};
 
 use super::{END, START};
 
@@ -184,16 +182,20 @@ fn decode_record(model: &ModelSpec, body: &[u8], raw: &[u8], out: &mut Vec<Event
             }
             let raw_version = payload[..3].to_vec();
             // RoseLink keeps one hex digit per component and joins them with spaces.
-            let display = format!(
-                "{} {} {}",
-                payload[0] & 0x0F,
-                payload[1] & 0x0F,
-                payload[2] & 0x0F
-            );
+            let display =
+                format!("{} {} {}", payload[0] & 0x0F, payload[1] & 0x0F, payload[2] & 0x0F);
             out.push(Event::Firmware { raw: raw_version, display });
         }
-        tag::TOUCH | tag::EAR_DETECTION | tag::GAME | tag::NOISE_MODE | tag::EQ | tag::AUDIO
-        | tag::ANC_LEVEL | tag::TRANS_LEVEL | tag::PROMPT_VOLUME | tag::SPATIAL_AUDIO => {
+        tag::TOUCH
+        | tag::EAR_DETECTION
+        | tag::GAME
+        | tag::NOISE_MODE
+        | tag::EQ
+        | tag::AUDIO
+        | tag::ANC_LEVEL
+        | tag::TRANS_LEVEL
+        | tag::PROMPT_VOLUME
+        | tag::SPATIAL_AUDIO => {
             let Some(nibble) = value_nibble(payload) else {
                 return malformed(out, "record without a value byte");
             };
@@ -227,7 +229,8 @@ fn decode_value(model: &ModelSpec, tag: u8, nibble: u8, out: &mut Vec<Event>) ->
             out.push(Event::NoiseMode(mode));
         }
         tag::EQ => {
-            let Some(&app) = decimal(nibble).and_then(|w| super::EQ_SWAP.get(usize::from(w))) else {
+            let Some(&app) = decimal(nibble).and_then(|w| super::EQ_SWAP.get(usize::from(w)))
+            else {
                 return false;
             };
             if !model.eq_presets.iter().any(|o| o.value == app) {
@@ -261,7 +264,8 @@ fn audio(model: &ModelSpec, nibble: u8, out: &mut Vec<Event>) -> bool {
     let Some(wire) = decimal(nibble) else {
         return false;
     };
-    let app = if wire == super::AUDIO_MULTIPOINT_WIRE { super::AUDIO_MULTI_DEVICE_APP } else { wire };
+    let app =
+        if wire == super::AUDIO_MULTIPOINT_WIRE { super::AUDIO_MULTI_DEVICE_APP } else { wire };
     let offered = model.audio_modes.iter().any(|o| o.value == app);
     let before = out.len();
     if offered {

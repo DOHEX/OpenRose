@@ -22,10 +22,7 @@ pub struct ModelKey {
 
 impl ModelKey {
     pub fn of(model: &ModelSpec) -> Self {
-        Self {
-            id: model.id.into(),
-            branch: model.branch.map(Into::into),
-        }
+        Self { id: model.id.into(), branch: model.branch.map(Into::into) }
     }
 
     /// The model in this host's registry; `None` when this build does not
@@ -94,18 +91,43 @@ macro_rules! mirror {
 }
 
 mirror!(Phase = rose_session::Phase { Handshaking, Responding, Loaded, Closed });
-mirror!(NoiseMode = rose_proto::NoiseMode {
-    Anc, Normal, Transparency, Wind, AutoAnc, DeepAnc, DynamicAnc,
-});
+mirror!(
+    NoiseMode =
+        rose_proto::NoiseMode { Anc, Normal, Transparency, Wind, AutoAnc, DeepAnc, DynamicAnc }
+);
 mirror!(PromptLanguage = rose_proto::PromptLanguage { Chinese, English });
 mirror!(SpatialMode = rose_proto::SpatialMode { Off, Fixed, HeadTracking });
 mirror!(SpatialContent = rose_proto::SpatialContent { Music, Movie, Game, Tv });
-mirror!(Capability = rose_proto::Capability {
-    Battery, Firmware, NoiseMode, AncLevel, TransparencyLevel, AncCycle, EqPreset, CustomEq,
-    BassBoost, GameMode, Multipoint, AudioMode, TouchEnabled, TouchActions, EarDetection,
-    PromptVolume, PromptLanguage, FindDevice, GainLevel, HearingProtection, HideSearch,
-    SpatialAudio, EarAdaptive, TapControl, IndependentMic, TimeSync,
-});
+mirror!(
+    Capability = rose_proto::Capability {
+        Battery,
+        Firmware,
+        NoiseMode,
+        AncLevel,
+        TransparencyLevel,
+        AncCycle,
+        EqPreset,
+        CustomEq,
+        BassBoost,
+        GameMode,
+        Multipoint,
+        AudioMode,
+        TouchEnabled,
+        TouchActions,
+        EarDetection,
+        PromptVolume,
+        PromptLanguage,
+        FindDevice,
+        GainLevel,
+        HearingProtection,
+        HideSearch,
+        SpatialAudio,
+        EarAdaptive,
+        TapControl,
+        IndependentMic,
+        TimeSync,
+    }
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct BatteryCell {
@@ -195,9 +217,7 @@ fn same<T>(v: T) -> T {
 }
 
 fn slots_out(map: BTreeMap<TouchSlotKey, u8>) -> Slots {
-    map.into_iter()
-        .map(|(k, action)| (k.side, k.gesture, action))
-        .collect()
+    map.into_iter().map(|(k, action)| (k.side, k.gesture, action)).collect()
 }
 
 fn slots_back(slots: Slots) -> BTreeMap<TouchSlotKey, u8> {
