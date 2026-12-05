@@ -11,9 +11,9 @@
 | 平台 | 安装包 | 实机验证 |
 |---|---|---|
 | Android | `OpenRose-0.1.0-android-arm64.apk` | Xiaomi 14 / HyperOS 4：连接、读写、前台服务通知、快捷面板、流转、LSPosed 增强（超级岛、系统耳机页、融合设备中心） |
-| Linux | `OpenRose-0.1.0-linux-x86_64.tar.gz`、命令行 `openrose` | CachyOS / BlueZ 5.87–5.88：读写、流转 |
-| macOS | `OpenRose-0.1.0-macos-arm64.zip`（ad-hoc 签名）、命令行 `openrose` | Intel MacBook Pro / macOS 15.8：读写、音频切换、流转。Apple Silicon 包只做过构建 |
-| Windows | `OpenRose-0.1.0-windows-x86_64.zip`、命令行 `openrose.exe` | **未经实机验证**：只做过编译和静态检查，蓝牙、音频链路和流转都可能不工作，欢迎反馈 |
+| Linux | `OpenRose-0.1.0-linux-x86_64.tar.gz`、命令行 `openrose-cli-0.1.0-linux-x86_64.tar.gz` | CachyOS / BlueZ 5.87–5.88：读写、流转 |
+| macOS | `OpenRose-0.1.0-macos-arm64.zip`（ad-hoc 签名）、命令行 `openrose-cli-0.1.0-macos-arm64.tar.gz` | Intel MacBook Pro / macOS 15.8：读写、音频切换、流转。Apple Silicon 包只做过构建 |
+| Windows | `OpenRose-0.1.0-windows-x86_64.zip`、命令行 `openrose-cli-0.1.0-windows-x86_64.zip` | **未经实机验证**：只做过编译和静态检查，蓝牙、音频链路和流转都可能不工作，欢迎反馈 |
 
 iOS 本版不提供安装包。
 

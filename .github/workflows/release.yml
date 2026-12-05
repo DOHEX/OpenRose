@@ -122,7 +122,7 @@ jobs:
       - name: Collect
         env:
           NAME: OpenRose-${{ needs.version.outputs.version }}-${{ matrix.platform }}-${{ matrix.arch }}
-          CLI: openrose-${{ needs.version.outputs.version }}-${{ matrix.platform }}-${{ matrix.arch }}
+          CLI: openrose-cli-${{ needs.version.outputs.version }}-${{ matrix.platform }}-${{ matrix.arch }}
         run: |
           mkdir -p dist
           out=app/.nsh/out
