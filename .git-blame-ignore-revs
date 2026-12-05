@@ -1,0 +1,5 @@
+# Formatting-only commits, skipped by `git blame`. GitHub reads this file;
+# locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: formatted the Rust sources with a shared rustfmt.toml
+a9a3feefbbf52bc118bedc1386359429b8b38cfc
