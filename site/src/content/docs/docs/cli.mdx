@@ -1,0 +1,96 @@
+---
+title: 命令行
+description: 用 openrose 命令行扫描、读取和设置 ROSE 耳机。
+---
+
+`openrose` 是 OpenRose 的命令行客户端，和 App 共用同一套 Rust 核心。安装方法见[安装](../install/)；从源码运行用 `cargo run -p openrose-cli -- <参数>`。
+
+```sh
+openrose [--json] [--log] <命令>
+```
+
+| 全局选项 | 作用 |
+|---|---|
+| `--json` | 在 stdout 输出机器可读的 JSON |
+| `--log` | 附上原始的收发报文日志 |
+
+进度信息输出到 stderr，结果输出到 stdout。
+
+## scan
+
+列出附近和已配对的 ROSE 耳机。
+
+```sh
+openrose scan [--secs 6] [--all]
+```
+
+- `--secs`：扫描时长，单位秒，默认 6。
+- `--all`：把不是 ROSE 耳机的设备也列出来。
+
+## read
+
+连接耳机，读取并打印它的状态，然后断开。
+
+```sh
+openrose read <地址|auto> [选项]
+```
+
+地址写成 `AA:BB:CC:DD:EE:FF`；写 `auto` 时使用找到的第一副 ROSE 耳机。`read` 和 `set` 共用这些选项：
+
+| 选项 | 作用 | 默认 |
+|---|---|---|
+| `--model <ID>` | 扫描认不出型号时，手动指定型号表 ID，例如 `EARFREE_I5`，也可以写 `ID:分支` | |
+| `--transport <auto\|gatt\|spp>` | 控制通道；`auto` 先用 BLE GATT，型号和平台允许时回退到 SPP | `auto` |
+| `--scan-secs <秒>` | 查找设备时的扫描时长 | 8 |
+| `--timeout <秒>` | 等待设备状态加载完成的时间 | 15 |
+
+## set
+
+连接耳机，写入一项设置，并报告设备是否确认。
+
+```sh
+openrose set <地址|auto> [选项] <设置> <值>
+```
+
+| 设置 | 值 |
+|---|---|
+| `noise` | `anc`、`normal`（或 `off`）、`transparency`、`wind`、`auto-anc`、`deep-anc`、`dynamic-anc` |
+| `anc-level` | 降噪档位（与 RoseLink 界面一致） |
+| `transparency-level` | 通透档位（与 RoseLink 界面一致） |
+| `eq` | EQ 预设编号（RoseLink 中的值） |
+| `game-mode` | `on` / `off` |
+| `bass-boost` | 低音增强档位 |
+| `multipoint` | `on` / `off` |
+| `ear-detection` | `on` / `off` |
+| `prompt-volume` | 提示音音量 |
+| `spatial-audio` | `on` / `off` |
+
+型号不支持的设置会被拒绝。
+
+## audio
+
+查看、建立或释放本机与一副已配对耳机之间的经典蓝牙音频连接（A2DP / HFP）。控制连接（BLE）不受影响。
+
+```sh
+openrose audio <status|connect|release> <经典蓝牙地址>
+```
+
+- `status`：本机是否持有音频连接。
+- `connect`：把音频连接建立到本机。
+- `release`：先暂停播放，再断开音频连接。
+
+## 示例
+
+```sh
+# 扫描 10 秒
+openrose scan --secs 10
+
+# 读取第一副耳机的状态，输出 JSON
+openrose read auto --json
+
+# 打开降噪
+openrose set auto noise anc
+
+# 关闭游戏模式，并附上报文日志
+openrose --log set AA:BB:CC:DD:EE:FF game-mode off
+```

@@ -1,0 +1,101 @@
+---
+title: 安装
+description: 在 Android、macOS、Linux 和 Windows 上安装 OpenRose，以及安装命令行工具。
+---
+
+import { Tabs, TabItem, Steps, Aside } from '@astrojs/starlight/components';
+
+安装包都在 [GitHub Releases](https://github.com/DOHEX/OpenRose/releases)，文件名的格式是 `OpenRose-<版本>-<平台>-<架构>.<扩展名>`。
+
+<Tabs syncKey="platform">
+<TabItem label="Android">
+
+<Steps>
+
+1. 下载 APK。近几年的手机都是 arm64，选 `android-arm64.apk`；不确定就选 `android-universal.apk`，它包含全部架构。
+
+2. 安装。系统提示"未知来源"时，允许浏览器或文件管理器安装应用。
+
+3. 打开 OpenRose，授予"附近的设备"和通知权限。OpenRose 用前台服务保持与耳机的连接，Android 要求前台服务一直显示通知。
+
+4. 在系统蓝牙设置里配对耳机，然后回到 OpenRose 选择它。
+
+</Steps>
+
+<Aside type="tip">
+小米 / HyperOS 会限制后台应用。OpenRose 会引导你把省电策略改为"无限制"。想要超级岛和系统耳机页，见 [HyperOS 增强](../hyperos/)。
+</Aside>
+
+</TabItem>
+<TabItem label="macOS">
+
+<Steps>
+
+1. 下载 `macos-universal.zip`，它同时支持 Apple 芯片和 Intel。也可以按芯片选 `macos-arm64.zip` 或 `macos-x86_64.zip`。
+
+2. 解压，把 OpenRose.app 拖到"应用程序"文件夹。
+
+3. 应用没有经过 Apple 公证。第一次打开时，在 Finder 里右键点应用，选"打开"。如果仍被拦截，到"系统设置 → 隐私与安全性"里点"仍要打开"。
+
+4. 系统询问时，允许 OpenRose 使用蓝牙。
+
+</Steps>
+
+</TabItem>
+<TabItem label="Linux">
+
+需要 BlueZ。x86_64 在 BlueZ 5.87–5.88 上验证过；arm64 包只做过构建。
+
+- **AppImage**：下载后加执行权限再运行。
+
+  ```sh
+  chmod +x OpenRose-*-linux-x86_64.AppImage
+  ./OpenRose-*-linux-x86_64.AppImage
+  ```
+
+- **Debian / Ubuntu**：`sudo apt install ./OpenRose-*-linux-x86_64.deb`
+- **Fedora / openSUSE**：`sudo dnf install ./OpenRose-*-linux-x86_64.rpm`（openSUSE 用 `zypper install`）
+- **tar.gz**：解压即用。
+
+</TabItem>
+<TabItem label="Windows">
+
+<Aside type="caution">
+Windows 版**未经实机验证**，只做过编译和静态检查。蓝牙、音频切换和流转都可能不工作，欢迎[反馈](https://github.com/DOHEX/OpenRose/issues)。
+</Aside>
+
+- **安装版** `windows-x86_64-setup.exe`：可以从开始菜单打开和卸载。
+- **便携版** `windows-x86_64.zip`：解压即用。
+
+安装包没有代码签名。SmartScreen 拦截时，点"更多信息 → 仍要运行"。
+
+</TabItem>
+<TabItem label="命令行">
+
+命令行工具 `openrose` 单独打包，文件名是 `openrose-cli-<版本>-<平台>-<架构>`：
+
+| 平台 | 文件 |
+|---|---|
+| macOS | `macos-universal.tar.gz`、`macos-arm64.tar.gz`、`macos-x86_64.tar.gz` |
+| Linux | `linux-x86_64.tar.gz`、`linux-arm64.tar.gz` |
+| Windows | `windows-x86_64.zip` |
+
+解压后把 `openrose`（Windows 上是 `openrose.exe`）放进 `PATH` 里的目录即可。用法见[命令行](../cli/)。
+
+</TabItem>
+</Tabs>
+
+## 校验文件
+
+每个版本都附带 `SHA256SUMS`。把它和安装包放在同一个目录，然后运行：
+
+```sh
+# Linux
+sha256sum --check --ignore-missing SHA256SUMS
+# macOS
+shasum -a 256 --check --ignore-missing SHA256SUMS
+```
+
+## 从源码构建
+
+iOS 目前只能从源码构建。见[从源码构建](../dev/build/)。

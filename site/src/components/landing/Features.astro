@@ -1,0 +1,117 @@
+---
+import Icon, { type IconName } from '../Icon.astro';
+import { strings, type Lang } from '../../i18n/landing';
+import { capabilities, capLabel } from '../../lib/models';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = { ...strings[lang].features, levels: Object.fromEntries(Object.entries(strings[lang].verification.levels).map(([k, v]) => [k, v[0]])) as Record<'static' | 'read' | 'written' | 'confirmed', string> };
+const chips = capabilities.slice(0, 16).map((c) => capLabel(c, lang));
+const levels = [
+  ['static', 'bg-ink-faint'],
+  ['read', 'bg-brand'],
+  ['written', 'bg-warn'],
+  ['confirmed', 'bg-ok'],
+] as const;
+const platforms: { icon: IconName; name: string; planned?: boolean }[] = [
+  { icon: 'smartphone', name: 'Android' },
+  { icon: 'laptop', name: 'macOS' },
+  { icon: 'square-terminal', name: 'Linux' },
+  { icon: 'monitor', name: 'Windows' },
+  { icon: 'smartphone', name: 'iOS', planned: true },
+];
+---
+
+<section id="features" class="mx-auto max-w-6xl px-5 py-24 lg:py-32">
+  <div class="reveal max-w-2xl">
+    <p class="eyebrow">{t.eyebrow}</p>
+    <h2 class="mt-3 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">{t.title}</h2>
+    <p class="mt-5 text-lg leading-relaxed text-pretty text-ink-muted">{t.lead}</p>
+  </div>
+
+  <div class="mt-14 grid gap-4 md:grid-cols-6">
+    <article class="card reveal md:col-span-4">
+      <span class="tile"><Icon name="sliders" /></span>
+      <h3 class="card-title">{t.control[0]}</h3>
+      <p class="card-body">{t.control[1]}</p>
+      <ul class="mt-6 flex flex-wrap gap-2">
+        {chips.map((c) => <li class="rounded-full bg-sunken px-3 py-1 text-[13px] text-ink-muted ring-1 ring-line">{c}</li>)}
+      </ul>
+    </article>
+
+    <article class="card reveal md:col-span-2">
+      <span class="tile"><Icon name="layers" /></span>
+      <h3 class="card-title">{t.hyperos[0]}</h3>
+      <p class="card-body">{t.hyperos[1]}</p>
+      <div aria-hidden="true" class="mt-6 flex justify-center">
+        <div class="flex items-center gap-2.5 rounded-full bg-black py-2 pr-4 pl-2 text-xs text-white shadow-lg">
+          <span class="grid size-6 place-items-center rounded-full bg-brand"><Icon name="headphones" class="size-3.5" /></span>
+          EarFree i5
+          <span class="text-white/60">82% · 79%</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="card reveal md:col-span-2">
+      <span class="tile"><Icon name="swap" /></span>
+      <h3 class="card-title">{t.handoff[0]}</h3>
+      <p class="card-body">{t.handoff[1]}</p>
+      <div aria-hidden="true" class="mt-6 flex items-center justify-between gap-2 text-xs text-ink-muted">
+        <span class="flex flex-col items-center gap-1.5">
+          <span class="grid size-11 place-items-center rounded-xl bg-sunken ring-1 ring-line"><Icon name="laptop" /></span>
+          {t.handoffFrom}
+        </span>
+        <span class="handoff-track mb-5 h-px flex-1"></span>
+        <span class="flex flex-col items-center gap-1.5">
+          <span class="grid size-11 place-items-center rounded-xl bg-brand text-white shadow-md shadow-brand/30"><Icon name="smartphone" /></span>
+          {t.handoffTo}
+        </span>
+      </div>
+    </article>
+
+    <article class="card reveal md:col-span-4">
+      <span class="tile"><Icon name="monitor" /></span>
+      <h3 class="card-title">{t.platforms[0]}</h3>
+      <p class="card-body">{t.platforms[1]}</p>
+      <ul class="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {
+          platforms.map((p) => (
+            <li class:list={['flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm ring-1 ring-line', p.planned ? 'text-ink-faint ring-dashed' : 'bg-sunken']}>
+              <Icon name={p.icon} class="size-4" />
+              {p.name}
+              {p.planned && <span class="ml-auto text-[11px]">{t.planned}</span>}
+            </li>
+          ))
+        }
+      </ul>
+    </article>
+
+    <article class="card reveal md:col-span-3">
+      <span class="tile"><Icon name="shield" /></span>
+      <h3 class="card-title">{t.honest[0]}</h3>
+      <p class="card-body">{t.honest[1]}</p>
+      <ul aria-hidden="true" class="mt-6 flex flex-wrap gap-2 text-[13px]">
+        {
+          levels.map(([level, cls]) => (
+            <li class="flex items-center gap-2 rounded-full bg-sunken py-1 pr-3 pl-2.5 ring-1 ring-line">
+              <span class:list={['size-2 rounded-full', cls]} />
+              {t.levels[level]}
+              <code class="font-mono text-[11px] text-ink-faint">{level}</code>
+            </li>
+          ))
+        }
+      </ul>
+    </article>
+
+    <article class="card reveal md:col-span-3">
+      <span class="tile"><Icon name="terminal" /></span>
+      <h3 class="card-title">{t.cli[0]}</h3>
+      <p class="card-body">{t.cli[1]}</p>
+      <pre class="mt-5 overflow-x-auto rounded-xl bg-sunken p-4 font-mono text-[13px] leading-6 ring-1 ring-line"><code><span class="text-ink-faint">$</span> openrose scan
+<span class="text-ink-faint">$</span> openrose read auto --json
+<span class="text-ink-faint">$</span> openrose set auto noise anc</code></pre>
+    </article>
+  </div>
+</section>

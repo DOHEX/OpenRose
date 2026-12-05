@@ -1,0 +1,37 @@
+---
+title: 参与贡献
+description: 提交实机测试结果、代码和问题反馈的方法。
+---
+
+## 提交实机测试结果
+
+OpenRose 最缺的是真机数据。如果你有 i5 以外的 ROSE 耳机，测试结果就能帮其他型号脱离"实验性"。
+
+1. 在 App 的"诊断"页或命令行（加 `--log`）里操作一项设置，记下原始报文。
+2. 观察设置是否真的生效，例如降噪听感变了，或回读的值和写入一致。
+3. 到 [Issues](https://github.com/DOHEX/OpenRose/issues) 提交：型号、固件版本、平台、操作、报文日志和观察结果。
+
+验证等级只按证据升级：
+
+| 证据 | 等级 |
+|---|---|
+| 收到并解析了设备的回复 | `read` |
+| 设备在协议层确认了写入 | `written` |
+| 写入后回读一致，或观察到实际变化 | `confirmed` |
+
+协议层的确认（ACK）只算 `written`，不能写成"设备已生效"。等级记录在 [`fixtures/validation.toml`](https://github.com/DOHEX/OpenRose/blob/main/fixtures/validation.toml)，修改时附上证据（日志、日期、固件）。
+
+## 提交代码
+
+- 提交前运行 `cargo xtask check`，并启用 `.githooks/` 里的格式检查。见[从源码构建](../build/)。
+- 提交信息使用 [Conventional Commits](https://www.conventionalcommits.org/) 格式，例如 `fix(app): …`、`feat(handoff): …`。
+- `android/rose-host` 用 Java 17 编写，不用 Kotlin，也不用 `record`：`nsh package` 不打包 Kotlin 标准库，也无法 dex `record` 类。
+- 界面改动可以先用 `nsh run Sandbox.tsx` 在没有耳机的情况下检查各型号和各种状态。
+
+## 上游问题
+
+NSH 或 `shadcn-nsh` 的缺陷请直接报到上游仓库，不要在 App 里绕过去。提交前先读对方的 `CONTRIBUTING.md` 和 issue 模板，确认 `main` 上仍有这个问题，并用最小的 `App.tsx` 复现。
+
+## 许可证
+
+OpenRose 以 [GPL-3.0-or-later](https://github.com/DOHEX/OpenRose/blob/main/LICENSE) 发布，提交的代码也按此许可证授权。

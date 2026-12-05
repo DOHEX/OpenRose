@@ -1,0 +1,63 @@
+---
+import logo from '../../assets/logo.svg';
+import Icon from '../Icon.astro';
+import { prefix, strings, type Lang } from '../../i18n/landing';
+import { url } from '../../lib/url';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = strings[lang].nav;
+const home = url(prefix(lang));
+const other = url(prefix(lang === 'zh' ? 'en' : 'zh'));
+const links = [
+  { href: '#features', label: t.features },
+  { href: '#verification', label: t.verification },
+  { href: '#download', label: t.download },
+  { href: url(`${prefix(lang)}docs/`), label: t.docs },
+];
+---
+
+<header class="sticky top-0 z-50 border-b border-line bg-canvas/70 backdrop-blur-xl backdrop-saturate-150">
+  <nav class="mx-auto flex h-16 max-w-6xl items-center gap-2 px-5">
+    <a href={home} class="mr-4 flex items-center gap-2.5 text-[15px] font-semibold tracking-tight">
+      <img src={logo.src} alt="" class="size-7" width="28" height="28" />
+      OpenRose
+    </a>
+    <div class="hidden items-center text-sm text-ink-muted md:flex">
+      {
+        links.map((l) => (
+          <a href={l.href} class="rounded-lg px-3 py-1.5 transition-colors hover:bg-sunken hover:text-ink">
+            {l.label}
+          </a>
+        ))
+      }
+    </div>
+    <div class="ml-auto flex items-center gap-1 text-ink-muted">
+      <a href={other} hreflang={lang === 'zh' ? 'en' : 'zh-CN'} class="icon-btn gap-1.5 px-2.5 text-xs font-medium" title={t.lang}>
+        <Icon name="languages" class="size-4" />
+        {t.langShort}
+      </a>
+      <button type="button" class="icon-btn" data-theme-toggle aria-label={t.theme} title={t.theme}>
+        <Icon name="sun" class="hidden size-[18px] dark:block" />
+        <Icon name="moon" class="size-[18px] dark:hidden" />
+      </button>
+      <a href="https://github.com/DOHEX/OpenRose" class="icon-btn" aria-label={t.github} title={t.github}>
+        <Icon name="github" class="size-[18px]" />
+      </a>
+      <a href={url(`${prefix(lang)}docs/`)} class="btn btn-secondary ml-2 h-8 px-3.5 text-[13px] md:hidden">{t.docs}</a>
+    </div>
+  </nav>
+</header>
+
+<script>
+  for (const button of document.querySelectorAll('[data-theme-toggle]')) {
+    button.addEventListener('click', () => {
+      const root = document.documentElement;
+      const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = next;
+      localStorage.setItem('starlight-theme', next);
+    });
+  }
+</script>

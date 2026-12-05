@@ -1,0 +1,105 @@
+---
+import Icon from '../Icon.astro';
+import { strings, type Lang } from '../../i18n/landing';
+
+interface Props {
+  lang: Lang;
+}
+const t = strings[Astro.props.lang].mock;
+const battery = [
+  { label: t.left, value: 82 },
+  { label: t.right, value: 79 },
+  { label: t.case, value: 64 },
+];
+---
+
+<figure class="relative mx-auto w-full max-w-[19rem]">
+  <div aria-hidden="true" class="phone">
+    <div class="relative rounded-[2.4rem] bg-canvas px-4 pt-14 pb-24">
+      <div class="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black px-3 py-1.5 text-[11px] font-medium text-white shadow-lg">
+        <Icon name="headphones" class="size-3.5 text-[oklch(0.75_0.15_255)]" />
+        <span>L 82%</span>
+        <span class="text-white/50">·</span>
+        <span>R 79%</span>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="grid size-11 place-items-center rounded-2xl bg-brand text-white shadow-md shadow-brand/30">
+          <Icon name="headphones" class="size-6" />
+        </div>
+        <div>
+          <p class="text-[15px] font-semibold">EarFree i5</p>
+          <p class="flex items-center gap-1.5 text-xs text-ok">
+            <span class="size-1.5 rounded-full bg-ok"></span>
+            {t.connected}
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-5 grid grid-cols-3 gap-3 rounded-2xl bg-raised p-3.5 ring-1 ring-line">
+        {
+          battery.map((b) => (
+            <div>
+              <p class="text-[11px] text-ink-muted">{b.label}</p>
+              <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                {b.value}
+                <span class="text-xs font-medium text-ink-muted">%</span>
+              </p>
+              <div class="mt-1.5 h-1 rounded-full bg-sunken">
+                <div class="h-full rounded-full bg-ok" style={`width: ${b.value}%`} />
+              </div>
+            </div>
+          ))
+        }
+      </div>
+
+      <div class="mt-3 rounded-2xl bg-raised p-3.5 ring-1 ring-line">
+        <p class="text-xs font-medium text-ink-muted">{t.noise}</p>
+        <div class="mt-2.5 grid grid-cols-3 rounded-xl bg-sunken p-1 text-center text-xs">
+          {
+            t.noiseModes.map((m, i) => (
+              <span class:list={['rounded-lg py-1.5', i === 0 ? 'bg-raised font-semibold text-ink shadow-sm' : 'text-ink-muted']}>
+                {m}
+              </span>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="mt-3 rounded-2xl bg-raised p-3.5 ring-1 ring-line">
+        <p class="text-xs font-medium text-ink-muted">{t.eq}</p>
+        <div class="mt-2.5 flex gap-1.5 text-xs">
+          {
+            t.eqPresets.map((p, i) => (
+              <span class:list={['rounded-full px-3 py-1', i === 1 ? 'bg-brand text-white' : 'bg-sunken text-ink-muted']}>
+                {p}
+              </span>
+            ))
+          }
+        </div>
+        <div class="mt-3.5 flex items-center justify-between border-t border-line pt-3 text-sm">
+          <span>{t.game}</span>
+          <span class="flex h-5 w-9 items-center justify-end rounded-full bg-ok p-0.5">
+            <span class="size-4 rounded-full bg-white shadow"></span>
+          </span>
+        </div>
+      </div>
+      <div class="absolute bottom-2.5 left-1/2 h-1 w-24 -translate-x-1/2 rounded-full bg-ink/25"></div>
+    </div>
+  </div>
+
+  <div
+    aria-hidden="true"
+    class="float absolute bottom-[4.25rem] -left-4 flex items-center gap-3 rounded-2xl bg-raised/90 py-2.5 pr-4 pl-2.5 shadow-xl ring-1 ring-line backdrop-blur sm:-left-16"
+  >
+    <span class="grid size-9 place-items-center rounded-xl bg-brand/15 text-brand">
+      <Icon name="swap" class="size-[18px]" />
+    </span>
+    <span>
+      <span class="block text-[11px] text-ink-muted">{t.toastBody}</span>
+      <span class="block text-[13px] font-medium">{t.toastTitle}</span>
+    </span>
+  </div>
+
+  <figcaption class="mt-5 text-center text-xs text-ink-faint">{t.caption}</figcaption>
+</figure>

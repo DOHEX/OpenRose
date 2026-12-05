@@ -1,0 +1,36 @@
+---
+title: Introduction
+description: What OpenRose is, what it does, and where it stands.
+---
+
+import { CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
+import Stats from '../../../../components/docs/Stats.astro';
+
+OpenRose is an open-source, cross-platform client for ROSE / ROSESELSA (弱水时砂) headphones, and an alternative to the official RoseLink app. It does three things:
+
+- **Headphone controls**: battery, noise control mode and level, EQ, game mode, multipoint, touch controls, in-ear detection, voice prompts and more. The app shows the settings each model supports.
+- **HyperOS integration** (optional): an LSPosed module brings Super Island, the system Settings headset page and Device Center to your headphones.
+- **Cross-device handoff**: group your phone and computers, then move your headphones between them on the same network or across networks.
+
+## Status
+
+OpenRose is in preview. Its model table covers the <Stats name="models" /> headphone configurations of RoseLink 3.8.0 and 3.8.6, but only the **EarFree / EarFeel i5** has been tested on hardware. Settings for every other model come from static analysis of RoseLink’s configuration and are marked “Experimental” in the app. See [Supported models](models/) for each model.
+
+| Platform | Testing |
+|---|---|
+| Android | The arm64 package was tested on a Xiaomi 14 / HyperOS 4: connection, reads and writes, notifications, quick panel, handoff and the LSPosed extras. The arm32 and x86_64 packages are build-tested only. |
+| Linux | x86_64 was tested on CachyOS / BlueZ 5.87–5.88: reads, writes and handoff. The arm64 packages are build-tested only. |
+| macOS | A source build was tested on an Intel MacBook Pro / macOS 15.8: reads, writes, audio switching and handoff. The packages are build-tested only. |
+| Windows | **Not tested on hardware**; compiled and statically checked only. |
+| iOS | No package yet. |
+
+<Aside>OpenRose is a community project, not affiliated with ROSE, ROSESELSA or 弱水时砂.</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard title="Install" description="Installation on each platform." href="install/" />
+  <LinkCard title="Supported models" description="The verification level of every capability of every model." href="models/" />
+  <LinkCard title="HyperOS extras" description="Super Island and the system headset page through LSPosed." href="hyperos/" />
+  <LinkCard title="Handoff" description="Switch your headphones between phone and computer." href="handoff/" />
+</CardGrid>

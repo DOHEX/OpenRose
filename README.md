@@ -6,6 +6,8 @@ OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端
 - 在 HyperOS 上通过 LSPosed 接入系统界面（连接弹窗、超级岛、快捷面板）。
 - 自研的跨设备流转，同时支持局域网和跨网络。
 
+官网和文档：<https://dohex.github.io/OpenRose/>
+
 支持 Android、iOS、Windows、macOS 和 Linux。型号表覆盖 RoseLink 3.8.0 和 3.8.6 的 49 个耳机配置，但目前只有 EarFeel / EarFree i5 做过实机验证。每个型号、每项能力的验证程度记录在 [`fixtures/validation.toml`](fixtures/validation.toml)，只做过静态分析的写操作在界面上标为"实验性"。
 
 ## 下载
@@ -23,6 +25,7 @@ OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端
 | `fixtures/` | 型号能力的验证等级 |
 | `xtask/` | 代码生成、检查和 Android 打包 |
 | `docs/` | 设计方案和实机验证记录 |
+| `site/` | 官网和用户文档（Astro + Starlight，见 [`site/`](site/)） |
 
 设计细节见 [`docs/architecture.md`](docs/architecture.md)，界面规范见 [`app/DESIGN.md`](app/DESIGN.md)。
 

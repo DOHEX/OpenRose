@@ -1,0 +1,51 @@
+---
+title: Handoff
+description: Move your headphones’ audio connection between phone and computers, on the same network or across networks.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+Handoff moves the headphones’ audio connection from one device to another, say from your laptop to your phone. OpenRose’s handoff is its own, independent of any vendor ecosystem, and works on the same network or across networks.
+
+On an EarFree i5, 20 of 20 switches succeeded on a local network and 20 of 20 across networks.
+
+## Form a device group
+
+<Steps>
+
+1. On one device, open handoff and show the pairing QR code. It is valid for 10 minutes and works once.
+
+2. Scan it on the other device. The two exchange names and remember each other as a device group.
+
+</Steps>
+
+There are no accounts. Each device generates its own key, and its public key is its device ID; only devices in the group can connect to each other.
+
+## Switching
+
+Start the handoff on the device that should get the headphones:
+
+1. The device holding the headphones pauses playback and disconnects them;
+2. The target connects and makes them the default audio output;
+3. If the target has not connected within 8 seconds, the original device reconnects, so the headphones are never left stranded.
+
+## Modes
+
+| Mode | For | How it switches |
+|---|---|---|
+| Reconnect (default) | Every model; keeps LDAC on the i5 | The holder disconnects, then the target connects |
+| Multipoint | Models with multipoint, if you can give up LDAC | Both stay connected; the holder pauses and the target plays |
+
+<Aside>
+On the i5, multipoint and codec are tied: with multipoint on it uses AAC / SBC, and only with multipoint off can it use LDAC.
+</Aside>
+
+## Networking
+
+Devices connect over [iroh](https://www.iroh.computer/) (QUIC): directly on a local network, and across networks through NAT traversal with a relay as a fallback. The preview uses n0’s public relays.
+
+## Limits
+
+- OpenRose must be running on the target: keep it in the tray on desktop and its foreground service on Android. iOS cannot receive handoff requests in the background.
+- Handoff is manual for now. Switching automatically when you start playback or get a call is planned.
+- Control follows audio: only the device holding the audio controls the headphones. The i5 accepts one control connection at a time.

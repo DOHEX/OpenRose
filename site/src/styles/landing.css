@@ -1,0 +1,178 @@
+/* Landing pages only: Starlight's base styles are absent there, so reset with Preflight. */
+@import 'tailwindcss/preflight.css' layer(base);
+
+@layer base {
+  html {
+    background: var(--or-canvas);
+    color: var(--or-ink);
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--or-brand) 30%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--or-brand);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.75rem;
+    padding-inline: 1.25rem;
+    border-radius: 9999px;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      filter 150ms,
+      background-color 150ms,
+      transform 150ms;
+  }
+  .btn:active {
+    transform: scale(0.98);
+  }
+  .btn-primary {
+    background: var(--or-brand);
+    color: white;
+    box-shadow:
+      0 10px 28px -10px color-mix(in oklch, var(--or-brand) 70%, transparent),
+      inset 0 1px 0 rgb(255 255 255 / 0.2);
+  }
+  .btn-primary:hover {
+    filter: brightness(1.08);
+  }
+  .btn-secondary {
+    background: var(--or-raised);
+    box-shadow: inset 0 0 0 1px var(--or-line);
+  }
+  .btn-secondary:hover {
+    background: var(--or-sunken);
+  }
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.625rem;
+    transition:
+      color 150ms,
+      background-color 150ms;
+  }
+  .icon-btn:hover {
+    background: var(--or-sunken);
+    color: var(--or-ink);
+  }
+  .eyebrow {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--or-brand);
+  }
+  .card {
+    border-radius: 1.5rem;
+    background: var(--or-raised);
+    padding: 1.75rem;
+    box-shadow:
+      inset 0 0 0 1px var(--or-line),
+      0 1px 2px rgb(0 0 0 / 0.04);
+  }
+  .card-title {
+    margin-top: 1.25rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+  .card-body {
+    margin-top: 0.5rem;
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    color: var(--or-ink-muted);
+  }
+  .tile {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.75rem;
+    background: color-mix(in oklch, var(--or-brand) 12%, transparent);
+    color: var(--or-brand);
+  }
+  .ring-dashed {
+    box-shadow: none;
+    outline: 1px dashed var(--or-line);
+    outline-offset: -1px;
+  }
+  .gradient-text {
+    background: linear-gradient(110deg, var(--or-brand) 10%, oklch(0.72 0.15 225) 50%, oklch(0.68 0.19 295) 90%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .hero-glow {
+    background:
+      radial-gradient(55% 55% at 78% 30%, color-mix(in oklch, var(--or-brand) 24%, transparent), transparent 70%),
+      radial-gradient(40% 45% at 5% 0%, color-mix(in oklch, oklch(0.68 0.19 295) 14%, transparent), transparent 70%);
+  }
+  .hero-grid {
+    background-image:
+      linear-gradient(var(--or-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--or-line) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(70% 60% at 50% 0%, black, transparent 75%);
+    opacity: 0.6;
+  }
+  .phone {
+    border-radius: 3rem;
+    padding: 0.55rem;
+    background: linear-gradient(160deg, color-mix(in oklch, var(--or-ink) 18%, var(--or-raised)), var(--or-raised) 40%);
+    box-shadow:
+      inset 0 0 0 1px var(--or-line),
+      0 40px 80px -30px rgb(0 0 0 / 0.45),
+      0 0 0 1px rgb(0 0 0 / 0.05);
+  }
+  .float {
+    animation: float 6s ease-in-out infinite;
+  }
+  @keyframes float {
+    50% {
+      translate: 0 -8px;
+    }
+  }
+  .handoff-track {
+    background-image: linear-gradient(90deg, var(--or-brand) 50%, transparent 50%);
+    background-size: 10px 1px;
+    animation: track 1s linear infinite;
+  }
+  @keyframes track {
+    to {
+      background-position: 10px 0;
+    }
+  }
+  .reveal {
+    animation: reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 40%;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      translate: 0 1.5rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal,
+    .float,
+    .handoff-track {
+      animation: none;
+    }
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}

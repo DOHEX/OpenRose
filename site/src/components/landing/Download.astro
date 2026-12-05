@@ -1,0 +1,177 @@
+---
+import Icon, { type IconName } from '../Icon.astro';
+import { prefix, strings, type Lang } from '../../i18n/landing';
+import { asset, formatSize, latestRelease, RELEASES_URL, type Asset } from '../../lib/release';
+import { url } from '../../lib/url';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = strings[lang].download;
+const release = await latestRelease();
+const app = (suffix: string) => asset(release, 'OpenRose-', suffix);
+const cli = (suffix: string) => asset(release, 'openrose-cli-', suffix);
+
+type Os = 'android' | 'macos' | 'linux' | 'windows';
+interface Platform {
+  os: Os;
+  name: string;
+  icon: IconName;
+  ok: boolean;
+  primary?: Asset;
+  extras: [string, Asset | undefined][];
+}
+const platforms: Platform[] = [
+  {
+    os: 'android',
+    name: 'Android',
+    icon: 'smartphone',
+    ok: true,
+    primary: app('-android-universal.apk'),
+    extras: [
+      ['arm64', app('-android-arm64.apk')],
+      ['arm32', app('-android-arm32.apk')],
+      ['x86_64', app('-android-x86_64.apk')],
+    ],
+  },
+  {
+    os: 'macos',
+    name: 'macOS',
+    icon: 'laptop',
+    ok: true,
+    primary: app('-macos-universal.zip'),
+    extras: [
+      [t.extras.apple, app('-macos-arm64.zip')],
+      [t.extras.intel, app('-macos-x86_64.zip')],
+    ],
+  },
+  {
+    os: 'linux',
+    name: 'Linux',
+    icon: 'square-terminal',
+    ok: true,
+    primary: app('-linux-x86_64.AppImage'),
+    extras: [
+      ['deb', app('-linux-x86_64.deb')],
+      ['rpm', app('-linux-x86_64.rpm')],
+      ['tar.gz', app('-linux-x86_64.tar.gz')],
+      ['AppImage · arm64', app('-linux-arm64.AppImage')],
+      ['deb · arm64', app('-linux-arm64.deb')],
+      ['rpm · arm64', app('-linux-arm64.rpm')],
+    ],
+  },
+  {
+    os: 'windows',
+    name: 'Windows',
+    icon: 'monitor',
+    ok: false,
+    primary: app('-windows-x86_64-setup.exe'),
+    extras: [[t.extras.portable, app('-windows-x86_64.zip')]],
+  },
+];
+const cliAssets: [string, Asset | undefined][] = [
+  ['macOS · universal', cli('-macos-universal.tar.gz')],
+  ['Linux · x86_64', cli('-linux-x86_64.tar.gz')],
+  ['Linux · arm64', cli('-linux-arm64.tar.gz')],
+  ['Windows · x86_64', cli('-windows-x86_64.zip')],
+];
+const date = release?.date
+  ? new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en', { dateStyle: 'long' }).format(new Date(release.date))
+  : '';
+const sums = release?.assets.find((a) => a.name === 'SHA256SUMS');
+---
+
+<section id="download" class="mx-auto max-w-6xl px-5 py-24 lg:py-32">
+  <div class="reveal mx-auto max-w-2xl text-center">
+    <p class="eyebrow">{t.eyebrow}</p>
+    <h2 class="mt-3 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">{t.title}</h2>
+    <p class="mt-5 text-lg text-pretty text-ink-muted">
+      {release ? t.leadRelease(release.version, date) : t.leadNone}
+    </p>
+  </div>
+
+  <div class="mt-14 grid gap-4 md:grid-cols-2">
+    {
+      platforms.map((p) => (
+        <article data-os={p.os} class="group card reveal flex flex-col transition-shadow data-recommended:ring-2 data-recommended:ring-brand">
+          <header class="flex items-center gap-3">
+            <span class="tile mt-0">
+              <Icon name={p.icon} />
+            </span>
+            <h3 class="text-xl font-semibold">{p.name}</h3>
+            <span class="hidden rounded-full bg-brand px-2 py-0.5 text-[11px] font-medium text-white group-data-recommended:inline">{t.recommended}</span>
+            <span class:list={['ml-auto flex items-center gap-1 text-xs', p.ok ? 'text-ok' : 'text-warn']}>
+              <Icon name={p.ok ? 'check' : 'alert'} class="size-3.5" />
+              {t.platforms[p.os].status}
+            </span>
+          </header>
+          <p class="mt-4 flex-1 text-[15px] leading-relaxed text-ink-muted">{t.platforms[p.os].note}</p>
+          <div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+            {p.primary ? (
+              <a href={p.primary.url} class="btn btn-primary">
+                <Icon name="download" class="size-[18px]" />
+                {t.platforms[p.os].primary}
+                <span class="text-xs font-normal opacity-75">{formatSize(p.primary.size)}</span>
+              </a>
+            ) : (
+              <a href={RELEASES_URL} class="btn btn-secondary">
+                {t.soon}
+              </a>
+            )}
+            {p.extras.some(([, a]) => a) && (
+              <span class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-muted">
+                <span class="text-ink-faint">{t.more}</span>
+                {p.extras.map(([label, a]) => a && <a class="hover:text-brand hover:underline" href={a.url}>{label}</a>)}
+              </span>
+            )}
+          </div>
+        </article>
+      ))
+    }
+  </div>
+
+  <article class="card reveal mt-4 flex flex-col gap-5 md:flex-row md:items-center">
+    <span class="tile mt-0"><Icon name="terminal" /></span>
+    <div class="flex-1">
+      <h3 class="text-lg font-semibold">{t.cli[0]}</h3>
+      <p class="mt-1 text-[15px] text-ink-muted">{t.cli[1]}</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      {
+        cliAssets.map(([label, a]) =>
+          a ? (
+            <a href={a.url} class="rounded-full bg-sunken px-3.5 py-1.5 text-sm ring-1 ring-line transition-colors hover:text-brand">
+              {label}
+            </a>
+          ) : (
+            <span class="rounded-full px-3.5 py-1.5 text-sm text-ink-faint ring-1 ring-line ring-dashed">{label}</span>
+          ),
+        )
+      }
+    </div>
+  </article>
+
+  <p class="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-ink-muted">
+    <a class="hover:text-brand" href={url(`${prefix(lang)}docs/install/`)}>{t.guide} →</a>
+    <a class="hover:text-brand" href={RELEASES_URL}>{t.all} →</a>
+    {sums && <a class="hover:text-brand" href={sums.url}>{t.sums} →</a>}
+    <span class="text-ink-faint">{t.ios}</span>
+  </p>
+</section>
+
+<script>
+  const ua = navigator.userAgent;
+  const os = /Android/i.test(ua)
+    ? 'android'
+    : /iPhone|iPad/.test(ua)
+      ? null
+      : /Mac/.test(ua)
+        ? 'macos'
+        : /Win/.test(ua)
+          ? 'windows'
+          : /Linux/.test(ua)
+            ? 'linux'
+            : null;
+  if (os) document.querySelector<HTMLElement>(`[data-os="${os}"]`)?.setAttribute('data-recommended', '');
+</script>

@@ -1,0 +1,36 @@
+---
+title: 介绍
+description: OpenRose 是什么、能做什么，以及现在进展到哪里。
+---
+
+import { CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
+import Stats from '../../../components/docs/Stats.astro';
+
+OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端，可以替代官方的 RoseLink 应用。它包括三部分：
+
+- **耳机控制**：电量、降噪模式与档位、EQ、游戏模式、多点连接、触控、佩戴检测、提示音等。界面按型号能力显示对应的设置。
+- **HyperOS 集成**（可选）：通过 LSPosed 模块接入超级岛、系统设置的耳机页和融合设备中心。
+- **跨设备流转**：把手机和电脑组成设备组，在局域网或跨网络把耳机切到另一台设备。
+
+## 现状
+
+OpenRose 处于预览阶段。型号表覆盖 RoseLink 3.8.0 和 3.8.6 的 <Stats name="models" /> 个耳机配置，但目前只有 **EarFree / EarFeel i5** 在真机上验证过。其他型号的设置都来自对 RoseLink 配置的静态分析，界面上标为"实验性"。各型号的详情见[支持的型号](models/)。
+
+| 平台 | 验证情况 |
+|---|---|
+| Android | arm64 包在 Xiaomi 14 / HyperOS 4 上验证过连接、读写、通知、快捷面板、流转和 LSPosed 增强。arm32、x86_64 包只做过构建。 |
+| Linux | x86_64 在 CachyOS / BlueZ 5.87–5.88 上验证过读写和流转。arm64 包只做过构建。 |
+| macOS | 源码构建版在 Intel MacBook Pro / macOS 15.8 上验证过读写、音频切换和流转。安装包只做过构建。 |
+| Windows | 未经实机验证，只做过编译和静态检查。 |
+| iOS | 暂未提供安装包。 |
+
+<Aside>OpenRose 是社区项目，与 ROSE、ROSESELSA 及弱水时砂官方无关。</Aside>
+
+## 下一步
+
+<CardGrid>
+  <LinkCard title="安装" description="各平台的安装步骤。" href="install/" />
+  <LinkCard title="支持的型号" description="每个型号、每项能力的验证等级。" href="models/" />
+  <LinkCard title="HyperOS 增强" description="用 LSPosed 接入超级岛和系统耳机页。" href="hyperos/" />
+  <LinkCard title="跨设备流转" description="在手机和电脑之间切换耳机。" href="handoff/" />
+</CardGrid>

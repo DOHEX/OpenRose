@@ -1,0 +1,47 @@
+---
+import Icon from '../Icon.astro';
+import DeviceMock from './DeviceMock.astro';
+import { prefix, strings, type Lang } from '../../i18n/landing';
+import { latestRelease, RELEASES_URL } from '../../lib/release';
+import { url } from '../../lib/url';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = strings[lang].hero;
+const release = await latestRelease();
+---
+
+<section class="relative isolate overflow-hidden">
+  <div aria-hidden="true" class="hero-glow absolute inset-0 -z-10"></div>
+  <div aria-hidden="true" class="hero-grid absolute inset-0 -z-10"></div>
+  <div class="mx-auto grid max-w-6xl items-center gap-16 px-5 pt-16 pb-16 md:pt-24 lg:grid-cols-[1.15fr_0.85fr] lg:pb-20">
+    <div>
+      <a
+        href={release?.url ?? RELEASES_URL}
+        class="inline-flex items-center gap-2 rounded-full border border-line bg-raised/60 py-1 pr-2.5 pl-3 text-xs text-ink-muted backdrop-blur transition-colors hover:text-ink"
+      >
+        <span class="size-1.5 rounded-full bg-brand"></span>
+        {release ? t.badgeRelease(release.version) : t.badgeNone}
+        <Icon name="arrow" class="size-3.5" />
+      </a>
+      <h1 class="mt-7 text-[2.75rem] leading-[1.08] font-semibold tracking-tight text-balance sm:text-6xl lg:text-[4.25rem]">
+        {t.title[0]}<br /><span class="gradient-text">{t.title[1]}</span>
+      </h1>
+      <p class="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-ink-muted">{t.lead}</p>
+      <div class="mt-9 flex flex-wrap gap-3">
+        <a href="#download" class="btn btn-primary">
+          <Icon name="download" class="size-[18px]" />
+          {t.download}
+        </a>
+        <a href={url(`${prefix(lang)}docs/`)} class="btn btn-secondary">
+          <Icon name="book" class="size-[18px]" />
+          {t.docs}
+        </a>
+      </div>
+      <p class="mt-8 text-sm text-ink-faint">{t.platforms}</p>
+    </div>
+    <DeviceMock lang={lang} />
+  </div>
+</section>

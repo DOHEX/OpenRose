@@ -1,0 +1,45 @@
+---
+title: Troubleshooting
+description: Known issues, workarounds and how to report a problem.
+---
+
+## Known issues
+
+### HyperOS extras stop working after an update
+
+LSPosed loads a module’s new version only after a reboot. Reboot after every OpenRose update.
+
+### The phone can’t connect, but the computer did
+
+The i5 accepts one BLE control connection at a time. If the headphones are also paired with a computer, OpenRose there may connect first when you open the case. Quit OpenRose or turn off Bluetooth on the computer, or use [handoff](../handoff/) to move the headphones to the phone.
+
+### Android kills OpenRose in the background
+
+Only Xiaomi’s system gets background handling so far (the battery saver walkthrough). On Huawei, OPPO and others, allow OpenRose to run in the background and turn off battery optimization for it by hand.
+
+### A setting says “Experimental”
+
+There is no hardware data for that capability on your model yet, so writing it may have no effect. Writes for every model but the i5 are experimental, and the SPP channel hasn’t been tested on headphones that support it. See [Supported models](../models/).
+
+### Linux notifications show the app name `nsh`
+
+A known cosmetic issue.
+
+### macOS says the app can’t be opened
+
+The app isn’t notarized. Right-click it in Finder and choose Open.
+
+### Windows shows SmartScreen
+
+The packages aren’t code-signed. Click More info → Run anyway. The Windows build is not tested on hardware yet.
+
+## Report a problem
+
+Open a [GitHub issue](https://github.com/DOHEX/OpenRose/issues) with:
+
+- the headphone model and firmware version;
+- your system and its version, e.g. HyperOS 4, macOS 15.8, Ubuntu 26.04;
+- the OpenRose version;
+- how to reproduce it.
+
+For an untested model, the raw frames help most: the app’s Diagnostics page shows and copies the frame log, and the CLI prints it with `--log`.

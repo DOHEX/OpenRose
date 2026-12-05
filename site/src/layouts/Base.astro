@@ -1,0 +1,50 @@
+---
+import '../styles/global.css';
+import '../styles/landing.css';
+import { strings, type Lang } from '../i18n/landing';
+import { url } from '../lib/url';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = strings[lang];
+const abs = (path: string) => new URL(url(path), Astro.site).href;
+---
+
+<!doctype html>
+<html lang={t.htmlLang} data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{t.meta.title}</title>
+    <meta name="description" content={t.meta.description} />
+    <link rel="icon" href={url('favicon.svg')} type="image/svg+xml" />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site).href} />
+    <link rel="alternate" hreflang="zh-CN" href={abs('')} />
+    <link rel="alternate" hreflang="en" href={abs('en/')} />
+    <link rel="alternate" hreflang="x-default" href={abs('')} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={t.meta.title} />
+    <meta property="og:description" content={t.meta.description} />
+    <meta property="og:url" content={new URL(Astro.url.pathname, Astro.site).href} />
+    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <!-- The same key as Starlight, so the docs and these pages share one theme choice. -->
+    <script is:inline>
+      (() => {
+        const saved = localStorage.getItem('starlight-theme');
+        const theme =
+          saved === 'light' || saved === 'dark'
+            ? saved
+            : matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light'
+              : 'dark';
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+  </head>
+  <body class="min-h-dvh overflow-x-clip bg-canvas font-sans text-ink">
+    <slot />
+  </body>
+</html>

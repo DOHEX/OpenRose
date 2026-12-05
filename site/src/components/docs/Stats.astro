@@ -1,0 +1,9 @@
+---
+import { stats } from '../../lib/models';
+
+interface Props {
+  name: keyof typeof stats;
+}
+---
+
+{stats[Astro.props.name]}

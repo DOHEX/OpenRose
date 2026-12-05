@@ -1,0 +1,96 @@
+---
+title: Command line
+description: Scan for, read and change ROSE headphones with the openrose command line tool.
+---
+
+`openrose` is OpenRose’s command line client, built on the same Rust core as the app. See [Install](../install/) to get it, or run it from source with `cargo run -p openrose-cli -- <args>`.
+
+```sh
+openrose [--json] [--log] <command>
+```
+
+| Global option | Effect |
+|---|---|
+| `--json` | Machine-readable JSON on stdout |
+| `--log` | Include the raw TX/RX frame log |
+
+Progress goes to stderr and results to stdout.
+
+## scan
+
+Lists nearby and paired ROSE headphones.
+
+```sh
+openrose scan [--secs 6] [--all]
+```
+
+- `--secs`: scan duration in seconds, 6 by default.
+- `--all`: also list devices that are not ROSE headphones.
+
+## read
+
+Connects, reads and prints the device state, then disconnects.
+
+```sh
+openrose read <address|auto> [options]
+```
+
+Write the address as `AA:BB:CC:DD:EE:FF`, or `auto` for the first ROSE headphones found. `read` and `set` share these options:
+
+| Option | Effect | Default |
+|---|---|---|
+| `--model <ID>` | The model-table ID for a device the scan cannot identify, e.g. `EARFREE_I5`, or `ID:branch` | |
+| `--transport <auto\|gatt\|spp>` | Control channel; `auto` tries BLE GATT first and falls back to SPP where the model and platform allow | `auto` |
+| `--scan-secs <secs>` | How long to scan when looking the device up | 8 |
+| `--timeout <secs>` | How long to wait for the device state to load | 15 |
+
+## set
+
+Connects, sends one setting, and reports whether the device confirmed it.
+
+```sh
+openrose set <address|auto> [options] <setting> <value>
+```
+
+| Setting | Value |
+|---|---|
+| `noise` | `anc`, `normal` (or `off`), `transparency`, `wind`, `auto-anc`, `deep-anc`, `dynamic-anc` |
+| `anc-level` | ANC strength (as in RoseLink’s UI) |
+| `transparency-level` | Transparency strength (as in RoseLink’s UI) |
+| `eq` | EQ preset number (RoseLink’s value) |
+| `game-mode` | `on` / `off` |
+| `bass-boost` | Bass boost level |
+| `multipoint` | `on` / `off` |
+| `ear-detection` | `on` / `off` |
+| `prompt-volume` | Voice prompt volume |
+| `spatial-audio` | `on` / `off` |
+
+A setting the model doesn’t support is refused.
+
+## audio
+
+Shows, connects or releases this computer’s Classic Bluetooth audio link (A2DP / HFP) to paired headphones. The BLE control link is left alone.
+
+```sh
+openrose audio <status|connect|release> <classic address>
+```
+
+- `status`: whether this host holds the audio link.
+- `connect`: bring the audio link up to this host.
+- `release`: pause playback, then take the audio link down.
+
+## Examples
+
+```sh
+# Scan for 10 seconds
+openrose scan --secs 10
+
+# Read the first headphones found, as JSON
+openrose read auto --json
+
+# Turn on noise cancelling
+openrose set auto noise anc
+
+# Turn game mode off, with the frame log
+openrose --log set AA:BB:CC:DD:EE:FF game-mode off
+```

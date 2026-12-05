@@ -7,6 +7,7 @@ Cross-platform client for ROSE / ROSESELSA headphones: Rust core crates (`crates
 - **Full check**: run `cargo xtask check`. `app/ext/openrose` has its own `[workspace]`, so root `cargo test --workspace` skips the NSH module, its `aarch64-linux-android` clippy target, and `app/` TSX checks/tests.
 - **Android APK**: run `cargo xtask android [<nsh package flags>]`, which builds `rose-host` with Gradle first; bare `nsh package` packages whatever AARs already sit in `android/rose-host/build/outputs/aar/`.
 - **NSH version pin**: bump `nsh` in `.mise.toml` together with `nsh-core` in `app/ext/openrose/Cargo.toml`; `nsh package` rejects a mismatch.
+- **Website**: `site/` (Astro + Starlight, Bun) sits outside `cargo xtask check`. It reads `fixtures/validation.toml`, `app/locales/app.yml` and `CHANGELOG.md` at build time, so after changing any of them or `site/`, run `bun run check && bun run build` in `site/`.
 - **Hardware-free UI check**: `nsh run Sandbox.tsx` in `app/` (`--target tui` over SSH) exercises every model, stage, and write outcome without a headset.
 
 ## Invariants and gotchas

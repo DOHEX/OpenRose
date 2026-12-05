@@ -1,0 +1,101 @@
+---
+title: Install
+description: Install OpenRose on Android, macOS, Linux and Windows, and install the command line tool.
+---
+
+import { Tabs, TabItem, Steps, Aside } from '@astrojs/starlight/components';
+
+Every package is on [GitHub Releases](https://github.com/DOHEX/OpenRose/releases), named `OpenRose-<version>-<platform>-<arch>.<ext>`.
+
+<Tabs syncKey="platform">
+<TabItem label="Android">
+
+<Steps>
+
+1. Download the APK. Recent phones are arm64, so pick `android-arm64.apk`; if unsure, pick `android-universal.apk`, which contains every architecture.
+
+2. Install it. When Android warns about unknown sources, allow your browser or file manager to install apps.
+
+3. Open OpenRose and grant the Nearby devices and Notifications permissions. OpenRose keeps the headphone connection in a foreground service, and Android requires a foreground service to show a notification.
+
+4. Pair your headphones in the system Bluetooth settings, then pick them in OpenRose.
+
+</Steps>
+
+<Aside type="tip">
+Xiaomi / HyperOS restricts background apps; OpenRose walks you through setting its battery saver to “No restrictions”. For Super Island and the system headset page, see [HyperOS extras](../hyperos/).
+</Aside>
+
+</TabItem>
+<TabItem label="macOS">
+
+<Steps>
+
+1. Download `macos-universal.zip`, which runs on Apple silicon and Intel. `macos-arm64.zip` and `macos-x86_64.zip` are smaller, per-chip builds.
+
+2. Unzip it and drag OpenRose.app into Applications.
+
+3. The app is not notarized by Apple. The first time, right-click it in Finder and choose Open. If macOS still blocks it, click Open Anyway in System Settings → Privacy & Security.
+
+4. Allow OpenRose to use Bluetooth when asked.
+
+</Steps>
+
+</TabItem>
+<TabItem label="Linux">
+
+OpenRose needs BlueZ. x86_64 was tested with BlueZ 5.87–5.88; the arm64 packages are build-tested only.
+
+- **AppImage**: make it executable and run it.
+
+  ```sh
+  chmod +x OpenRose-*-linux-x86_64.AppImage
+  ./OpenRose-*-linux-x86_64.AppImage
+  ```
+
+- **Debian / Ubuntu**: `sudo apt install ./OpenRose-*-linux-x86_64.deb`
+- **Fedora / openSUSE**: `sudo dnf install ./OpenRose-*-linux-x86_64.rpm` (`zypper install` on openSUSE)
+- **tar.gz**: extract and run.
+
+</TabItem>
+<TabItem label="Windows">
+
+<Aside type="caution">
+The Windows build is **not tested on hardware**; it was only compiled and statically checked. Bluetooth, audio switching and handoff may not work. [Reports](https://github.com/DOHEX/OpenRose/issues) are welcome.
+</Aside>
+
+- **Installer** `windows-x86_64-setup.exe`: adds OpenRose to the Start menu and to Apps for uninstalling.
+- **Portable** `windows-x86_64.zip`: extract and run.
+
+The packages are not code-signed. When SmartScreen stops the installer, click More info → Run anyway.
+
+</TabItem>
+<TabItem label="Command line">
+
+The `openrose` command line tool ships separately as `openrose-cli-<version>-<platform>-<arch>`:
+
+| Platform | Files |
+|---|---|
+| macOS | `macos-universal.tar.gz`, `macos-arm64.tar.gz`, `macos-x86_64.tar.gz` |
+| Linux | `linux-x86_64.tar.gz`, `linux-arm64.tar.gz` |
+| Windows | `windows-x86_64.zip` |
+
+Extract it and put `openrose` (`openrose.exe` on Windows) in a directory on your `PATH`. See [Command line](../cli/) for usage.
+
+</TabItem>
+</Tabs>
+
+## Verify the download
+
+Each release includes `SHA256SUMS`. Put it next to the packages and run:
+
+```sh
+# Linux
+sha256sum --check --ignore-missing SHA256SUMS
+# macOS
+shasum -a 256 --check --ignore-missing SHA256SUMS
+```
+
+## Build from source
+
+iOS is source-only for now. See [Build from source](../dev/build/).

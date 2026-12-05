@@ -1,0 +1,37 @@
+---
+title: Contributing
+description: How to send hardware test results, code and bug reports.
+---
+
+## Report hardware tests
+
+What OpenRose needs most is data from real headphones. If you own a ROSE model other than the i5, your results can move it out of “Experimental”.
+
+1. Change a setting from the app’s Diagnostics page or the CLI (with `--log`) and keep the raw frames.
+2. Check whether the setting really took effect: the noise cancelling sounds different, or a read-back matches what was written.
+3. Open an [issue](https://github.com/DOHEX/OpenRose/issues) with the model, firmware, platform, what you did, the frame log and what you observed.
+
+Verification levels rise only on evidence:
+
+| Evidence | Level |
+|---|---|
+| The device’s reply was received and decoded | `read` |
+| The device acknowledged a write at the protocol level | `written` |
+| A read-back matched, or the change was observed | `confirmed` |
+
+A protocol acknowledgement is only `written`, never “the device did it”. Levels are recorded in [`fixtures/validation.toml`](https://github.com/DOHEX/OpenRose/blob/main/fixtures/validation.toml); include the evidence (log, date, firmware) with any change.
+
+## Contribute code
+
+- Run `cargo xtask check` before committing, and enable the format checks in `.githooks/`. See [Build from source](../build/).
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), e.g. `fix(app): …`, `feat(handoff): …`.
+- `android/rose-host` is Java 17, never Kotlin, and without `record`s: `nsh package` ships no Kotlin standard library and cannot dex `record` classes.
+- Check UI changes with `nsh run Sandbox.tsx`, which exercises every model and state without headphones.
+
+## Upstream issues
+
+Report NSH or `shadcn-nsh` defects to their repositories instead of working around them in the app. Read their `CONTRIBUTING.md` and issue templates first, confirm `main` still has the defect, and reproduce it with the smallest `App.tsx`.
+
+## License
+
+OpenRose is released under [GPL-3.0-or-later](https://github.com/DOHEX/OpenRose/blob/main/LICENSE), and contributions are licensed the same way.

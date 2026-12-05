@@ -1,0 +1,60 @@
+---
+title: HyperOS 增强
+description: 用 LSPosed 模块把 OpenRose 接入 HyperOS 的超级岛、系统耳机页和融合设备中心。
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+OpenRose 在任何 Android 手机上都能用。在 HyperOS 上，装好 LSPosed 后还可以启用 OpenRose 自带的模块，把耳机接入系统界面：
+
+- **连接时唤醒**：耳机的音频连上时，自动拉起 OpenRose。
+- **超级岛**：连接时弹出，显示电量和降噪状态。
+- **系统耳机页**：OpenRose 把耳机伪装成小米耳机，它会出现在系统设置的耳机页、融合设备中心和小米手环的耳机控制里，显示的电量和降噪状态都是 OpenRose 读到的真实值。
+
+## 要求
+
+- HyperOS。目前只在 Xiaomi 14 / HyperOS 4 上测试过。
+- 已 root，并安装了支持 libxposed API 102 的 LSPosed。
+
+## 启用
+
+<Steps>
+
+1. 安装 OpenRose。模块就在同一个 APK 里，不需要另外安装。
+
+2. 打开 LSPosed 管理器，在"模块"里启用 OpenRose。模块用的是静态作用域，会自动勾选下面这些系统组件：
+
+   - `com.android.bluetooth`
+   - `com.xiaomi.bluetooth`
+   - `com.milink.service`
+   - `com.android.systemui`
+
+3. 重启手机。
+
+</Steps>
+
+<Aside type="caution">
+每次覆盖安装 OpenRose 后，都要重启手机，模块才会生效。
+</Aside>
+
+## 工作方式
+
+同一副耳机同一时刻只能有一个控制连接。这个连接由 OpenRose 的前台服务持有，所有通知也都由它发送。模块本身不连接耳机，只做三件事：
+
+- 唤醒 OpenRose；
+- 拦下小米系统对"小米耳机"发起的控制连接，避免和 OpenRose 抢；
+- 伪装耳机身份，让系统界面把它当作小米耳机。
+
+模块定位 Hook 点失败时会静默退出并记录日志，不会让系统组件崩溃。
+
+## 连接提示
+
+在设备主页的"通知"卡片里，可以打开"连接时弹出超级岛"，并设置超级岛的停留时间。
+
+关掉后，通知改用静默渠道：不弹出，只留在通知栏，内容和"切换降噪"按钮不变。前台服务必须挂着通知，所以 OpenRose 的通知不能完全关掉。
+
+没有启用模块时，OpenRose 拿不到超级岛权限，通知会自动降级为普通通知。
+
+## 后台保活
+
+HyperOS 会限制后台应用。OpenRose 会引导你把省电策略改为"无限制"，否则前台服务可能被系统结束。

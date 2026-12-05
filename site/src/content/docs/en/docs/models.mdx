@@ -1,0 +1,22 @@
+---
+title: Supported models
+description: The verification level of every headphone configuration and capability in the OpenRose model table.
+---
+
+import ModelTable from '../../../../components/docs/ModelTable.astro';
+import Stats from '../../../../components/docs/Stats.astro';
+
+The model table comes from RoseLink 3.8.0 and 3.8.6: <Stats name="models" /> headphone configurations in <Stats name="families" /> protocol families (F8, ZT, RS Common, RS Common V2). A configuration is not proof that a control works, so every capability of every model carries a **verification level**:
+
+| Level | Meaning |
+|---|---|
+| Static `static` | Derived from RoseLink’s configuration and research only. No device has confirmed it. The app marks writes at this level “Experimental”. |
+| Read `read` | The device’s reply was received and decoded on real hardware. Nothing was written. |
+| Written `written` | The device acknowledged a write at the protocol level. That does not show the setting took effect. |
+| Confirmed `confirmed` | A read-back or an observable change after the write shows the device applied it. |
+
+Levels only go up, and only on real-hardware evidence. The app’s Diagnostics page shows the levels for the connected headphones too.
+
+The table below is generated from [`fixtures/validation.toml`](https://github.com/DOHEX/OpenRose/blob/main/fixtures/validation.toml) on every site build. If your headphones are not tested yet, see [Contributing](../dev/contributing/#report-hardware-tests) to send results.
+
+<ModelTable lang="en" />

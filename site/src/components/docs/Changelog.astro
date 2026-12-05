@@ -1,0 +1,9 @@
+---
+import { getEntry, render } from 'astro:content';
+
+const entry = await getEntry('changelog', 'changelog');
+if (!entry) throw new Error('CHANGELOG.md has no version section');
+const { Content } = await render(entry);
+---
+
+<Content />

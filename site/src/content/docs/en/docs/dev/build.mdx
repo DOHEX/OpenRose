@@ -1,0 +1,43 @@
+---
+title: Build from source
+description: Set up a development environment, then build and check every part of OpenRose.
+---
+
+## Requirements
+
+- [rustup](https://rustup.rs): `rust-toolchain.toml` pins the compiler and targets.
+- [mise](https://mise.jdx.dev): `mise install` installs the `nsh` CLI version pinned in `.mise.toml`.
+- Android SDK and NDK, for Android clippy and packaging. They are looked up in Android Studio’s default location, or set `ANDROID_HOME`.
+
+The pre-commit format checks live in `.githooks/`; enable them once per clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+## Common commands
+
+```sh
+cargo xtask check                    # format, clippy and tests over all Rust and TSX code; run before committing
+cargo run -p openrose-cli -- scan    # scan for nearby ROSE headphones from the CLI
+(cd app && nsh run Sandbox.tsx)      # run the UI with simulated models and states, no headphones needed
+cargo xtask android --abi arm64-v8a  # build the Android APK
+```
+
+- `cargo xtask check` is the full check. `app/ext/openrose` is its own Cargo workspace, so a root `cargo test --workspace` skips it and the TSX in `app/`.
+- Build the Android APK with `cargo xtask android`: it builds the Java library `android/rose-host` with Gradle before running `nsh package`.
+- Add `--target tui` to `nsh run Sandbox.tsx` to run it over SSH.
+
+## This website
+
+The site lives in `site/`, built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build), using [Bun](https://bun.sh):
+
+```sh
+cd site
+bun install
+bun run dev     # local preview
+bun run check   # type check
+bun run build   # build into site/dist
+```
+
+The model table reads `fixtures/validation.toml` and `app/locales/app.yml`, the changelog reads `CHANGELOG.md`, and the download section fetches the latest GitHub release at build time. GitHub Actions rebuilds and deploys the site on every push to `main` and every published release.

@@ -1,0 +1,60 @@
+---
+title: HyperOS extras
+description: Bring OpenRose into HyperOS’s Super Island, system headset page and Device Center with the LSPosed module.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+OpenRose works on any Android phone. On HyperOS with LSPosed, the module that ships inside OpenRose also brings your headphones into the system UI:
+
+- **Wake on connect**: OpenRose starts as soon as the headphones’ audio connects.
+- **Super Island**: pops up on connect with battery and noise control state.
+- **System headset page**: OpenRose presents the headphones as Xiaomi headphones, so they appear on the system Settings headset page, in Device Center and in the Xiaomi band’s headset controls. The battery and noise control values there are the real ones OpenRose reads.
+
+## Requirements
+
+- HyperOS. Tested only on a Xiaomi 14 / HyperOS 4 so far.
+- Root, and an LSPosed build that supports libxposed API 102.
+
+## Enable it
+
+<Steps>
+
+1. Install OpenRose. The module is inside the same APK; there is nothing else to install.
+
+2. Open the LSPosed manager and enable OpenRose under Modules. The module declares a static scope, which selects these system components:
+
+   - `com.android.bluetooth`
+   - `com.xiaomi.bluetooth`
+   - `com.milink.service`
+   - `com.android.systemui`
+
+3. Reboot the phone.
+
+</Steps>
+
+<Aside type="caution">
+Reboot after every OpenRose update as well: the module only loads the new version after a reboot.
+</Aside>
+
+## How it works
+
+A pair of headphones accepts one control connection at a time. OpenRose’s foreground service holds it and sends every notification. The module never connects to the headphones; it only:
+
+- wakes OpenRose;
+- stops HyperOS from opening its own control connection to the “Xiaomi headphones”, so it never competes with OpenRose;
+- presents the headphones as Xiaomi headphones to the system UI.
+
+If the module cannot find a hook point, it logs it and backs off without crashing the system component.
+
+## Connection prompt
+
+The Notifications card on the device home page has “Super Island on connect” and how long the island stays.
+
+With it off, the notification moves to a silent channel: it no longer pops up but stays in the shade with the same content and the noise control button. The foreground service needs a notification, so it cannot go away entirely.
+
+Without the module, OpenRose has no Super Island permission and falls back to a regular notification.
+
+## Staying alive in the background
+
+HyperOS restricts background apps. OpenRose walks you through setting its battery saver to “No restrictions”; otherwise the system may stop the foreground service.

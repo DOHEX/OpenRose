@@ -1,0 +1,43 @@
+---
+title: 从源码构建
+description: 准备开发环境，构建并检查 OpenRose 的各个部分。
+---
+
+## 需要
+
+- [rustup](https://rustup.rs)：编译器版本和 targets 由 `rust-toolchain.toml` 固定。
+- [mise](https://mise.jdx.dev)：运行 `mise install` 安装 `.mise.toml` 固定版本的 `nsh` CLI。
+- Android SDK 和 NDK：用于 Android 的 clippy 和打包。默认在 Android Studio 的安装位置查找，也可以设置 `ANDROID_HOME`。
+
+提交前的格式检查放在 `.githooks/`，每个克隆启用一次：
+
+```sh
+git config core.hooksPath .githooks
+```
+
+## 常用命令
+
+```sh
+cargo xtask check                    # 格式、clippy、测试，覆盖全部 Rust 和 TSX 代码，提交前运行
+cargo run -p openrose-cli -- scan    # 命令行扫描附近的 ROSE 耳机
+(cd app && nsh run Sandbox.tsx)      # 不连耳机，模拟各型号和各种状态运行界面
+cargo xtask android --abi arm64-v8a  # 构建 Android APK
+```
+
+- `cargo xtask check` 是完整检查。`app/ext/openrose` 是独立的 Cargo workspace，根目录的 `cargo test --workspace` 不会覆盖它，也不会检查 `app/` 的 TSX。
+- Android APK 要用 `cargo xtask android` 构建：它会先用 Gradle 构建 Java 组件库 `android/rose-host`，再调用 `nsh package`。
+- `nsh run Sandbox.tsx` 加上 `--target tui` 可以在 SSH 里运行。
+
+## 网站
+
+本网站在 `site/` 目录，用 [Astro](https://astro.build) 和 [Starlight](https://starlight.astro.build) 构建，包管理器是 [Bun](https://bun.sh)：
+
+```sh
+cd site
+bun install
+bun run dev     # 本地预览
+bun run check   # 类型检查
+bun run build   # 构建到 site/dist
+```
+
+型号支持表读取 `fixtures/validation.toml` 和 `app/locales/app.yml`，更新日志读取 `CHANGELOG.md`，下载区在构建时从 GitHub Releases 获取最新版本。推送到 `main` 或发布 Release 后，GitHub Actions 会重新构建并部署。

@@ -1,0 +1,75 @@
+/* Shared by the docs (Starlight customCss) and the landing pages. */
+@layer base, starlight, theme, components, utilities;
+
+@import '@astrojs/starlight-tailwind';
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@theme {
+  --font-sans: system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    'Noto Sans CJK SC', 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  /* The app's primary blue (app/theme.json), hue 257. */
+  --color-accent-50: oklch(0.97 0.014 257);
+  --color-accent-100: oklch(0.932 0.032 257);
+  --color-accent-200: oklch(0.882 0.059 257);
+  --color-accent-300: oklch(0.809 0.105 257);
+  --color-accent-400: oklch(0.71 0.165 257);
+  --color-accent-500: oklch(0.65 0.2 257);
+  --color-accent-600: oklch(0.603 0.218 257.4);
+  --color-accent-700: oklch(0.52 0.2 257);
+  --color-accent-800: oklch(0.43 0.17 257);
+  --color-accent-900: oklch(0.36 0.135 257);
+  --color-accent-950: oklch(0.27 0.095 257);
+}
+
+/* Semantic colors that follow the light / dark theme, from app/theme.json. */
+@theme inline {
+  --color-canvas: var(--or-canvas);
+  --color-raised: var(--or-raised);
+  --color-sunken: var(--or-sunken);
+  --color-ink: var(--or-ink);
+  --color-ink-muted: var(--or-ink-muted);
+  --color-ink-faint: var(--or-ink-faint);
+  --color-line: var(--or-line);
+  --color-brand: var(--or-brand);
+  --color-ok: var(--or-ok);
+  --color-warn: var(--or-warn);
+}
+
+@layer base {
+  :root {
+    --or-canvas: oklch(0.13 0.004 286);
+    --or-raised: oklch(0.2 0.004 286);
+    --or-sunken: oklch(0.17 0.004 286);
+    --or-ink: oklch(0.98 0 0);
+    --or-ink-muted: oklch(0.72 0.01 286);
+    --or-ink-faint: oklch(0.5 0.008 286);
+    --or-line: oklch(1 0 0 / 0.1);
+    --or-brand: oklch(0.66 0.2 255.5);
+    --or-ok: oklch(0.76 0.2 147);
+    --or-warn: oklch(0.78 0.17 67);
+    color-scheme: dark;
+  }
+  :root[data-theme='light'] {
+    --or-canvas: oklch(0.985 0.001 286);
+    --or-raised: oklch(1 0 0);
+    --or-sunken: oklch(0.955 0.0015 286);
+    --or-ink: oklch(0.18 0.005 286);
+    --or-ink-muted: oklch(0.5 0.008 286);
+    --or-ink-faint: oklch(0.68 0.006 286);
+    --or-line: oklch(0 0 0 / 0.09);
+    --or-brand: oklch(0.6 0.218 257.4);
+    --or-ok: oklch(0.56 0.146 147.5);
+    --or-warn: oklch(0.55 0.147 48.9);
+    color-scheme: light;
+  }
+}
+
+/* Docs: the app's near-black canvas in dark mode. */
+@layer utilities {
+  :root:not([data-theme='light']) {
+    --sl-color-black: var(--color-gray-950);
+  }
+}

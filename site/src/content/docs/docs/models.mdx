@@ -1,0 +1,22 @@
+---
+title: 支持的型号
+description: OpenRose 型号表里每个耳机配置、每项能力的验证等级。
+---
+
+import ModelTable from '../../../components/docs/ModelTable.astro';
+import Stats from '../../../components/docs/Stats.astro';
+
+型号表来自 RoseLink 3.8.0 和 3.8.6 的配置，共 <Stats name="models" /> 个耳机配置，分属 <Stats name="families" /> 个协议族（F8、ZT、RS Common、RS Common V2）。有配置不等于能用，所以每个型号的每项能力都记录了**验证等级**：
+
+| 等级 | 含义 |
+|---|---|
+| 静态分析 `static` | 只来自 RoseLink 配置和逆向资料，没有设备确认过。界面把这类写操作标为"实验性"。 |
+| 已读取 `read` | 在真机上收到并解析了设备的回复，还没有写入过。 |
+| 已写入 `written` | 写入后设备在协议层确认收到，但还不能说明设置真的生效。 |
+| 已确认 `confirmed` | 写入后回读或观察到实际变化，证明设备确实应用了设置。 |
+
+等级只升不降，而且只在真机上拿到证据后才升级。App 的"诊断"页也能看到当前耳机的验证等级。
+
+下表由仓库里的 [`fixtures/validation.toml`](https://github.com/DOHEX/OpenRose/blob/main/fixtures/validation.toml) 生成，每次构建网站时更新。如果你的耳机不在"实机测试过"之列，欢迎按[参与贡献](../dev/contributing/#提交实机测试结果)里的方法提交测试结果。
+
+<ModelTable lang="zh" />
