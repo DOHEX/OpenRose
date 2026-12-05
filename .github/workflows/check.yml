@@ -20,7 +20,7 @@ jobs:
   # checks run there every day and the image carries the Android SDK and NDK.
   xtask-check:
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       # rust-toolchain.toml: the pinned compiler, clippy, rustfmt and targets.
@@ -29,9 +29,12 @@ jobs:
       - uses: jdx/mise-action@v2
       - uses: Swatinem/rust-cache@v2
         with:
+          # app/target: where `nsh check` and `nsh test` build the app's Rust (the
+          # cold build is most of their time).
           workspaces: |
             .
             app/ext/openrose
+            app/ext/openrose -> ../../target
       - run: cargo xtask check
 
   # deny.toml: licenses, RustSec advisories and sources, for both Cargo workspaces.
