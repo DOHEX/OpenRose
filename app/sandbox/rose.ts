@@ -350,6 +350,12 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     },
     setLanguage: () => {},
     setConnectionPrompt: () => {},
+    scopeApps: () => {
+      throw new Error("the sandbox has no LSPosed scope");
+    },
+    restartScope: async () => {
+      throw new Error("the sandbox has no LSPosed scope");
+    },
     handoffInvite: async (): Promise<HandoffInvite> => {
       await sleep(200);
       const n = ++inviteSeq;

@@ -10,6 +10,7 @@ import type {
   PeerView,
   ScanDevice,
   ScanView,
+  ScopeApp,
   Snapshot,
   ValuesView,
   WriteReport,
@@ -90,6 +91,7 @@ export interface World {
     handoffForget: string[];
     handoffClaim: number;
     handoffScanQr: number;
+    restartScope: string[][];
   };
   /** What the system answers a companion request with: the association it ends up with. */
   companionAnswer: (on: boolean) => boolean;
@@ -105,6 +107,10 @@ export interface World {
   handoffClaimAnswer: () => Promise<void> | void;
   /** What `Rose.handoffScanQr` returns. */
   handoffScanQrAnswer: () => Promise<string | null> | string | null;
+  /** What `Rose.scopeApps` returns. */
+  scopeApps: ScopeApp[];
+  /** What `Rose.restartScope` does: rejecting with `root` stands for no root. */
+  restartScopeAnswer: (packages: string[]) => Promise<void> | void;
   /** Sends that wait for the test to answer them. */
   pendingSends: PendingSend[];
   /** Replaces the snapshot, with a higher revision. */
@@ -133,6 +139,7 @@ export function createWorld(): World {
       handoffForget: [],
       handoffClaim: 0,
       handoffScanQr: 0,
+      restartScope: [],
     },
     companionAnswer: (on) => on,
     batterySettingsAnswer: () => false,
@@ -169,6 +176,13 @@ export function createWorld(): World {
       });
     },
     handoffScanQrAnswer: () => "openrose-pair:scanned-ticket",
+    scopeApps: [
+      { package: "com.android.bluetooth", label: "蓝牙" },
+      { package: "com.xiaomi.bluetooth", label: "小米蓝牙" },
+      { package: "com.milink.service", label: "互联互通服务" },
+      { package: "com.android.systemui", label: "系统界面" },
+    ],
+    restartScopeAnswer: () => {},
     pendingSends: [],
     update(over) {
       world.snapshot = { ...world.snapshot, ...over, rev: world.snapshot.rev + 1 };
@@ -214,6 +228,11 @@ export function stubs(world: World) {
       "Rose.openBatterySettings": async () => {
         world.calls.batterySettings++;
         world.update({ batteryRestricted: world.batterySettingsAnswer() });
+      },
+      "Rose.scopeApps": async () => world.scopeApps,
+      "Rose.restartScope": async (packages: string[]) => {
+        world.calls.restartScope.push(packages);
+        await world.restartScopeAnswer(packages);
       },
       "Rose.setLanguage": (language: string) => {
         world.calls.language.push(language);

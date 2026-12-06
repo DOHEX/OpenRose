@@ -19,7 +19,7 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
 - **Navigation and object:** three top-level tabs (`设备`, `诊断`, `设置`), each backed by its own flat `NavStack` (desktop shows a left sidebar at `horizontalSizeClass() === "regular"`, compact widths show a bottom bar, hidden when a tab pushes a subpage):
   - **设备:** root switches between the scan list (when disconnected) and the connected device home (a `ModelView` from the registry: battery, noise control, EQ, connection & audio, and a `更多设置` card). From device home, the header offers `切换设备` (pushes the scan list) and `⋯` (`重新读取` / `断开连接`), and `更多设置` rows push capability-gated subpages (`触控与手势`, `声音与提示音`, `佩戴与麦克风`, `查找设备`).
   - **诊断:** while a device session is active, 概览 (the link, and 报告问题, which opens the GitHub issue form filled from the session) and the raw TX/RX log; otherwise an empty state leading back to `设备`.
-  - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底 and, from API 31 where Android draws `backdropFilter`, a 底栏模糊 switch (on by default); all in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), feedback (`FeedbackControl`: whether a setting that did not take offers a report, on by default, in `src/report.ts`, kept in `Storage`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
+  - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底 and, from API 31 where Android draws `backdropFilter`, a 底栏模糊 switch (on by default); all in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), on Android an LSPosed card (`ScopeControl`: 重启作用域, always shown; its button opens a `Dialog` listing the scope's apps as checkboxes, all picked, and 重启 kills the picked ones as root; the row's second line says how the last restart went, or that root is missing), feedback (`FeedbackControl`: whether a setting that did not take offers a report, on by default, in `src/report.ts`, kept in `Storage`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
   - On Android also the 快捷面板, a `Sheet` the connection notification opens (`host.params.panel`: its own activity, the same session, no navigation chrome). From Android 12, where the system's cross-window blur is on, the activity blurs what is behind its window (`host.params.blur`); the panel then lays the theme's scrim at half strength and its card fill at 0.72 (the tab bar's glass floor) over the blur. No setting: without the blur it keeps the opaque card and full scrim. The header row carries the device name, the phase badge and a `secondary` `sm` 全部设置 button (opens the full app; read aloud as 打开完整设置), as 扫描设备 sits in the device list's header; the panel runs to the screen's bottom edge, its body scrolling under the gesture bar with the safe area as the body's last padding.
 - **Everything is driven by the model**, never by a model id: a control exists when `ModelView.capabilities` has it,
   its options are `ModelView`'s lists. The audio-mode / multipoint coupling notice follows
@@ -183,6 +183,15 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 | Code rejected before sending (not a pairing code) | The field shakes once (`Input` `reject`) and edges in the danger tone | No shake, edge only |
 | Pairing result (paired / failed) | An `Alert` rises 4pt and fades in (`motion.enter.rise`) | Instant |
 | Paired from the other side while the code shows | The code card's content swaps to the paired state, rising in (`motion.enter.rise`) | Instant |
+
+### LSPosed card: 重启作用域 (Android)
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| `重启…` pressed | `Button` `busy` while the scope loads, then the `Dialog` fades in over the scrim | Dialog instant, spinner rests |
+| An app unpicked / picked | `shadcn-nsh` `Checkbox` mark, `fast`; 重启 disables with none picked | Instant |
+| 重启 confirmed | `Button` `busy` until su answers (it may wait for the root prompt), then the dialog fades out | Spinner rests, dialog instant |
+| Outcome line changes (done / no root / failed) | Text swap in place, the icon tints `warning` on a failure, no motion | Same |
 
 ### About: 关于 page
 

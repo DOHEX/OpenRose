@@ -20,7 +20,7 @@ use tokio::sync::oneshot;
 use crate::command::{CommandArg, CommandKind};
 use crate::hub::hub;
 use crate::names::{HandoffFailure, HandoffKind, LinkState, NoiseModeName};
-use crate::view::{CellView, HandoffView, Snapshot, model_by_key};
+use crate::view::{CellView, HandoffView, ScopeApp, Snapshot, model_by_key};
 
 struct Host {
     vm: JavaVM,
@@ -39,6 +39,10 @@ const OPEN_QR_SCANNER: &str = "()Ljava/lang/String;";
 const OPEN_BATTERY_SETTINGS: &str = "()Ljava/lang/String;";
 const SET_LANGUAGE: &str = "(Ljava/lang/String;)V";
 const SET_PROMPT: &str = "(ZI)V";
+const SCOPE_APPS: &str = "()[Ljava/lang/String;";
+const RESTART_SCOPE: &str = "([Ljava/lang/String;)Ljava/lang/String;";
+/// What `RoseHost.restartScope` answers without root (`RoseScope.NO_ROOT`).
+const NO_ROOT: &str = "root";
 
 /// Runs `f` with this thread attached to the VM (kept attached: hub and engine threads
 /// live as long as the process) inside a local frame. A Java exception is cleared and
@@ -455,6 +459,49 @@ pub(crate) fn set_prompt(on: bool, island_timeout: u32) -> Result<(), String> {
         )?;
         Ok(())
     })
+}
+
+/// Asks `RoseHost.scopeApps` for the apps the LSPosed module is injected into: package and
+/// label pairs, flattened, a label null where the package is not visible.
+pub(crate) fn scope_apps() -> Result<Vec<ScopeApp>, String> {
+    with_host(|env, host| {
+        let pairs = JObjectArray::from(env.call_method(host, "scopeApps", SCOPE_APPS, &[])?.l()?);
+        let count = env.get_array_length(&pairs)?;
+        let mut apps = Vec::with_capacity(count as usize / 2);
+        for i in (0..count - 1).step_by(2) {
+            let package = JString::from(env.get_object_array_element(&pairs, i)?);
+            let label = JString::from(env.get_object_array_element(&pairs, i + 1)?);
+            let package = env.get_string(&package)?.into();
+            let label = if label.is_null() { None } else { Some(env.get_string(&label)?.into()) };
+            apps.push(ScopeApp { package, label });
+        }
+        Ok(apps)
+    })
+}
+
+/// Asks `RoseHost.restartScope` to kill these packages' processes as root; blocks while su
+/// asks the user, so off the hub's async threads. `Err("root")` without root.
+pub(crate) fn restart_scope(packages: &[String]) -> Result<(), String> {
+    let refused = with_host(|env, host| {
+        let array =
+            env.new_object_array(packages.len() as i32, "java/lang/String", JObject::null())?;
+        for (i, package) in packages.iter().enumerate() {
+            let package = env.new_string(package)?;
+            env.set_object_array_element(&array, i as i32, package)?;
+        }
+        let answer =
+            env.call_method(host, "restartScope", RESTART_SCOPE, &[JValue::Object(&array)])?.l()?;
+        if answer.is_null() {
+            Ok(None)
+        } else {
+            Ok(Some(String::from(env.get_string(&JString::from(answer))?)))
+        }
+    })?;
+    match refused {
+        None => Ok(()),
+        Some(reason) if reason == NO_ROOT => Err(NO_ROOT.to_owned()),
+        Some(reason) => Err(reason),
+    }
 }
 
 /// Android 13+ asks before an app posts notifications; on the engine thread.

@@ -665,6 +665,8 @@ test("on Android the app's floating bar switches tabs, keeps above the gesture b
 
   await app.press("id:tab-settings");
   await app.waitFor("id:settings");
+  // The about row is the page's last: scrolled out from under the floating bar.
+  await app.scroll("id:settings", 400);
   await app.press("id:settings-about");
   await app.waitUntil(() => !app.shows("id:tab-bar"));
   await app.back();
@@ -1225,4 +1227,44 @@ test("settings opens the about page with project links, credits, and open-link e
   await app.press("id:about-credit-lucide");
   await app.waitFor("id:about-open-error");
   expect(app.shows("text:无法打开链接")).toBe(true);
+});
+
+test("on Android the scope card restarts the picked scope apps after a confirmation, and says when root is missing", async () => {
+  // Desktop: no LSPosed, no card.
+  const desktop = await start();
+  await desktop.app.press("id:nav-settings");
+  await desktop.app.waitFor("id:settings");
+  expect(desktop.app.shows("id:scope")).toBe(false);
+
+  const world = createWorld();
+  const app = await open("./App.tsx", { modules: stubs(world), platform: "android", width: 400, height: 800 });
+  await app.waitFor("id:list");
+  await app.press("id:tab-settings");
+  await app.waitFor("id:scope-restart");
+  await app.press("id:scope-restart");
+  await app.waitFor("id:scope-dialog");
+  // Every app of the scope is listed, all picked; the user leaves SystemUI alone.
+  for (const scoped of world.scopeApps) {
+    expect(app.accessibility(`id:scope-app-${scoped.package}`)?.checked).toBe("true");
+  }
+  await app.press("id:scope-app-com.android.systemui");
+  expect(await until(() => app.accessibility("id:scope-app-com.android.systemui")?.checked === "false")).toBe(true);
+  await app.press("id:scope-confirm");
+  await app.waitUntil(() => !app.shows("id:scope-dialog"));
+  expect(world.calls.restartScope).toEqual([["com.android.bluetooth", "com.xiaomi.bluetooth", "com.milink.service"]]);
+  expect(app.shows("text:已重启 3 个应用")).toBe(true);
+
+  // Without root the status says so; cancelling restarts nothing.
+  world.restartScopeAnswer = () => {
+    throw new Error("root");
+  };
+  await app.press("id:scope-restart");
+  await app.waitFor("id:scope-dialog");
+  await app.press("id:scope-confirm");
+  await app.waitFor("text:没有 Root 权限，或授权被拒绝");
+  await app.press("id:scope-restart");
+  await app.waitFor("id:scope-dialog");
+  await app.press("id:scope-cancel");
+  await app.waitUntil(() => !app.shows("id:scope-dialog"));
+  expect(world.calls.restartScope.length).toBe(2);
 });

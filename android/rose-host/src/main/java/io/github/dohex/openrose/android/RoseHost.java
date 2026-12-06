@@ -125,8 +125,11 @@ public final class RoseHost {
     private boolean updateQueued;
     /** What {@link #reportBattery} last told the hub; null before it did. Main thread only. */
     private Boolean batteryRestricted;
-    /** The LSPosed framework's service, while the module is enabled. Main thread only. */
-    private IXposedService xposed;
+    /**
+     * The LSPosed framework's service, while the module is enabled. Set on the main thread;
+     * {@link #scopeApps} reads it from a Rust thread.
+     */
+    private volatile IXposedService xposed;
     /** The disguise state last published for the hooks ({@link RoseDisguise#STATE}). Main thread only. */
     private String published;
     /** Handoff state mirrored from the hub, main thread only. */
@@ -926,6 +929,23 @@ public final class RoseHost {
             publishKnown();
             publishState();
         });
+    }
+
+    /**
+     * The apps the LSPosed module is injected into, as package and label pairs, flattened (a
+     * label is null where the package is not visible); {@link RoseScope#apps}. Any thread.
+     */
+    String[] scopeApps() {
+        return RoseScope.apps(app, xposed);
+    }
+
+    /**
+     * Restarts these apps as root so they load the module again ({@link RoseScope#restart}):
+     * null when done, {@link RoseScope#NO_ROOT} without root, else why not. Blocks while su
+     * asks the user: never on the main thread.
+     */
+    String restartScope(String[] packages) {
+        return RoseScope.restart(packages);
     }
 
     /**

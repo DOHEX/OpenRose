@@ -409,6 +409,15 @@ pub struct HandoffView {
     pub error: Option<String>,
 }
 
+/// An app the LSPosed module is injected into (Android), as `Rose.scopeApps` lists it.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ScopeApp {
+    /// Its package name, which `Rose.restartScope` takes.
+    pub package: String,
+    /// Its name as the system shows it; none where the app cannot see the package.
+    pub label: Option<String>,
+}
+
 /// A host of the group.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct PeerView {

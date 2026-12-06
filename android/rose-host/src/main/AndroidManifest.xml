@@ -40,6 +40,14 @@
         android:protectionLevel="signature" />
     <uses-permission android:name="${applicationId}.permission.AUDIO_LINK" />
 
+    <!-- The labels of the LSPosed scope's apps, listed when the user restarts them. -->
+    <queries>
+        <package android:name="com.android.bluetooth" />
+        <package android:name="com.xiaomi.bluetooth" />
+        <package android:name="com.milink.service" />
+        <package android:name="com.android.systemui" />
+    </queries>
+
     <uses-feature
         android:name="android.hardware.bluetooth_le"
         android:required="true" />

@@ -30,7 +30,7 @@ final class Disguise {
     private volatile String deviceId = RoseDisguise.DEFAULT_DEVICE_ID;
     private volatile RoseDisguise.State state;
 
-    Disguise(XposedModule module) {
+    Disguise(RoseModule module) {
         this.module = module;
         prefs = module.getRemotePreferences(RoseDisguise.PREFS);
         app = module.getModuleApplicationInfo().packageName;
@@ -40,6 +40,7 @@ final class Disguise {
             for (Runnable w : watchers) w.run();
         };
         prefs.registerOnSharedPreferenceChangeListener(listener);
+        module.retire(() -> prefs.unregisterOnSharedPreferenceChangeListener(listener));
     }
 
     private void read() {

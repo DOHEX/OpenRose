@@ -240,6 +240,39 @@ _version: 2
 "notify.islandTimeout.3600":
   zh-CN: "1 小时"
   en: "1 hour"
+"scope.title":
+  zh-CN: "LSPosed 作用域"
+  en: "LSPosed scope"
+"scope.restart":
+  zh-CN: "重启作用域"
+  en: "Restart scope"
+"scope.hint":
+  zh-CN: "模块更新后没有生效时，重启被注入的系统应用"
+  en: "Restarts the system apps the module hooks when an update did not take effect"
+"scope.restartOpen":
+  zh-CN: "重启…"
+  en: "Restart…"
+"scope.restartLabel":
+  zh-CN: "选择要重启的作用域应用"
+  en: "Choose the scope apps to restart"
+"scope.confirmTitle":
+  zh-CN: "重启作用域应用？"
+  en: "Restart scope apps?"
+"scope.confirmBody":
+  zh-CN: "所选应用会被结束，再由系统重新启动并载入最新的模块。需要 Root 权限。重启蓝牙时耳机会短暂断开。"
+  en: "The selected apps are stopped, then started again by the system with the latest module. Needs root. Restarting Bluetooth briefly disconnects the headphones."
+"scope.confirm":
+  zh-CN: "重启"
+  en: "Restart"
+"scope.done":
+  zh-CN: "已重启 %{count} 个应用"
+  en: "%{count} apps restarted"
+"scope.noRoot":
+  zh-CN: "没有 Root 权限，或授权被拒绝"
+  en: "No root access, or it was denied"
+"scope.failed":
+  zh-CN: "重启失败：%{reason}"
+  en: "Restart failed: %{reason}"
 "background.title":
   zh-CN: "让 OpenRose 在后台运行"
   en: "Let OpenRose run in the background"

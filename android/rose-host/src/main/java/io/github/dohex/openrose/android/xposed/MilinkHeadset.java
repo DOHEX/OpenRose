@@ -40,12 +40,15 @@ final class MilinkHeadset {
     private static final String MANAGER = "com.xiaomi.mxbluetoothsdk.manager.MxBluetoothManager";
     private static final String CALLBACK = "com.xiaomi.mxbluetoothsdk.manager.IMiaoXiangCallback";
     private static final String CONTROLLER = "com.miui.headset.runtime.AncBatteryController";
+    /** {@link RoseModule#kept}: the managers whose callbacks hear the disguised device. */
+    private static final String KEPT_MANAGERS = "milink.managers";
     /** {@code AncBatteryController}'s codes: done, and failed. */
     private static final int DONE = 100, FAILED = 201;
 
     private MilinkHeadset() {}
 
-    static void install(XposedModule module, ClassLoader loader, Disguise disguise) throws ReflectiveOperationException {
+    @SuppressWarnings("unchecked")
+    static void install(RoseModule module, ClassLoader loader, Disguise disguise) throws ReflectiveOperationException {
         Class<?> manager = Class.forName(MANAGER, false, loader);
         Class<?> callback = Class.forName(CALLBACK, false, loader);
         Class<?> controller = Class.forName(CONTROLLER, false, loader);
@@ -58,7 +61,9 @@ final class MilinkHeadset {
         Method onNoise = callback.getMethod("onReportAncState", BluetoothDevice.class, int.class);
         Method batteryChange = controller.getDeclaredMethod("batteryChange", BluetoothDevice.class, int[].class);
         // The managers whose callbacks hear the disguised device; each controller makes its own.
-        Set<Object> managers = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+        // Kept across hot reloads: the managers registered before it stay registered.
+        Set<Object> managers = (Set<Object>) module.kept().computeIfAbsent(KEPT_MANAGERS,
+                k -> Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>())));
 
         hook(module, manager.getDeclaredMethod("registerCallback",
                 Class.forName(MANAGER + "$MMACallback", false, loader)), chain -> {

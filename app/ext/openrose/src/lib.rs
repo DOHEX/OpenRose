@@ -35,7 +35,7 @@ pub use names::{
 pub use view::{
     BatteryView, CellView, FirmwareView, HandoffEventView, HandoffInvite, HandoffView,
     HeadphoneView, LogLine, LogView, ModelView, OptionView, PeerView, ScanDevice, ScanView,
-    SlotAction, SlotView, Snapshot, ThresholdView, ValuesView,
+    ScopeApp, SlotAction, SlotView, Snapshot, ThresholdView, ValuesView,
 };
 
 /// What TSX imports from `openrose`.
@@ -55,7 +55,7 @@ pub struct Rose;
 impl Rose {
     /// The version of this module's API; it grows when members are added.
     pub fn api_version() -> u32 {
-        8
+        9
     }
 
     /// What the registry says about a model: capabilities and options.
@@ -253,6 +253,41 @@ impl Rose {
         {
             let _ = (on, island_timeout);
             Ok(())
+        }
+    }
+
+    /// The apps the LSPosed module is injected into (Android): LSPosed's scope while the
+    /// module is enabled, else the module's own list. Rejects elsewhere.
+    pub fn scope_apps() -> Result<Vec<ScopeApp>, String> {
+        #[cfg(target_os = "android")]
+        {
+            android::scope_apps()
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            Err("the LSPosed scope is an Android feature".to_owned())
+        }
+    }
+
+    /// Restarts these apps of the LSPosed scope (Android) so they load the module again: their
+    /// processes are killed as root and the system starts them again. Rejects with `root` when
+    /// there is no root or the user refused it, with the reason otherwise, and elsewhere.
+    pub async fn restart_scope(packages: Vec<String>) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        {
+            let hub = hub::hub();
+            hub.run(async move {
+                tokio::task::spawn_blocking(move || android::restart_scope(&packages))
+                    .await
+                    .unwrap_or_else(|e| Err(format!("restart task: {e}")))
+            })
+            .await
+            .unwrap_or_else(|e| Err(format!("restart task: {e}")))
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = packages;
+            Err("the LSPosed scope is an Android feature".to_owned())
         }
     }
 

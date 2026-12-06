@@ -14,6 +14,10 @@ import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.Consumer;
 /**
  * In {@code com.android.bluetooth}: connects or disconnects the audio link of a device OpenRose
  * knows, when OpenRose asks (handoff, docs/architecture.md 7.2). An app needs
@@ -25,13 +29,18 @@ import java.lang.reflect.Method;
  * the path of {@code BluetoothDevice.connect()} / {@code disconnect()}, and answers the ordered
  * broadcast with the stack's status code (0 accepted). HyperOS adds a disconnect reason
  * argument ({@code disconnectAllEnabledProfiles(BluetoothDevice, int)}); AOSP has none.
+ *
+ * <p>After a hot reload ({@link RoseModule}) the service is already created: the receiver goes
+ * on the running one, which the previous generation kept, and the old receiver is unregistered.
  */
 final class BluetoothAudioLink {
     private static final String ADAPTER_SERVICE = "com.android.bluetooth.btservice.AdapterService";
+    /** {@link RoseModule#kept}: the running {@code AdapterService}. */
+    private static final String KEPT_SERVICE = "audio_link.adapter_service";
 
     private BluetoothAudioLink() {}
 
-    static void install(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
+    static void install(RoseModule module, ClassLoader loader) throws ReflectiveOperationException {
         Class<?> service = Class.forName(ADAPTER_SERVICE, false, loader);
         Method onCreate = service.getDeclaredMethod("onCreate");
         Method connect = service.getDeclaredMethod("connectAllEnabledProfiles", BluetoothDevice.class);
@@ -41,23 +50,59 @@ final class BluetoothAudioLink {
         Method disconnectAllAcl = disconnectAllAclMethod(service);
         String permission = RoseAudioLink.permission(module.getModuleApplicationInfo().packageName);
         SharedPreferences known = module.getRemotePreferences(RoseWakeReceiver.PREFS);
+        // This generation's receiver on each service, unregistered when the service is destroyed.
+        Map<Context, BroadcastReceiver> receivers = Collections.synchronizedMap(new WeakHashMap<>());
+        Consumer<Context> listen = adapterService -> {
+            BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    setResultCode(handle(module, adapterService, known, connect, disconnect,
+                            nativeInterface, disconnectAcl, disconnectAllAcl, intent));
+                }
+            };
+            adapterService.registerReceiver(receiver, new IntentFilter(RoseAudioLink.ACTION),
+                    permission, null, Context.RECEIVER_EXPORTED);
+            receivers.put(adapterService, receiver);
+            module.kept().put(KEPT_SERVICE, adapterService);
+        };
+        module.retire(() -> {
+            synchronized (receivers) {
+                receivers.forEach(BluetoothAudioLink::unregister);
+                receivers.clear();
+            }
+        });
         module.hook(onCreate)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept(chain -> {
                     Object result = chain.proceed();
-                    Context adapterService = (Context) chain.getThisObject();
-                    BroadcastReceiver receiver = new BroadcastReceiver() {
-                        @Override
-                        public void onReceive(Context context, Intent intent) {
-                            setResultCode(handle(module, adapterService, known, connect, disconnect,
-                                    nativeInterface, disconnectAcl, disconnectAllAcl, intent));
-                        }
-                    };
-                    adapterService.registerReceiver(receiver, new IntentFilter(RoseAudioLink.ACTION),
-                            permission, null, Context.RECEIVER_EXPORTED);
+                    listen.accept((Context) chain.getThisObject());
                     return result;
                 });
-        module.log(Log.INFO, RoseModule.TAG, "audio link control installed");
+        try {
+            module.hook(service.getDeclaredMethod("onDestroy"))
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Context adapterService = (Context) chain.getThisObject();
+                        unregister(adapterService, receivers.remove(adapterService));
+                        module.kept().remove(KEPT_SERVICE, adapterService);
+                        return chain.proceed();
+                    });
+        } catch (NoSuchMethodException e) {
+            module.log(Log.WARN, RoseModule.TAG, "AdapterService has no onDestroy", e);
+        }
+        Object running = module.kept().get(KEPT_SERVICE);
+        if (running instanceof Context) listen.accept((Context) running);
+        module.log(Log.INFO, RoseModule.TAG, "audio link control installed"
+                + (running instanceof Context ? " on the running service" : ""));
+    }
+
+    private static void unregister(Context adapterService, BroadcastReceiver receiver) {
+        if (receiver == null) return;
+        try {
+            adapterService.unregisterReceiver(receiver);
+        } catch (IllegalArgumentException gone) {
+            // Already unregistered.
+        }
     }
 
     private static Method disconnectMethod(Class<?> service) throws NoSuchMethodException {

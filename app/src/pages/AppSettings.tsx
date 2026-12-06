@@ -1,4 +1,4 @@
-import { appInfo, locale, Text, View } from "nsh";
+import { appInfo, locale, platform, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import {
   Card,
@@ -14,11 +14,12 @@ import { AppearanceControl } from "../components/AppearanceControl";
 import { FeedbackControl } from "../components/FeedbackControl";
 import { HandoffControl } from "../components/HandoffControl";
 import { NotifyControl } from "../components/NotifyControl";
+import { ScopeControl } from "../components/ScopeControl";
 import { chooseLanguage, languages } from "../i18n";
 import { pushSettings } from "../nav";
 import { AppIcon, Page } from "../ui";
 
-/** App-wide settings: appearance, language, Android notification/background controls, handoff, feedback, and about info. */
+/** App-wide settings: appearance, language, Android notification/background controls, handoff, the LSPosed scope (Android), feedback, and about info. */
 export function AppSettings() {
   return (
     <Page testID="settings">
@@ -56,6 +57,9 @@ export function AppSettings() {
       </Card>
       <NotifyControl />
       <HandoffControl />
+      <If when={platform.os === "android"}>
+        <ScopeControl />
+      </If>
       <FeedbackControl />
       <Card testID="about">
         <CardContent>
