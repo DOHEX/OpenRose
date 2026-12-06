@@ -225,7 +225,7 @@ impl Rose {
         }
     }
 
-    /// The language the user picked in the app (a BCP 47 tag, such as `zh-CN`): what the
+    /// The language the user picked in the app (a BCP 47 tag, such as `zh`): what the
     /// platform shows outside the app's screens follows it (Android: the notifications). Does
     /// nothing where nothing does.
     pub fn set_language(language: String) -> Result<(), String> {

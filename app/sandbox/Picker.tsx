@@ -5,7 +5,7 @@ import { keymap, setColorScheme, signal } from "nsh";
 import type { CommandItem } from "nsh/base";
 import { Rose as real, type EarTypeName, type FamilyName } from "openrose";
 import { Command, CommandEmpty, Dialog, DialogContent } from "shadcn-nsh";
-import { chooseLanguage, languages, type Language } from "../src/i18n";
+import { chooseLanguage, languageChoice, languageChoices, type LanguageChoice } from "../src/i18n";
 import { clearWrite } from "../src/rose/store";
 import { firstScene, sandbox } from "./install";
 import { backends, holders, outcomes, stages, type Backend, type Holder, type Outcome, type Scene, type Stage } from "./rose";
@@ -39,7 +39,7 @@ const holderLabels: Record<Holder, string> = {
   nobody: "没有设备在用耳机",
   peerOffline: "另一台设备离线",
 };
-const languageLabels: Record<Language, string> = { "zh-CN": "中文", en: "English" };
+const languageLabels: Record<LanguageChoice, string> = { system: "跟随系统", zh: "中文", en: "English" };
 const schemeLabels: Record<Scheme, string> = { light: "浅色", dark: "深色", system: "跟随系统" };
 
 // Grouped by family, then form factor, in the registry's order within a group: a group's items must be adjacent.
@@ -63,7 +63,6 @@ for (const m of models) nameCount.set(m.displayName, (nameCount.get(m.displayNam
 export function SandboxPicker() {
   const scene = signal<Scene>(firstScene);
   const scheme = signal<Scheme>("system");
-  const language = signal<Language>("zh-CN");
   const open = signal(false);
   // Each opening starts from an empty search.
   const query = signal("");
@@ -96,7 +95,7 @@ export function SandboxPicker() {
       ...presets.map((p) => ({ id: `preset:${p}`, label: presetLabels[p], group: "数值", checked: scripted && p === now.preset })),
       ...outcomes.map((o) => ({ id: `outcome:${o}`, label: outcomeLabels[o], group: "写入", checked: o === now.outcome })),
       ...holders.map((h) => ({ id: `holder:${h}`, label: holderLabels[h], group: "流转", checked: scripted && h === now.holder })),
-      ...languages.map((l) => ({ id: `language:${l}`, label: languageLabels[l], group: "语言", checked: l === language() })),
+      ...languageChoices.map((l) => ({ id: `language:${l}`, label: languageLabels[l], group: "语言", checked: l === languageChoice() })),
       ...schemes.map((s) => ({ id: `scheme:${s}`, label: schemeLabels[s], group: "外观", checked: s === scheme() })),
     ];
   };
@@ -107,8 +106,7 @@ export function SandboxPicker() {
     const value = id.slice(split + 1);
     open.set(false);
     if (kind === "language") {
-      language.set(value as Language);
-      chooseLanguage(value as Language);
+      chooseLanguage(value as LanguageChoice);
       return;
     }
     if (kind === "scheme") {

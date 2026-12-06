@@ -1,4 +1,4 @@
-import { appInfo, locale, Text } from "nsh";
+import { appInfo, Text } from "nsh";
 import { t } from "nsh/i18n";
 import {
   Card,
@@ -19,7 +19,7 @@ import { AppearanceControl } from "../components/AppearanceControl";
 import { FeedbackControl } from "../components/FeedbackControl";
 import { HandoffControl } from "../components/HandoffControl";
 import { NotifyControl } from "../components/NotifyControl";
-import { chooseLanguage, languages } from "../i18n";
+import { chooseLanguage, languageChoice, languageChoices, languages } from "../i18n";
 import { pushSettings } from "../nav";
 import { AppIcon, cardRow, Page } from "../ui";
 
@@ -39,10 +39,10 @@ export function AppSettings() {
             </ItemContent>
             <ItemActions>
               <Select
-                value={locale()}
+                value={languageChoice()}
                 placeholder={t("choice.placeholder")}
                 onChange={({ value }) => {
-                  const picked = languages.find((lang) => lang === value);
+                  const picked = languageChoices.find((choice) => choice === value);
                   if (picked) chooseLanguage(picked);
                 }}
               >
@@ -54,6 +54,7 @@ export function AppSettings() {
                   <SelectValue placeholder={t("choice.placeholder")} />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="system">{t("language.system")}</SelectItem>
                   <Each of={languages} key={(lang) => lang}>
                     {(lang) => <SelectItem value={lang()}>{t("language.name", { locale: lang() })}</SelectItem>}
                   </Each>

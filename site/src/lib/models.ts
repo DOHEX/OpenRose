@@ -32,7 +32,7 @@ const capRank = (cap: string) => {
 
 export function capLabel(cap: string, lang: Lang): string {
   const entry = locales[capKey(cap)];
-  return (lang === 'zh' ? entry?.['zh-CN'] : entry?.en) ?? cap;
+  return (lang === 'zh' ? entry?.zh : entry?.en) ?? cap;
 }
 
 function load(): Model[] {

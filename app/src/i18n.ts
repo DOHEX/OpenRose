@@ -1,40 +1,77 @@
-import { Storage } from "nsh";
+import { computed, effect, locale, localeSettings, signal, Storage } from "nsh";
 import { setLocale, t, type TranslationKey } from "nsh/i18n";
 import { Rose } from "./rose/native";
 
-/** The languages the app is translated into; Chinese is the default. */
-export const languages = ["zh-CN", "en"] as const;
+/** The languages the app is translated into, as `locales/` tags them. */
+export const languages = ["zh", "en"] as const;
 export type Language = (typeof languages)[number];
+
+/** What the user can pick: the system's language, or one of the app's. */
+export const languageChoices = ["system", ...languages] as const;
+export type LanguageChoice = (typeof languageChoices)[number];
 
 const KEY = "language";
 let revision = 0;
+let following = false;
 
-/** Shows the app, and what the platform shows for it (Android: the notifications), in `language`. */
-function apply(language: Language) {
-  setLocale(language);
-  Rose.setLanguage(language);
+/** The language the user picked; the system's by default. */
+export const languageChoice = signal<LanguageChoice>("system");
+
+/**
+ * The language `t` shows while the app follows the system: the first of the system's preferred languages the app
+ * has (`zh-Hans-CN` and `zh-TW` reach `zh`), else the system locale's, else English. Only while `setLocale(null)`: a
+ * set locale goes first in `localeSettings().languages` and is `locale()`.
+ */
+function systemLanguage(): Language {
+  for (const tag of [...localeSettings().languages, locale()]) {
+    const base = tag.toLowerCase().split(/[-_]/)[0];
+    const found = languages.find((l) => l === base);
+    if (found) return found;
+  }
+  return "en";
 }
 
-/** Shows the app in the language the user picked last, Chinese on first run. */
+/** The language the app shows. */
+const shown = computed<Language>(() => {
+  const choice = languageChoice();
+  return choice === "system" ? systemLanguage() : choice;
+});
+
+/** Shows the app in `choice`: a language whatever the system's, or the system's again. */
+function show(choice: LanguageChoice) {
+  setLocale(choice === "system" ? null : choice);
+  languageChoice.set(choice);
+}
+
+/** From now on, has Rose show what the platform shows outside the app (Android: the notifications) in the app's language. */
+function follow() {
+  if (following) return;
+  following = true;
+  effect(() => Rose.setLanguage(shown()));
+}
+
+/** Shows the app in the language the user picked last, the system's until they pick one. */
 export function initLanguage() {
   const rev = revision;
-  setLocale("zh-CN");
+  setLocale(null);
   void Storage.getItem(KEY)
     .then((saved) => {
       if (revision !== rev) return;
-      apply(saved === "en" ? "en" : "zh-CN");
+      show(languageChoices.find((c) => c === saved) ?? "system");
+      follow();
     })
     .catch(() => {
       if (revision !== rev) return;
-      apply("zh-CN");
+      follow();
     });
 }
 
-/** Switches the language and remembers it. */
-export function chooseLanguage(language: Language) {
+/** Switches the language, or back to the system's, and remembers it. */
+export function chooseLanguage(choice: LanguageChoice) {
   revision += 1;
-  apply(language);
-  void Storage.setItem(KEY, language).catch(() => {});
+  show(choice);
+  follow();
+  void Storage.setItem(KEY, choice).catch(() => {});
 }
 
 /** The text of `prefix.name`; RoseLink names the translation lacks (a new model's option) show as they are. */

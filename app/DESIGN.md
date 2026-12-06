@@ -90,7 +90,7 @@ Pages and feature components import standard shadcn-named UI primitives directly
 
 ## Copy
 
-zh-CN is the default; en is complete. Keys describe intent (`write.unconfirmed`), never a screen coordinate.
+zh and en are complete; the app follows the system's language (`src/i18n.ts`) until the user picks one. Keys describe intent (`write.unconfirmed`), never a screen coordinate.
 
 ## Sandbox (`Sandbox.tsx`, `sandbox/`)
 
@@ -133,6 +133,7 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 |---|---|---|
 | Trigger pressed / list opens & closes | `shadcn-nsh` `Select`: popover fade on desktop, bottom sheet slide on mobile | Instant |
 | Language picked | Copy and trigger label update in place, no motion | Same |
+| 跟随系统 picked, or the system's language changes while it is | Same: the app shows the first of the system's preferred languages it has (any Chinese → 简体中文, otherwise English): `setLocale(null)`, with the Chinese tag `zh` so `zh-Hans-CN` and `zh-TW` reach it | Same |
 
 ### 通知 card: connection prompt
 

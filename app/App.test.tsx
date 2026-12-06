@@ -2,12 +2,12 @@ import { expect, open, test } from "nsh/test";
 import { I5_ADDRESS, createWorld, i5Values, logLine, pressHolding, stubs, until, type World } from "./testing/world";
 
 async function start(world: World = createWorld()) {
-  const app = await open("./App.tsx", { modules: stubs(world), platform: "linux", width: 820, height: 640 });
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "linux", width: 820, height: 640 });
   return { app, world };
 }
 
 async function startCompact(world: World = createWorld()) {
-  const app = await open("./App.tsx", { modules: stubs(world), platform: "linux", width: 460, height: 800 });
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "linux", width: 460, height: 800 });
   return { app, world };
 }
 
@@ -441,8 +441,35 @@ test("the language setting switches to English and back, and the notifications f
   await app.press("id:language-choice");
   await app.press("role:option[简体中文]");
   await app.waitFor("text:语言");
-  // First run is Chinese; each pick reaches Rose for what the platform shows outside the app.
-  expect(world.calls.language).toEqual(["zh-CN", "en", "zh-CN"]);
+  // First run follows the system (Chinese here); each pick reaches Rose for what the platform shows outside the app.
+  expect(world.calls.language).toEqual(["zh", "en", "zh"]);
+});
+
+test("the language follows the system on first run, and again once picked back", async () => {
+  const world = createWorld();
+  const app = await open("./App.tsx", {
+    locale: "ja-JP",
+    modules: stubs(world),
+    platform: "linux",
+    width: 820,
+    height: 640,
+    localeSettings: { languages: ["zh-Hans-CN", "en-US"] },
+  });
+  await app.waitFor("id:list");
+  await app.press("id:nav-settings");
+  await app.waitFor("text:语言");
+  expect(app.shows("text:跟随系统")).toBe(true);
+  await app.press("id:language-choice");
+  await app.press("role:option[English]");
+  await app.waitFor("text:Language");
+  await app.setLocaleSettings({ languages: ["ja-JP"] });
+  await app.press("id:language-choice");
+  await app.press("role:option[System]");
+  // Japanese is not translated: English.
+  await app.waitFor("text:System");
+  await app.setLocaleSettings({ languages: ["zh-TW"] });
+  await app.waitFor("text:语言");
+  expect(world.calls.language).toEqual(["zh", "en", "zh"]);
 });
 
 test("switching tabs fades the new one in over the old one, which then leaves", async () => {
@@ -492,7 +519,7 @@ test("on a phone the page keeps clear of the safe area without a sidebar", async
   // the column fills the width and only the insets keep it off the edges.
   const inset = { top: 30, left: 40, right: 20, bottom: 24 };
   const width = 560;
-  const app = await open("./App.tsx", { modules: stubs(createWorld()), platform: "android", width, height: 420, safeArea: inset });
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(createWorld()), platform: "android", width, height: 420, safeArea: inset });
   await app.waitFor("text:EarFeel-i5");
   expect(app.shows("id:sidebar")).toBe(false);
   expect(app.layout("id:devices")!.y).toBeGreaterThanOrEqual(inset.top);
@@ -574,7 +601,7 @@ test("the battery guide, once dismissed, stays away while settings keep the row"
 
   const again = createWorld();
   again.connectTo = { ...again.connectTo, batteryRestricted: true };
-  const reopened = await open("./App.tsx", {
+  const reopened = await open("./App.tsx", { locale: "zh",
     modules: stubs(again),
     platform: "linux",
     width: 820,
@@ -654,7 +681,7 @@ test("compact bottom bar hides on pushed subpages and returns on back", async ()
 test("on Android the app's floating bar switches tabs, keeps above the gesture bar and leaves on a push", async () => {
   const inset = { top: 30, left: 0, right: 0, bottom: 24 };
   const height = 800;
-  const app = await open("./App.tsx", { modules: stubs(createWorld()), platform: "android", width: 400, height, safeArea: inset });
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(createWorld()), platform: "android", width: 400, height, safeArea: inset });
   await app.waitFor("id:list");
   const tab = app.layout("id:tab-settings")!;
   expect(tab.height).toBeGreaterThanOrEqual(48);
@@ -691,7 +718,7 @@ test("the color mode overrides the system's appearance at once, and the choice o
   await app.waitUntil(() => app.viewStyle("id:settings-language")!.backgroundColor === light);
   expect(app.storage().colorMode).toBe("system");
 
-  const reopened = await open("./App.tsx", {
+  const reopened = await open("./App.tsx", { locale: "zh",
     modules: stubs(createWorld()),
     platform: "linux",
     width: 820,
@@ -705,7 +732,7 @@ test("the color mode overrides the system's appearance at once, and the choice o
 
 test("on Android the tab bar style switches between the floating capsule and the docked strip, and is kept", async () => {
   const phone = { platform: "android" as const, width: 400, height: 800 };
-  const app = await open("./App.tsx", { modules: stubs(createWorld()), ...phone });
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(createWorld()), ...phone });
   await app.waitFor("id:list");
   expect(app.shows("id:tab-bar-capsule")).toBe(true);
   await app.press("id:tab-settings");
@@ -725,7 +752,7 @@ test("on Android the tab bar style switches between the floating capsule and the
   // Under a finger the strip's tabs are as tall as the capsule.
   expect(app.layout("id:tab-settings")!.height).toBeGreaterThanOrEqual(64);
 
-  const reopened = await open("./App.tsx", { modules: stubs(createWorld()), ...phone, storage: { tabBarStyle: "docked" } });
+  const reopened = await open("./App.tsx", { locale: "zh", modules: stubs(createWorld()), ...phone, storage: { tabBarStyle: "docked" } });
   await reopened.waitFor("id:list");
   await reopened.waitFor("id:tab-bar");
   expect(reopened.shows("id:tab-bar-capsule")).toBe(false);
@@ -735,7 +762,7 @@ test("on Android 12 and later the tab bar blur switch turns the bar opaque in bo
   // The headless runtime reports API level 0; Android 12 is API 31.
   const android12 = { platform: { name: "android", os: "android", version: "31", idiom: "phone", desktop: false } };
   const phone = { platform: "android" as const, width: 400, height: 800 };
-  const app = await open("./App.tsx", { modules: { ...stubs(createWorld()), nsh: android12 }, ...phone });
+  const app = await open("./App.tsx", { locale: "zh", modules: { ...stubs(createWorld()), nsh: android12 }, ...phone });
   await app.waitFor("id:list");
   const blurred = app.viewStyle("id:tab-bar-capsule")!.backgroundColor;
   await app.press("id:tab-settings");
@@ -754,7 +781,7 @@ test("on Android 12 and later the tab bar blur switch turns the bar opaque in bo
   await app.waitUntil(() => app.viewStyle("id:tab-bar")!.backgroundColor !== solidStrip);
   expect(app.storage().tabBarBlur).toBe("on");
 
-  const reopened = await open("./App.tsx", {
+  const reopened = await open("./App.tsx", { locale: "zh",
     modules: { ...stubs(createWorld()), nsh: android12 },
     ...phone,
     storage: { tabBarBlur: "off" },
@@ -772,7 +799,7 @@ test("switching devices from the device home opens the scan list and back return
 });
 
 async function panel(world: World, blur = false) {
-  return open("./App.tsx", {
+  return open("./App.tsx", { locale: "zh",
     modules: stubs(world),
     platform: "android",
     host: {
@@ -1172,7 +1199,7 @@ test("on Android the add device page scans a QR code and pairs automatically", a
     rev: 2,
     handoff: { name: "Xiaomi 14", id: "host-phone", peers: [], claiming: false },
   };
-  const app = await open("./App.tsx", { modules: stubs(world), platform: "android", width: 820, height: 640 });
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "android", width: 820, height: 640 });
   await app.waitFor("id:list");
   await app.press("id:nav-settings");
   await app.waitFor("id:handoff-add");
@@ -1239,7 +1266,7 @@ test("on Android with the module enabled, the settings header restarts the picke
   // Android without the module enabled: no button either.
   const bare = createWorld();
   bare.update({ lsposed: false });
-  const without = await open("./App.tsx", { modules: stubs(bare), platform: "android", width: 400, height: 800 });
+  const without = await open("./App.tsx", { locale: "zh", modules: stubs(bare), platform: "android", width: 400, height: 800 });
   await without.waitFor("id:list");
   await without.press("id:tab-settings");
   await without.waitFor("id:settings");
@@ -1247,7 +1274,7 @@ test("on Android with the module enabled, the settings header restarts the picke
 
   const world = createWorld();
   world.update({ lsposed: true });
-  const app = await open("./App.tsx", { modules: stubs(world), platform: "android", width: 400, height: 800 });
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "android", width: 400, height: 800 });
   await app.waitFor("id:list");
   await app.press("id:tab-settings");
   await app.waitFor("id:scope-restart");

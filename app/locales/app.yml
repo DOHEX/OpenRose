@@ -1,1163 +1,1166 @@
 _version: 2
 
 "app.name":
-  zh-CN: "OpenRose"
+  zh: "OpenRose"
   en: "OpenRose"
 "back":
-  zh-CN: "返回"
+  zh: "返回"
   en: "Back"
 "cancel":
-  zh-CN: "取消"
+  zh: "取消"
   en: "Cancel"
 "choice.placeholder":
-  zh-CN: "请选择"
+  zh: "请选择"
   en: "Choose"
 "setting.unreported":
-  zh-CN: "设备未报告此项"
+  zh: "设备未报告此项"
   en: "Not reported by the device"
 "phase.idle":
-  zh-CN: "未连接"
+  zh: "未连接"
   en: "Not connected"
 "phase.connecting":
-  zh-CN: "连接中"
+  zh: "连接中"
   en: "Connecting"
 "phase.connected":
-  zh-CN: "已连接"
+  zh: "已连接"
   en: "Connected"
 "phase.loaded":
-  zh-CN: "加载完成"
+  zh: "加载完成"
   en: "Loaded"
 "phase.lost":
-  zh-CN: "已断开"
+  zh: "已断开"
   en: "Disconnected"
 "phase.failed":
-  zh-CN: "连接失败"
+  zh: "连接失败"
   en: "Failed"
 "section.label":
-  zh-CN: "设备分区"
+  zh: "设备分区"
   en: "Device sections"
 "section.home":
-  zh-CN: "主页"
+  zh: "主页"
   en: "Home"
 "section.more":
-  zh-CN: "更多设置"
+  zh: "更多设置"
   en: "More"
 "section.diagnostics":
-  zh-CN: "诊断"
+  zh: "诊断"
   en: "Diagnostics"
 "tab.label":
-  zh-CN: "主导航"
+  zh: "主导航"
   en: "Main navigation"
 "tab.device":
-  zh-CN: "设备"
+  zh: "设备"
   en: "Device"
 "tab.diagnostics":
-  zh-CN: "诊断"
+  zh: "诊断"
   en: "Diagnostics"
 "tab.settings":
-  zh-CN: "设置"
+  zh: "设置"
   en: "Settings"
 "list.switchTitle":
-  zh-CN: "切换设备"
+  zh: "切换设备"
   en: "Switch device"
 "menu.switchDevice":
-  zh-CN: "切换设备"
+  zh: "切换设备"
   en: "Switch device"
 "more.touch":
-  zh-CN: "触控与手势"
+  zh: "触控与手势"
   en: "Touch & gestures"
 "more.sound":
-  zh-CN: "声音与提示音"
+  zh: "声音与提示音"
   en: "Sound & prompts"
 "more.wear":
-  zh-CN: "佩戴与麦克风"
+  zh: "佩戴与麦克风"
   en: "Wearing & microphone"
 "more.find":
-  zh-CN: "查找设备"
+  zh: "查找设备"
   en: "Find device"
 "diag.emptyTitle":
-  zh-CN: "未连接设备"
+  zh: "未连接设备"
   en: "No device connected"
 "diag.emptyBody":
-  zh-CN: "连接耳机后，这里会显示连接信息和原始报文，也能把问题报告给我们。"
+  zh: "连接耳机后，这里会显示连接信息和原始报文，也能把问题报告给我们。"
   en: "Connect headphones to see the link and the raw log, and to report a problem."
 "diag.goDevice":
-  zh-CN: "前往设备"
+  zh: "前往设备"
   en: "Go to Device"
 "settings.title":
-  zh-CN: "设置"
+  zh: "设置"
   en: "Settings"
 "about.title":
-  zh-CN: "关于"
+  zh: "关于"
   en: "About"
 "about.version":
-  zh-CN: "版本"
+  zh: "版本"
   en: "Version"
 "about.description":
-  zh-CN: "ROSE / ROSESELSA 耳机开源配套应用"
+  zh: "ROSE / ROSESELSA 耳机开源配套应用"
   en: "Open-source companion app for ROSE / ROSESELSA headphones"
 "about.license":
-  zh-CN: "开源协议"
+  zh: "开源协议"
   en: "License"
 "about.repo":
-  zh-CN: "GitHub 仓库"
+  zh: "GitHub 仓库"
   en: "GitHub repository"
 "feedback.title":
-  zh-CN: "反馈"
+  zh: "反馈"
   en: "Feedback"
 "feedback.prompt":
-  zh-CN: "设置没生效时提示报告"
+  zh: "设置没生效时提示报告"
   en: "Offer to report settings that don't take"
 "feedback.promptOn":
-  zh-CN: "每款耳机的每项设置只提示一次"
+  zh: "每款耳机的每项设置只提示一次"
   en: "Once per setting on each pair of headphones"
 "feedback.promptOff":
-  zh-CN: "不再提示；仍可在诊断页报告问题"
+  zh: "不再提示；仍可在诊断页报告问题"
   en: "Off; Diagnostics can still report a problem"
 "about.issues":
-  zh-CN: "问题反馈"
+  zh: "问题反馈"
   en: "Report an issue"
 "about.creditsTitle":
-  zh-CN: "致谢"
+  zh: "致谢"
   en: "Acknowledgements"
 "about.credit.oppopods":
-  zh-CN: "HyperOS 耳机系统级集成参考"
+  zh: "HyperOS 耳机系统级集成参考"
   en: "Reference for HyperOS headset integration"
 "about.credit.nsh":
-  zh-CN: "跨平台原生 UI 框架"
+  zh: "跨平台原生 UI 框架"
   en: "Cross-platform native UI framework"
 "about.credit.shadcnNsh":
-  zh-CN: "UI 组件库与主题"
+  zh: "UI 组件库与主题"
   en: "UI components and theme"
 "about.credit.iroh":
-  zh-CN: "跨设备流转点对点通信"
+  zh: "跨设备流转点对点通信"
   en: "Peer-to-peer transport for Handoff"
 "about.credit.libxposed":
-  zh-CN: "Android / HyperOS 模块接口"
+  zh: "Android / HyperOS 模块接口"
   en: "Android & HyperOS Xposed API"
 "about.credit.lucide":
-  zh-CN: "应用图标集"
+  zh: "应用图标集"
   en: "Icon set"
 "about.openFailed":
-  zh-CN: "无法打开链接"
+  zh: "无法打开链接"
   en: "Couldn't open link"
 "panel.title":
-  zh-CN: "快捷面板"
+  zh: "快捷面板"
   en: "Quick panel"
 "panel.openApp":
-  zh-CN: "打开完整设置"
+  zh: "打开完整设置"
   en: "Open full settings"
 "panel.allSettings":
-  zh-CN: "全部设置"
+  zh: "全部设置"
   en: "All settings"
 "panel.notConnected":
-  zh-CN: "耳机未连接"
+  zh: "耳机未连接"
   en: "Headphones not connected"
 "panel.notConnectedHint":
-  zh-CN: "耳机连上手机后，这里显示电量和降噪。"
+  zh: "耳机连上手机后，这里显示电量和降噪。"
   en: "Battery and noise control show here once the headphones connect."
 "panel.sound":
-  zh-CN: "声音"
+  zh: "声音"
   en: "Sound"
 "appearance.title":
-  zh-CN: "外观"
+  zh: "外观"
   en: "Appearance"
 "appearance.colorMode":
-  zh-CN: "颜色模式"
+  zh: "颜色模式"
   en: "Color mode"
 "appearance.colorMode.system":
-  zh-CN: "跟随系统"
+  zh: "跟随系统"
   en: "System"
 "appearance.colorMode.light":
-  zh-CN: "浅色"
+  zh: "浅色"
   en: "Light"
 "appearance.colorMode.dark":
-  zh-CN: "深色"
+  zh: "深色"
   en: "Dark"
 "appearance.tabBar":
-  zh-CN: "底栏样式"
+  zh: "底栏样式"
   en: "Tab bar"
 "appearance.tabBar.floating":
-  zh-CN: "悬浮"
+  zh: "悬浮"
   en: "Floating"
 "appearance.tabBar.docked":
-  zh-CN: "贴底"
+  zh: "贴底"
   en: "Docked"
 "appearance.tabBarBlur":
-  zh-CN: "底栏模糊"
+  zh: "底栏模糊"
   en: "Tab bar blur"
 "appearance.tabBarBlur.hint":
-  zh-CN: "半透明，透出下方内容"
+  zh: "半透明，透出下方内容"
   en: "Translucent, showing the content beneath"
 "notify.title":
-  zh-CN: "通知"
+  zh: "通知"
   en: "Notifications"
 "notify.connection":
-  zh-CN: "连接时通知"
+  zh: "连接时通知"
   en: "Notify on connect"
 "notify.connectionHint":
-  zh-CN: "耳机连上手机时显示电量，App 没有打开也会显示"
+  zh: "耳机连上手机时显示电量，App 没有打开也会显示"
   en: "Shows the battery when the headphones connect, even with the app closed"
 "notify.background":
-  zh-CN: "后台运行"
+  zh: "后台运行"
   en: "Background"
 "notify.backgroundRestricted":
-  zh-CN: "受省电策略限制，App 不在前台时通知会停止更新"
+  zh: "受省电策略限制，App 不在前台时通知会停止更新"
   en: "Limited by the battery saver: the notification stops updating when the app is closed"
 "notify.backgroundFree":
-  zh-CN: "省电策略为无限制，通知会持续更新"
+  zh: "省电策略为无限制，通知会持续更新"
   en: "No battery restrictions: the notification keeps updating"
 "notify.backgroundOpen":
-  zh-CN: "设置"
+  zh: "设置"
   en: "Settings"
 "notify.backgroundOpenLabel":
-  zh-CN: "打开省电策略设置"
+  zh: "打开省电策略设置"
   en: "Open battery settings"
 "notify.promptIsland":
-  zh-CN: "连接时弹出超级岛"
+  zh: "连接时弹出超级岛"
   en: "Super island on connect"
 "notify.promptFocus":
-  zh-CN: "连接时弹出焦点通知"
+  zh: "连接时弹出焦点通知"
   en: "Focus notification on connect"
 "notify.promptOn":
-  zh-CN: "耳机连上时在状态栏弹出，显示电量和降噪"
+  zh: "耳机连上时在状态栏弹出，显示电量和降噪"
   en: "Pops up in the status bar with the battery and noise control when the headphones connect"
 "notify.promptOff":
-  zh-CN: "不弹出，通知只留在通知栏"
+  zh: "不弹出，通知只留在通知栏"
   en: "No pop-up: the notification stays in the shade"
 "notify.islandTimeout":
-  zh-CN: "超级岛停留时间"
+  zh: "超级岛停留时间"
   en: "Island stays for"
 "notify.islandTimeout.30":
-  zh-CN: "30 秒"
+  zh: "30 秒"
   en: "30 s"
 "notify.islandTimeout.60":
-  zh-CN: "1 分钟"
+  zh: "1 分钟"
   en: "1 min"
 "notify.islandTimeout.300":
-  zh-CN: "5 分钟"
+  zh: "5 分钟"
   en: "5 min"
 "notify.islandTimeout.3600":
-  zh-CN: "1 小时"
+  zh: "1 小时"
   en: "1 hour"
 "scope.restart":
-  zh-CN: "重启作用域"
+  zh: "重启作用域"
   en: "Restart scope"
 "scope.confirmTitle":
-  zh-CN: "重启作用域应用？"
+  zh: "重启作用域应用？"
   en: "Restart scope apps?"
 "scope.confirmBody":
-  zh-CN: "所选应用会被结束，再由系统重新启动并载入最新的模块。需要 Root 权限。重启蓝牙时耳机会短暂断开。"
+  zh: "所选应用会被结束，再由系统重新启动并载入最新的模块。需要 Root 权限。重启蓝牙时耳机会短暂断开。"
   en: "The selected apps are stopped, then started again by the system with the latest module. Needs root. Restarting Bluetooth briefly disconnects the headphones."
 "scope.confirm":
-  zh-CN: "重启"
+  zh: "重启"
   en: "Restart"
 "scope.retry":
-  zh-CN: "重试"
+  zh: "重试"
   en: "Try again"
 "scope.finish":
-  zh-CN: "完成"
+  zh: "完成"
   en: "Done"
 "scope.running":
-  zh-CN: "正在重启…"
+  zh: "正在重启…"
   en: "Restarting…"
 "scope.skipped":
-  zh-CN: "已跳过"
+  zh: "已跳过"
   en: "Skipped"
 "scope.state.restarted":
-  zh-CN: "已重启"
+  zh: "已重启"
   en: "Restarted"
 "scope.state.stopped":
-  zh-CN: "已结束，下次使用时启动"
+  zh: "已结束，下次使用时启动"
   en: "Stopped; starts when next needed"
 "scope.state.notRunning":
-  zh-CN: "未在运行，下次启动时载入模块"
+  zh: "未在运行，下次启动时载入模块"
   en: "Not running; loads the module when it next starts"
 "scope.state.partial":
-  zh-CN: "部分进程未能结束"
+  zh: "部分进程未能结束"
   en: "Some of its processes could not be stopped"
 "scope.noSu.title":
-  zh-CN: "OpenRose 没有 Root 权限"
+  zh: "OpenRose 没有 Root 权限"
   en: "OpenRose has no root access"
 "scope.noSu.body":
-  zh-CN: "如果你用 KernelSU 或 APatch，请先在它的管理器里给 OpenRose 授予超级用户权限，然后重试。"
+  zh: "如果你用 KernelSU 或 APatch，请先在它的管理器里给 OpenRose 授予超级用户权限，然后重试。"
   en: "If you use KernelSU or APatch, grant OpenRose superuser access in its manager, then try again."
 "scope.denied.title":
-  zh-CN: "Root 授权被拒绝或没有回应"
+  zh: "Root 授权被拒绝或没有回应"
   en: "Root access was denied or not answered"
 "scope.denied.body":
-  zh-CN: "请在 Root 管理器里允许 OpenRose，然后重试。"
+  zh: "请在 Root 管理器里允许 OpenRose，然后重试。"
   en: "Allow OpenRose in your root manager, then try again."
 "scope.failed":
-  zh-CN: "重启失败"
+  zh: "重启失败"
   en: "Restart failed"
 "background.title":
-  zh-CN: "让 OpenRose 在后台运行"
+  zh: "让 OpenRose 在后台运行"
   en: "Let OpenRose run in the background"
 "background.body":
-  zh-CN: "系统会在 OpenRose 退到后台几秒后将其冻结，通知里的电量随之停止更新。请在打开的页面中把省电策略设为“无限制”。"
+  zh: "系统会在 OpenRose 退到后台几秒后将其冻结，通知里的电量随之停止更新。请在打开的页面中把省电策略设为“无限制”。"
   en: "The system freezes OpenRose a few seconds after it leaves the screen, and the battery in its notification stops updating. On the page that opens, set the battery saver to “No restrictions”."
 "background.open":
-  zh-CN: "去设置"
+  zh: "去设置"
   en: "Open settings"
 "background.dismiss":
-  zh-CN: "不再提示"
+  zh: "不再提示"
   en: "Don't show again"
 "menu.device":
-  zh-CN: "设备菜单"
+  zh: "设备菜单"
   en: "Device menu"
 "menu.refresh":
-  zh-CN: "重新读取"
+  zh: "重新读取"
   en: "Read again"
 "menu.disconnect":
-  zh-CN: "断开连接"
+  zh: "断开连接"
   en: "Disconnect"
 "language.menu":
-  zh-CN: "语言"
+  zh: "语言"
   en: "Language"
 "language.title":
-  zh-CN: "语言"
+  zh: "语言"
   en: "Language"
+"language.system":
+  zh: "跟随系统"
+  en: "System"
 "language.name":
-  zh-CN: "简体中文"
+  zh: "简体中文"
   en: "English"
 "list.nearby":
-  zh-CN: "附近的设备"
+  zh: "附近的设备"
   en: "Nearby devices"
 "list.scan":
-  zh-CN: "扫描设备"
+  zh: "扫描设备"
   en: "Scan"
 "list.scanning":
-  zh-CN: "扫描中"
+  zh: "扫描中"
   en: "Scanning"
 "list.advertisement":
-  zh-CN: "正在广播"
+  zh: "正在广播"
   en: "Advertising"
 "list.cache":
-  zh-CN: "已配对"
+  zh: "已配对"
   en: "Paired"
 "list.unidentified":
-  zh-CN: "未识别的型号"
+  zh: "未识别的型号"
   en: "unknown model"
 "list.unidentifiedBadge":
-  zh-CN: "未识别"
+  zh: "未识别"
   en: "Unknown"
 "list.emptyTitle":
-  zh-CN: "未发现 ROSE 耳机"
+  zh: "未发现 ROSE 耳机"
   en: "No ROSE headphones found"
 "list.emptyBody":
-  zh-CN: "把耳机从充电盒中取出，并确认蓝牙已开启。"
+  zh: "把耳机从充电盒中取出，并确认蓝牙已开启。"
   en: "Take the earbuds out of the case and make sure Bluetooth is on."
 "list.connectFailed":
-  zh-CN: "无法连接耳机"
+  zh: "无法连接耳机"
   en: "Couldn't connect"
 "list.scanFailed":
-  zh-CN: "扫描失败"
+  zh: "扫描失败"
   en: "Scan failed"
 "home.lost":
-  zh-CN: "连接已断开"
+  zh: "连接已断开"
   en: "Connection lost"
 "home.failed":
-  zh-CN: "连接失败"
+  zh: "连接失败"
   en: "Connection failed"
 "home.reconnect":
-  zh-CN: "重新连接"
+  zh: "重新连接"
   en: "Reconnect"
 "home.firmware":
-  zh-CN: "固件 %{version}"
+  zh: "固件 %{version}"
   en: "Firmware %{version}"
 "battery.title":
-  zh-CN: "电量"
+  zh: "电量"
   en: "Battery"
 "battery.left":
-  zh-CN: "左耳"
+  zh: "左耳"
   en: "Left"
 "battery.right":
-  zh-CN: "右耳"
+  zh: "右耳"
   en: "Right"
 "battery.case":
-  zh-CN: "充电盒"
+  zh: "充电盒"
   en: "Case"
 "battery.single":
-  zh-CN: "电量"
+  zh: "电量"
   en: "Battery"
 "battery.loading":
-  zh-CN: "读取中"
+  zh: "读取中"
   en: "Reading"
 "battery.notProvided":
-  zh-CN: "设备未提供"
+  zh: "设备未提供"
   en: "Not provided"
 "battery.invalid":
-  zh-CN: "没有有效读数"
+  zh: "没有有效读数"
   en: "No valid reading"
 "battery.charging":
-  zh-CN: "充电中"
+  zh: "充电中"
   en: "Charging"
 "battery.low":
-  zh-CN: "电量低"
+  zh: "电量低"
   en: "Low"
 "noise.title":
-  zh-CN: "降噪"
+  zh: "降噪"
   en: "Noise control"
 "noise.mode":
-  zh-CN: "噪声模式"
+  zh: "噪声模式"
   en: "Noise mode"
 "noise.ancLevel":
-  zh-CN: "降噪档位"
+  zh: "降噪档位"
   en: "ANC level"
 "noise.transparencyLevel":
-  zh-CN: "通透档位"
+  zh: "通透档位"
   en: "Transparency level"
 "noise.levelHint":
-  zh-CN: "当前模式的档位"
+  zh: "当前模式的档位"
   en: "Level of the current mode"
 "noise.anc":
-  zh-CN: "降噪"
+  zh: "降噪"
   en: "ANC"
 "noise.normal":
-  zh-CN: "关闭"
+  zh: "关闭"
   en: "Off"
 "noise.transparency":
-  zh-CN: "通透"
+  zh: "通透"
   en: "Transp."
 "noise.wind":
-  zh-CN: "风噪"
+  zh: "风噪"
   en: "Wind"
 "noise.autoAnc":
-  zh-CN: "自适应降噪"
+  zh: "自适应降噪"
   en: "Adaptive ANC"
 "noise.deepAnc":
-  zh-CN: "深度降噪"
+  zh: "深度降噪"
   en: "Deep ANC"
 "noise.dynamicAnc":
-  zh-CN: "动态降噪"
+  zh: "动态降噪"
   en: "Dynamic ANC"
 "eq.title":
-  zh-CN: "均衡器"
+  zh: "均衡器"
   en: "Equalizer"
 "eq.preset":
-  zh-CN: "预设"
+  zh: "预设"
   en: "Preset"
 "eq.custom":
-  zh-CN: "自定义均衡"
+  zh: "自定义均衡"
   en: "Custom EQ"
 "eq.customHint":
-  zh-CN: "拖动，松手后写入"
+  zh: "拖动，松手后写入"
   en: "Drag; sent when you let go"
 "eq.band":
-  zh-CN: "第 %{n} 段"
+  zh: "第 %{n} 段"
   en: "Band %{n}"
 "eq.bass":
-  zh-CN: "低音增强"
+  zh: "低音增强"
   en: "Bass boost"
 "eq.POP":
-  zh-CN: "流行"
+  zh: "流行"
   en: "Pop"
 "eq.HIFI":
-  zh-CN: "Hi-Fi"
+  zh: "Hi-Fi"
   en: "Hi-Fi"
 "eq.ROCK":
-  zh-CN: "摇滚"
+  zh: "摇滚"
   en: "Rock"
 "eq.LIGHT":
-  zh-CN: "轻柔"
+  zh: "轻柔"
   en: "Light"
 "eq.Rock":
-  zh-CN: "摇滚"
+  zh: "摇滚"
   en: "Rock"
 "eq.BASS":
-  zh-CN: "低音"
+  zh: "低音"
   en: "Bass"
 "eq.BALANCE":
-  zh-CN: "均衡"
+  zh: "均衡"
   en: "Balance"
 "eq.BASS+":
-  zh-CN: "低音+"
+  zh: "低音+"
   en: "Bass+"
 "eq.eq-bass-loudness-boost":
-  zh-CN: "等响低音增强"
+  zh: "等响低音增强"
   en: "Equal-loudness bass boost"
 "eq.eq_custom_EAP_i7":
-  zh-CN: "欧美流行"
+  zh: "欧美流行"
   en: "Pop"
 "eq.eq_custom_HIFI_01":
-  zh-CN: "器乐大师"
+  zh: "器乐大师"
   en: "Hi-Fi"
 "eq.eq_custom_HIFI_i7":
-  zh-CN: "原声再现"
+  zh: "原声再现"
   en: "Hi-Fi"
 "eq.eq_custom_LIGHT_01":
-  zh-CN: "经典调音"
+  zh: "经典调音"
   en: "Classic Style"
 "eq.eq_custom_LIGHT_i7":
-  zh-CN: "日系甜美"
+  zh: "日系甜美"
   en: "J-Pop"
 "eq.eq_custom_POPS_01":
-  zh-CN: "弱水经典"
+  zh: "弱水经典"
   en: "Pop"
 "eq.eq_custom_POPS_i7":
-  zh-CN: "弱水经典"
+  zh: "弱水经典"
   en: "ROSESELSA Classic"
 "eq.eq_custom_ROCK_01":
-  zh-CN: "澎湃律动"
+  zh: "澎湃律动"
   en: "Rock"
 "eq.eq_custom_ROCK_i7":
-  zh-CN: "古典乐器"
+  zh: "古典乐器"
   en: "Classical"
 "eq.first_angle_game_eq_1":
-  zh-CN: "战术调律"
+  zh: "战术调律"
   en: "Tactical Tuning"
 "connection.title":
-  zh-CN: "连接与音频"
+  zh: "连接与音频"
   en: "Connection and audio"
 "connection.game":
-  zh-CN: "游戏模式"
+  zh: "游戏模式"
   en: "Game mode"
 "connection.gameHint":
-  zh-CN: "降低延迟"
+  zh: "降低延迟"
   en: "Lower latency"
 "connection.audio":
-  zh-CN: "音频模式"
+  zh: "音频模式"
   en: "Audio mode"
 "connection.multipoint":
-  zh-CN: "多点连接"
+  zh: "多点连接"
   en: "Multipoint"
 "connection.multipointHint":
-  zh-CN: "同时连接两台设备"
+  zh: "同时连接两台设备"
   en: "Connect two devices at once"
 "connection.coupledTitle":
-  zh-CN: "多点连接与音频模式联动"
+  zh: "多点连接与音频模式联动"
   en: "Multipoint and audio mode are linked"
 "connection.coupledBody":
-  zh-CN: "这款耳机的多点连接是音频模式的一个取值：开启多点连接会改变音频模式，选择其他音频模式会关闭多点连接。以耳机回报的状态为准。"
+  zh: "这款耳机的多点连接是音频模式的一个取值：开启多点连接会改变音频模式，选择其他音频模式会关闭多点连接。以耳机回报的状态为准。"
   en: "On this model, multipoint is one of the audio modes: turning it on changes the audio mode, and choosing another audio mode turns it off. What the earbuds report is what counts."
 "audio.aacSbc":
-  zh-CN: "AAC / SBC"
+  zh: "AAC / SBC"
   en: "AAC / SBC"
 "audio.ldac":
-  zh-CN: "LDAC"
+  zh: "LDAC"
   en: "LDAC"
 "audio.lhdc":
-  zh-CN: "LHDC"
+  zh: "LHDC"
   en: "LHDC"
 "audio.ldacLhdc":
-  zh-CN: "LDAC + LHDC"
+  zh: "LDAC + LHDC"
   en: "LDAC + LHDC"
 "audio.lc3":
-  zh-CN: "LC3"
+  zh: "LC3"
   en: "LC3"
 "audio.aptx":
-  zh-CN: "aptX"
+  zh: "aptX"
   en: "aptX"
 "audio.aptxHD":
-  zh-CN: "aptX HD"
+  zh: "aptX HD"
   en: "aptX HD"
 "audio.aptxAdaptive":
-  zh-CN: "aptX Adaptive"
+  zh: "aptX Adaptive"
   en: "aptX Adaptive"
 "audio.mulDevice":
-  zh-CN: "多点连接"
+  zh: "多点连接"
   en: "Multipoint"
 "touch.title":
-  zh-CN: "触控"
+  zh: "触控"
   en: "Touch"
 "touch.enabled":
-  zh-CN: "触控操作"
+  zh: "触控操作"
   en: "Touch controls"
 "touch.actions":
-  zh-CN: "手势动作"
+  zh: "手势动作"
   en: "Gesture actions"
 "touch.actionsHint":
-  zh-CN: "为每个手势选择动作"
+  zh: "为每个手势选择动作"
   en: "Pick an action for each gesture"
 "touch.touch-none":
-  zh-CN: "无"
+  zh: "无"
   en: "None"
 "touch.touch-down-volume":
-  zh-CN: "音量减"
+  zh: "音量减"
   en: "Volume down"
 "touch.touch-up-volume":
-  zh-CN: "音量加"
+  zh: "音量加"
   en: "Volume up"
 "touch.touch-play-pause":
-  zh-CN: "播放 / 暂停"
+  zh: "播放 / 暂停"
   en: "Play / pause"
 "touch.touch-pre-music":
-  zh-CN: "上一首"
+  zh: "上一首"
   en: "Previous"
 "touch.touch-next-music":
-  zh-CN: "下一首"
+  zh: "下一首"
   en: "Next"
 "touch.touch-anc-control":
-  zh-CN: "切换降噪"
+  zh: "切换降噪"
   en: "Switch noise mode"
 "touch.touch-assistant":
-  zh-CN: "语音助手"
+  zh: "语音助手"
   en: "Assistant"
 "touch.touch-game":
-  zh-CN: "游戏模式"
+  zh: "游戏模式"
   en: "Game mode"
 "tap.title":
-  zh-CN: "敲击"
+  zh: "敲击"
   en: "Tap"
 "tap.enabled":
-  zh-CN: "敲击控制"
+  zh: "敲击控制"
   en: "Tap control"
 "gesture.single":
-  zh-CN: "单击"
+  zh: "单击"
   en: "Single tap"
 "gesture.double":
-  zh-CN: "双击"
+  zh: "双击"
   en: "Double tap"
 "gesture.triple":
-  zh-CN: "三击"
+  zh: "三击"
   en: "Triple tap"
 "gesture.long":
-  zh-CN: "长按"
+  zh: "长按"
   en: "Long press"
 "side.left":
-  zh-CN: "左耳"
+  zh: "左耳"
   en: "Left earbud"
 "side.right":
-  zh-CN: "右耳"
+  zh: "右耳"
   en: "Right earbud"
 "side.first":
-  zh-CN: "第一组按键"
+  zh: "第一组按键"
   en: "Key group 1"
 "side.second":
-  zh-CN: "第二组按键"
+  zh: "第二组按键"
   en: "Key group 2"
 "cycle.title":
-  zh-CN: "降噪切换"
+  zh: "降噪切换"
   en: "Noise cycle"
 "cycle.modes":
-  zh-CN: "参与切换的模式"
+  zh: "参与切换的模式"
   en: "Modes in the cycle"
 "cycle.hint":
-  zh-CN: "触控切换降噪时依次经过这些模式"
+  zh: "触控切换降噪时依次经过这些模式"
   en: "Touch switching steps through these modes"
 "prompt.title":
-  zh-CN: "提示音"
+  zh: "提示音"
   en: "Prompts"
 "prompt.volume":
-  zh-CN: "提示音量"
+  zh: "提示音量"
   en: "Prompt volume"
 "prompt.language":
-  zh-CN: "提示语言"
+  zh: "提示语言"
   en: "Prompt language"
 "prompt.chinese":
-  zh-CN: "中文"
+  zh: "中文"
   en: "Chinese"
 "prompt.english":
-  zh-CN: "English"
+  zh: "English"
   en: "English"
 "wear.title":
-  zh-CN: "佩戴与麦克风"
+  zh: "佩戴与麦克风"
   en: "Wearing and microphone"
 "wear.earDetection":
-  zh-CN: "入耳检测"
+  zh: "入耳检测"
   en: "Ear detection"
 "wear.earDetectionHint":
-  zh-CN: "检测耳机是否戴在耳中"
+  zh: "检测耳机是否戴在耳中"
   en: "Detects whether the earbuds are in your ears"
 "wear.earAdaptive":
-  zh-CN: "耳道自适应"
+  zh: "耳道自适应"
   en: "Ear-adaptive tuning"
 "wear.hideSearch":
-  zh-CN: "隐藏搜索"
+  zh: "隐藏搜索"
   en: "Hide from search"
 "wear.hideSearchHint":
-  zh-CN: "不在蓝牙搜索中显示耳机"
+  zh: "不在蓝牙搜索中显示耳机"
   en: "Don't show the earbuds in Bluetooth searches"
 "wear.micActive":
-  zh-CN: "独立麦克风"
+  zh: "独立麦克风"
   en: "Independent microphone"
 "wear.micMode":
-  zh-CN: "独立麦克风模式"
+  zh: "独立麦克风模式"
   en: "Independent microphone mode"
 "spatial.title":
-  zh-CN: "空间音频"
+  zh: "空间音频"
   en: "Spatial audio"
 "spatial.enabled":
-  zh-CN: "空间音频"
+  zh: "空间音频"
   en: "Spatial audio"
 "spatial.mode":
-  zh-CN: "头部追踪"
+  zh: "头部追踪"
   en: "Head tracking"
 "spatial.content":
-  zh-CN: "内容类型"
+  zh: "内容类型"
   en: "Content"
 "spatial.off":
-  zh-CN: "关闭"
+  zh: "关闭"
   en: "Off"
 "spatial.fixed":
-  zh-CN: "固定"
+  zh: "固定"
   en: "Fixed"
 "spatial.headTracking":
-  zh-CN: "头部追踪"
+  zh: "头部追踪"
   en: "Head tracking"
 "spatial.music":
-  zh-CN: "音乐"
+  zh: "音乐"
   en: "Music"
 "spatial.movie":
-  zh-CN: "电影"
+  zh: "电影"
   en: "Movie"
 "spatial.game":
-  zh-CN: "游戏"
+  zh: "游戏"
   en: "Game"
 "spatial.tv":
-  zh-CN: "电视"
+  zh: "电视"
   en: "TV"
 "level.title":
-  zh-CN: "其他档位"
+  zh: "其他档位"
   en: "Other levels"
 "level.footer":
-  zh-CN: "设备报告的数值。注册表没有它们的可选项，所以只显示，不修改。"
+  zh: "设备报告的数值。注册表没有它们的可选项，所以只显示，不修改。"
   en: "Values the device reports. The registry has no options for them, so they're shown, not edited."
 "level.gain":
-  zh-CN: "增益档位"
+  zh: "增益档位"
   en: "Gain level"
 "level.protection":
-  zh-CN: "听力保护"
+  zh: "听力保护"
   en: "Hearing protection"
 "find.title":
-  zh-CN: "查找设备"
+  zh: "查找设备"
   en: "Find device"
 "find.device":
-  zh-CN: "查找耳机"
+  zh: "查找耳机"
   en: "Find earbuds"
 "find.hint":
-  zh-CN: "让耳机发出响声"
+  zh: "让耳机发出响声"
   en: "Make an earbud ring"
 "find.confirmTitle":
-  zh-CN: "让耳机响铃？"
+  zh: "让耳机响铃？"
   en: "Ring the earbuds?"
 "find.confirmBody":
-  zh-CN: "耳机会发出响亮的声音，请先把它们从耳朵里取下。"
+  zh: "耳机会发出响亮的声音，请先把它们从耳朵里取下。"
   en: "The earbuds ring loudly. Take them out of your ears first."
 "find.ring":
-  zh-CN: "开始响铃"
+  zh: "开始响铃"
   en: "Ring"
 "find.left":
-  zh-CN: "左耳"
+  zh: "左耳"
   en: "Left"
 "find.right":
-  zh-CN: "右耳"
+  zh: "右耳"
   en: "Right"
 "find.both":
-  zh-CN: "两只"
+  zh: "两只"
   en: "Both"
 "find.stop":
-  zh-CN: "停止响铃"
+  zh: "停止响铃"
   en: "Stop ringing"
 "find.ringing":
-  zh-CN: "正在响铃"
+  zh: "正在响铃"
   en: "Ringing"
 "write.pending":
-  zh-CN: "写入中…"
+  zh: "写入中…"
   en: "Writing…"
 "write.confirmed":
-  zh-CN: "设备已报告新值"
+  zh: "设备已报告新值"
   en: "The device reported the new value"
 "write.mismatch":
-  zh-CN: "设备报告了不同的值"
+  zh: "设备报告了不同的值"
   en: "The device reported a different value"
 "write.unconfirmed":
-  zh-CN: "已写入，设备没有回报"
+  zh: "已写入，设备没有回报"
   en: "Written, but the device didn't report back"
 "write.invalid":
-  zh-CN: "没有写入"
+  zh: "没有写入"
   en: "Not written"
 "write.firmware":
-  zh-CN: "需要固件 %{min}，设备当前为 %{current}"
+  zh: "需要固件 %{min}，设备当前为 %{current}"
   en: "Needs firmware %{min}; the device has %{current}"
 "write.firmwareUnknown":
-  zh-CN: "未知"
+  zh: "未知"
   en: "unknown"
 "write.transport":
-  zh-CN: "写入失败"
+  zh: "写入失败"
   en: "Write failed"
 "write.closed":
-  zh-CN: "连接已关闭，结果未知"
+  zh: "连接已关闭，结果未知"
   en: "The connection closed; outcome unknown"
 "report.hint":
-  zh-CN: "这项设置可能还没适配好你的耳机。把这次的原始报文报告给我们？"
+  zh: "这项设置可能还没适配好你的耳机。把这次的原始报文报告给我们？"
   en: "This setting may not work on your headphones yet. Send us this session's raw log?"
 "report.send":
-  zh-CN: "报告"
+  zh: "报告"
   en: "Report"
 "report.never":
-  zh-CN: "不再提示"
+  zh: "不再提示"
   en: "Don't ask again"
 "report.opened":
-  zh-CN: "已在浏览器打开反馈表单，提交后我们会尽快修复。"
+  zh: "已在浏览器打开反馈表单，提交后我们会尽快修复。"
   en: "The form is open in your browser; we'll fix it once it's in."
 "report.copied":
-  zh-CN: "打不开浏览器，反馈链接已复制，粘贴到浏览器里打开即可。"
+  zh: "打不开浏览器，反馈链接已复制，粘贴到浏览器里打开即可。"
   en: "Couldn't open a browser; the form's link is copied. Paste it into one."
 "write.dismiss":
-  zh-CN: "关闭提示"
+  zh: "关闭提示"
   en: "Dismiss"
 "diag.link":
-  zh-CN: "连接"
+  zh: "连接"
   en: "Link"
 "diag.address":
-  zh-CN: "地址"
+  zh: "地址"
   en: "Address"
 "diag.transport":
-  zh-CN: "通道"
+  zh: "通道"
   en: "Transport"
 "diag.transports.gatt":
-  zh-CN: "BLE GATT"
+  zh: "BLE GATT"
   en: "BLE GATT"
 "diag.transports.spp":
-  zh-CN: "经典 SPP"
+  zh: "经典 SPP"
   en: "Classic SPP"
 "diag.phase":
-  zh-CN: "阶段"
+  zh: "阶段"
   en: "Phase"
 "diag.phases.handshaking":
-  zh-CN: "握手中"
+  zh: "握手中"
   en: "Handshaking"
 "diag.phases.responding":
-  zh-CN: "已有回应"
+  zh: "已有回应"
   en: "Responding"
 "diag.phases.loaded":
-  zh-CN: "加载完成"
+  zh: "加载完成"
   en: "Loaded"
 "diag.phases.closed":
-  zh-CN: "已关闭"
+  zh: "已关闭"
   en: "Closed"
 "diag.firmware":
-  zh-CN: "固件"
+  zh: "固件"
   en: "Firmware"
 "diag.model":
-  zh-CN: "型号"
+  zh: "型号"
   en: "Model"
 "diag.overview":
-  zh-CN: "概览"
+  zh: "概览"
   en: "Overview"
 "diag.report":
-  zh-CN: "报告问题"
+  zh: "报告问题"
   en: "Report a problem"
 "diag.reportHint":
-  zh-CN: "某项设置没生效、显示不对或连不上时，打开 GitHub 上的反馈表单，型号、固件、系统和本次连接的原始报文会自动填好。"
+  zh: "某项设置没生效、显示不对或连不上时，打开 GitHub 上的反馈表单，型号、固件、系统和本次连接的原始报文会自动填好。"
   en: "When a setting doesn't take, shows wrong or won't connect, open the GitHub form with the model, firmware, system and this session's raw log filled in."
 "diag.reportSend":
-  zh-CN: "打开反馈表单"
+  zh: "打开反馈表单"
   en: "Open the form"
 "diag.log":
-  zh-CN: "原始报文"
+  zh: "原始报文"
   en: "Raw log"
 "diag.view":
-  zh-CN: "诊断视图"
+  zh: "诊断视图"
   en: "Diagnostics view"
 "log.all":
-  zh-CN: "全部"
+  zh: "全部"
   en: "All"
 "log.tx":
-  zh-CN: "TX"
+  zh: "TX"
   en: "TX"
 "log.rx":
-  zh-CN: "RX"
+  zh: "RX"
   en: "RX"
 "log.undecoded":
-  zh-CN: "未解码"
+  zh: "未解码"
   en: "Undecoded"
 "log.undecodedFilter":
-  zh-CN: "未解码"
+  zh: "未解码"
   en: "Undecoded"
 "log.filter":
-  zh-CN: "报文筛选"
+  zh: "报文筛选"
   en: "Log filter"
 "log.count":
-  zh-CN: "共 %{total} 条，未解码 %{undecoded} 条"
+  zh: "共 %{total} 条，未解码 %{undecoded} 条"
   en: "%{total} lines, %{undecoded} undecoded"
 "log.copy":
-  zh-CN: "复制"
+  zh: "复制"
   en: "Copy"
 "log.copied":
-  zh-CN: "已复制"
+  zh: "已复制"
   en: "Copied"
 "log.emptyTitle":
-  zh-CN: "还没有报文"
+  zh: "还没有报文"
   en: "No frames yet"
 "log.emptyBody":
-  zh-CN: "连接设备后，收发的报文会显示在这里。"
+  zh: "连接设备后，收发的报文会显示在这里。"
   en: "Frames sent and received show up here once a device is connected."
 "cap.battery":
-  zh-CN: "电量"
+  zh: "电量"
   en: "Battery"
 "cap.firmware":
-  zh-CN: "固件"
+  zh: "固件"
   en: "Firmware"
 "cap.noiseMode":
-  zh-CN: "噪声模式"
+  zh: "噪声模式"
   en: "Noise mode"
 "cap.ancLevel":
-  zh-CN: "降噪档位"
+  zh: "降噪档位"
   en: "ANC level"
 "cap.transparencyLevel":
-  zh-CN: "通透档位"
+  zh: "通透档位"
   en: "Transparency level"
 "cap.ancCycle":
-  zh-CN: "降噪切换"
+  zh: "降噪切换"
   en: "Noise cycle"
 "cap.eqPreset":
-  zh-CN: "均衡器预设"
+  zh: "均衡器预设"
   en: "EQ preset"
 "cap.customEq":
-  zh-CN: "自定义均衡"
+  zh: "自定义均衡"
   en: "Custom EQ"
 "cap.bassBoost":
-  zh-CN: "低音增强"
+  zh: "低音增强"
   en: "Bass boost"
 "cap.gameMode":
-  zh-CN: "游戏模式"
+  zh: "游戏模式"
   en: "Game mode"
 "cap.multipoint":
-  zh-CN: "多点连接"
+  zh: "多点连接"
   en: "Multipoint"
 "cap.audioMode":
-  zh-CN: "音频模式"
+  zh: "音频模式"
   en: "Audio mode"
 "cap.touchEnabled":
-  zh-CN: "触控操作"
+  zh: "触控操作"
   en: "Touch controls"
 "cap.touchActions":
-  zh-CN: "手势动作"
+  zh: "手势动作"
   en: "Gesture actions"
 "cap.earDetection":
-  zh-CN: "入耳检测"
+  zh: "入耳检测"
   en: "Ear detection"
 "cap.promptVolume":
-  zh-CN: "提示音量"
+  zh: "提示音量"
   en: "Prompt volume"
 "cap.promptLanguage":
-  zh-CN: "提示语言"
+  zh: "提示语言"
   en: "Prompt language"
 "cap.findDevice":
-  zh-CN: "查找设备"
+  zh: "查找设备"
   en: "Find device"
 "cap.gainLevel":
-  zh-CN: "增益档位"
+  zh: "增益档位"
   en: "Gain level"
 "cap.hearingProtection":
-  zh-CN: "听力保护"
+  zh: "听力保护"
   en: "Hearing protection"
 "cap.hideSearch":
-  zh-CN: "隐藏搜索"
+  zh: "隐藏搜索"
   en: "Hide from search"
 "cap.spatialAudio":
-  zh-CN: "空间音频"
+  zh: "空间音频"
   en: "Spatial audio"
 "cap.earAdaptive":
-  zh-CN: "耳道自适应"
+  zh: "耳道自适应"
   en: "Ear-adaptive tuning"
 "cap.tapControl":
-  zh-CN: "敲击控制"
+  zh: "敲击控制"
   en: "Tap control"
 "cap.independentMic":
-  zh-CN: "独立麦克风"
+  zh: "独立麦克风"
   en: "Independent microphone"
 "cap.timeSync":
-  zh-CN: "时间同步"
+  zh: "时间同步"
   en: "Time sync"
 "list.others":
-  zh-CN: "其他蓝牙设备 · %{count}"
+  zh: "其他蓝牙设备 · %{count}"
   en: "Other Bluetooth devices · %{count}"
 "handoff.title":
-  zh-CN: "流转"
+  zh: "流转"
   en: "Handoff"
 "handoff.pairTitle":
-  zh-CN: "添加设备"
+  zh: "添加设备"
   en: "Add device"
 "handoff.claim":
-  zh-CN: "切到本机"
+  zh: "切到本机"
   en: "Switch here"
 "handoff.holderHere":
-  zh-CN: "在本机"
+  zh: "在本机"
   en: "On this device"
 "handoff.holderPeer":
-  zh-CN: "在 %{peer} 上"
+  zh: "在 %{peer} 上"
   en: "On %{peer}"
 "handoff.holderNone":
-  zh-CN: "没有设备在用"
+  zh: "没有设备在用"
   en: "Not in use"
 "handoff.inFromDuration":
-  zh-CN: "已从 %{peer} 切到本机 · %{seconds} 秒"
+  zh: "已从 %{peer} 切到本机 · %{seconds} 秒"
   en: "Switched from %{peer} · %{seconds} s"
 "handoff.inFrom":
-  zh-CN: "已从 %{peer} 切到本机"
+  zh: "已从 %{peer} 切到本机"
   en: "Switched from %{peer}"
 "handoff.inDuration":
-  zh-CN: "已切到本机 · %{seconds} 秒"
+  zh: "已切到本机 · %{seconds} 秒"
   en: "Switched here · %{seconds} s"
 "handoff.in":
-  zh-CN: "已切到本机"
+  zh: "已切到本机"
   en: "Switched here"
 "handoff.outTo":
-  zh-CN: "已切到 %{peer}"
+  zh: "已切到 %{peer}"
   en: "Switched to %{peer}"
 "handoff.out":
-  zh-CN: "已切到其他设备"
+  zh: "已切到其他设备"
   en: "Switched to another device"
 "handoff.restoredOk":
-  zh-CN: "%{peer} 未能连上，耳机已回到本机"
+  zh: "%{peer} 未能连上，耳机已回到本机"
   en: "%{peer} couldn't connect; back on this device"
 "handoff.restoredFailed":
-  zh-CN: "%{peer} 未能连上，本机也未恢复连接"
+  zh: "%{peer} 未能连上，本机也未恢复连接"
   en: "%{peer} couldn't connect, and this device couldn't reconnect"
 "handoff.failedBusyPeer":
-  zh-CN: "%{peer} 正在切换中，请稍后再试"
+  zh: "%{peer} 正在切换中，请稍后再试"
   en: "%{peer} is already switching; try again shortly"
 "handoff.failedBusy":
-  zh-CN: "正在切换中，请稍后再试"
+  zh: "正在切换中，请稍后再试"
   en: "Another switch is in progress; try again shortly"
 "handoff.failedRefusedPeer":
-  zh-CN: "%{peer} 未释放耳机"
+  zh: "%{peer} 未释放耳机"
   en: "%{peer} kept the headphones"
 "handoff.failedRefused":
-  zh-CN: "对方未释放耳机"
+  zh: "对方未释放耳机"
   en: "The other device kept the headphones"
 "handoff.failedConnectRestored":
-  zh-CN: "本机未能连上耳机，已退回 %{peer}"
+  zh: "本机未能连上耳机，已退回 %{peer}"
   en: "Couldn't connect here; returned to %{peer}"
 "handoff.failedConnectLost":
-  zh-CN: "本机未能连上耳机，%{peer} 也未恢复连接"
+  zh: "本机未能连上耳机，%{peer} 也未恢复连接"
   en: "Couldn't connect here, and %{peer} couldn't reconnect"
 "handoff.failedConnect":
-  zh-CN: "本机未能连上耳机"
+  zh: "本机未能连上耳机"
   en: "Couldn't connect the headphones here"
 "handoff.failedAudio":
-  zh-CN: "无法读取本机蓝牙音频状态"
+  zh: "无法读取本机蓝牙音频状态"
   en: "Couldn't read this device's Bluetooth audio state"
 "handoff.failedOther":
-  zh-CN: "未能切到本机"
+  zh: "未能切到本机"
   en: "Couldn't switch here"
 "handoff.thisDevice":
-  zh-CN: "本机"
+  zh: "本机"
   en: "This device"
 "handoff.peerOnline":
-  zh-CN: "在线"
+  zh: "在线"
   en: "Online"
 "handoff.peerOffline":
-  zh-CN: "离线"
+  zh: "离线"
   en: "Offline"
 "handoff.peerUsing":
-  zh-CN: "在线 · 正在用 %{headphone}"
+  zh: "在线 · 正在用 %{headphone}"
   en: "Online · Using %{headphone}"
 "handoff.emptyHint":
-  zh-CN: "配对另一台设备后，可在设备间一键切换耳机。"
+  zh: "配对另一台设备后，可在设备间一键切换耳机。"
   en: "Pair another device to move the headphones between them in one tap."
 "handoff.addDevice":
-  zh-CN: "添加设备…"
+  zh: "添加设备…"
   en: "Add device…"
 "handoff.remove":
-  zh-CN: "移除"
+  zh: "移除"
   en: "Remove"
 "handoff.removeLabel":
-  zh-CN: "移除 %{name}"
+  zh: "移除 %{name}"
   en: "Remove %{name}"
 "handoff.removeTitle":
-  zh-CN: "移除「%{name}」？"
+  zh: "移除「%{name}」？"
   en: "Remove “%{name}”?"
 "handoff.removeBody":
-  zh-CN: "组内所有设备都不再与它流转；它要重新配对才能加入。"
+  zh: "组内所有设备都不再与它流转；它要重新配对才能加入。"
   en: "Every device in the group stops handing off with it; it has to pair again to rejoin."
 "handoff.removeFailed":
-  zh-CN: "未能移除设备"
+  zh: "未能移除设备"
   en: "Couldn't remove device"
 "handoff.unavailable":
-  zh-CN: "流转服务未启动"
+  zh: "流转服务未启动"
   en: "Handoff unavailable"
 "handoff.myCodeTitle":
-  zh-CN: "本机配对码"
+  zh: "本机配对码"
   en: "This device's code"
 "handoff.myCodeHint":
-  zh-CN: "在另一台设备上扫码或粘贴此码，10 分钟内有效，仅可使用一次。"
+  zh: "在另一台设备上扫码或粘贴此码，10 分钟内有效，仅可使用一次。"
   en: "Scan or paste this code on your other device. Valid once for 10 minutes."
 "handoff.qrLabel":
-  zh-CN: "本机配对二维码"
+  zh: "本机配对二维码"
   en: "Pairing QR code"
 "handoff.copy":
-  zh-CN: "复制"
+  zh: "复制"
   en: "Copy"
 "handoff.copied":
-  zh-CN: "已复制"
+  zh: "已复制"
   en: "Copied"
 "handoff.refreshCode":
-  zh-CN: "换一个"
+  zh: "换一个"
   en: "New code"
 "handoff.inviteFailed":
-  zh-CN: "无法生成配对码"
+  zh: "无法生成配对码"
   en: "Couldn't create pairing code"
 "handoff.pairedFromOther":
-  zh-CN: "已与 %{name} 配对"
+  zh: "已与 %{name} 配对"
   en: "Paired with %{name}"
 "handoff.pairedFromOtherHint":
-  zh-CN: "两台设备现在属于同一组，可以直接切换耳机。"
+  zh: "两台设备现在属于同一组，可以直接切换耳机。"
   en: "Both devices are now in the same group and can hand off headphones."
 "handoff.pairOtherTitle":
-  zh-CN: "粘贴另一台设备的配对码"
+  zh: "粘贴另一台设备的配对码"
   en: "Paste another device's code"
 "handoff.pairOtherHint":
-  zh-CN: "用系统扫码读取对方二维码，或复制对方的配对码后粘贴到下方。"
+  zh: "用系统扫码读取对方二维码，或复制对方的配对码后粘贴到下方。"
   en: "Scan the other device's QR code with your camera, or copy and paste its code below."
 "handoff.codePlaceholder":
-  zh-CN: "openrose-pair:…"
+  zh: "openrose-pair:…"
   en: "openrose-pair:…"
 "handoff.codeLabel":
-  zh-CN: "配对码"
+  zh: "配对码"
   en: "Pairing code"
 "handoff.paste":
-  zh-CN: "粘贴"
+  zh: "粘贴"
   en: "Paste"
 "handoff.pair":
-  zh-CN: "配对"
+  zh: "配对"
   en: "Pair"
 "handoff.scan":
-  zh-CN: "扫码"
+  zh: "扫码"
   en: "Scan QR"
 "handoff.cameraDenied":
-  zh-CN: "需要相机权限才能扫码"
+  zh: "需要相机权限才能扫码"
   en: "Camera permission is needed to scan QR codes"
 "handoff.scanFailed":
-  zh-CN: "无法打开相机扫码"
+  zh: "无法打开相机扫码"
   en: "Couldn't open the camera to scan"
 "handoff.invalidCode":
-  zh-CN: "不是有效的配对码，请重新扫码或粘贴。"
+  zh: "不是有效的配对码，请重新扫码或粘贴。"
   en: "Not a valid pairing code. Scan or paste it again."
 "handoff.ownCode":
-  zh-CN: "这是本机的配对码，请粘贴另一台设备的配对码。"
+  zh: "这是本机的配对码，请粘贴另一台设备的配对码。"
   en: "That's this device's own code. Paste the other device's code."
 "handoff.clipboardEmpty":
-  zh-CN: "剪贴板里没有内容"
+  zh: "剪贴板里没有内容"
   en: "Clipboard is empty"
 "handoff.pairFailed":
-  zh-CN: "配对失败"
+  zh: "配对失败"
   en: "Pairing failed"
 "handoff.pairFailedHint":
-  zh-CN: "请确认对方仍在配对页，且两台设备都已联网。"
+  zh: "请确认对方仍在配对页，且两台设备都已联网。"
   en: "Make sure the other device is still on this screen and both are online."
 "handoff.pairedWith":
-  zh-CN: "已与 %{name} 配对"
+  zh: "已与 %{name} 配对"
   en: "Paired with %{name}"
 "tray.claimNamed":
-  zh-CN: "将 %{name} 切到本机"
+  zh: "将 %{name} 切到本机"
   en: "Switch %{name} here"
 "tray.open":
-  zh-CN: "打开 OpenRose"
+  zh: "打开 OpenRose"
   en: "Open OpenRose"
 "tray.quit":
-  zh-CN: "退出"
+  zh: "退出"
   en: "Quit"
 "tray.left":
-  zh-CN: "左 %{percent}%"
+  zh: "左 %{percent}%"
   en: "L %{percent}%"
 "tray.right":
-  zh-CN: "右 %{percent}%"
+  zh: "右 %{percent}%"
   en: "R %{percent}%"
 "tray.case":
-  zh-CN: "盒 %{percent}%"
+  zh: "盒 %{percent}%"
   en: "Case %{percent}%"

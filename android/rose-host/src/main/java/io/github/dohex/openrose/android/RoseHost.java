@@ -655,7 +655,7 @@ public final class RoseHost {
     // ----------------------------------------------------------- language
 
     /**
-     * The language the user picked in the app (a BCP 47 tag such as {@code zh-CN}), from Rust:
+     * The language the user picked in the app (a BCP 47 tag such as {@code zh}), from Rust:
      * the notifications follow it from now on, and it is kept for a process the system starts
      * before the app's screen runs.
      */
