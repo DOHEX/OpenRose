@@ -147,6 +147,9 @@ _version: 2
 "panel.openApp":
   zh-CN: "打开完整设置"
   en: "Open full settings"
+"panel.allSettings":
+  zh-CN: "全部设置"
+  en: "All settings"
 "panel.notConnected":
   zh-CN: "耳机未连接"
   en: "Headphones not connected"

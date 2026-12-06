@@ -435,6 +435,7 @@ HyperOS 4 上的判断链（2026-12-01 反编译，第 1 条已实测）：
   5. 「打开完整设置」。
 - 面板绑定前台服务，复用同一个控制连接。
 - 面板与主界面共用 `shadcn-nsh` 与业务组件。NSH 冷启动性能见第 10 节第 5 项。
+- 背景模糊：Android 12（API 31）起，若 `WindowManager.isCrossWindowBlurEnabled()` 为真，面板窗口加 `FLAG_BLUR_BEHIND`，模糊半径随 Sheet 滑入动画到 32dp，面板开始关闭时（`panel.unblur`）收回到 0。通过 `host.params.blur` 告诉 bundle：遮罩减半、面板底色 0.72 半透明。NSH 的 `backdropFilter` 只能模糊同一窗口内的视图，模糊不到其他应用，所以这里改用窗口级模糊。打开面板期间若系统关掉跨窗口模糊（如进入省电模式），系统不再绘制模糊，面板仍保持半透明。实机：Xiaomi 14（houji，23127PN0CC）、Android 17、HyperOS OS4.0.0.27.XNCCNXM，2026-12-05，`supports_background_blur=1`，模糊正常显示，并随 Sheet 淡入淡出。
 
 ## 7. 自研流转
 

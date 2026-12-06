@@ -769,11 +769,14 @@ test("switching devices from the device home opens the scan list and back return
   await app.waitFor("id:home");
 });
 
-async function panel(world: World) {
+async function panel(world: World, blur = false) {
   return open("./App.tsx", {
     modules: stubs(world),
     platform: "android",
-    host: { params: { panel: true }, handlers: { "panel.close": null, "panel.openApp": null } },
+    host: {
+      params: { panel: true, blur },
+      handlers: { "panel.close": null, "panel.openApp": null, "panel.unblur": null },
+    },
   });
 }
 
@@ -796,6 +799,22 @@ test("the quick panel shows the connected device's controls and hands the full a
 
   await app.press("id:panel-open-app");
   expect(app.host.posts().map((p) => p.name)).toEqual(["panel.openApp"]);
+});
+
+test("the quick panel clears the window blur as soon as it starts closing, then closes", async () => {
+  const app = await panel(createWorld(), true);
+  await app.waitFor("text:耳机未连接");
+  await app.back();
+  await app.waitUntil(() => app.host.posts().some((p) => p.name === "panel.close"));
+  expect(app.host.posts().map((p) => p.name)).toEqual(["panel.unblur", "panel.close"]);
+});
+
+test("the quick panel without a window blur never asks to clear one", async () => {
+  const app = await panel(createWorld());
+  await app.waitFor("text:耳机未连接");
+  await app.back();
+  await app.waitUntil(() => app.host.posts().some((p) => p.name === "panel.close"));
+  expect(app.host.posts().map((p) => p.name)).toEqual(["panel.close"]);
 });
 
 test("the quick panel without a connected device says so", async () => {

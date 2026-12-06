@@ -15,6 +15,7 @@ import {
   Sheet,
   SheetContent,
 } from "shadcn-nsh";
+import { alpha, colors } from "shadcn-nsh/theme";
 import { BatteryCard } from "../components/BatteryCard";
 import { GameModeSetting } from "../components/ConnectionControl";
 import { HandoffCard } from "../components/HandoffCard";
@@ -29,33 +30,31 @@ import { AppIcon } from "../ui";
  * The quick panel (Android, `host.params.panel`, docs/architecture.md 6.6): a sheet over whatever is in front, opened
  * from the connection notification. It drives the same session as the app: battery, noise control, the EQ preset and
  * game mode, and a way into the full settings. Closing it ends the activity once the sheet is gone.
+ *
+ * Where the activity blurs what is behind its window (`host.params.blur`, Android 12+), the scrim is lighter and the panel
+ * lets the blur through; the blur starts to clear as soon as the sheet starts to close (`panel.unblur`).
  */
 export function QuickPanel() {
   const open = signal(true);
+  const blurred = host.params.blur === true;
   const live = () => progress() === "connecting" || progress() === "connected" || progress() === "loaded";
   const hasEq = () => offers(model(), "eqPreset") && (model()?.eqPresets.length ?? 0) > 0;
   const hasGame = () => offers(model(), "gameMode");
   return (
-    <Sheet open={open()} onOpenChange={({ open: next }) => open.set(next)} onClose={() => host.post("panel.close")}>
+    <Sheet open={open()} onOpenChange={({ open: next }) => {
+        open.set(next);
+        if (!next && blurred) host.post("panel.unblur");
+      }} onClose={() => host.post("panel.close")}>
       <SheetContent
         side="bottom"
         detents={["medium", "large"]}
         scroll={false}
+        popupStyle={[edgeToEdge, blurred ? { backgroundColor: alpha(colors.card, BLURRED_FILL) } : null]}
+        backdropStyle={blurred ? { backgroundColor: alpha(colors.scrim, BLURRED_SCRIM) } : undefined}
         accessibilityLabel={t("panel.title")}
         testID="panel"
-        footer={
-          <Button
-            variant="secondary"
-            class="w-full max-w-xl"
-            testID="panel-open-app"
-            onPress={() => host.post("panel.openApp")}
-          >
-            {t("panel.openApp")}
-          </Button>
-        }
-        footerStyle={footerInsets}
       >
-        <Scroll class="flex-1" contentClass="items-center pt-2 pb-4" contentStyle={contentInsets}>
+        <Scroll class="flex-1" contentClass="items-center pt-2" contentStyle={contentInsets}>
           <View class="w-full max-w-xl gap-5">
             <View class="flex-row items-center gap-2 px-1">
               <Text role="header" class="flex-1 text-base font-semibold text-foreground">
@@ -64,6 +63,15 @@ export function QuickPanel() {
               <If when={live()}>
                 <PhaseBadge />
               </If>
+              <Button
+                size="sm"
+                variant="secondary"
+                testID="panel-open-app"
+                accessibilityLabel={t("panel.openApp")}
+                onPress={() => host.post("panel.openApp")}
+              >
+                {t("panel.allSettings")}
+              </Button>
             </View>
             <If
               when={live()}
@@ -106,16 +114,21 @@ export function QuickPanel() {
   );
 }
 
-/** `px-4`, plus the side insets. */
+/** The panel's fill over the window blur: the theme's glass floor, as the blurred tab bar's (`TabBar`). */
+const BLURRED_FILL = 0.72;
+
+/** How much of the theme's scrim stays over the window blur: the blur already sets the panel apart. */
+const BLURRED_SCRIM = 0.5;
+
+/**
+ * The panel runs to the screen's bottom edge: the body scrolls under the gesture bar, and the room above the home
+ * indicator is the body's own last padding (`contentInsets`) rather than a strip of the panel under it.
+ */
+const edgeToEdge = { paddingBottom: 0 } as const;
+
+/** `px-4 pb-4`, plus the side and bottom insets. */
 const contentInsets = {
   paddingLeft: "calc(env(safe-area-inset-left) + 16px)",
   paddingRight: "calc(env(safe-area-inset-right) + 16px)",
-} as const;
-
-/** `px-4 pb-3`, plus the safe area. */
-const footerInsets = {
-  paddingLeft: "calc(env(safe-area-inset-left) + 16px)",
-  paddingRight: "calc(env(safe-area-inset-right) + 16px)",
-  paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
-  alignItems: "center",
+  paddingBottom: "calc(env(safe-area-inset-bottom) + 16px)",
 } as const;
