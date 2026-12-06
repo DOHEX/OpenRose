@@ -17,6 +17,7 @@ Cross-platform client for ROSE / ROSESELSA headphones: Rust core crates (`crates
 - **Single control owner on HyperOS**: OpenRose's foreground service owns the sole control link and sends every notification; LSPosed hooks in `android/rose-host/.../xposed/` only wake OpenRose, intercept Xiaomi's MMA connections, or spoof headset identity.
 - **Components before layout**: build UI from `shadcn-nsh` parts (`Item`, `Dialog` / `DialogClose`, `Field`, `Status`, …) before hand-made rows and buttons; inside a card an `Item` takes `style={cardRow}` (`app/DESIGN.md`).
 - **Hardware evidence log**: when device tests or reverse-engineering settle a `[待验证]` item or reveal platform/handoff behavior, record device, firmware, date, and observed result in `docs/architecture.md`.
+- **Changelog with the change**: a change users can notice adds its entry under `## [Unreleased]` in `CHANGELOG.md` in the same commit, in Chinese and from the user's side (what changed for them, any step they must take). Leave out refactors, CI, tests and internal docs: the release notes list commits on their own. Releasing only dates the heading and tidies the section.
 - **Upstream reports**: file an NSH or `shadcn-nsh` defect upstream rather than patch around it in the app. Before drafting, read that repo's `CONTRIBUTING.md` and `.github/ISSUE_TEMPLATE/`, confirm `main` still has the defect, and reproduce it on a device with the template's smallest `App.tsx`.
 
 ## References
