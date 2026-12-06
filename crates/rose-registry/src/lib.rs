@@ -382,6 +382,11 @@ mod tests {
             assert_eq!(has(Capability::EqPreset), !m.eq_presets.is_empty(), "{id} eq");
             if has(Capability::CustomEq) {
                 assert!(has(Capability::EqPreset), "{id} custom EQ without EQ panel");
+                let slot = if m.family == Family::Zt { 3 } else { 4 };
+                assert!(
+                    m.eq_presets.iter().any(|o| o.name == "customCurve" && o.value == slot),
+                    "{id}: custom EQ needs its preset slot {slot}"
+                );
             }
             assert_eq!(has(Capability::AudioMode), !m.audio_modes.is_empty(), "{id} audio");
             assert_eq!(
@@ -529,7 +534,14 @@ mod tests {
         assert!(m.has(Capability::CustomEq) && m.has(Capability::GainLevel));
         assert!(!m.has(Capability::EarDetection), "docs: receive handler only, no setting entry");
         let t: Vec<_> = m.thresholds.iter().map(|t| (t.capability, t.min_firmware)).collect();
-        assert_eq!(t, [(Capability::CustomEq, 130), (Capability::GainLevel, 130)]);
+        assert_eq!(
+            t,
+            [
+                (Capability::CustomEq, 130),
+                (Capability::GainLevel, 130),
+                (Capability::EqPreset, 130)
+            ]
+        );
         // docs/models/headfeel-protocol.md: power key single/double/triple, ANC key double/triple.
         assert_eq!(
             slots(m),
@@ -642,7 +654,8 @@ mod tests {
         assert!(model("CERAMICS_U_HSC_2710").thresholds.is_empty());
         assert!(model("CERAMICS_MK2_5736").thresholds.is_empty());
         assert!(model("CERAMICS_MK2_5736").has(Capability::CustomEq));
-        assert_eq!(model("CERAMICS_MK2").thresholds.len(), 2);
+        // Custom EQ (154) also gates picking the custom preset slot.
+        assert_eq!(model("CERAMICS_MK2").thresholds.len(), 3);
         assert_eq!(model("FIRST_ANGEL").thresholds[0].min_firmware, 510);
         assert_eq!(model("ASTROX").thresholds.len(), 2);
         // MK2 5736 has no charge slot (docs/analysis/v2_capabilities.md).
@@ -682,7 +695,7 @@ mod tests {
         // MK2 audio list comes from the 3.8.0 catalog (3.8.6 JSON lacks it).
         assert_eq!(values(model("CERAMICS_MK2").audio_modes), [0, 1]);
         assert!(model("CERAMICS_MK2_5736").audio_modes.is_empty());
-        assert_eq!(values(model("FIRST_ANGEL").eq_presets), [160, 1, 0]);
+        assert_eq!(values(model("FIRST_ANGEL").eq_presets), [160, 1, 0, 4]);
         let mag = model("MAGICIAN");
         assert_eq!(mag.ear_type, EarType::Head);
         assert!(mag.single_battery && !mag.has(Capability::TouchActions));

@@ -144,7 +144,9 @@ static I7: ModelSpec = ModelSpec {
         ("eq_custom_HIFI_i7", 1),
         ("eq_custom_ROCK_i7", 2),
         ("eq_custom_LIGHT_i7", 3),
-        ("eq_custom_EAP_i7", 6)
+        ("eq_custom_EAP_i7", 6),
+        // Added by the registry for custom EQ: selects the custom curve.
+        ("customCurve", 4)
     ],
     audio_modes: options![("aacSbc", 0), ("ldac", 1), ("lhdc", 2), ("lc3", 3)],
     touch_slots: ALL_SLOTS,
@@ -331,6 +333,8 @@ fn documented_seq0_frames_for_i7() {
         (SetEqPreset(2), "ff 00 02 2a 02 2d aa"),
         (SetEqPreset(3), "ff 00 02 2a 03 2e aa"),
         (SetEqPreset(6), "ff 00 02 2a 06 31 aa"),
+        // The custom curve slot, as the first write of `setEqCustom`.
+        (SetEqPreset(4), "ff 00 02 2a 04 2f aa"),
         (FindDevice(FindTarget::Left), "ff 00 02 2f 01 31 aa"),
         (FindDevice(FindTarget::Right), "ff 00 02 2f 02 32 aa"),
         (FindDevice(FindTarget::Both), "ff 00 02 2f 03 33 aa"),
@@ -444,7 +448,7 @@ fn errors_do_not_consume_sequence() {
         Command::SetPromptVolume(6),
         Command::SetHearingProtection(7),
         Command::SetNoiseMode(NoiseMode::DeepAnc),
-        Command::SetEqPreset(4),
+        Command::SetEqPreset(7),
         Command::SetAudioMode(4),
         Command::SetTouchAction {
             slot: TouchSlot { side: Side::Left, gesture: Gesture::Single },
@@ -747,6 +751,8 @@ fn zero_length_record_absorbs_value_up_to_checksum() {
     let mut c = codec(&I7);
     // Single-byte EQ 01 → app value 0 (POP).
     assert_eq!(c.feed(&hex("dd00002a012baa")), vec![Event::EqPreset(0)]);
+    // 04 is the custom curve, reported as is.
+    assert_eq!(c.feed(&hex("dd00002a042eaa")), vec![Event::EqPreset(4)]);
     // A wrong checksum is still rejected (stronger than RoseLink).
     assert_eq!(c.feed(&hex("dd00002a0100aa")), vec![]);
     assert!(matches!(

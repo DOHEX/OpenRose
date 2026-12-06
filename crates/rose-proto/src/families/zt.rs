@@ -912,6 +912,9 @@ mod tests {
     }
 
     const EQ_POP_HIFI_ROCK: &[OptionValue] = &[ov("POP", 0), ov("HIFI", 1), ov("ROCK", 2)];
+    // HeadFeel: the registry adds the custom curve as preset 3.
+    const EQ_HF: &[OptionValue] =
+        &[ov("POP", 0), ov("HIFI", 1), ov("ROCK", 2), ov("customCurve", 3)];
     const EQ_WITH_LIGHT: &[OptionValue] =
         &[ov("POP", 0), ov("HIFI", 1), ov("ROCK", 2), ov("LIGHT", 3)];
     const AUDIO_2: &[OptionValue] = &[ov("aacSbc", 0), ov("ldac", 1)];
@@ -1086,7 +1089,7 @@ mod tests {
         anc_levels: &[1, 3, 5],
         transparency_levels: &[1, 3, 5],
         prompt_volume_levels: &[1, 2, 3, 4, 5],
-        eq_presets: EQ_POP_HIFI_ROCK,
+        eq_presets: EQ_HF,
         audio_modes: AUDIO_HF,
         bass_boost_levels: &[],
         touch_slots: SLOTS_HF,
@@ -1478,6 +1481,8 @@ mod tests {
             c.encode(&Command::SetCustomEq(vec![0, -1, 2, -6, -3, 5, 6, 0, 1, -1])).unwrap();
         assert_eq!(frames.len(), 2);
         assert_eq!(hexes(vec![frames[0].clone()]), ["08ee00000002810b000387"]);
+        // Picking the custom preset on its own is that same first frame.
+        assert_eq!(hexes(c.encode(&Command::SetEqPreset(3)).unwrap()), ["08ee00000002810b000387"]);
         assert_eq!(frames[1].len(), 20);
         // Sign-magnitude gains: negative = 0x80 | |g|.
         assert_eq!(hexes(vec![frames[1].clone()]), ["08ee0000000282140000810286830506000181a7"]);

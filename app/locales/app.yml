@@ -444,6 +444,9 @@ _version: 2
 "eq.custom":
   zh: "自定义均衡"
   en: "Custom EQ"
+"eq.customCurve":
+  zh: "自定义"
+  en: "Custom"
 "eq.customHint":
   zh: "拖动，松手后写入"
   en: "Drag; sent when you let go"

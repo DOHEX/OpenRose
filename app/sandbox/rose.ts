@@ -403,7 +403,12 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       if (epoch !== mine) return { result: "closed" };
       const result = scene.outcome;
       // A mismatch is the device reporting what it had; an unconfirmed write gets no report at all.
-      const values = result === "confirmed" ? effect.apply(snapshot.values, command) : snapshot.values;
+      let values = result === "confirmed" ? effect.apply(snapshot.values, command) : snapshot.values;
+      // Like the device: writing a curve first selects the custom preset slot.
+      const custom = real.model(scene.modelKey)?.eqPresets.find((o) => o.name === "customCurve");
+      if (result === "confirmed" && command.kind === "setCustomEq" && custom) {
+        values = { ...values, eqPreset: custom.value };
+      }
       if (result === "confirmed" || result === "mismatch") addLog("rx", "09ff0000000a0b01");
       setSnapshot({ ...snapshot, pending: [], values });
       return result === "transport" ? { result, message: "the write did not go out" } : { result };

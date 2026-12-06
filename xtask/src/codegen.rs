@@ -512,6 +512,18 @@ fn has_custom_eq(id: &str, v2: Option<&Value>) -> bool {
     }
 }
 
+/// The EQ preset value that selects the custom curve: the first write of
+/// RoseLink's `setEqCustom` (V2 `2a 04`, ZT `02 81 03`). RoseLink's preset
+/// lists leave it out, so the curve's own slot is added here and the picker
+/// can show and pick it.
+fn custom_eq_slot(id: &str, family: Family) -> Result<u8> {
+    match family {
+        Family::RsCommonV2 => Ok(4),
+        Family::Zt => Ok(3),
+        other => bail!("{id}: no custom EQ slot known for {other:?}"),
+    }
+}
+
 /// Bass-boost UI levels (1-based), by the per-model docs: BudsFeel MK2 5
 /// (`budsfeel-mk2-protocol.md`), Coral 3 (`coral-protocol.md`), SpeakFeel2 2
 /// (`speakfeel2-protocol.md`), OpenFeel MK2 3 (`openfeel-mk2-protocol.md`: the
@@ -804,12 +816,21 @@ fn from_386(m: &Value, v2: Option<&Value>, in_380: bool) -> Result<Vec<Model>> {
     } else {
         vec![]
     };
-    if has_custom_eq(&id, v2) {
+    let mut eq_presets = eq_presets;
+    let custom_slot = if has_custom_eq(&id, v2) {
         if !caps.has(Capability::EqPreset) {
             bail!("{id}: custom EQ without an EQ panel");
         }
         caps.add(Capability::CustomEq);
-    }
+        let slot = custom_eq_slot(&id, family)?;
+        if eq_presets.iter().any(|o| o.value == slot) {
+            bail!("{id}: EQ preset {slot} already taken, custom EQ needs it");
+        }
+        eq_presets.push(Opt { name: "customCurve".to_owned(), value: slot });
+        Some(slot)
+    } else {
+        None
+    };
 
     // Audio modes.
     let audio_modes = if caps.has(Capability::AudioMode) {
@@ -877,7 +898,22 @@ fn from_386(m: &Value, v2: Option<&Value>, in_380: bool) -> Result<Vec<Model>> {
     if id == "ASTROX" {
         caps.add(Capability::TimeSync);
     }
-    let thresholds = thresholds(&id, &eq_presets)?;
+    let mut thresholds = thresholds(&id, &eq_presets)?;
+    // Selecting the custom slot is the custom EQ: it opens at the same firmware.
+    if let Some(slot) = custom_slot {
+        let gate: Vec<u32> = thresholds
+            .iter()
+            .filter(|t| t.capability == Capability::CustomEq && t.value.is_none())
+            .map(|t| t.min_firmware)
+            .collect();
+        for min_firmware in gate {
+            thresholds.push(Thr {
+                capability: Capability::EqPreset,
+                value: Some(slot),
+                min_firmware,
+            });
+        }
+    }
 
     let mut seen_in = Vec::new();
     if in_380 {

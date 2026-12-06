@@ -1,4 +1,5 @@
 import { expect, open, test } from "nsh/test";
+import type { ValuesView } from "openrose";
 import { I5_ADDRESS, createWorld, i5Values, logLine, pressHolding, stubs, until, type World } from "./testing/world";
 
 async function start(world: World = createWorld()) {
@@ -103,19 +104,26 @@ test("the level control follows the reported noise mode", async () => {
 });
 
 test("home for a model with custom EQ shows its controls as live", async () => {
+  const mk2Values: ValuesView = { noiseMode: "anc", ancLevel: 3, eqPreset: 0, customEq: [0, 2, -1, 0, 3, 1, 0, -2, 0, 1], gameMode: false };
   const world = createWorld();
   world.connectTo = {
     link: "connected",
     address: I5_ADDRESS,
     modelKey: "CERAMICS_MK2",
     phase: "loaded",
-    values: { noiseMode: "anc", ancLevel: 3, eqPreset: 0, customEq: [0, 2, -1, 0, 3, 1, 0, -2, 0, 1], gameMode: false },
+    values: mk2Values,
   };
   const { app } = await connected(world);
   expect(app.shows("text:CERAMICS-MK2")).toBe(true);
   // Custom EQ appears because this model offers it, with one slider per reported band.
   expect(app.shows("id:eq-bands")).toBe(true);
   expect(app.count("label:/^第 \\d+ 段$/")).toBe(10);
+  // The custom curve is a preset slot too: pickable, and shown when the device reports it.
+  expect(app.accessibility("role:tab[自定义]")?.selected).toBe(false);
+  world.update({ values: { ...mk2Values, eqPreset: 4 } });
+  await app.press("id:device-menu-button");
+  await app.press("id:menu-refresh");
+  expect(await until(() => app.accessibility("role:tab[自定义]")?.selected === true)).toBe(true);
   // Every control the configuration offers is live: nothing is marked or held back.
   expect(app.shows("id:untested")).toBe(false);
   expect(app.shows("id:coupling")).toBe(false);

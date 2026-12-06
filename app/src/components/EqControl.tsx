@@ -68,8 +68,8 @@ export function EqControl() {
                         </Text>
                         <Slider
                           axis="vertical"
-                          min={-12}
-                          max={12}
+                          min={-6}
+                          max={6}
                           value={band().gain}
                           accessibilityLabel={t("eq.band", { n: band().index + 1 })}
                           disabled={!canWrite()}

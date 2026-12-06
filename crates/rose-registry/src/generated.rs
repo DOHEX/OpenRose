@@ -201,7 +201,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[
             OptionValue { name: "POP", value: 0 }, OptionValue { name: "HIFI", value: 1 },
-            OptionValue { name: "ROCK", value: 2 },
+            OptionValue { name: "ROCK", value: 2 }, OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
@@ -226,6 +226,7 @@ pub static MODELS: &[ModelSpec] = &[
         thresholds: &[
             Threshold { capability: Capability::CustomEq, value: None, min_firmware: 154 },
             Threshold { capability: Capability::PromptVolume, value: Some(0), min_firmware: 153 },
+            Threshold { capability: Capability::EqPreset, value: Some(4), min_firmware: 154 },
         ],
         init_query_ids: &[
             0x0d, 0x0c, 0x09, 0x2c, 0x2d, 0x2a, 0x0e, 0x32, 0x2b, 0x2f, 0x01, 0x07, 0x31, 0x2e,
@@ -262,7 +263,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[
             OptionValue { name: "POP", value: 0 }, OptionValue { name: "HIFI", value: 1 },
-            OptionValue { name: "ROCK", value: 2 },
+            OptionValue { name: "ROCK", value: 2 }, OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
@@ -319,7 +320,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[
             OptionValue { name: "POP", value: 0 }, OptionValue { name: "HIFI", value: 1 },
-            OptionValue { name: "ROCK", value: 2 },
+            OptionValue { name: "ROCK", value: 2 }, OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[],
         audio_multipoint_coupled: false,
@@ -378,6 +379,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "POP", value: 0 },
             OptionValue { name: "HIFI", value: 1 },
             OptionValue { name: "ROCK", value: 2 },
+            OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
@@ -404,6 +406,7 @@ pub static MODELS: &[ModelSpec] = &[
             Threshold { capability: Capability::CustomEq, value: None, min_firmware: 33 },
             Threshold { capability: Capability::GainLevel, value: None, min_firmware: 33 },
             Threshold { capability: Capability::PromptVolume, value: Some(0), min_firmware: 33 },
+            Threshold { capability: Capability::EqPreset, value: Some(4), min_firmware: 33 },
         ],
         init_query_ids: &[
             0x0d, 0x0c, 0x09, 0x2c, 0x2d, 0x2a, 0x45, 0x0e, 0x32, 0x2b, 0x2f, 0x01, 0x07, 0x31,
@@ -444,6 +447,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "POP", value: 0 },
             OptionValue { name: "HIFI", value: 1 },
             OptionValue { name: "ROCK", value: 2 },
+            OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
@@ -696,7 +700,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[
             OptionValue { name: "POP", value: 0 }, OptionValue { name: "HIFI", value: 1 },
-            OptionValue { name: "ROCK", value: 2 },
+            OptionValue { name: "ROCK", value: 2 }, OptionValue { name: "customCurve", value: 3 },
         ],
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 },
@@ -722,6 +726,7 @@ pub static MODELS: &[ModelSpec] = &[
         thresholds: &[
             Threshold { capability: Capability::CustomEq, value: None, min_firmware: 130 },
             Threshold { capability: Capability::GainLevel, value: None, min_firmware: 130 },
+            Threshold { capability: Capability::EqPreset, value: Some(3), min_firmware: 130 },
         ],
         init_query_ids: &[],
         seen_in: &["3.8.0", "3.8.6"],
@@ -1337,7 +1342,10 @@ pub static MODELS: &[ModelSpec] = &[
         transparency_levels: &[],
         prompt_volume_levels: &[0, 1, 2, 3, 4, 5],
         bass_boost_levels: &[1, 2, 3],
-        eq_presets: &[OptionValue { name: "eq-bass-loudness-boost", value: 5 }],
+        eq_presets: &[
+            OptionValue { name: "eq-bass-loudness-boost", value: 5 },
+            OptionValue { name: "customCurve", value: 4 },
+        ],
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
             OptionValue { name: "lhdc", value: 2 }, OptionValue { name: "lc3", value: 3 },
@@ -2179,6 +2187,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "eq_custom_ROCK_i7", value: 2 },
             OptionValue { name: "eq_custom_LIGHT_i7", value: 3 },
             OptionValue { name: "eq_custom_EAP_i7", value: 6 },
+            OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
@@ -2290,6 +2299,7 @@ pub static MODELS: &[ModelSpec] = &[
         eq_presets: &[
             OptionValue { name: "BASS", value: 0 },
             OptionValue { name: "BALANCE", value: 1 },
+            OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
@@ -2343,6 +2353,7 @@ pub static MODELS: &[ModelSpec] = &[
             OptionValue { name: "first_angle_game_eq_1", value: 160 },
             OptionValue { name: "HIFI", value: 1 },
             OptionValue { name: "POP", value: 0 },
+            OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[],
         audio_multipoint_coupled: false,
@@ -2391,7 +2402,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[
             OptionValue { name: "POP", value: 0 }, OptionValue { name: "HIFI", value: 1 },
-            OptionValue { name: "ROCK", value: 2 },
+            OptionValue { name: "ROCK", value: 2 }, OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
@@ -2428,7 +2439,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[
             OptionValue { name: "POP", value: 0 }, OptionValue { name: "HIFI", value: 1 },
-            OptionValue { name: "ROCK", value: 2 },
+            OptionValue { name: "ROCK", value: 2 }, OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[],
         audio_multipoint_coupled: false,
@@ -2477,7 +2488,7 @@ pub static MODELS: &[ModelSpec] = &[
         bass_boost_levels: &[],
         eq_presets: &[
             OptionValue { name: "POP", value: 0 }, OptionValue { name: "HIFI", value: 1 },
-            OptionValue { name: "ROCK", value: 2 },
+            OptionValue { name: "ROCK", value: 2 }, OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[],
         audio_multipoint_coupled: false,
@@ -2532,6 +2543,7 @@ pub static MODELS: &[ModelSpec] = &[
         eq_presets: &[
             OptionValue { name: "POP", value: 0 }, OptionValue { name: "HIFI", value: 1 },
             OptionValue { name: "ROCK", value: 2 }, OptionValue { name: "LIGHT", value: 3 },
+            OptionValue { name: "customCurve", value: 4 },
         ],
         audio_modes: &[
             OptionValue { name: "aacSbc", value: 0 }, OptionValue { name: "ldac", value: 1 },
