@@ -8,6 +8,7 @@
 <p>
   <a href="https://github.com/DOHEX/OpenRose/actions/workflows/check.yml"><img alt="check" src="https://github.com/DOHEX/OpenRose/actions/workflows/check.yml/badge.svg"></a>
   <a href="https://github.com/DOHEX/OpenRose/releases"><img alt="release" src="https://img.shields.io/github/v/release/DOHEX/OpenRose?include_prereleases&sort=semver&display_name=tag"></a>
+  <a href="https://github.com/DOHEX/OpenRose/releases"><img alt="downloads" src="https://img.shields.io/github/downloads/DOHEX/OpenRose/total"></a>
   <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/DOHEX/OpenRose"></a>
   <a href="https://dohex.github.io/OpenRose/"><img alt="website" src="https://img.shields.io/badge/website-dohex.github.io%2FOpenRose-1d7afc"></a>
   <img alt="platforms" src="https://img.shields.io/badge/platform-Android%20%7C%20macOS%20%7C%20Linux%20%7C%20Windows-555">
