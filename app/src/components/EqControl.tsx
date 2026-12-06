@@ -3,7 +3,7 @@ import { t } from "nsh/i18n";
 import { Card, CardContent, CardHeader, CardTitle, Separator, Slider } from "shadcn-nsh";
 import { named } from "../i18n";
 import { offers } from "../rose/model";
-import { model, reported, write } from "../rose/store";
+import { isPending, model, reported, write } from "../rose/store";
 import { Choice } from "./Choice";
 import { Setting, canWrite } from "./Setting";
 
@@ -32,9 +32,11 @@ export function EqControl() {
   const bands = reported("customEq");
   const bass = reported("bassBoost");
   const m = () => model();
-  // Gains being dragged; sent once, on release, as the whole set.
+  // Gains being dragged; sent once, on release, as the whole set. The draft stays while that write is in flight
+  // (marked pending) and goes when it ends: then the bands show what the device reported (app/DESIGN.md).
   const draft = signal<number[] | null>(null);
-  const shown = () => draft() ?? bands() ?? [];
+  const dragging = signal(false);
+  const shown = () => ((dragging() || isPending("customEq")) && draft()) || bands() || [];
   const hasPreset = () => offers(m(), "eqPreset") && m()!.eqPresets.length > 0;
   const hasCustom = () => offers(m(), "customEq");
   const hasBass = () => offers(m(), "bassBoost") && m()!.bassBoostLevels.length > 0;
@@ -75,13 +77,15 @@ export function EqControl() {
                           disabled={!canWrite()}
                           onChange={({ value }) => {
                             if (typeof value === "number") {
+                              dragging.set(true);
                               draft.set(shown().map((g, i) => (i === band().index ? value : g)));
                             }
                           }}
                           onChangeEnd={({ value }) => {
                             if (typeof value === "number") {
                               const gains = shown().map((g, i) => (i === band().index ? value : g));
-                              draft.set(null);
+                              draft.set(gains);
+                              dragging.set(false);
                               void write({ kind: "setCustomEq", gains });
                             }
                           }}

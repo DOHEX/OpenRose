@@ -51,7 +51,10 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
     is not offered as a path. When the other device pairs with the shown code, the page says so in place.
   - Failures name what happened (`handoff.last.failure`), never the English details, which stay in the log.
 - **State has one owner.** The session lives in Rust. The UI mirrors it (`rose/store.ts`) and owns only the write in
-  flight per capability. A control shows the value the device *reported*, never the value just written.
+  flight per capability. A control shows the value the device *reported*, never the value just written. One
+  exception: a dragged control (the custom EQ bands) stays where it was let go while its write is in flight, marked
+  pending, so the release does not snap back; when the write ends it shows the reported value again, which is the
+  new one only if the device took it.
 - **Honesty about writes.** A write is pending, then one of: confirmed (the device reported the value), mismatch (it
   reported another), unconfirmed (no report), or refused (invalid, firmware, transport, closed). Nothing says "done"
   for a write alone. Every capability the model offers is live: there are no verification levels or experimental badges.

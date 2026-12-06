@@ -129,6 +129,33 @@ test("home for a model with custom EQ shows its controls as live", async () => {
   expect(app.shows("id:coupling")).toBe(false);
 });
 
+test("a dragged EQ band stays where it was let go while its write is in flight, then shows the report", async () => {
+  const world = createWorld();
+  world.connectTo = {
+    link: "connected",
+    address: I5_ADDRESS,
+    modelKey: "CERAMICS_MK2",
+    phase: "loaded",
+    values: { noiseMode: "anc", ancLevel: 3, eqPreset: 0, customEq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], gameMode: false },
+  };
+  const { app } = await connected(world);
+  const before = world.pendingSends.length;
+  const drag = app.drag("label:第 1 段", { x: 0, y: -40 });
+  expect(await until(() => world.pendingSends.length > before)).toBe(true);
+  const write = world.pendingSends[before];
+  expect(write.command.kind).toBe("setCustomEq");
+  const target = (write.command as { gains: number[] }).gains[0];
+  expect(target).toBeGreaterThan(0);
+  expect(await until(() => app.shows("id:write-customEq-pending"))).toBe(true);
+  // No snap back on release: the band keeps the target while the write is pending.
+  expect(app.accessibility("label:第 1 段")?.value).toBe(String(target));
+  // The device did not report it: the band shows the reported curve again.
+  write.resolve({ result: "unconfirmed" });
+  await drag;
+  expect(await until(() => app.accessibility("label:第 1 段")?.value === "0")).toBe(true);
+  await app.waitFor("id:write-customEq-unconfirmed");
+});
+
 test("a write shows pending, keeps the reported value, then the session's outcome", async () => {
   const { app, world } = await connected();
   expect(app.accessibility("role:tab[降噪]")?.selected).toBe(true);
