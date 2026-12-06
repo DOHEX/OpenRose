@@ -371,6 +371,59 @@ test("spatial audio offers head tracking and content only where the family encod
   }
 });
 
+test("gain level and hearing protection are written like any other level", async () => {
+  const world = createWorld();
+  world.connectTo = {
+    link: "connected",
+    address: I5_ADDRESS,
+    modelKey: "ASTROX",
+    phase: "loaded",
+    values: { firmware: { display: "200", number: 200 }, gainLevel: 0, hearingProtection: 0 },
+  };
+  const { app } = await connected(world);
+  await app.press("id:more-sound");
+  await app.waitFor("id:sub-sound");
+  // Level 0 is shown as 1.
+  expect(app.accessibility("id:gain-level >> role:tab[1]")?.selected).toBe(true);
+  const gain = await pressHolding(app, world, "id:gain-level >> role:tab[3]");
+  expect(gain.write.command).toEqual({ kind: "setGainLevel", value: 2 });
+  gain.write.resolve({ result: "confirmed" });
+  await gain.done;
+  await app.press("id:hearing-protection");
+  const protection = await pressHolding(app, world, "role:option[4]");
+  expect(protection.write.command).toEqual({ kind: "setHearingProtection", value: 4 });
+  protection.write.resolve({ result: "confirmed" });
+  await protection.done;
+});
+
+test("tap control binds only the double and triple taps", async () => {
+  const world = createWorld();
+  world.connectTo = { link: "connected", address: I5_ADDRESS, modelKey: "ASTROX", phase: "loaded", values: {} };
+  const { app } = await connected(world);
+  await app.press("id:more-touch");
+  await app.waitFor("id:tap");
+  expect(app.count("id:tap >> role:combobox")).toBe(4);
+  expect(app.shows("id:tap >> id:slot-left-double")).toBe(true);
+  expect(app.shows("id:tap >> id:slot-left-single")).toBe(false);
+  expect(app.shows("id:tap >> id:slot-right-long")).toBe(false);
+});
+
+test("the bass boost preset goes out as bass boost at its current level", async () => {
+  const world = createWorld();
+  world.connectTo = {
+    link: "connected",
+    address: I5_ADDRESS,
+    modelKey: "OPENFEEL_MK2",
+    phase: "loaded",
+    values: { eqPreset: 4, bassBoost: 2 },
+  };
+  const { app } = await connected(world);
+  const held = await pressHolding(app, world, "id:eq-preset >> role:tab[等响低音增强]");
+  expect(held.write.command).toEqual({ kind: "setBassBoost", value: 2 });
+  held.write.resolve({ result: "confirmed" });
+  await held.done;
+});
+
 test("find device asks before ringing", async () => {
   const { app, world } = await connected();
   await app.press("id:more-find");

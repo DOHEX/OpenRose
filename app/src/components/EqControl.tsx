@@ -7,9 +7,22 @@ import { isPending, model, reported, write } from "../rose/store";
 import { Choice } from "./Choice";
 import { Setting, canWrite } from "./Setting";
 
+const BASS_BOOST_PRESET = 5;
+
 /** The EQ preset, when the model offers presets: on the home and in the quick panel. */
 export function EqPresetSetting() {
   const preset = reported("eqPreset");
+  const bass = reported("bassBoost");
+  // RS Common V2 preset 5 is bass boost: it goes out with a level (`2a 05 <level>`), so picking it sends the
+  // current bass boost level, or the first one.
+  const pick = (value: number) => {
+    const levels = model()?.bassBoostLevels ?? [];
+    if (value === BASS_BOOST_PRESET && offers(model(), "bassBoost") && levels.length > 0) {
+      void write({ kind: "setBassBoost", value: bass() ?? levels[0] });
+    } else {
+      void write({ kind: "setEqPreset", value });
+    }
+  };
   return (
     <If when={offers(model(), "eqPreset") && model()!.eqPresets.length > 0}>
       <Setting cap="eqPreset" icon="equalizer" title={t("eq.preset")} unreported={preset() == null}>
@@ -20,7 +33,7 @@ export function EqPresetSetting() {
           placeholder={t("choice.placeholder")}
           disabled={!canWrite()}
           testID="eq-preset"
-          onChange={(value) => void write({ kind: "setEqPreset", value })}
+          onChange={pick}
         />
       </Setting>
     </If>

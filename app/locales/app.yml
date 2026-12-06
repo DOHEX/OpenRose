@@ -717,9 +717,6 @@ _version: 2
 "level.title":
   zh: "其他档位"
   en: "Other levels"
-"level.footer":
-  zh: "设备报告的数值。注册表没有它们的可选项，所以只显示，不修改。"
-  en: "Values the device reports. The registry has no options for them, so they're shown, not edited."
 "level.gain":
   zh: "增益档位"
   en: "Gain level"

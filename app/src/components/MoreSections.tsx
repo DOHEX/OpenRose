@@ -6,13 +6,11 @@ import {
   Button,
   Card,
   CardContent,
-  CardFooter,
   CardHeader,
   CardTitle,
   Item,
   ItemActions,
   ItemContent,
-  ItemMedia,
   ItemTitle,
   Select,
   SelectContent,
@@ -26,7 +24,7 @@ import type { Command } from "../rose/commands";
 import { named } from "../i18n";
 import { offers, spatialTuning } from "../rose/model";
 import { model, reported, write } from "../rose/store";
-import { AppIcon, cardRow, confirm, type IconName } from "../ui";
+import { cardRow, confirm, type IconName } from "../ui";
 import { Choice } from "./Choice";
 import { Setting, canWrite } from "./Setting";
 
@@ -83,7 +81,11 @@ function SlotBindings(props: { cap: "touchActions" | "tapControl"; actions: () =
   return (
     <Each of={sides()} key={(side) => side}>
       {(side) => {
-        const slots = () => (m()?.touchSlots ?? []).filter((s) => s.side === side());
+        // Tap control binds double and triple taps only (V2 `3c` slots 02/03, 12/13).
+        const slots = () =>
+          (m()?.touchSlots ?? []).filter(
+            (s) => s.side === side() && (props.cap === "touchActions" || s.gesture === "double" || s.gesture === "triple"),
+          );
         return (
           <Card testID={`slots-${side()}`}>
             <CardHeader>
@@ -470,8 +472,12 @@ export function SpatialSection() {
   );
 }
 
-/** Gain level and hearing protection: reported values the registry gives no option list for, so shown, not edited. */
-export function ReadOnlySection() {
+/** RS Common V2 `45` and HeadFeel `0203` take gain levels 0..=2 (shown 1..=3); V2 `46` hearing protection 0..=6. */
+const GAIN_LEVELS = [0, 1, 2];
+const PROTECTION_LEVELS = [0, 1, 2, 3, 4, 5, 6];
+
+/** Gain level and hearing protection, as the model offers them. */
+export function LevelsSection() {
   const m = () => model();
   const gain = reported("gainLevel");
   const protection = reported("hearingProtection");
@@ -485,40 +491,37 @@ export function ReadOnlySection() {
         </CardHeader>
         <CardContent>
           <If when={hasGain()}>
-            <Item size="sm" style={cardRow}>
-              <ItemMedia class="size-6">
-                <AppIcon name="volume" size="md" tone="muted" />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>{t("level.gain")}</ItemTitle>
-              </ItemContent>
-              <ItemActions>
-                <Text class="text-sm tabular-nums text-muted-foreground">{String(gain() ?? "—")}</Text>
-              </ItemActions>
-            </Item>
+            <Setting cap="gainLevel" icon="volume" title={t("level.gain")} unreported={gain() == null}>
+              <Choice
+                options={GAIN_LEVELS.map((value) => ({ value, label: String(value + 1) }))}
+                value={gain() ?? null}
+                accessibilityLabel={t("level.gain")}
+                placeholder={t("choice.placeholder")}
+                disabled={!canWrite()}
+                testID="gain-level"
+                onChange={(value) => void write({ kind: "setGainLevel", value })}
+              />
+            </Setting>
           </If>
           <If when={hasProtection()}>
             <>
               <If when={hasGain()}>
                 <Separator />
               </If>
-              <Item size="sm" style={cardRow}>
-                <ItemMedia class="size-6">
-                  <AppIcon name="ear" size="md" tone="muted" />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{t("level.protection")}</ItemTitle>
-                </ItemContent>
-                <ItemActions>
-                  <Text class="text-sm tabular-nums text-muted-foreground">{String(protection() ?? "—")}</Text>
-                </ItemActions>
-              </Item>
+              <Setting cap="hearingProtection" icon="ear" title={t("level.protection")} unreported={protection() == null}>
+                <Choice
+                  options={PROTECTION_LEVELS.map((value) => ({ value, label: String(value) }))}
+                  value={protection() ?? null}
+                  accessibilityLabel={t("level.protection")}
+                  placeholder={t("choice.placeholder")}
+                  disabled={!canWrite()}
+                  testID="hearing-protection"
+                  onChange={(value) => void write({ kind: "setHearingProtection", value })}
+                />
+              </Setting>
             </>
           </If>
         </CardContent>
-        <CardFooter>
-          <Text class="text-xs text-muted-foreground">{t("level.footer")}</Text>
-        </CardFooter>
       </Card>
     </If>
   );

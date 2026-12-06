@@ -17,7 +17,7 @@ import {
   AncCycleSection,
   FindSection,
   PromptSection,
-  ReadOnlySection,
+  LevelsSection,
   SpatialSection,
   TapSection,
   TouchSection,
@@ -127,13 +127,13 @@ export function TouchSettingsPage() {
   );
 }
 
-/** Spatial audio, prompt volume/language, and read-only reported levels. */
+/** Spatial audio, prompt volume/language, gain level and hearing protection. */
 export function SoundSettingsPage() {
   return (
     <Page testID="sub-sound">
       <SpatialSection />
       <PromptSection />
-      <ReadOnlySection />
+      <LevelsSection />
     </Page>
   );
 }

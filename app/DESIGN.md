@@ -227,5 +227,8 @@ The header's icon button opens a `Dialog` listing the scope's apps as checkboxes
 
 - The nshm feeds Rust state to TSX with listeners (`onState`, `onScan`, `onLog`, each returning a stop) plus
   `snapshot()` getters; the store reads the getters again after every call it makes.
-- `gainLevel` and `hearingProtection` are shown, not edited: the registry has no option list for them.
+- `gainLevel` (0..=2, labelled 1..=3) and `hearingProtection` (0..=6) take their ranges from the encoders, as the
+  registry has no option list for them; labels are numbers until RoseLink's names for the steps are known.
+- Tap control binds only double and triple taps, the only slots `3c` has; touch keeps every slot the model lists.
+- An RS Common V2 preset of 5 (bass boost) is picked by writing bass boost at the reported level, or the first one.
 - The registry has no "audio mode and multipoint share one state" flag; see `audioMultipointCoupled`.
