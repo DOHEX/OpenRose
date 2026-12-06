@@ -1,7 +1,18 @@
-import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { ModelView } from "openrose";
-import { Card, CardContent, CardHeader, CardTitle, Pressable, Separator } from "shadcn-nsh";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemMedia,
+  ItemTitle,
+  Pressable,
+  Separator,
+} from "shadcn-nsh";
 import {
   AncCycleSection,
   FindSection,
@@ -15,7 +26,7 @@ import {
 import { pushDevice } from "../nav";
 import { offers } from "../rose/model";
 import { model } from "../rose/store";
-import { AppIcon, Page, type IconName } from "../ui";
+import { AppIcon, cardRow, Page, type IconName } from "../ui";
 
 export function hasTouchGroup(m: ModelView | null): boolean {
   return (
@@ -84,13 +95,17 @@ export function DeviceMoreCard() {
                   class="rounded-(--radius) px-2 py-2.5"
                   onPress={() => pushDevice({ id: row().id })}
                 >
-                  <View class="flex-row items-center gap-3">
-                    <View class="size-6 items-center justify-center">
+                  <Item size="sm" style={cardRow} selectable={false}>
+                    <ItemMedia class="size-6">
                       <AppIcon name={row().icon} size="md" tone="muted" />
-                    </View>
-                    <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{row().label}</Text>
-                    <AppIcon name="chevron-right" size="sm" tone="muted" />
-                  </View>
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{row().label}</ItemTitle>
+                    </ItemContent>
+                    <ItemActions>
+                      <AppIcon name="chevron-right" size="sm" tone="muted" />
+                    </ItemActions>
+                  </Item>
                 </Pressable>
               </>
             )}

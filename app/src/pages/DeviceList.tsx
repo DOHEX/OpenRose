@@ -15,6 +15,12 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
   Pressable,
   Separator,
   Skeleton,
@@ -24,7 +30,7 @@ import { PhaseBadge } from "../components/PhaseBadge";
 import { openDevice } from "../nav";
 import { modelFor } from "../rose/model";
 import { connect, progress, scan, scanState, state } from "../rose/store";
-import { AppIcon, Page, motion } from "../ui";
+import { AppIcon, cardRow, Page, motion } from "../ui";
 
 function DeviceRow(props: { device: () => ScanDevice; index: () => number }) {
   const entrance = createMotion({ enter: motion.enter.row(props.index()) });
@@ -51,29 +57,29 @@ function DeviceRow(props: { device: () => ScanDevice; index: () => number }) {
           : undefined
       }
     >
-      <View class="flex-row items-center gap-3">
-        <View class="size-6 items-center justify-center">
+      <Item size="sm" style={cardRow} selectable={false}>
+        <ItemMedia class="size-6">
           <AppIcon name={known() ? "headphones" : "bluetooth"} size="md" tone="muted" />
-        </View>
-        <View class="min-w-0 flex-1 gap-0.5">
-          <Text class="text-sm font-medium text-foreground">{known()?.displayName ?? d().name ?? d().address}</Text>
-          <Text class="text-xs text-muted-foreground">
-            {known() ? details() : `${details()} · ${t("list.unidentified")}`}
-          </Text>
-        </View>
-        <If
-          when={current()}
-          else={
-            known() ? (
-              <AppIcon name="chevron-right" size="sm" tone="muted" />
-            ) : (
-              <Badge variant="outline">{t("list.unidentifiedBadge")}</Badge>
-            )
-          }
-        >
-          <PhaseBadge />
-        </If>
-      </View>
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle>{known()?.displayName ?? d().name ?? d().address}</ItemTitle>
+          <ItemDescription>{known() ? details() : `${details()} · ${t("list.unidentified")}`}</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <If
+            when={current()}
+            else={
+              known() ? (
+                <AppIcon name="chevron-right" size="sm" tone="muted" />
+              ) : (
+                <Badge variant="outline">{t("list.unidentifiedBadge")}</Badge>
+              )
+            }
+          >
+            <PhaseBadge />
+          </If>
+        </ItemActions>
+      </Item>
     </Pressable>
   );
 }
@@ -184,15 +190,17 @@ export function DeviceListView() {
               class="rounded-(--radius) px-2 py-2.5"
               onPress={() => showOthers.update((on) => !on)}
             >
-              <View class="flex-row items-center gap-3">
-                <View class="size-6 items-center justify-center">
+              <Item size="sm" style={cardRow} selectable={false}>
+                <ItemMedia class="size-6">
                   <AppIcon name="bluetooth" size="md" tone="muted" />
-                </View>
-                <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">
-                  {t("list.others", { count: others().length })}
-                </Text>
-                <AppIcon name={showOthers() ? "chevron-down" : "chevron-right"} size="sm" tone="muted" />
-              </View>
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{t("list.others", { count: others().length })}</ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <AppIcon name={showOthers() ? "chevron-down" : "chevron-right"} size="sm" tone="muted" />
+                </ItemActions>
+              </Item>
             </Pressable>
             <If when={showOthers()}>
               <Each of={others()} key={(d) => d.address}>

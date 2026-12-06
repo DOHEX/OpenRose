@@ -1,8 +1,22 @@
 import { appInfo, createMotion, openUrl, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Alert, AlertTitle, Card, CardContent, CardHeader, CardTitle, Link, Separator } from "shadcn-nsh";
+import {
+  Alert,
+  AlertTitle,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  Link,
+  Separator,
+} from "shadcn-nsh";
 import { feedback } from "shadcn-nsh/theme";
-import { AppIcon, motion, Page } from "../ui";
+import { AppIcon, cardRow, motion, Page } from "../ui";
 
 const LICENSE = "GPL-3.0-or-later";
 const REPO_URL = "https://github.com/DOHEX/OpenRose";
@@ -80,13 +94,15 @@ function LinkRow(props: {
       hoverStyle={feedback.hoverStyle()}
       onOpen={({ href }) => props.onOpen(href)}
     >
-      <View class="min-w-0 flex-1 flex-row items-center gap-3">
-        <View class="min-w-0 flex-1 gap-0.5">
-          <Text class="text-sm font-medium text-foreground">{props.label}</Text>
-          <Text class="text-xs text-muted-foreground">{props.description}</Text>
-        </View>
-        <AppIcon name="external-link" size="sm" tone="muted" />
-      </View>
+      <Item size="sm" class="min-w-0 flex-1" style={cardRow} selectable={false}>
+        <ItemContent>
+          <ItemTitle>{props.label}</ItemTitle>
+          <ItemDescription>{props.description}</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <AppIcon name="external-link" size="sm" tone="muted" />
+        </ItemActions>
+      </Item>
     </Link>
   );
 }
@@ -131,18 +147,26 @@ export function AboutPage() {
             </View>
           </View>
           <Separator />
-          <View class="flex-row items-center justify-between gap-3">
-            <Text class="text-sm text-foreground">{t("about.version")}</Text>
-            <Text testID="about-version" class="text-sm tabular-nums text-muted-foreground">
-              {appInfo().version ?? "—"}
-            </Text>
-          </View>
-          <View class="flex-row items-center justify-between gap-3">
-            <Text class="text-sm text-foreground">{t("about.license")}</Text>
-            <Text testID="about-license" class="text-sm text-muted-foreground">
-              {LICENSE}
-            </Text>
-          </View>
+          <Item size="sm" style={cardRow}>
+            <ItemContent>
+              <ItemTitle>{t("about.version")}</ItemTitle>
+            </ItemContent>
+            <ItemActions>
+              <Text testID="about-version" class="text-sm tabular-nums text-muted-foreground">
+                {appInfo().version ?? "—"}
+              </Text>
+            </ItemActions>
+          </Item>
+          <Item size="sm" style={cardRow}>
+            <ItemContent>
+              <ItemTitle>{t("about.license")}</ItemTitle>
+            </ItemContent>
+            <ItemActions>
+              <Text testID="about-license" class="text-sm text-muted-foreground">
+                {LICENSE}
+              </Text>
+            </ItemActions>
+          </Item>
           <Separator />
           <View class="gap-1">
             <LinkRow

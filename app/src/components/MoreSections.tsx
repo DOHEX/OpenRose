@@ -9,6 +9,11 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemMedia,
+  ItemTitle,
   Select,
   SelectContent,
   SelectItem,
@@ -21,7 +26,7 @@ import type { Command } from "../rose/commands";
 import { named } from "../i18n";
 import { offers, spatialTuning } from "../rose/model";
 import { model, reported, write } from "../rose/store";
-import { AppIcon, confirm, type IconName } from "../ui";
+import { AppIcon, cardRow, confirm, type IconName } from "../ui";
 import { Choice } from "./Choice";
 import { Setting, canWrite } from "./Setting";
 
@@ -94,42 +99,41 @@ function SlotBindings(props: { cap: "touchActions" | "tapControl"; actions: () =
                       <If when={index() > 0}>
                         <Separator />
                       </If>
-                      <View
-                        class="flex-row items-center justify-between gap-3"
-                        testID={`slot-${slot().side}-${slot().gesture}`}
-                      >
-                        <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">
-                          {t(`gesture.${slot().gesture}`)}
-                        </Text>
-                        <Select
-                          value={selectedValue() == null ? null : String(selectedValue())}
-                          placeholder={t("choice.placeholder")}
-                          disabled={!canWrite()}
-                          onChange={({ value }) => {
-                            const picked = (m()?.touchActions ?? []).find((o) => String(o.value) === value);
-                            if (picked) {
-                              void write({
-                                kind: command,
-                                side: slot().side,
-                                gesture: slot().gesture,
-                                value: picked.value,
-                              });
-                            }
-                          }}
-                        >
-                          <SelectTrigger
-                            accessibilityLabel={`${t(sideKey(m(), side()))} ${t(`gesture.${slot().gesture}`)}`}
-                            style={{ width: 176 }}
+                      <Item size="sm" style={cardRow} testID={`slot-${slot().side}-${slot().gesture}`}>
+                        <ItemContent>
+                          <ItemTitle>{t(`gesture.${slot().gesture}`)}</ItemTitle>
+                        </ItemContent>
+                        <ItemActions>
+                          <Select
+                            value={selectedValue() == null ? null : String(selectedValue())}
+                            placeholder={t("choice.placeholder")}
+                            disabled={!canWrite()}
+                            onChange={({ value }) => {
+                              const picked = (m()?.touchActions ?? []).find((o) => String(o.value) === value);
+                              if (picked) {
+                                void write({
+                                  kind: command,
+                                  side: slot().side,
+                                  gesture: slot().gesture,
+                                  value: picked.value,
+                                });
+                              }
+                            }}
                           >
-                            <SelectValue placeholder={t("choice.placeholder")} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <Each of={m()?.touchActions ?? []} key={(o) => o.value}>
-                              {(o) => <SelectItem value={String(o().value)}>{named("touch", o().name)}</SelectItem>}
-                            </Each>
-                          </SelectContent>
-                        </Select>
-                      </View>
+                            <SelectTrigger
+                              accessibilityLabel={`${t(sideKey(m(), side()))} ${t(`gesture.${slot().gesture}`)}`}
+                              style={{ width: 176 }}
+                            >
+                              <SelectValue placeholder={t("choice.placeholder")} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <Each of={m()?.touchActions ?? []} key={(o) => o.value}>
+                                {(o) => <SelectItem value={String(o().value)}>{named("touch", o().name)}</SelectItem>}
+                              </Each>
+                            </SelectContent>
+                          </Select>
+                        </ItemActions>
+                      </Item>
                     </>
                   );
                 }}
@@ -481,26 +485,34 @@ export function ReadOnlySection() {
         </CardHeader>
         <CardContent>
           <If when={hasGain()}>
-            <View class="flex-row items-center gap-3">
-              <View class="size-6 items-center justify-center">
+            <Item size="sm" style={cardRow}>
+              <ItemMedia class="size-6">
                 <AppIcon name="volume" size="md" tone="muted" />
-              </View>
-              <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{t("level.gain")}</Text>
-              <Text class="text-sm tabular-nums text-muted-foreground">{String(gain() ?? "—")}</Text>
-            </View>
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{t("level.gain")}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                <Text class="text-sm tabular-nums text-muted-foreground">{String(gain() ?? "—")}</Text>
+              </ItemActions>
+            </Item>
           </If>
           <If when={hasProtection()}>
             <>
               <If when={hasGain()}>
                 <Separator />
               </If>
-              <View class="flex-row items-center gap-3">
-                <View class="size-6 items-center justify-center">
+              <Item size="sm" style={cardRow}>
+                <ItemMedia class="size-6">
                   <AppIcon name="ear" size="md" tone="muted" />
-                </View>
-                <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{t("level.protection")}</Text>
-                <Text class="text-sm tabular-nums text-muted-foreground">{String(protection() ?? "—")}</Text>
-              </View>
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{t("level.protection")}</ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <Text class="text-sm tabular-nums text-muted-foreground">{String(protection() ?? "—")}</Text>
+                </ItemActions>
+              </Item>
             </>
           </If>
         </CardContent>

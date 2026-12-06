@@ -1,8 +1,9 @@
 import { computed, Text, View, type JSX } from "nsh";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "shadcn-nsh";
 import { t } from "nsh/i18n";
 import type { Cap } from "openrose";
 import { isPending, progress } from "../rose/store";
-import { AppIcon, type IconName } from "../ui";
+import { AppIcon, cardRow, type IconName } from "../ui";
 import { WriteStatus } from "./WriteStatus";
 
 /** True while the session can take writes: the device answered at least once. */
@@ -27,20 +28,22 @@ export interface SettingProps {
 export function Setting(props: SettingProps) {
   return (
     <View testID={props.testID ?? `setting-${props.cap}`} class="gap-2.5">
-      <View class="flex-row items-center gap-3">
+      <Item size="sm" style={cardRow}>
         <If when={props.icon}>
           {(name) => (
-            <View class="size-6 items-center justify-center">
+            <ItemMedia class="size-6">
               <AppIcon name={name()} size="md" tone="muted" />
-            </View>
+            </ItemMedia>
           )}
         </If>
-        <View class="min-w-0 flex-1 gap-0.5">
-          <Text class="text-sm font-medium text-foreground">{props.title}</Text>
-          <If when={props.description}>{(d) => <Text class="text-xs text-muted-foreground">{d()}</Text>}</If>
-        </View>
-        {props.trailing}
-      </View>
+        <ItemContent>
+          <ItemTitle>{props.title}</ItemTitle>
+          <If when={props.description}>{(d) => <ItemDescription>{d()}</ItemDescription>}</If>
+        </ItemContent>
+        <If when={props.trailing}>
+          <ItemActions>{props.trailing}</ItemActions>
+        </If>
+      </Item>
       <If when={props.children || (props.unreported && progress() === "loaded")}>
         <View class="gap-2">
           {props.children}

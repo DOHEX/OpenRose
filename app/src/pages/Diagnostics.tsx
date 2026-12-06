@@ -15,6 +15,10 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemTitle,
   Separator,
   Tabs,
   TabsList,
@@ -25,21 +29,25 @@ import { colors } from "shadcn-nsh/theme";
 import { selectTab, showingDevice } from "../nav";
 import { report } from "../report";
 import { followLog, logState, model, reported, state } from "../rose/store";
-import { AppIcon, bottomBarInset, Page } from "../ui";
+import { AppIcon, cardRow, bottomBarInset, Page } from "../ui";
 
 type View_ = "overview" | "log";
 type Filter = "all" | LogKind;
 
 function KeyValueRow(props: { label: string; value: string; selectable?: boolean; tabular?: boolean }) {
   return (
-    <View class="flex-row items-center justify-between gap-3">
-      <Text class="text-sm text-foreground">{props.label}</Text>
-      <Text
-        class={`text-sm text-muted-foreground ${props.selectable ? "select-text" : ""} ${props.tabular ? "tabular-nums" : ""}`}
-      >
-        {props.value}
-      </Text>
-    </View>
+    <Item size="sm" style={cardRow} selectable={false}>
+      <ItemContent>
+        <ItemTitle>{props.label}</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <Text
+          class={`text-sm text-muted-foreground ${props.selectable ? "select-text" : ""} ${props.tabular ? "tabular-nums" : ""}`}
+        >
+          {props.value}
+        </Text>
+      </ItemActions>
+    </Item>
   );
 }
 

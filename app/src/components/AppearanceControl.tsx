@@ -1,6 +1,19 @@
-import { platform, Text, View } from "nsh";
+import { platform, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Card, CardContent, CardHeader, CardTitle, Separator, Switch } from "shadcn-nsh";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+  Separator,
+  Switch,
+} from "shadcn-nsh";
 import {
   chooseColorMode,
   chooseTabBarBlur,
@@ -12,7 +25,7 @@ import {
   tabBarStyle,
   tabBarStyles,
 } from "../appearance";
-import { AppIcon } from "../ui";
+import { AppIcon, cardRow } from "../ui";
 import { Choice } from "./Choice";
 
 /**
@@ -28,12 +41,14 @@ export function AppearanceControl() {
       </CardHeader>
       <CardContent class="gap-3">
         <View class="gap-2.5">
-          <View class="flex-row items-center gap-3">
-            <View class="size-6 items-center justify-center">
+          <Item size="sm" style={cardRow}>
+            <ItemMedia class="size-6">
               <AppIcon name="contrast" size="md" tone="muted" />
-            </View>
-            <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{t("appearance.colorMode")}</Text>
-          </View>
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{t("appearance.colorMode")}</ItemTitle>
+            </ItemContent>
+          </Item>
           <Choice
             options={colorModes.map((value) => ({ value, label: t(`appearance.colorMode.${value}`) }))}
             value={colorMode()}
@@ -46,12 +61,14 @@ export function AppearanceControl() {
         <If when={platform.os === "android"}>
           <Separator />
           <View class="gap-2.5" testID="tab-bar-style">
-            <View class="flex-row items-center gap-3">
-              <View class="size-6 items-center justify-center">
+            <Item size="sm" style={cardRow}>
+              <ItemMedia class="size-6">
                 <AppIcon name="panel-bottom" size="md" tone="muted" />
-              </View>
-              <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{t("appearance.tabBar")}</Text>
-            </View>
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{t("appearance.tabBar")}</ItemTitle>
+              </ItemContent>
+            </Item>
             <Choice
               options={tabBarStyles.map((value) => ({ value, label: t(`appearance.tabBar.${value}`) }))}
               value={tabBarStyle()}
@@ -63,21 +80,23 @@ export function AppearanceControl() {
           </View>
           <If when={tabBarBlurAvailable}>
             <Separator />
-            <View class="flex-row items-center gap-3" testID="tab-bar-blur">
-              <View class="size-6 items-center justify-center">
+            <Item size="sm" style={cardRow} testID="tab-bar-blur">
+              <ItemMedia class="size-6">
                 <AppIcon name="blend" size="md" tone="muted" />
-              </View>
-              <View class="min-w-0 flex-1 gap-0.5">
-                <Text class="text-sm font-medium text-foreground">{t("appearance.tabBarBlur")}</Text>
-                <Text class="text-xs text-muted-foreground">{t("appearance.tabBarBlur.hint")}</Text>
-              </View>
-              <Switch
-                checked={tabBarBlur()}
-                accessibilityLabel={t("appearance.tabBarBlur")}
-                testID="tab-bar-blur-switch"
-                onChange={({ checked }) => chooseTabBarBlur(checked)}
-              />
-            </View>
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{t("appearance.tabBarBlur")}</ItemTitle>
+                <ItemDescription>{t("appearance.tabBarBlur.hint")}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Switch
+                  checked={tabBarBlur()}
+                  accessibilityLabel={t("appearance.tabBarBlur")}
+                  testID="tab-bar-blur-switch"
+                  onChange={({ checked }) => chooseTabBarBlur(checked)}
+                />
+              </ItemActions>
+            </Item>
           </If>
         </If>
       </CardContent>

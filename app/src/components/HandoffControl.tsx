@@ -1,43 +1,53 @@
 import { createMotion, LayoutAnimation, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { PeerView } from "openrose";
-import { Alert, AlertTitle, Card, CardContent, CardHeader, CardTitle, IconButton, Pressable, Separator } from "shadcn-nsh";
+import {
+  Alert,
+  AlertTitle,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  IconButton,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+  Pressable,
+  Separator,
+} from "shadcn-nsh";
+import { colors } from "shadcn-nsh/theme";
 import { pushSettings } from "../nav";
 import { peerStatusLine } from "../rose/handoff";
 import { handoffForget, state } from "../rose/store";
-import { AppIcon, confirm, motion } from "../ui";
+import { AppIcon, cardRow, confirm, motion } from "../ui";
 
 function PeerRow(props: { peer: () => PeerView; status: () => string; onRemove: (peer: PeerView) => void }) {
   const entrance = createMotion({ enter: motion.enter.row(0) });
   return (
-    <View
-      style={entrance.style}
-      testID={`handoff-peer-${props.peer().id}`}
-      class="flex-row items-center gap-3 py-0.5"
-    >
-      <View class="size-6 items-center justify-center">
+    <Item size="sm" style={[cardRow, entrance.style]} testID={`handoff-peer-${props.peer().id}`}>
+      <ItemMedia class="size-6">
         <AppIcon name="link" size="sm" tone="muted" />
-      </View>
-      <View class="min-w-0 flex-1 gap-0.5">
-        <Text
-          class={props.peer().online ? "text-sm font-medium text-foreground" : "text-sm font-medium text-muted-foreground"}
+      </ItemMedia>
+      <ItemContent>
+        {/* An offline device's name is muted too. */}
+        <ItemTitle style={props.peer().online ? undefined : { color: colors.mutedForeground }}>{props.peer().name}</ItemTitle>
+        <ItemDescription testID={`handoff-peer-status-${props.peer().id}`}>{props.status()}</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <IconButton
+          variant="ghost"
+          size="sm"
+          testID={`handoff-remove-${props.peer().id}`}
+          accessibilityLabel={t("handoff.removeLabel", { name: props.peer().name })}
+          onPress={() => props.onRemove(props.peer())}
         >
-          {props.peer().name}
-        </Text>
-        <Text testID={`handoff-peer-status-${props.peer().id}`} class="text-xs text-muted-foreground">
-          {props.status()}
-        </Text>
-      </View>
-      <IconButton
-        variant="ghost"
-        size="sm"
-        testID={`handoff-remove-${props.peer().id}`}
-        accessibilityLabel={t("handoff.removeLabel", { name: props.peer().name })}
-        onPress={() => props.onRemove(props.peer())}
-      >
-        <AppIcon name="x" size="sm" tone="muted" />
-      </IconButton>
-    </View>
+          <AppIcon name="x" size="sm" tone="muted" />
+        </IconButton>
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -92,12 +102,16 @@ export function HandoffControl() {
               </Alert>
             }
           >
-            <View class="flex-row items-center justify-between gap-3">
-              <Text class="text-sm text-foreground">{t("handoff.thisDevice")}</Text>
-              <Text testID="handoff-self-name" class="text-sm text-muted-foreground">
-                {handoff()?.name ?? ""}
-              </Text>
-            </View>
+            <Item size="sm" style={cardRow}>
+              <ItemContent>
+                <ItemTitle>{t("handoff.thisDevice")}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                <Text testID="handoff-self-name" class="text-sm text-muted-foreground">
+                  {handoff()?.name ?? ""}
+                </Text>
+              </ItemActions>
+            </Item>
             <Separator />
             <If
               when={peers().length > 0}
@@ -133,13 +147,17 @@ export function HandoffControl() {
               class="-mx-2 rounded-(--radius) px-2 py-1.5"
               onPress={() => pushSettings({ id: "pair" })}
             >
-              <View class="flex-row items-center gap-3">
-                <View class="size-6 items-center justify-center">
+              <Item size="sm" style={cardRow} selectable={false}>
+                <ItemMedia class="size-6">
                   <AppIcon name="plus" size="sm" tone="primary" />
-                </View>
-                <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{t("handoff.addDevice")}</Text>
-                <AppIcon name="chevron-right" size="sm" tone="muted" />
-              </View>
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{t("handoff.addDevice")}</ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <AppIcon name="chevron-right" size="sm" tone="muted" />
+                </ItemActions>
+              </Item>
             </Pressable>
           </If>
         </CardContent>

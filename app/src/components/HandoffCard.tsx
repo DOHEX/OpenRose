@@ -1,10 +1,23 @@
 import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { HandoffEventView } from "openrose";
-import { Button, Card, CardContent, CardHeader, CardTitle, Separator } from "shadcn-nsh";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+  Separator,
+} from "shadcn-nsh";
 import { canClaimHandoff, formatHandoffEvent, handoffHeadphoneName, handoffHolderLine } from "../rose/handoff";
 import { handoffClaim, handoffClaiming, state } from "../rose/store";
-import { AppIcon, motion, type IconName, type IconTone } from "../ui";
+import { AppIcon, cardRow, motion, type IconName, type IconTone } from "../ui";
 function eventLook(event: HandoffEventView): { icon: IconName; tone: IconTone } {
   switch (event.kind) {
     case "in":
@@ -75,26 +88,28 @@ export function HandoffCard() {
           <CardTitle>{t("handoff.title")}</CardTitle>
         </CardHeader>
         <CardContent class="gap-3">
-          <View class="flex-row items-center gap-3">
-            <View class="size-6 items-center justify-center">
+          <Item size="sm" style={cardRow}>
+            <ItemMedia class="size-6">
               <AppIcon name="headphones" size="md" tone="primary" />
-            </View>
-            <View class="min-w-0 flex-1 gap-0.5">
-              <Text class="text-sm font-medium text-foreground">{headphoneName()}</Text>
-              <Text testID="handoff-holder" class="text-xs text-muted-foreground">
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{headphoneName()}</ItemTitle>
+              <ItemDescription testID="handoff-holder">
                 {state().handoff ? handoffHolderLine(state().handoff!) : ""}
-              </Text>
-            </View>
-            <Button
-              variant="default"
-              size="sm"
-              busy={handoffClaiming()}
-              testID="handoff-claim"
-              onPress={() => void claim()}
-            >
-              {t("handoff.claim")}
-            </Button>
-          </View>
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Button
+                variant="default"
+                size="sm"
+                busy={handoffClaiming()}
+                testID="handoff-claim"
+                onPress={() => void claim()}
+              >
+                {t("handoff.claim")}
+              </Button>
+            </ItemActions>
+          </Item>
           <If when={last() != null || fallbackFailSeq() != null}>
             <Separator />
           </If>

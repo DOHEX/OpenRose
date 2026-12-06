@@ -1,9 +1,23 @@
-import { LayoutAnimation, signal, Text, View } from "nsh";
+import { LayoutAnimation, signal, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Button, Card, CardContent, CardHeader, CardTitle, Separator, Switch } from "shadcn-nsh";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+  Separator,
+  Switch,
+} from "shadcn-nsh";
 import { chooseIslandTimeout, choosePrompt, islandTimeout, islandTimeouts, promptOn } from "../prompt";
 import { openBatterySettings, setCompanion, state } from "../rose/store";
-import { AppIcon } from "../ui";
+import { AppIcon, cardRow } from "../ui";
 import { Choice } from "./Choice";
 
 /**
@@ -29,57 +43,59 @@ export function NotifyControl() {
         </CardHeader>
         <CardContent class="gap-3">
           <If when={companion()}>
-            <View class="flex-row items-center gap-3">
-              <View class="size-6 items-center justify-center">
+            <Item size="sm" style={cardRow}>
+              <ItemMedia class="size-6">
                 <AppIcon name="bell" size="md" tone="muted" />
-              </View>
-              <View class="min-w-0 flex-1 gap-0.5">
-                <Text class="text-sm font-medium text-foreground">{t("notify.connection")}</Text>
-                <Text class="text-xs text-muted-foreground">{refused() ?? t("notify.connectionHint")}</Text>
-              </View>
-              <Switch
-                checked={state().companion === true}
-                accessibilityLabel={t("notify.connection")}
-                testID="companion"
-                onChange={({ checked }) => void setCompanion(checked).then(refused.set)}
-              />
-            </View>
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{t("notify.connection")}</ItemTitle>
+                <ItemDescription>{refused() ?? t("notify.connectionHint")}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Switch
+                  checked={state().companion === true}
+                  accessibilityLabel={t("notify.connection")}
+                  testID="companion"
+                  onChange={({ checked }) => void setCompanion(checked).then(refused.set)}
+                />
+              </ItemActions>
+            </Item>
           </If>
           <If when={prompt()}>
             <If when={companion()}>
               <Separator />
             </If>
-            <View class="flex-row items-center gap-3" testID="prompt">
-              <View class="size-6 items-center justify-center">
+            <Item size="sm" style={cardRow} testID="prompt">
+              <ItemMedia class="size-6">
                 <AppIcon name="layout" size="md" tone="muted" />
-              </View>
-              <View class="min-w-0 flex-1 gap-0.5">
-                <Text class="text-sm font-medium text-foreground">
-                  {t(state().island ? "notify.promptIsland" : "notify.promptFocus")}
-                </Text>
-                <Text class="text-xs text-muted-foreground">
-                  {t(promptOn() ? "notify.promptOn" : "notify.promptOff")}
-                </Text>
-              </View>
-              <Switch
-                checked={promptOn()}
-                accessibilityLabel={t(state().island ? "notify.promptIsland" : "notify.promptFocus")}
-                testID="prompt-switch"
-                onChange={({ checked }) => {
-                  // The island time row comes and goes with the switch; the rows below glide.
-                  LayoutAnimation.easeInEaseOut();
-                  choosePrompt(checked);
-                }}
-              />
-            </View>
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{t(state().island ? "notify.promptIsland" : "notify.promptFocus")}</ItemTitle>
+                <ItemDescription>{t(promptOn() ? "notify.promptOn" : "notify.promptOff")}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Switch
+                  checked={promptOn()}
+                  accessibilityLabel={t(state().island ? "notify.promptIsland" : "notify.promptFocus")}
+                  testID="prompt-switch"
+                  onChange={({ checked }) => {
+                    // The island time row comes and goes with the switch; the rows below glide.
+                    LayoutAnimation.easeInEaseOut();
+                    choosePrompt(checked);
+                  }}
+                />
+              </ItemActions>
+            </Item>
             <If when={state().island === true && promptOn()}>
               <View class="gap-2.5" testID="island-timeout">
-                <View class="flex-row items-center gap-3">
-                  <View class="size-6 items-center justify-center">
+                <Item size="sm" style={cardRow}>
+                  <ItemMedia class="size-6">
                     <AppIcon name="clock" size="md" tone="muted" />
-                  </View>
-                  <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{t("notify.islandTimeout")}</Text>
-                </View>
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>{t("notify.islandTimeout")}</ItemTitle>
+                  </ItemContent>
+                </Item>
                 <Choice
                   options={islandTimeouts.map((value) => ({ value, label: t(`notify.islandTimeout.${value}`) }))}
                   value={islandTimeout()}
@@ -95,28 +111,30 @@ export function NotifyControl() {
             <Separator />
           </If>
           <If when={battery()}>
-            <View class="flex-row items-center gap-3" testID="background">
-              <View class="size-6 items-center justify-center">
+            <Item size="sm" style={cardRow} testID="background">
+              <ItemMedia class="size-6">
                 <AppIcon name="battery" size="md" tone={state().batteryRestricted ? "warning" : "muted"} />
-              </View>
-              <View class="min-w-0 flex-1 gap-0.5">
-                <Text class="text-sm font-medium text-foreground">{t("notify.background")}</Text>
-                <Text class="text-xs text-muted-foreground">
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{t("notify.background")}</ItemTitle>
+                <ItemDescription>
                   {failed() ?? t(state().batteryRestricted ? "notify.backgroundRestricted" : "notify.backgroundFree")}
-                </Text>
-              </View>
+                </ItemDescription>
+              </ItemContent>
               <If when={state().batteryRestricted}>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  testID="background-settings"
-                  accessibilityLabel={t("notify.backgroundOpenLabel")}
-                  onPress={() => void openBatterySettings().then(failed.set)}
-                >
-                  {t("notify.backgroundOpen")}
-                </Button>
+                <ItemActions>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    testID="background-settings"
+                    accessibilityLabel={t("notify.backgroundOpenLabel")}
+                    onPress={() => void openBatterySettings().then(failed.set)}
+                  >
+                    {t("notify.backgroundOpen")}
+                  </Button>
+                </ItemActions>
               </If>
-            </View>
+            </Item>
           </If>
         </CardContent>
       </Card>

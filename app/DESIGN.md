@@ -75,7 +75,7 @@ Pages and feature components import standard shadcn-named UI primitives directly
 `NavStack`, `NavPage`, `createNavStack`, `Card` (`CardHeader`, `CardTitle`, `CardContent`, `CardFooter`), `Button`, `IconButton`, `Switch`, `Slider`, `Tabs`
 (`TabsList`, `TabsTrigger`), `Select` (`SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`), `Menu`
 (`MenuTrigger`, `MenuContent`, `MenuItem`, `MenuCheckboxItem`, `MenuLabel`), `Alert` (`AlertTitle`, `AlertDescription`),
-`Badge`, `Progress`, `Separator`, `Skeleton`, `Spinner`, `Pressable`, `Empty` (`EmptyHeader`, `EmptyMedia`, `EmptyTitle`,
+`Item` (`ItemMedia`, `ItemContent`, `ItemTitle`, `ItemDescription`, `ItemActions`: every row of icon, title, description and trailing control, `size="sm"` with `style={cardRow}` (`src/ui/row.ts`: the item's own padding and least height are in its `style`, which a class does not override) inside a card, whose spacing and separators stay the card's; a pressable row keeps its `Pressable` with a `selectable={false}` item inside), `Dialog` (`DialogContent`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose`), `Checkbox`, `Badge`, `Progress`, `Separator`, `Skeleton`, `Spinner`, `Pressable`, `Empty` (`EmptyHeader`, `EmptyMedia`, `EmptyTitle`,
 `EmptyDescription`, `EmptyContent`), and `Sheet` (`SheetContent`).
 
 `src/ui/` keeps only OpenRose-specific helpers that complement `shadcn-nsh`:
@@ -85,6 +85,7 @@ Pages and feature components import standard shadcn-named UI primitives directly
 - `AppIcon` / `icons.ts`: the app's Lucide SVG asset set tinted from `shadcn-nsh/theme` `colors.*`.
 - `confirm`: native `AlertDialog.show` confirmation helper.
 - `TabBar`: the app's bottom tab bar on `nsh/base` `Tabs` / `Tab`: `docked` (desktop compact widths, and Android when the user picks 贴底: chrome strip, top hairline; on touch its tabs take the capsule's 64pt height and 24pt icons) or `floating` (Android's default: a capsule with the overlay surface's shadow and edge, off the edges, a selection pill gliding between tabs). Its fill is opaque (card for the capsule, chrome for the strip) unless `blur`: then either look wears the overlay surface's `backdropFilter` blur under its popover color at 0.72 (the overlay's own 0.88 hid the blur; 0.72 is the theme's glass floor). A change of `variant` rebuilds the bar; `blur` changes in place.
+- `cardRow`: the style that takes an `Item`'s own padding and least height off inside a card.
 - `motion`: entrance motion specs for list row staggers, alerts, and write outcomes.
 
 ## Copy

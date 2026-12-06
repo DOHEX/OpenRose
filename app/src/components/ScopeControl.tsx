@@ -1,4 +1,4 @@
-import { signal, Text, View } from "nsh";
+import { signal, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { ScopeApp } from "openrose";
 import {
@@ -14,9 +14,15 @@ import {
   DialogDescription,
   DialogFooter,
   DialogTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
 } from "shadcn-nsh";
 import { restartScope, type ScopeRestart, scopeApps } from "../scope";
-import { AppIcon } from "../ui";
+import { AppIcon, cardRow } from "../ui";
 
 /**
  * The LSPosed card (Android): restarts the system apps the module is injected into, so they load it again when an
@@ -70,27 +76,27 @@ export function ScopeControl() {
         <CardTitle>{t("scope.title")}</CardTitle>
       </CardHeader>
       <CardContent>
-        <View class="flex-row items-center gap-3">
-          <View class="size-6 items-center justify-center">
+        <Item size="sm" style={cardRow}>
+          <ItemMedia class="size-6">
             <AppIcon name="refresh" size="md" tone={outcome()?.kind === "done" || outcome() === null ? "muted" : "warning"} />
-          </View>
-          <View class="min-w-0 flex-1 gap-0.5">
-            <Text class="text-sm font-medium text-foreground">{t("scope.restart")}</Text>
-            <Text class="text-xs text-muted-foreground" testID="scope-status">
-              {status()}
-            </Text>
-          </View>
-          <Button
-            size="sm"
-            variant="outline"
-            busy={loading()}
-            testID="scope-restart"
-            accessibilityLabel={t("scope.restartLabel")}
-            onPress={() => void show()}
-          >
-            {t("scope.restartOpen")}
-          </Button>
-        </View>
+          </ItemMedia>
+          <ItemContent>
+            <ItemTitle>{t("scope.restart")}</ItemTitle>
+            <ItemDescription testID="scope-status">{status()}</ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <Button
+              size="sm"
+              variant="outline"
+              busy={loading()}
+              testID="scope-restart"
+              accessibilityLabel={t("scope.restartLabel")}
+              onPress={() => void show()}
+            >
+              {t("scope.restartOpen")}
+            </Button>
+          </ItemActions>
+        </Item>
       </CardContent>
       <Dialog open={open()} onOpenChange={(e) => !busy() && open.set(e.open)}>
         <DialogContent width={360} testID="scope-dialog">

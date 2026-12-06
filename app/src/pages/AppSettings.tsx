@@ -1,8 +1,13 @@
-import { appInfo, locale, platform, Text, View } from "nsh";
+import { appInfo, locale, platform, Text } from "nsh";
 import { t } from "nsh/i18n";
 import {
   Card,
   CardContent,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemMedia,
+  ItemTitle,
   Pressable,
   Select,
   SelectContent,
@@ -17,7 +22,7 @@ import { NotifyControl } from "../components/NotifyControl";
 import { ScopeControl } from "../components/ScopeControl";
 import { chooseLanguage, languages } from "../i18n";
 import { pushSettings } from "../nav";
-import { AppIcon, Page } from "../ui";
+import { AppIcon, cardRow, Page } from "../ui";
 
 /** App-wide settings: appearance, language, Android notification/background controls, handoff, the LSPosed scope (Android), feedback, and about info. */
 export function AppSettings() {
@@ -26,33 +31,37 @@ export function AppSettings() {
       <AppearanceControl />
       <Card testID="settings-language">
         <CardContent>
-          <View class="flex-row items-center gap-3">
-            <View class="size-6 items-center justify-center">
+          <Item size="sm" style={cardRow}>
+            <ItemMedia class="size-6">
               <AppIcon name="languages" size="md" tone="muted" />
-            </View>
-            <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{t("language.title")}</Text>
-            <Select
-              value={locale()}
-              placeholder={t("choice.placeholder")}
-              onChange={({ value }) => {
-                const picked = languages.find((lang) => lang === value);
-                if (picked) chooseLanguage(picked);
-              }}
-            >
-              <SelectTrigger
-                testID="language-choice"
-                accessibilityLabel={t("language.title")}
-                style={{ minWidth: 140 }}
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{t("language.title")}</ItemTitle>
+            </ItemContent>
+            <ItemActions>
+              <Select
+                value={locale()}
+                placeholder={t("choice.placeholder")}
+                onChange={({ value }) => {
+                  const picked = languages.find((lang) => lang === value);
+                  if (picked) chooseLanguage(picked);
+                }}
               >
-                <SelectValue placeholder={t("choice.placeholder")} />
-              </SelectTrigger>
-              <SelectContent>
-                <Each of={languages} key={(lang) => lang}>
-                  {(lang) => <SelectItem value={lang()}>{t("language.name", { locale: lang() })}</SelectItem>}
-                </Each>
-              </SelectContent>
-            </Select>
-          </View>
+                <SelectTrigger
+                  testID="language-choice"
+                  accessibilityLabel={t("language.title")}
+                  style={{ minWidth: 140 }}
+                >
+                  <SelectValue placeholder={t("choice.placeholder")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <Each of={languages} key={(lang) => lang}>
+                    {(lang) => <SelectItem value={lang()}>{t("language.name", { locale: lang() })}</SelectItem>}
+                  </Each>
+                </SelectContent>
+              </Select>
+            </ItemActions>
+          </Item>
         </CardContent>
       </Card>
       <NotifyControl />
@@ -68,14 +77,18 @@ export function AppSettings() {
             class="-mx-2 rounded-(--radius) px-2 py-1.5"
             onPress={() => pushSettings({ id: "about" })}
           >
-            <View class="flex-row items-center gap-3">
-              <View class="size-6 items-center justify-center">
+            <Item size="sm" style={cardRow} selectable={false}>
+              <ItemMedia class="size-6">
                 <AppIcon name="info" size="md" tone="muted" />
-              </View>
-              <Text class="min-w-0 flex-1 text-sm font-medium text-foreground">{t("about.title")}</Text>
-              <Text class="text-sm tabular-nums text-muted-foreground">{appInfo().version ?? "—"}</Text>
-              <AppIcon name="chevron-right" size="sm" tone="muted" />
-            </View>
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{t("about.title")}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                <Text class="text-sm tabular-nums text-muted-foreground">{appInfo().version ?? "—"}</Text>
+                <AppIcon name="chevron-right" size="sm" tone="muted" />
+              </ItemActions>
+            </Item>
           </Pressable>
         </CardContent>
       </Card>
