@@ -12,9 +12,12 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
@@ -45,7 +48,7 @@ final class RoseScope {
     static final String STOPPED = "stopped";
     /** It had no process to end: it loads the module when it next starts. */
     static final String NOT_RUNNING = "notRunning";
-    /** Some of its processes could not be ended. */
+    /** Some of its processes could not be ended, or outlived a kill that reported success. */
     static final String PARTIAL = "partial";
     /** How long the system gets to start the ended packages again before they are looked for. */
     private static final int SETTLE_S = 2;
@@ -102,7 +105,9 @@ final class RoseScope {
 
     /**
      * Kills every process of these packages (the package's own and its {@code :name} ones) as
-     * root, waits {@link #SETTLE_S} seconds and looks which of them the system started again.
+     * root, waits {@link #SETTLE_S} seconds and looks which of them the system started again: a
+     * package is restarted only by a process it did not have before, and one whose killed
+     * process is still there is {@link #PARTIAL}.
      * The first element is null when su ran the script, else {@link #NO_SU}, {@link #DENIED} or
      * why it failed; after a null come package and state pairs ({@link #RESTARTED},
      * {@link #STOPPED}, {@link #NOT_RUNNING}, {@link #PARTIAL}), flattened.
@@ -119,13 +124,14 @@ final class RoseScope {
         // The PIDs of $p's processes, one a line. The pattern opens with its own parenthesis, which
         // keeps a case inside $( ) unambiguous to every sh.
         String pids = "ps -A -o PID,NAME | while read -r pid name; do case \"$name\" in (\"$p\"|\"$p\":*) echo \"$pid\";; esac; done";
-        // K <package> <ended> <failed>, then A <package> <processes running after the wait>, then END:
-        // a su that refused never prints END.
-        String script = "t=0; for p in " + list + "; do ok=0; bad=0; for pid in $(" + pids + "); do"
-                + " if kill -9 \"$pid\" 2>/dev/null; then ok=$((ok+1)); else bad=$((bad+1)); fi; done;"
-                + " t=$((t+ok)); echo \"K $p $ok $bad\"; done;"
+        // K <package> <failed> <ended PIDs…>, then A <package> <PIDs running after the wait…>, then END:
+        // a su that refused never prints END. The PIDs tell a new process from an old one that
+        // outlived its kill.
+        String script = "t=0; for p in " + list + "; do ended=''; bad=0; for pid in $(" + pids + "); do"
+                + " if kill -9 \"$pid\" 2>/dev/null; then ended=\"$ended $pid\"; else bad=$((bad+1)); fi; done;"
+                + " [ -n \"$ended\" ] && t=1; echo \"K $p $bad$ended\"; done;"
                 + " [ \"$t\" -gt 0 ] && sleep " + SETTLE_S + ";"
-                + " for p in " + list + "; do echo \"A $p $(" + pids + " | wc -l)\"; done; echo END; exit 0";
+                + " for p in " + list + "; do echo \"A $p\" $(" + pids + "); done; echo END; exit 0";
         Process su;
         try {
             su = new ProcessBuilder("su", "-c", script).redirectErrorStream(true).start();
@@ -141,18 +147,20 @@ final class RoseScope {
                 su.destroy();
                 return new String[] {DENIED};
             }
-            Map<String, int[]> ended = new HashMap<>();
-            Map<String, Integer> running = new HashMap<>();
+            Map<String, Set<String>> ended = new HashMap<>();
+            Map<String, Integer> failed = new HashMap<>();
+            Map<String, Set<String>> after = new HashMap<>();
             boolean finished = false;
             try (BufferedReader lines = new BufferedReader(
                     new InputStreamReader(su.getInputStream(), StandardCharsets.UTF_8))) {
                 for (String line; (line = lines.readLine()) != null; ) {
                     String[] words = line.trim().split("\\s+");
                     try {
-                        if (words.length == 4 && words[0].equals("K")) {
-                            ended.put(words[1], new int[] {Integer.parseInt(words[2]), Integer.parseInt(words[3])});
-                        } else if (words.length == 3 && words[0].equals("A")) {
-                            running.put(words[1], Integer.parseInt(words[2]));
+                        if (words.length >= 3 && words[0].equals("K")) {
+                            failed.put(words[1], Integer.parseInt(words[2]));
+                            ended.put(words[1], new HashSet<>(Arrays.asList(words).subList(3, words.length)));
+                        } else if (words.length >= 2 && words[0].equals("A")) {
+                            after.put(words[1], new HashSet<>(Arrays.asList(words).subList(2, words.length)));
                         } else if (words.length == 1 && words[0].equals("END")) {
                             finished = true;
                         }
@@ -162,20 +170,33 @@ final class RoseScope {
                 }
             }
             int exit = su.exitValue();
-            Log.i(TAG, "scope restart: exit " + exit + ", ended " + ended.keySet() + ", finished " + finished);
-            if (exit != 0 || !finished) return new String[] {DENIED};
-            String[] out = new String[1 + packages.length * 2];
-            for (int i = 0; i < packages.length; i++) {
-                int[] counts = ended.get(packages[i]);
-                Integer after = running.get(packages[i]);
-                String state;
-                if (counts == null || counts[0] + counts[1] == 0) state = NOT_RUNNING;
-                else if (counts[1] > 0) state = PARTIAL;
-                else if (after != null && after > 0) state = RESTARTED;
-                else state = STOPPED;
-                out[1 + i * 2] = packages[i];
-                out[2 + i * 2] = state;
+            if (exit != 0 || !finished) {
+                Log.i(TAG, "scope restart: exit " + exit + ", finished " + finished);
+                return new String[] {DENIED};
             }
+            String[] out = new String[1 + packages.length * 2];
+            StringBuilder log = new StringBuilder("scope restart:");
+            for (int i = 0; i < packages.length; i++) {
+                String name = packages[i];
+                Set<String> killed = ended.getOrDefault(name, new HashSet<>());
+                int refused = failed.getOrDefault(name, 0);
+                Set<String> running = after.getOrDefault(name, new HashSet<>());
+                Set<String> survived = new HashSet<>(running);
+                survived.retainAll(killed);
+                Set<String> started = new HashSet<>(running);
+                started.removeAll(killed);
+                String state;
+                if (killed.isEmpty() && refused == 0) state = NOT_RUNNING;
+                // A kill that reported success but left the process running counts as failed.
+                else if (refused > 0 || !survived.isEmpty()) state = PARTIAL;
+                else if (!started.isEmpty()) state = RESTARTED;
+                else state = STOPPED;
+                out[1 + i * 2] = name;
+                out[2 + i * 2] = state;
+                log.append(' ').append(name).append(" killed ").append(killed).append(" failed ").append(refused)
+                        .append(" after ").append(running).append(" -> ").append(state).append(';');
+            }
+            Log.i(TAG, log.toString());
             return out;
         } catch (IOException e) {
             return new String[] {String.valueOf(e.getMessage())};
