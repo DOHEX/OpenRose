@@ -20,7 +20,7 @@ use tokio::sync::oneshot;
 use crate::command::{CommandArg, CommandKind};
 use crate::hub::hub;
 use crate::names::{HandoffFailure, HandoffKind, LinkState, NoiseModeName};
-use crate::view::{CellView, HandoffView, ScopeApp, Snapshot, model_by_key};
+use crate::view::{CellView, HandoffView, ScopeApp, ScopeRestarted, Snapshot, model_by_key};
 
 struct Host {
     vm: JavaVM,
@@ -40,9 +40,7 @@ const OPEN_BATTERY_SETTINGS: &str = "()Ljava/lang/String;";
 const SET_LANGUAGE: &str = "(Ljava/lang/String;)V";
 const SET_PROMPT: &str = "(ZI)V";
 const SCOPE_APPS: &str = "()[Ljava/lang/String;";
-const RESTART_SCOPE: &str = "([Ljava/lang/String;)Ljava/lang/String;";
-/// What `RoseHost.restartScope` answers without root (`RoseScope.NO_ROOT`).
-const NO_ROOT: &str = "root";
+const RESTART_SCOPE: &str = "([Ljava/lang/String;)[Ljava/lang/String;";
 
 /// Runs `f` with this thread attached to the VM (kept attached: hub and engine threads
 /// live as long as the process) inside a local frame. A Java exception is cleared and
@@ -380,6 +378,17 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeSetB
     hub().set_battery_restricted(restricted != 0);
 }
 
+/// `RoseHost.nativeSetLsposed(boolean)`: whether OpenRose's LSPosed module is enabled (LSPosed
+/// handed its service), at start and each time that changes.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeSetLsposed(
+    _env: JNIEnv,
+    _class: JClass,
+    enabled: jni::sys::jboolean,
+) {
+    hub().set_lsposed(enabled != 0);
+}
+
 /// `RoseHost.nativeSetFocus(int)`: the system's focus notification protocol, once at start.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeSetFocus(
@@ -479,29 +488,40 @@ pub(crate) fn scope_apps() -> Result<Vec<ScopeApp>, String> {
     })
 }
 
-/// Asks `RoseHost.restartScope` to kill these packages' processes as root; blocks while su
-/// asks the user, so off the hub's async threads. `Err("root")` without root.
-pub(crate) fn restart_scope(packages: &[String]) -> Result<(), String> {
-    let refused = with_host(|env, host| {
+/// Asks `RoseHost.restartScope` to kill these packages' processes as root and how each came
+/// out; blocks while su asks the user and the system starts them again, so off the hub's async
+/// threads. `Err("nosu")` without a su to run, `Err("denied")` when su refused or did not
+/// answer (`RoseScope.NO_SU`, `RoseScope.DENIED`), else the reason.
+pub(crate) fn restart_scope(packages: &[String]) -> Result<Vec<ScopeRestarted>, String> {
+    with_host(|env, host| {
         let array =
             env.new_object_array(packages.len() as i32, "java/lang/String", JObject::null())?;
         for (i, package) in packages.iter().enumerate() {
             let package = env.new_string(package)?;
             env.set_object_array_element(&array, i as i32, package)?;
         }
-        let answer =
-            env.call_method(host, "restartScope", RESTART_SCOPE, &[JValue::Object(&array)])?.l()?;
-        if answer.is_null() {
-            Ok(None)
-        } else {
-            Ok(Some(String::from(env.get_string(&JString::from(answer))?)))
+        let answer = JObjectArray::from(
+            env.call_method(host, "restartScope", RESTART_SCOPE, &[JValue::Object(&array)])?.l()?,
+        );
+        let count = env.get_array_length(&answer)?;
+        if count == 0 {
+            return Ok(Err("no answer".to_owned()));
         }
-    })?;
-    match refused {
-        None => Ok(()),
-        Some(reason) if reason == NO_ROOT => Err(NO_ROOT.to_owned()),
-        Some(reason) => Err(reason),
-    }
+        let first = JString::from(env.get_object_array_element(&answer, 0)?);
+        if !first.is_null() {
+            return Ok(Err(env.get_string(&first)?.into()));
+        }
+        let mut apps = Vec::with_capacity(count as usize / 2);
+        for i in (1..count - 1).step_by(2) {
+            let package = JString::from(env.get_object_array_element(&answer, i)?);
+            let state = JString::from(env.get_object_array_element(&answer, i + 1)?);
+            apps.push(ScopeRestarted {
+                package: env.get_string(&package)?.into(),
+                state: env.get_string(&state)?.into(),
+            });
+        }
+        Ok(Ok(apps))
+    })?
 }
 
 /// Android 13+ asks before an app posts notifications; on the engine thread.

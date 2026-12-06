@@ -59,6 +59,9 @@ struct Inner {
     /// Whether the battery saver may freeze the app in the background (see
     /// `Snapshot::battery_restricted`); `None` where the system does not.
     battery_restricted: Option<bool>,
+    /// Whether OpenRose's LSPosed module is enabled (see `Snapshot::lsposed`); `None` off
+    /// Android.
+    lsposed: Option<bool>,
     /// What the system shows of the connection notification beyond the plain one (see
     /// `Snapshot::island`); `None` where nothing.
     island: Option<bool>,
@@ -188,6 +191,7 @@ impl Hub {
             log: VecDeque::new(),
             companions: None,
             battery_restricted: None,
+            lsposed: None,
             island: None,
             handoff: None,
         };
@@ -275,6 +279,14 @@ impl Hub {
     pub(crate) fn set_battery_restricted(&self, restricted: bool) {
         let mut inner = self.lock();
         inner.battery_restricted = Some(restricted);
+        self.publish_snapshot(&mut inner);
+    }
+
+    /// Whether OpenRose's LSPosed module is enabled; the Android host reports it.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn set_lsposed(&self, enabled: bool) {
+        let mut inner = self.lock();
+        inner.lsposed = Some(enabled);
         self.publish_snapshot(&mut inner);
     }
 
@@ -625,6 +637,7 @@ fn compose_snapshot(inner: &Inner, rev: u32) -> Snapshot {
         _ => None,
     };
     snapshot.battery_restricted = inner.battery_restricted;
+    snapshot.lsposed = inner.lsposed;
     snapshot.island = inner.island;
     snapshot.handoff = inner.handoff.clone();
     snapshot

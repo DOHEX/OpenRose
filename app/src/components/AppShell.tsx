@@ -28,6 +28,7 @@ import { AppSettings } from "../pages/AppSettings";
 import { DeviceHeaderActions, DeviceHome } from "../pages/DeviceHome";
 import { DeviceListView } from "../pages/DeviceList";
 import { Diagnostics } from "../pages/Diagnostics";
+import { ScopeRestartButton } from "./ScopeRestart";
 import { HandoffPairPage } from "../pages/HandoffPair";
 import { FindSettingsPage, SoundSettingsPage, TouchSettingsPage, WearSettingsPage } from "../pages/MoreSettings";
 import { model } from "../rose/store";
@@ -334,7 +335,10 @@ function SettingsStack() {
         switch (route.id) {
           case "root":
             return (
-              <Screen title={t("settings.title")}>
+              <Screen
+                title={t("settings.title")}
+                trailing={platform.os === "android" ? <ScopeRestartButton /> : undefined}
+              >
                 <AppSettings />
               </Screen>
             );

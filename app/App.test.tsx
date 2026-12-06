@@ -1229,14 +1229,24 @@ test("settings opens the about page with project links, credits, and open-link e
   expect(app.shows("text:无法打开链接")).toBe(true);
 });
 
-test("on Android the scope card restarts the picked scope apps after a confirmation, and says when root is missing", async () => {
-  // Desktop: no LSPosed, no card.
+test("on Android with the module enabled, the settings header restarts the picked scope apps and reports each in the dialog", async () => {
+  // Desktop: no LSPosed, no button.
   const desktop = await start();
   await desktop.app.press("id:nav-settings");
   await desktop.app.waitFor("id:settings");
-  expect(desktop.app.shows("id:scope")).toBe(false);
+  expect(desktop.app.shows("id:scope-restart")).toBe(false);
+
+  // Android without the module enabled: no button either.
+  const bare = createWorld();
+  bare.update({ lsposed: false });
+  const without = await open("./App.tsx", { modules: stubs(bare), platform: "android", width: 400, height: 800 });
+  await without.waitFor("id:list");
+  await without.press("id:tab-settings");
+  await without.waitFor("id:settings");
+  expect(without.shows("id:scope-restart")).toBe(false);
 
   const world = createWorld();
+  world.update({ lsposed: true });
   const app = await open("./App.tsx", { modules: stubs(world), platform: "android", width: 400, height: 800 });
   await app.waitFor("id:list");
   await app.press("id:tab-settings");
@@ -1249,22 +1259,46 @@ test("on Android the scope card restarts the picked scope apps after a confirmat
   }
   await app.press("id:scope-app-com.android.systemui");
   expect(await until(() => app.accessibility("id:scope-app-com.android.systemui")?.checked === "false")).toBe(true);
+  world.restartScopeAnswer = () => [
+    { package: "com.android.bluetooth", state: "restarted" },
+    { package: "com.xiaomi.bluetooth", state: "notRunning" },
+    { package: "com.milink.service", state: "stopped" },
+  ];
   await app.press("id:scope-confirm");
-  await app.waitUntil(() => !app.shows("id:scope-dialog"));
+  // The dialog stays and each row says how its app came out.
+  await app.waitFor("id:scope-finish");
   expect(world.calls.restartScope).toEqual([["com.android.bluetooth", "com.xiaomi.bluetooth", "com.milink.service"]]);
-  expect(app.shows("text:已重启 3 个应用")).toBe(true);
+  // The line under an app's name in the dialog.
+  const stateOf = (label: string) => {
+    const texts = app.texts();
+    return texts[texts.lastIndexOf(label) + 1];
+  };
+  expect(stateOf("蓝牙")).toBe("已重启");
+  expect(stateOf("小米蓝牙")).toBe("未在运行，下次启动时载入模块");
+  expect(stateOf("互联互通服务")).toBe("已结束，下次使用时启动");
+  expect(stateOf("系统界面")).toBe("已跳过");
+  await app.press("id:scope-finish");
+  await app.waitUntil(() => !app.shows("id:scope-dialog"));
 
-  // Without root the status says so; cancelling restarts nothing.
+  // No su (KernelSU not granted): the dialog says where to grant it, the list stays pickable, 重试 runs again.
   world.restartScopeAnswer = () => {
-    throw new Error("root");
+    throw new Error("nosu");
   };
   await app.press("id:scope-restart");
   await app.waitFor("id:scope-dialog");
   await app.press("id:scope-confirm");
-  await app.waitFor("text:没有 Root 权限，或授权被拒绝");
-  await app.press("id:scope-restart");
-  await app.waitFor("id:scope-dialog");
+  await app.waitFor("id:scope-problem");
+  expect(app.shows("text:OpenRose 没有 Root 权限")).toBe(true);
+  expect(app.accessibility("id:scope-app-com.android.bluetooth")?.checked).toBe("true");
+  expect(app.shows("text:重试")).toBe(true);
+  // Su refused: its own words.
+  world.restartScopeAnswer = () => {
+    throw new Error("denied");
+  };
+  await app.press("id:scope-confirm");
+  await app.waitFor("text:Root 授权被拒绝或没有回应");
+  // Cancelling restarts nothing more.
   await app.press("id:scope-cancel");
   await app.waitUntil(() => !app.shows("id:scope-dialog"));
-  expect(world.calls.restartScope.length).toBe(2);
+  expect(world.calls.restartScope.length).toBe(3);
 });

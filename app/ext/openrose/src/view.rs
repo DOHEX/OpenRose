@@ -381,6 +381,9 @@ pub struct Snapshot {
     /// connection notification stops updating (HyperOS: any 省电策略 but 无限制). Absent where
     /// the system leaves an app with a foreground service running.
     pub battery_restricted: Option<bool>,
+    /// Whether OpenRose's LSPosed module is enabled (LSPosed handed the app its service), so
+    /// that restarting the scope can take effect. Absent off Android.
+    pub lsposed: Option<bool>,
     /// What the system makes of the connection notification when the connection prompt is on
     /// (`setConnectionPrompt`): `true` the super island and focus notification (HyperOS 3+),
     /// `false` the focus notification only (HyperOS 2). Absent where it is a plain notification.
@@ -416,6 +419,17 @@ pub struct ScopeApp {
     pub package: String,
     /// Its name as the system shows it; none where the app cannot see the package.
     pub label: Option<String>,
+}
+
+/// How an app of the LSPosed scope came out of `Rose.restartScope` (Android).
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ScopeRestarted {
+    /// Its package name.
+    pub package: String,
+    /// `restarted` (its processes ended and the system started it again), `stopped` (ended;
+    /// it starts when next needed), `notRunning` (nothing to end) or `partial` (some of its
+    /// processes could not be ended).
+    pub state: String,
 }
 
 /// A host of the group.
@@ -495,6 +509,7 @@ impl Snapshot {
             pending: Vec::new(),
             companion: None,
             battery_restricted: None,
+            lsposed: None,
             island: None,
             handoff: None,
         }
@@ -519,6 +534,7 @@ impl Snapshot {
             values: ValuesView::from(&state.values),
             companion: None,
             battery_restricted: None,
+            lsposed: None,
             island: None,
             handoff: None,
             pending: state.pending.iter().map(|c| (*c).into()).collect(),

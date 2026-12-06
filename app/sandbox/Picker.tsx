@@ -135,7 +135,7 @@ export function SandboxPicker() {
 
   return (
     <Dialog open={open()} onOpenChange={(e) => setOpen(e.open)}>
-      <DialogContent width={460}>
+      <DialogContent width={460} android={{ statusBarTranslucent: true }}>
         <Command
           items={items()}
           query={query()}

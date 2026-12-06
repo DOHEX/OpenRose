@@ -240,21 +240,9 @@ _version: 2
 "notify.islandTimeout.3600":
   zh-CN: "1 小时"
   en: "1 hour"
-"scope.title":
-  zh-CN: "LSPosed 作用域"
-  en: "LSPosed scope"
 "scope.restart":
   zh-CN: "重启作用域"
   en: "Restart scope"
-"scope.hint":
-  zh-CN: "模块更新后没有生效时，重启被注入的系统应用"
-  en: "Restarts the system apps the module hooks when an update did not take effect"
-"scope.restartOpen":
-  zh-CN: "重启…"
-  en: "Restart…"
-"scope.restartLabel":
-  zh-CN: "选择要重启的作用域应用"
-  en: "Choose the scope apps to restart"
 "scope.confirmTitle":
   zh-CN: "重启作用域应用？"
   en: "Restart scope apps?"
@@ -264,15 +252,45 @@ _version: 2
 "scope.confirm":
   zh-CN: "重启"
   en: "Restart"
-"scope.done":
-  zh-CN: "已重启 %{count} 个应用"
-  en: "%{count} apps restarted"
-"scope.noRoot":
-  zh-CN: "没有 Root 权限，或授权被拒绝"
-  en: "No root access, or it was denied"
+"scope.retry":
+  zh-CN: "重试"
+  en: "Try again"
+"scope.finish":
+  zh-CN: "完成"
+  en: "Done"
+"scope.running":
+  zh-CN: "正在重启…"
+  en: "Restarting…"
+"scope.skipped":
+  zh-CN: "已跳过"
+  en: "Skipped"
+"scope.state.restarted":
+  zh-CN: "已重启"
+  en: "Restarted"
+"scope.state.stopped":
+  zh-CN: "已结束，下次使用时启动"
+  en: "Stopped; starts when next needed"
+"scope.state.notRunning":
+  zh-CN: "未在运行，下次启动时载入模块"
+  en: "Not running; loads the module when it next starts"
+"scope.state.partial":
+  zh-CN: "部分进程未能结束"
+  en: "Some of its processes could not be stopped"
+"scope.noSu.title":
+  zh-CN: "OpenRose 没有 Root 权限"
+  en: "OpenRose has no root access"
+"scope.noSu.body":
+  zh-CN: "如果你用 KernelSU 或 APatch，请先在它的管理器里给 OpenRose 授予超级用户权限，然后重试。"
+  en: "If you use KernelSU or APatch, grant OpenRose superuser access in its manager, then try again."
+"scope.denied.title":
+  zh-CN: "Root 授权被拒绝或没有回应"
+  en: "Root access was denied or not answered"
+"scope.denied.body":
+  zh-CN: "请在 Root 管理器里允许 OpenRose，然后重试。"
+  en: "Allow OpenRose in your root manager, then try again."
 "scope.failed":
-  zh-CN: "重启失败：%{reason}"
-  en: "Restart failed: %{reason}"
+  zh-CN: "重启失败"
+  en: "Restart failed"
 "background.title":
   zh-CN: "让 OpenRose 在后台运行"
   en: "Let OpenRose run in the background"

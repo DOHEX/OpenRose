@@ -11,6 +11,7 @@ import type {
   ScanDevice,
   ScanView,
   ScopeApp,
+  ScopeRestarted,
   Snapshot,
   ValuesView,
   WriteReport,
@@ -109,8 +110,8 @@ export interface World {
   handoffScanQrAnswer: () => Promise<string | null> | string | null;
   /** What `Rose.scopeApps` returns. */
   scopeApps: ScopeApp[];
-  /** What `Rose.restartScope` does: rejecting with `root` stands for no root. */
-  restartScopeAnswer: (packages: string[]) => Promise<void> | void;
+  /** What `Rose.restartScope` resolves: rejecting with `nosu` stands for no su, with `denied` for su refusing. */
+  restartScopeAnswer: (packages: string[]) => Promise<ScopeRestarted[]> | ScopeRestarted[];
   /** Sends that wait for the test to answer them. */
   pendingSends: PendingSend[];
   /** Replaces the snapshot, with a higher revision. */
@@ -182,7 +183,7 @@ export function createWorld(): World {
       { package: "com.milink.service", label: "互联互通服务" },
       { package: "com.android.systemui", label: "系统界面" },
     ],
-    restartScopeAnswer: () => {},
+    restartScopeAnswer: (packages) => packages.map((name) => ({ package: name, state: "restarted" })),
     pendingSends: [],
     update(over) {
       world.snapshot = { ...world.snapshot, ...over, rev: world.snapshot.rev + 1 };
@@ -232,7 +233,7 @@ export function stubs(world: World) {
       "Rose.scopeApps": async () => world.scopeApps,
       "Rose.restartScope": async (packages: string[]) => {
         world.calls.restartScope.push(packages);
-        await world.restartScopeAnswer(packages);
+        return await world.restartScopeAnswer(packages);
       },
       "Rose.setLanguage": (language: string) => {
         world.calls.language.push(language);

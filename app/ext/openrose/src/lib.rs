@@ -35,7 +35,7 @@ pub use names::{
 pub use view::{
     BatteryView, CellView, FirmwareView, HandoffEventView, HandoffInvite, HandoffView,
     HeadphoneView, LogLine, LogView, ModelView, OptionView, PeerView, ScanDevice, ScanView,
-    ScopeApp, SlotAction, SlotView, Snapshot, ThresholdView, ValuesView,
+    ScopeApp, ScopeRestarted, SlotAction, SlotView, Snapshot, ThresholdView, ValuesView,
 };
 
 /// What TSX imports from `openrose`.
@@ -270,9 +270,11 @@ impl Rose {
     }
 
     /// Restarts these apps of the LSPosed scope (Android) so they load the module again: their
-    /// processes are killed as root and the system starts them again. Rejects with `root` when
-    /// there is no root or the user refused it, with the reason otherwise, and elsewhere.
-    pub async fn restart_scope(packages: Vec<String>) -> Result<(), String> {
+    /// processes are killed as root and the system starts them again; resolves how each came
+    /// out. Rejects with `nosu` when there is no su to run (no root, or a root that hides it
+    /// from apps it has not granted), `denied` when su refused or did not answer, the reason
+    /// otherwise, and elsewhere.
+    pub async fn restart_scope(packages: Vec<String>) -> Result<Vec<ScopeRestarted>, String> {
         #[cfg(target_os = "android")]
         {
             let hub = hub::hub();

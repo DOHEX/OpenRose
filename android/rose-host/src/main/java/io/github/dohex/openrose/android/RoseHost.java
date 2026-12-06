@@ -169,6 +169,8 @@ public final class RoseHost {
         nativeStart(instance);
         instance.reportCompanions();
         instance.reportBattery();
+        // Enabled once LSPosed hands its service ({@link #xposedBound}), which may come later.
+        nativeSetLsposed(instance.xposed != null);
         nativeSetFocus(RoseFocus.protocol(app));
         nativeStartHandoff(app.getFilesDir().getAbsolutePath(), deviceName(app));
         // iroh cannot see network changes from native code on Android: a process that moved
@@ -919,12 +921,15 @@ public final class RoseHost {
         main.post(() -> {
             try {
                 service.asBinder().linkToDeath(() -> main.post(() -> {
-                    if (xposed == service) xposed = null;
+                    if (xposed != service) return;
+                    xposed = null;
+                    nativeSetLsposed(false);
                 }), 0);
             } catch (RemoteException e) {
                 return;
             }
             xposed = service;
+            nativeSetLsposed(true);
             published = null;
             publishKnown();
             publishState();
@@ -941,10 +946,11 @@ public final class RoseHost {
 
     /**
      * Restarts these apps as root so they load the module again ({@link RoseScope#restart}):
-     * null when done, {@link RoseScope#NO_ROOT} without root, else why not. Blocks while su
-     * asks the user: never on the main thread.
+     * null then package and state pairs when su ran, else why not ({@link RoseScope#NO_SU},
+     * {@link RoseScope#DENIED} or a reason) alone. Blocks while su asks the user: never on the
+     * main thread.
      */
-    String restartScope(String[] packages) {
+    String[] restartScope(String[] packages) {
         return RoseScope.restart(packages);
     }
 
@@ -1062,6 +1068,8 @@ public final class RoseHost {
     private static native void nativeSetCompanions(String[] addresses);
 
     private static native void nativeSetBatteryRestricted(boolean restricted);
+
+    private static native void nativeSetLsposed(boolean enabled);
 
     private static native void nativeScanResult(String code);
 }
