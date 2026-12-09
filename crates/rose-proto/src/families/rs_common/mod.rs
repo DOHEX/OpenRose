@@ -28,8 +28,7 @@
 //! reassembly buffer.
 //!
 //! Value mapping (app value ↔ wire byte):
-//! * noise mode: ANC 02, normal 04, transparency 06, wind 08 on write; the
-//!   report uses 1/2/3/4 for the same four modes.
+//! * noise mode: ANC 1, normal 2, transparency 3, wind 4, on write and report.
 //! * EQ: wire 00 = HIFI/BALANCE (app 1), wire 01 = POP/BASS (app 0), wire 02 =
 //!   ROCK (app 2), both directions.
 //! * audio mode: app value = wire byte, except OpenFeel's "multi-device" (app 7)
@@ -72,21 +71,28 @@ const GET_INFO_IDS: [u8; 14] =
 const BUDSFREE_EXTRA_INIT: [u8; 12] =
     [0xFF, 0x05, 0x08, 0xFA, 0x2A, 0x09, 0x0C, 0x0E, 0x07, 0x01, 0x2B, 0xAA];
 
-/// Command bytes (first BODY byte) of the setters.
+/// Command bytes (first BODY byte) of the setters, from RoseLink 3.8.7
+/// `RsCommonSender`. Blutter prints Dart Smi constants tagged (`r16 = 92` is
+/// `0x2E`); every byte here is the untagged value.
 mod cmd {
     pub const TOUCH_KEY: u8 = 0x01;
-    /// Touch switch (`00` on / `02` off) *and* game mode (`01` on / `00` off).
-    pub const TOUCH_OR_GAME: u8 = 0x0E;
-    pub const EAR_DETECTION: u8 = 0x10;
-    pub const NOISE_MODE: u8 = 0x12;
+    /// Touch switch: `00` on / `01` off.
+    pub const TOUCH: u8 = 0x07;
+    /// Ear detection: `00` on / `01` off.
+    pub const EAR_DETECTION: u8 = 0x08;
+    pub const NOISE_MODE: u8 = 0x09;
+    /// Game mode: `01` on / `00` off.
+    pub const GAME: u8 = 0x0E;
     pub const EQ: u8 = 0x2A;
     /// Audio codec *and* multipoint (`04`).
     pub const AUDIO: u8 = 0x2B;
+    pub const ANC_LEVEL: u8 = 0x2C;
+    pub const TRANS_LEVEL: u8 = 0x2D;
+    pub const PROMPT_VOLUME: u8 = 0x2E;
+    /// Prompt language (`00` Chinese / `01` English) and find device
+    /// (`01..04`) share the byte in RoseLink's sender.
     pub const LANGUAGE: u8 = 0x2F;
-    pub const ANC_LEVEL: u8 = 0x58;
-    pub const TRANS_LEVEL: u8 = 0x5A;
-    pub const PROMPT_VOLUME: u8 = 0x5C;
-    pub const FIND: u8 = 0x5E;
+    pub const FIND: u8 = 0x2F;
     /// `33 01` on / `33 00` off (setSpatialAudioSwitchOn/Off).
     pub const SPATIAL_AUDIO: u8 = 0x33;
     /// Setter and query ID of OpenLink's gain level (`45 00..02`).
@@ -158,10 +164,10 @@ impl RsCommonCodec {
                     return Err(EncodeError::InvalidValue("noise mode not offered by model"));
                 }
                 let wire = match mode {
-                    NoiseMode::Anc => 0x02,
-                    NoiseMode::Normal => 0x04,
-                    NoiseMode::Transparency => 0x06,
-                    NoiseMode::Wind => 0x08,
+                    NoiseMode::Anc => 0x01,
+                    NoiseMode::Normal => 0x02,
+                    NoiseMode::Transparency => 0x03,
+                    NoiseMode::Wind => 0x04,
                     NoiseMode::AutoAnc | NoiseMode::DeepAnc | NoiseMode::DynamicAnc => {
                         return Err(EncodeError::InvalidValue(
                             "noise mode does not exist in RS Common",
@@ -202,7 +208,7 @@ impl RsCommonCodec {
             }
             Command::SetGameMode(on) => {
                 self.require(Capability::GameMode)?;
-                Ok(Body::two(cmd::TOUCH_OR_GAME, u8::from(*on)))
+                Ok(Body::two(cmd::GAME, u8::from(*on)))
             }
             Command::SetMultipoint(on) => {
                 self.require(Capability::Multipoint)?;
@@ -224,7 +230,7 @@ impl RsCommonCodec {
             }
             Command::SetTouchEnabled(on) => {
                 self.require(Capability::TouchEnabled)?;
-                Ok(Body::two(cmd::TOUCH_OR_GAME, if *on { 0x00 } else { 0x02 }))
+                Ok(Body::two(cmd::TOUCH, u8::from(!*on)))
             }
             Command::SetTouchAction { slot, action } => {
                 self.require(Capability::TouchActions)?;
@@ -232,7 +238,7 @@ impl RsCommonCodec {
             }
             Command::SetEarDetection(on) => {
                 self.require(Capability::EarDetection)?;
-                Ok(Body::two(cmd::EAR_DETECTION, if *on { 0x00 } else { 0x02 }))
+                Ok(Body::two(cmd::EAR_DETECTION, u8::from(!*on)))
             }
             Command::SetPromptVolume(level) => {
                 self.require(Capability::PromptVolume)?;

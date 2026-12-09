@@ -459,12 +459,12 @@ fn query_rejects_what_the_model_does_not_offer_or_cannot_read_back() {
 
 #[test]
 fn noise_modes_match_the_catalog() {
-    // rs_common_sender_commands.json fixed_commands.
+    // RoseLink 3.8.7 setNoiseModeAnc/Normal/Trans/Wind.
     let table = [
-        (NoiseMode::Normal, "FF 00 02 12 04 AA"),
-        (NoiseMode::Anc, "FF 00 02 12 02 AA"),
-        (NoiseMode::Transparency, "FF 00 02 12 06 AA"),
-        (NoiseMode::Wind, "FF 00 02 12 08 AA"),
+        (NoiseMode::Normal, "FF 00 02 09 02 AA"),
+        (NoiseMode::Anc, "FF 00 02 09 01 AA"),
+        (NoiseMode::Transparency, "FF 00 02 09 03 AA"),
+        (NoiseMode::Wind, "FF 00 02 09 04 AA"),
     ];
     for (mode, frame) in table {
         assert_eq!(ok(&CAMBRIAN, Command::SetNoiseMode(mode)), bytes(frame));
@@ -504,11 +504,12 @@ fn eq_app_values_map_to_the_swapped_wire_bytes() {
 }
 
 #[test]
-fn game_mode_and_touch_switch_share_command_0e() {
+fn game_mode_is_0e_and_touch_switch_is_07() {
+    // Issue #18: SportFeel took `0E 02` as game mode off.
     assert_eq!(ok(&CAMBRIAN, Command::SetGameMode(true)), bytes("FF 00 02 0E 01 AA"));
     assert_eq!(ok(&CAMBRIAN, Command::SetGameMode(false)), bytes("FF 00 02 0E 00 AA"));
-    assert_eq!(ok(&CAMBRIAN, Command::SetTouchEnabled(true)), bytes("FF 00 02 0E 00 AA"));
-    assert_eq!(ok(&CAMBRIAN, Command::SetTouchEnabled(false)), bytes("FF 00 02 0E 02 AA"));
+    assert_eq!(ok(&CAMBRIAN, Command::SetTouchEnabled(true)), bytes("FF 00 02 07 00 AA"));
+    assert_eq!(ok(&CAMBRIAN, Command::SetTouchEnabled(false)), bytes("FF 00 02 07 01 AA"));
 }
 
 #[test]
@@ -606,11 +607,11 @@ fn two_digit_touch_actions_are_rejected_instead_of_breaking_the_frame() {
 
 #[test]
 fn levels_are_sent_as_the_ui_value() {
-    assert_eq!(ok(&GENERIC, Command::SetAncLevel(1)), bytes("FF 00 02 58 01 AA"));
-    assert_eq!(ok(&GENERIC, Command::SetAncLevel(3)), bytes("FF 00 02 58 03 AA"));
-    assert_eq!(ok(&CAMBRIAN, Command::SetTransparencyLevel(2)), bytes("FF 00 02 5A 02 AA"));
-    assert_eq!(ok(&CAMBRIAN, Command::SetPromptVolume(1)), bytes("FF 00 02 5C 01 AA"));
-    assert_eq!(ok(&CAMBRIAN, Command::SetPromptVolume(5)), bytes("FF 00 02 5C 05 AA"));
+    assert_eq!(ok(&GENERIC, Command::SetAncLevel(1)), bytes("FF 00 02 2C 01 AA"));
+    assert_eq!(ok(&GENERIC, Command::SetAncLevel(3)), bytes("FF 00 02 2C 03 AA"));
+    assert_eq!(ok(&CAMBRIAN, Command::SetTransparencyLevel(2)), bytes("FF 00 02 2D 02 AA"));
+    assert_eq!(ok(&CAMBRIAN, Command::SetPromptVolume(1)), bytes("FF 00 02 2E 01 AA"));
+    assert_eq!(ok(&CAMBRIAN, Command::SetPromptVolume(5)), bytes("FF 00 02 2E 05 AA"));
 }
 
 #[test]
@@ -637,17 +638,17 @@ fn levels_outside_the_model_list_are_invalid() {
 
 #[test]
 fn find_device_targets() {
-    // 5E 01 left, 02 right, 03 both, 04 off.
-    assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Left)), bytes("FF 00 02 5E 01 AA"));
-    assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Right)), bytes("FF 00 02 5E 02 AA"));
-    assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Both)), bytes("FF 00 02 5E 03 AA"));
-    assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Stop)), bytes("FF 00 02 5E 04 AA"));
+    // 2F 01 left, 02 right, 03 both, 04 off.
+    assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Left)), bytes("FF 00 02 2F 01 AA"));
+    assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Right)), bytes("FF 00 02 2F 02 AA"));
+    assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Both)), bytes("FF 00 02 2F 03 AA"));
+    assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Stop)), bytes("FF 00 02 2F 04 AA"));
 }
 
 #[test]
 fn cambrian_s_finds_the_whole_device_only() {
-    assert_eq!(ok(&CAMBRIAN_S, Command::FindDevice(FindTarget::Both)), bytes("FF 00 02 5E 03 AA"));
-    assert_eq!(ok(&CAMBRIAN_S, Command::FindDevice(FindTarget::Stop)), bytes("FF 00 02 5E 04 AA"));
+    assert_eq!(ok(&CAMBRIAN_S, Command::FindDevice(FindTarget::Both)), bytes("FF 00 02 2F 03 AA"));
+    assert_eq!(ok(&CAMBRIAN_S, Command::FindDevice(FindTarget::Stop)), bytes("FF 00 02 2F 04 AA"));
     assert!(matches!(
         enc(&CAMBRIAN_S, Command::FindDevice(FindTarget::Left)),
         Err(EncodeError::InvalidValue(_))
@@ -658,8 +659,8 @@ fn cambrian_s_finds_the_whole_device_only() {
 
 #[test]
 fn ear_detection_and_language() {
-    assert_eq!(ok(&GENERIC, Command::SetEarDetection(true)), bytes("FF 00 02 10 00 AA"));
-    assert_eq!(ok(&GENERIC, Command::SetEarDetection(false)), bytes("FF 00 02 10 02 AA"));
+    assert_eq!(ok(&GENERIC, Command::SetEarDetection(true)), bytes("FF 00 02 08 00 AA"));
+    assert_eq!(ok(&GENERIC, Command::SetEarDetection(false)), bytes("FF 00 02 08 01 AA"));
     assert_eq!(
         ok(&GENERIC, Command::SetPromptLanguage(PromptLanguage::Chinese)),
         bytes("FF 00 02 2F 00 AA")

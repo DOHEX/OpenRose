@@ -15,6 +15,8 @@
 ### 修复
 
 - SportFeel 现在能显示电量、固件版本和各项设置的当前值（之前耳机的回报全部无法识别，#17）。BudsFree i、SWIFT、Cambrian、Cambrian S、OpenFeel、OpenFun、OpenLink 和 AGATE、CERAMICS、CERAMICS-X、EXPLORER 等型号也按官方 App 的方式放宽了回报格式的要求，避免出现同样的问题。
+- RS Common 系列耳机（SportFeel、BudsFree i、SWIFT、Cambrian、Cambrian S、OpenFeel、OpenFun、OpenLink）的触控开关、佩戴检测、降噪模式、降噪和通透档位、提示音量和查找设备现在能正确写入耳机（之前发出的命令不对，触控开关甚至会关掉游戏模式，#18）。
+- Android：手势设置现在能显示耳机当前的按键功能，不再一直显示"未选择"（之前这条回报超出默认的蓝牙包长，耳机没有发出来，#18）。
 - "增益档位"和"听力保护"现在可以设置（之前只显示数值），档位暂时用数字表示。
 - Astro X 的轻拍绑定只列出双击和三击，不再显示写不进去的单击和长按。
 - OpenFeel MK2 在 EQ 预设里选"等响低音增强"不再被拒绝，会按当前低音档位开启。

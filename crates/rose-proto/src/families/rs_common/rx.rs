@@ -185,7 +185,7 @@ fn decode_record(model: &ModelSpec, body: &[u8], raw: &[u8], out: &mut Vec<Event
 /// Decodes a one-nibble record; returns false when it carries no event.
 fn decode_value(model: &ModelSpec, tag: u8, nibble: u8, out: &mut Vec<Event>) -> bool {
     match tag {
-        // `0` = on for both switches, matching the setters (`0E 00`, `10 00`):
+        // `0` = on for both switches, matching the setters (`07 00`, `08 00`):
         // RoseLink passes `value == '0'` to its handlers.
         tag::TOUCH => out.push(Event::TouchEnabled(nibble == 0)),
         tag::EAR_DETECTION => out.push(Event::EarDetection(nibble == 0)),

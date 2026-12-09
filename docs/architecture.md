@@ -652,6 +652,8 @@ RoseLink 3.8.7 接收端核对（2026-12-09，Blutter 静态分析，`libapp.so`
 
 OpenLink 增益（同一次分析，`.re/openlink-gain.md`）：3.8.7 的 `OpenlinkDeviceConfig` 有增益设置项，初始化在 `getInfo` 之后立即发 `ff 00 02 fa 45 aa`；设置为 `ff 00 02 45 <0|1|2> aa`，写后不回查；回报 tag `45`，取 byte 4 低半字节按十进制读，RoseLink 不查范围。其他 RS Common 型号都没有这一项。3.8.6 的研究 JSON 里 OpenLink 没有这个控件，`xtask/src/codegen.rs` 为 OPENLINK 显式补上 `GainLevel`。[待验证] 没有增益回包的实机样本。
 
+SportFeel 实机写入（issue #18，2026-12-09，固件 `0 1 2`，Android）：电量、固件、多点、游戏模式（`0e 01/00`）、空间音频（`33 01/00`）读写正常。触控开关发 `0e 02` 时耳机回 `0e 00`（游戏模式关），提示音量发 `5c 02` 后回查仍为 `2e 01`。原因是 RS Common 有 7 个设置命令照抄了 Blutter 里未还原的 Dart Smi 常量（打印值是真实值的 2 倍，如 `r16 = 92` 实为 `0x2E`）。按 RoseLink 3.8.7 `RsCommonSender` 改为：触控 `07 00/01`、佩戴检测 `08 00/01`、降噪 `09 01..04`、ANC 档位 `2C`、通透档位 `2D`、提示音量 `2E`、查找 `2F 01..04`（与语言 `2F 00/01` 同一命令字）。另外每次查询或设置按键后回包序号恰好缺一帧：按键记录约 21 字节，Android 默认 ATT MTU 23 只容得下 20 字节的通知，耳机不发。`RoseBle` 现在连接后先 `requestMtu(512)`，在 `onMtuChanged` 里再发现服务，与 RoseLink 的顺序一致（MTU → 服务发现 → 订阅）。[待验证] 这两项修复后的实机结果。
+
 编解码器有意偏离 RoseLink 的地方：RoseLink 会把无法识别的值强制归为默认值，这里保留为 `Unknown`；CERAMICS 的 ROCK 回读保留线值 2，不按 RoseLink 折叠为 0。
 
 ### 12.3 阶段 2：会话引擎与 Linux 客户端（进行中）

@@ -34,6 +34,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class RoseBle {
     private static final String TAG = "OpenRoseBle";
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+    /**
+     * The ATT MTU requested before service discovery. Android keeps the default 23 (20-byte
+     * notifications) unless asked, and a headset drops replies that do not fit (SportFeel's
+     * 21-byte key record, issue #18).
+     */
+    private static final int MTU = 512;
 
     private static Context context;
     private static ScanCallback scanCallback;
@@ -214,6 +220,7 @@ public final class RoseBle {
         volatile BluetoothGatt gatt;
         BluetoothGattCharacteristic write;
         private boolean ready;
+        private boolean discovering;
         private boolean closed;
 
         Connection(long token, UUID service, UUID write, UUID notify) {
@@ -250,10 +257,24 @@ public final class RoseBle {
         @Override
         public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
             if (state == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                if (!g.discoverServices()) fail("discoverServices refused");
+                // Service discovery follows in onMtuChanged, whatever MTU the headset grants.
+                if (!g.requestMtu(MTU)) discover(g);
             } else if (state == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
                 fail("connection state " + state + ", status " + status);
             }
+        }
+
+        @Override
+        public void onMtuChanged(BluetoothGatt g, int mtu, int status) {
+            Log.i(TAG, "MTU " + mtu + ", status " + status);
+            discover(g);
+        }
+
+        /** Starts service discovery once; a later MTU change (headset-initiated) is ignored. */
+        private void discover(BluetoothGatt g) {
+            if (discovering) return;
+            discovering = true;
+            if (!g.discoverServices()) fail("discoverServices refused");
         }
 
         @Override
