@@ -21,11 +21,12 @@
 //!   report of the new value, so the session can confirm the write. The order
 //!   of the empty and the full `06 02` is a guess too.
 //! * Guessed: find-stop is reported as "both sides off" (`02 00`). HeadFeel
-//!   find commands are only acknowledged (stop not even that): the host codec
+//!   find commands (`0E 02`, start and stop) are not answered: the host codec
 //!   reads no find report for it.
 //!
-//! HeadFeel's handshake does not query the ANC level (as RoseLink's does not);
-//! the simulator answers a later `06 07` query, which is a guess too.
+//! HeadFeel reports both levels in one `06 07` record (ANC, then transparency,
+//! in a 12-byte frame) and the prompt volume on `0E 06`, as RoseLink 3.8.7's
+//! receiver reads them.
 //!
 //! Without any capture: the i3's noise report (assumed to have the i5 layout,
 //! the only one the codec reads) and every HeadFeel report.
@@ -57,6 +58,7 @@ const EAR_DETECTION: Key = (0x0C, 0x01);
 const FIRMWARE: Key = (0x0D, 0x01);
 const FIND: Key = (0x0E, 0x02);
 const PROMPT_VOLUME: Key = (0x0E, 0x03);
+const PROMPT_VOLUME_HEADFEEL: Key = (0x0E, 0x06);
 
 /// The header-only `06 02` an i5 sends on a noise-mode change, byte for byte
 /// (its length field says 14).
@@ -122,7 +124,7 @@ impl SimHeadphone {
             return Vec::new();
         };
         let mut out = Vec::with_capacity(3);
-        // HeadFeel's prompt volume setter reuses the query op: no acknowledgement.
+        // HeadFeel's prompt volume setter (`0E 03`) has no bit 7: no acknowledgement.
         if op & 0x80 != 0 {
             out.push(notification((group, op), &[]));
         }
@@ -139,6 +141,11 @@ impl SimHeadphone {
         let headfeel = self.variant == Variant::HeadFeel;
         let (key, value) = match (group, op, payload) {
             (0x06, 0x82, _) => (NOISE, self.noise_record(payload)?),
+            (0x06, 0x87 | 0x84, &[wire]) if headfeel => {
+                let slot = usize::from(op == 0x84);
+                self.records.get_mut(&ANC_LEVEL)?[slot] = self.level_index(wire)?;
+                return Some(ANC_LEVEL);
+            }
             (0x06, 0x87, &[wire]) => (ANC_LEVEL, vec![self.level_index(wire)?]),
             (0x06, 0x84, &[wire]) => (TRANSPARENCY_LEVEL, vec![self.level_index(wire)?]),
             (0x06, 0x85, &[0..=1, 0..=1, 0..=1, 0..=1]) => (ANC_CYCLE, payload.to_vec()),
@@ -157,7 +164,7 @@ impl SimHeadphone {
             }
             (0x0C, 0x81, &[0..=1]) => (EAR_DETECTION, payload.to_vec()),
             (0x0E, 0x83, &[0..=4]) if !headfeel => (PROMPT_VOLUME, payload.to_vec()),
-            (0x0E, 0x03, &[1..=5]) if headfeel => (PROMPT_VOLUME, payload.to_vec()),
+            (0x0E, 0x03, &[1..=5]) if headfeel => (PROMPT_VOLUME_HEADFEEL, payload.to_vec()),
             // The setter sends `01` for on, the report reads `00` as on.
             (0x0B, 0x81, &[wire @ 0..=1]) => (HIDE_SEARCH, vec![1 - wire]),
             _ => return None,
@@ -223,6 +230,8 @@ fn initial_record(variant: Variant, capability: Capability) -> Option<(Key, Vec<
         Capability::Firmware if headfeel => (FIRMWARE, &[1, 3, 0, 0]),
         Capability::Firmware => (FIRMWARE, &[1, 2, 5, 0]),
         Capability::NoiseMode => (NOISE, &[1, 0, 0, 0]),
+        // HeadFeel: one `06 07` record, ANC level 5 and transparency level 1.
+        Capability::AncLevel | Capability::TransparencyLevel if headfeel => (ANC_LEVEL, &[2, 0]),
         Capability::AncLevel => (ANC_LEVEL, &[2]),
         Capability::TransparencyLevel => (TRANSPARENCY_LEVEL, &[0]),
         Capability::AncCycle => (ANC_CYCLE, &[1, 1, 1, 1]),
@@ -242,7 +251,7 @@ fn initial_record(variant: Variant, capability: Capability) -> Option<(Key, Vec<
         },
         Capability::EarDetection => (EAR_DETECTION, &[1]),
         // Level 2: i3/i5 report it minus one.
-        Capability::PromptVolume if headfeel => (PROMPT_VOLUME, &[2]),
+        Capability::PromptVolume if headfeel => (PROMPT_VOLUME_HEADFEEL, &[2]),
         Capability::PromptVolume => (PROMPT_VOLUME, &[1]),
         Capability::GainLevel => (GAIN, &[2]),
         Capability::HideSearch => (HIDE_SEARCH, &[1]),
@@ -352,14 +361,16 @@ mod tests {
             );
             for &capability in codec.model().capabilities {
                 let reported = events.iter().any(|e| reports(e, capability));
-                // Find-device has no query; HeadFeel's handshake skips the ANC level.
-                let unasked = capability == Capability::FindDevice
-                    || (id == "HEADFREE" && capability == Capability::AncLevel);
+                // Find-device has no query.
+                let unasked = capability == Capability::FindDevice;
                 assert_eq!(reported, !unasked, "{id}: {capability:?}");
             }
             if id == "HEADFREE" {
                 let query = codec.query(&[Capability::AncLevel]).unwrap();
-                assert_eq!(exchange(&mut sim, codec.as_mut(), &query), [Event::AncLevel(5)]);
+                assert_eq!(
+                    exchange(&mut sim, codec.as_mut(), &query),
+                    [Event::AncLevel(5), Event::TransparencyLevel(1)]
+                );
             }
         }
     }

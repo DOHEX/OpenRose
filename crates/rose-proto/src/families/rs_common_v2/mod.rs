@@ -471,7 +471,8 @@ fn query_ids(capability: Capability) -> &'static [u8] {
         Capability::FindDevice => &[0x2f],
         Capability::GainLevel => &[0x45],
         Capability::HearingProtection => &[0x46],
-        Capability::SpatialAudio => &[0x38, 0x3d],
+        // `33` is the switch panel's query (`DeviceSpatialSwitchPanelItemWidgetModel`).
+        Capability::SpatialAudio => &[0x33, 0x38, 0x3d],
         Capability::EarAdaptive => &[0x3a],
         Capability::TapControl => &[0x3b, 0x3c],
         Capability::IndependentMic => &[0x49],

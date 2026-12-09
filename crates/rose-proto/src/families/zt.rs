@@ -114,7 +114,8 @@ fn init_queries(variant: Variant) -> &'static [(u8, u8)] {
             (0x0A, 0x01), // getTouch
             (0x0B, 0x01), // getHideSearch
         ],
-        // headfeel-protocol.md (17).
+        // headfeel-protocol.md (17); level and prompt-volume queries per RoseLink
+        // 3.8.7 `Zt231Sender` (`getAncTransLevel` 06 07, `getDingLevel` 0E 06).
         Variant::HeadFeel => &[
             (0x01, 0x01), // getInfo
             (0x06, 0x02), // getAnc
@@ -130,8 +131,8 @@ fn init_queries(variant: Variant) -> &'static [(u8, u8)] {
             (0x08, 0x01), // getLoseLoss (same frame as getAudioLdac)
             (0x08, 0x02), // getConnectMul
             (0x08, 0x03), // getMulDeviceNameList
-            (0x06, 0x04), // getAncTransLevel
-            (0x0E, 0x03), // getDingLevel
+            (0x06, 0x07), // getAncTransLevel
+            (0x0E, 0x06), // getDingLevel
             (0x06, 0x05), // getAncList
         ],
     }
@@ -249,10 +250,13 @@ impl ZtCodec {
     }
 
     fn find_frame(&self, target: FindTarget) -> Frame {
+        // RoseLink 3.8.7 `ZtSender.setFindDeviceLeft/Right` send `0E 82` on the
+        // i5 class only; HeadFeel (and i3) use `0E 02`, like HeadFeel's stop.
+        let op = if self.variant == Variant::I5 { 0x82 } else { 0x02 };
         match target {
             // setFindDeviceBoth calls setFindDeviceLeft in the app.
-            FindTarget::Left | FindTarget::Both => frame(0x0E, 0x82, &[0, 1]),
-            FindTarget::Right => frame(0x0E, 0x82, &[1, 1]),
+            FindTarget::Left | FindTarget::Both => frame(0x0E, op, &[0, 1]),
+            FindTarget::Right => frame(0x0E, op, &[1, 1]),
             FindTarget::Stop => match self.variant {
                 Variant::HeadFeel => frame(0x0E, 0x02, &[3, 0]),
                 _ => frame(0x0E, 0x82, &[3, 0]),
@@ -419,8 +423,15 @@ impl ZtCodec {
             }
             Capability::Firmware => (0x0D, 0x01),
             Capability::NoiseMode => (0x06, 0x02),
+            // HeadFeel's `getAncTransLevel` reports both levels in one `06 07`.
             Capability::AncLevel => (0x06, 0x07),
-            Capability::TransparencyLevel => (0x06, 0x04),
+            Capability::TransparencyLevel => {
+                if hf {
+                    (0x06, 0x07)
+                } else {
+                    (0x06, 0x04)
+                }
+            }
             Capability::AncCycle => (0x06, 0x05),
             Capability::EqPreset => (0x02, 0x01),
             Capability::CustomEq if hf => (0x02, 0x02),
@@ -437,7 +448,13 @@ impl ZtCodec {
             Capability::TouchEnabled => (0x0A, 0x01),
             Capability::TouchActions => (0x04, 0x01),
             Capability::EarDetection => (0x0C, 0x01),
-            Capability::PromptVolume => (0x0E, 0x03),
+            Capability::PromptVolume => {
+                if hf {
+                    (0x0E, 0x06)
+                } else {
+                    (0x0E, 0x03)
+                }
+            }
             Capability::GainLevel if hf => (0x02, 0x03),
             Capability::HideSearch if self.variant == Variant::I3 => (0x0B, 0x01),
             Capability::FindDevice => {
@@ -646,8 +663,8 @@ fn ear_detection(_: Variant, raw: &[u8]) -> Vec<Event> {
 }
 
 /// `0604` / `0607`: full byte `0/1/2` is UI `1/3/5`.
-fn ui_level(raw: &[u8]) -> Option<u8> {
-    match raw[9] {
+fn ui_level(byte: u8) -> Option<u8> {
+    match byte {
         0 => Some(1),
         1 => Some(3),
         2 => Some(5),
@@ -656,11 +673,26 @@ fn ui_level(raw: &[u8]) -> Option<u8> {
 }
 
 fn transparency_level(_: Variant, raw: &[u8]) -> Vec<Event> {
-    ui_level(raw).map_or_else(|| unknown_one(raw), |l| vec![Event::TransparencyLevel(l)])
+    ui_level(raw[9]).map_or_else(|| unknown_one(raw), |l| vec![Event::TransparencyLevel(l)])
 }
 
 fn anc_level(_: Variant, raw: &[u8]) -> Vec<Event> {
-    ui_level(raw).map_or_else(|| unknown_one(raw), |l| vec![Event::AncLevel(l)])
+    ui_level(raw[9]).map_or_else(|| unknown_one(raw), |l| vec![Event::AncLevel(l)])
+}
+
+/// `0607` (HeadFeel): both levels. RoseLink 3.8.7 `ZTReceiver.process` reads
+/// ANC from byte 9 and transparency from byte 10 when the length field is 12,
+/// and the other way round otherwise.
+fn anc_trans_levels(_: Variant, raw: &[u8]) -> Vec<Event> {
+    let (anc, trans) = if u16::from_le_bytes([raw[7], raw[8]]) == 12 {
+        (raw[9], raw[10])
+    } else {
+        (raw[10], raw[9])
+    };
+    match (ui_level(anc), ui_level(trans)) {
+        (Some(a), Some(t)) => vec![Event::AncLevel(a), Event::TransparencyLevel(t)],
+        _ => unknown_one(raw),
+    }
 }
 
 /// `0605`: low nibbles of bytes 9..=12 are normal/transparency/wind/ANC.
@@ -729,17 +761,21 @@ fn find_status(_: Variant, raw: &[u8]) -> Vec<Event> {
     vec![Event::FindStatus { left: Some(left), right: Some(right) }]
 }
 
-/// `0e03`. i3/i5: low nibble `0..=4` plus one; HeadFeel: full byte `1..=5` as is.
-fn prompt_volume(variant: Variant, raw: &[u8]) -> Vec<Event> {
-    match variant {
-        Variant::HeadFeel => match raw[9] {
-            n @ 1..=5 => vec![Event::PromptVolume(n)],
-            _ => unknown_one(raw),
-        },
-        _ => match raw[9] & 0x0F {
-            n @ 0..=4 => vec![Event::PromptVolume(n + 1)],
-            _ => unknown_one(raw),
-        },
+/// `0e03` (i3/i5): low nibble `0..=4` plus one.
+fn prompt_volume(_: Variant, raw: &[u8]) -> Vec<Event> {
+    match raw[9] & 0x0F {
+        n @ 0..=4 => vec![Event::PromptVolume(n + 1)],
+        _ => unknown_one(raw),
+    }
+}
+
+/// `0e06` (HeadFeel, `_handlePromptToneLevelHeadfree`): the low nibble of
+/// byte 9 when the length field is 11, else the whole byte; no plus one.
+fn prompt_volume_headfeel(_: Variant, raw: &[u8]) -> Vec<Event> {
+    let level = if u16::from_le_bytes([raw[7], raw[8]]) == 11 { raw[9] & 0x0F } else { raw[9] };
+    match level {
+        n @ 1..=5 => vec![Event::PromptVolume(n)],
+        _ => unknown_one(raw),
     }
 }
 
@@ -762,6 +798,7 @@ fn route(variant: Variant, group: u8, op: u8) -> Option<(usize, Handler)> {
         (0x06, 0x03) => (10, game_mode),
         (0x06, 0x04) => (10, transparency_level),
         (0x06, 0x05) => (13, anc_cycle),
+        (0x06, 0x07) if hf => (11, anc_trans_levels),
         (0x06, 0x07) => (10, anc_level),
         (0x08, 0x01) => (10, audio_mode),
         (0x08, 0x02) if hf => (10, multipoint),
@@ -770,7 +807,9 @@ fn route(variant: Variant, group: u8, op: u8) -> Option<(usize, Handler)> {
         (0x0C, 0x01) => (10, ear_detection),
         // HeadFeel's handler does not implement findMeReceived.
         (0x0E, 0x02) if matches!(variant, I3 | I5) => (11, find_status),
-        (0x0E, 0x03) => (10, prompt_volume),
+        // HeadFeel skips `0e03` and reports on `0e06`.
+        (0x0E, 0x03) if !hf => (10, prompt_volume),
+        (0x0E, 0x06) if hf => (10, prompt_volume_headfeel),
         _ => return None,
     })
 }
@@ -1233,7 +1272,8 @@ mod tests {
 
     #[test]
     fn headfeel_init_sequence_matches_the_doc_table() {
-        // headfeel-protocol.md "初始化" (17 queries; getLoseLoss repeats 0801).
+        // headfeel-protocol.md "初始化" (17 queries; getLoseLoss repeats 0801),
+        // with RoseLink 3.8.7's `06 07` level and `0E 06` prompt-volume queries.
         assert_eq!(
             init_hex(&HF),
             [
@@ -1251,8 +1291,8 @@ mod tests {
                 "08ee00000008010a0009",
                 "08ee00000008020a000a",
                 "08ee00000008030a000b",
-                "08ee00000006040a000a",
-                "08ee0000000e030a0011",
+                "08ee00000006070a000d",
+                "08ee0000000e060a0014",
                 "08ee00000006050a000b",
             ]
         );
@@ -1444,9 +1484,10 @@ mod tests {
             c.encode(&Command::SetAudioMode(3)),
             Err(EncodeError::InvalidValue("audio mode not offered by model"))
         );
-        // Find stop is `0E 02 03 00`, start stays `0E 82`.
+        // Find uses `0E 02` for start and stop (only the i5 class sends `0E 82`).
         assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Stop)), "08ee0000000e020c00030015");
-        assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Left)), "08ee0000000e820c00000193");
+        assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Left)), "08ee0000000e020c00000113");
+        assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Right)), "08ee0000000e020c00010114");
         // Prompt volume: `0E 03`, UI value as is.
         assert_eq!(one(&mut c, Command::SetPromptVolume(5)), "08ee0000000e030b000517");
         assert_eq!(one(&mut c, Command::SetPromptVolume(1)), "08ee0000000e030b000113");
@@ -1810,11 +1851,16 @@ mod tests {
         }
         let raw = rx(0x0E, 0x03, &[5]);
         assert_eq!(i5.feed(&raw), [Event::Unknown { key: vec![0x0E, 3], raw }]);
+        // HeadFeel reports on `0E 06`: low nibble of an 11-byte frame, else the
+        // whole byte; `0E 03` is skipped like in RoseLink.
         let mut hf = codec(&HF);
         for level in 1..=5u8 {
-            assert_eq!(hf.feed(&rx(0x0E, 0x03, &[level])), [Event::PromptVolume(level)]);
+            assert_eq!(hf.feed(&rx(0x0E, 0x06, &[0xA0 | level])), [Event::PromptVolume(level)]);
+            assert_eq!(hf.feed(&rx(0x0E, 0x06, &[level, 0])), [Event::PromptVolume(level)]);
         }
-        let raw = rx(0x0E, 0x03, &[0]);
+        let raw = rx(0x0E, 0x06, &[0]);
+        assert_eq!(hf.feed(&raw), [Event::Unknown { key: vec![0x0E, 6], raw }]);
+        let raw = rx(0x0E, 0x03, &[3]);
         assert_eq!(hf.feed(&raw), [Event::Unknown { key: vec![0x0E, 3], raw }]);
     }
 
@@ -1925,7 +1971,15 @@ mod tests {
     fn headfeel_shares_the_common_tags() {
         let mut c = codec(&HF);
         assert_eq!(c.feed(&rx(0x06, 0x04, &[2])), [Event::TransparencyLevel(5)]);
-        assert_eq!(c.feed(&rx(0x06, 0x07, &[0])), [Event::AncLevel(1)]);
+        // `06 07` carries both levels: ANC first in a 12-byte frame, swapped otherwise.
+        assert_eq!(
+            c.feed(&rx(0x06, 0x07, &[0, 2])),
+            [Event::AncLevel(1), Event::TransparencyLevel(5)]
+        );
+        assert_eq!(
+            c.feed(&rx(0x06, 0x07, &[0, 2, 0])),
+            [Event::AncLevel(5), Event::TransparencyLevel(1)]
+        );
         assert_eq!(
             c.feed(&rx_bare(0x06, 0x02, &[0, 0, 0, 1, 0x20])),
             [Event::NoiseMode(NoiseMode::Transparency)]

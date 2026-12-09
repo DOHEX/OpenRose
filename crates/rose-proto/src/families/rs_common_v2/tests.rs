@@ -626,7 +626,7 @@ fn query_body_and_checksum() {
 fn query_maps_extended_capabilities_and_rejects_unqueryable() {
     let mut c = codec(&ASTROX);
     let f = c.query(&[C::SpatialAudio, C::TapControl, C::EarAdaptive]).unwrap();
-    assert_eq!(&f[0][3..3 + 1 + 5], &hex("fa 38 3d 3b 3c 3a")[..]);
+    assert_eq!(&f[0][3..3 + 1 + 6], &hex("fa 33 38 3d 3b 3c 3a")[..]);
     let mut c = codec(&I7);
     assert_eq!(c.query(&[C::SpatialAudio]), Err(EncodeError::NotOffered(C::SpatialAudio)));
     assert!(c.query(&[]).is_err());

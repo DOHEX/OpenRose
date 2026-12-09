@@ -654,6 +654,8 @@ OpenLink 增益（同一次分析，`.re/openlink-gain.md`）：3.8.7 的 `Openl
 
 SportFeel 实机写入（issue #18，2026-12-09，固件 `0 1 2`，Android）：电量、固件、多点、游戏模式（`0e 01/00`）、空间音频（`33 01/00`）读写正常。触控开关发 `0e 02` 时耳机回 `0e 00`（游戏模式关），提示音量发 `5c 02` 后回查仍为 `2e 01`。原因是 RS Common 有 7 个设置命令照抄了 Blutter 里未还原的 Dart Smi 常量（打印值是真实值的 2 倍，如 `r16 = 92` 实为 `0x2E`）。按 RoseLink 3.8.7 `RsCommonSender` 改为：触控 `07 00/01`、佩戴检测 `08 00/01`、降噪 `09 01..04`、ANC 档位 `2C`、通透档位 `2D`、提示音量 `2E`、查找 `2F 01..04`（与语言 `2F 00/01` 同一命令字）。另外每次查询或设置按键后回包序号恰好缺一帧：按键记录约 21 字节，Android 默认 ATT MTU 23 只容得下 20 字节的通知，耳机不发。`RoseBle` 现在连接后先 `requestMtu(512)`，在 `onMtuChanged` 里再发现服务，与 RoseLink 的顺序一致（MTU → 服务发现 → 订阅）。[待验证] 这两项修复后的实机结果。
 
+发送常量审计（RoseLink 3.8.7，`.re/tx-audit.md`）：RS Common V2 和 F8 没有 Smi 未还原的错误。ZT 只有 HeadFeel 与 RoseLink 不一致，已改：查找开始发 `0E 02`（`ZtSender.setFindDeviceLeft/Right` 按类分支，只有 i5 类发 `0E 82`）；提示音量查询 `0E 06`，回包也走 `0e06`（`ZTReceiver` 对 HeadFeel 跳过 `0e03`，长度 11 取 byte 9 低半字节，否则取整字节，不加 1）；档位查询 `06 07`，回包同时含两个档位（长度 12 时 byte 9 为 ANC、byte 10 为通透，否则对调）。HeadFeel 由配置构造 `ZTReceiver` 时 `field_13 = true` 区分。V2 查询空间音频时补上开关面板的 `33`。ZT `0101` 的 byte 13/14 在 RoseLink 日志里标为"入仓"而非充电，这里仍按充电显示，待定。[待验证] 没有 HeadFeel 实机数据。
+
 编解码器有意偏离 RoseLink 的地方：RoseLink 会把无法识别的值强制归为默认值，这里保留为 `Unknown`；CERAMICS 的 ROCK 回读保留线值 2，不按 RoseLink 折叠为 0。
 
 ### 12.3 阶段 2：会话引擎与 Linux 客户端（进行中）
