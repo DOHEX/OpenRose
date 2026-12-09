@@ -16,7 +16,7 @@ rose-session.workspace = true
 tokio = { version = "1", features = ["sync", "time", "rt", "macros"] }
 
 [features]
-# `Platform::fake`: simulated headphones and audio links, for hub tests and the Sandbox.
+# `Platform::fake`: simulated headphones and audio links, for session and hub tests.
 fake = []
 
 [dev-dependencies]

@@ -1,7 +1,7 @@
-// The sandbox's stand-in for the nshm. Its `script` backend answers the app's calls as Rust would, from a scene the
-// sandbox sets (a model, a session stage, a variant of the reported values, how writes end); its `simulator` backend
-// hands them to the real nshm, whose session runs on simulated headphones (`Rose.useSimulator`). `Rose.model` and
-// `Rose.models` stay the real registry. Not shipped: only `Sandbox.tsx` installs it.
+// The sandbox's stand-in for the nshm: it answers the app's calls as Rust would, from a scene the sandbox sets (a
+// model, a session stage, a variant of the reported values, how writes end). `Rose.model` and `Rose.models` stay the
+// real registry; nothing else reaches the nshm, so the sandbox never touches Bluetooth or the app's handoff state.
+// Not shipped: only `Sandbox.tsx` installs it.
 import {
   Rose as real,
   type Cap,
@@ -33,12 +33,7 @@ export const outcomes: readonly Outcome[] = ["confirmed", "mismatch", "unconfirm
 export type Holder = "peer" | "here" | "nobody" | "peerOffline";
 export const holders: readonly Holder[] = ["peer", "here", "nobody", "peerOffline"];
 
-/** Who answers the app: the scripted scene, or the real session on simulated headphones. */
-export type Backend = "script" | "simulator";
-export const backends: readonly Backend[] = ["script", "simulator"];
-
 export interface Scene {
-  backend: Backend;
   modelKey: string;
   stage: Stage;
   preset: Preset;
@@ -126,8 +121,6 @@ function fakeQr(seed: number, size = 29): boolean[] {
 
 /** The stand-in and the call that shows a scene through it. */
 export function createSandboxRose(first: Scene): { rose: typeof real; show(scene: Scene): void } {
-  // Before anything reaches the session: the real nshm's hub starts on simulated headphones, never on Bluetooth.
-  real.useSimulator();
   let scene = first;
   let rev = 1;
   let snapshot: Snapshot = { rev, link: "idle", values: {}, pending: [] };
@@ -183,32 +176,6 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     log = { rev: ++rev, total: 0, lines: [] };
     logListeners.forEach((l) => l(log));
   };
-  const setLog = (next: Omit<LogView, "rev">) => {
-    log = { ...next, rev: ++rev };
-    logListeners.forEach((l) => l(log));
-  };
-
-  // The simulator's feeds reach the app only while it is the backend, restamped with the sandbox's revisions so the
-  // store takes them over any scripted value. `seen` holds the real revisions taken, so an older push never lands;
-  // -1 takes the hub's first value, revision 0.
-  const simulating = () => scene.backend === "simulator";
-  const seen = { state: -1, scan: -1, log: -1 };
-  const takeState = (s: Snapshot) => {
-    if (!simulating() || s.rev <= seen.state) return;
-    seen.state = s.rev;
-    setSnapshot(s);
-  };
-  const takeScan = (s: ScanView) => {
-    if (!simulating() || s.rev <= seen.scan) return;
-    seen.scan = s.rev;
-    setScan(s);
-  };
-  const takeLog = (l: LogView) => {
-    if (!simulating() || l.rev <= seen.log) return;
-    seen.log = l.rev;
-    setLog(l);
-  };
-  let followed = false;
 
   const found = () => {
     const model = real.model(scene.modelKey);
@@ -251,7 +218,6 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
 
   const show = (next: Scene) => {
     const onlyOutcome =
-      next.backend === scene.backend &&
       next.modelKey === scene.modelKey &&
       next.stage === scene.stage &&
       next.preset === scene.preset &&
@@ -261,13 +227,6 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     // Writes read the outcome when they end: the screen stays as it is.
     if (onlyOutcome) return;
     epoch += 1;
-    if (simulating()) {
-      seen.state = seen.scan = seen.log = -1;
-      takeState(real.snapshot());
-      takeScan(real.scanResults());
-      takeLog(real.log());
-      return;
-    }
     if (next.stage === "list") {
       clearLog();
       setScan({ scanning: false, scans: scan.scans + 1, devices: found(), error: null });
@@ -281,20 +240,9 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     apiVersion: () => real.apiVersion(),
     model: (key: string) => real.model(key),
     models: () => real.models(),
-    // Already on: the stand-in started the simulator.
-    useSimulator: () => real.useSimulator(),
-    snapshot: () => {
-      if (simulating()) takeState(real.snapshot());
-      return snapshot;
-    },
-    scanResults: () => {
-      if (simulating()) takeScan(real.scanResults());
-      return scan;
-    },
-    log: () => {
-      if (simulating()) takeLog(real.log());
-      return log;
-    },
+    snapshot: () => snapshot,
+    scanResults: () => scan,
+    log: () => log,
     onState: (l: (s: Snapshot) => void) => {
       stateListeners.add(l);
       return () => void stateListeners.delete(l);
@@ -307,24 +255,14 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       logListeners.add(l);
       return () => void logListeners.delete(l);
     },
-    // Script pushes to its listeners directly; the simulator's feeds are the real nshm's, delivered by its `follow`.
-    follow: async () => {
-      if (!followed) {
-        followed = true;
-        real.onState(takeState);
-        real.onScan(takeScan);
-        real.onLog(takeLog);
-      }
-      await real.follow();
-    },
-    scan: async (durationMs?: number) => {
-      if (simulating()) return real.scan(durationMs);
+    // Pushes go to the listeners directly: nothing to deliver.
+    follow: async () => {},
+    scan: async () => {
       setScan({ scanning: true, error: null });
       await sleep(1200);
       setScan({ scanning: false, scans: scan.scans + 1, devices: found() });
     },
     connect: async (address: string) => {
-      if (simulating()) return real.connect(address);
       if (address !== ADDRESS) throw new Error("this device is not identified");
       const mine = ++epoch;
       logSession();
@@ -335,13 +273,10 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       }
     },
     disconnect: async () => {
-      if (simulating()) return real.disconnect();
       epoch += 1;
       setSnapshot(snapshotOf("list"));
     },
-    refresh: async (capabilities: Cap[]) => {
-      if (simulating()) return real.refresh(capabilities);
-    },
+    refresh: async () => {},
     setCompanion: async () => {
       throw new Error("the sandbox has no connection notification");
     },
@@ -394,7 +329,6 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       setSnapshot(snapshotOf("loaded"));
     },
     send: async (command: CommandArg): Promise<WriteReport> => {
-      if (simulating()) return real.send(command);
       const effect = effects[command.kind ?? "setNoiseMode"];
       const mine = epoch;
       addLog("tx", "08ee0000000a0b01");

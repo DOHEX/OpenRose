@@ -38,10 +38,6 @@ tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "m
 # The pairing code as a QR matrix; the app draws it (`Canvas`).
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
 
-[target.'cfg(not(target_os = "android"))'.dependencies]
-# `Rose.useSimulator`: the Sandbox runs the session on simulated headphones.
-rose-platform = { path = "../../../crates/rose-platform", features = ["fake"] }
-
 [target.'cfg(target_os = "android")'.dependencies]
 # `nsh::permissions`: Android 12+ asks for the nearby-devices permissions. The app's host
 # links the same crate, at this exact version.

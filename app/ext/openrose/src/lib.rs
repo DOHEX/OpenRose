@@ -6,8 +6,7 @@
 //! `openrose` and listens to three feeds that Rust pushes (`Rose.onState`,
 //! `Rose.onScan`, `Rose.onLog`: no polling), reading the current value with
 //! `snapshot`, `scanResults` and `log`. Changes are asked for through `scan`, `connect`, `disconnect`, `send`,
-//! `refresh`, `setCompanion`, `openBatterySettings` and `setLanguage`. `useSimulator` puts the session on
-//! simulated headphones, for the Sandbox.
+//! `refresh`, `setCompanion`, `openBatterySettings` and `setLanguage`.
 //!
 //! The calls run on the hub's own runtime (see `hub`), so a session started from one
 //! screen outlives it. On Android, `android` connects the hub to the Java host: the
@@ -106,30 +105,13 @@ impl Rose {
     /// for as long as the surface runs: call it once per surface, after listening, and do not
     /// wait for it. A second call on the same surface resolves at once. On the desktop the
     /// first call also starts handoff (`state().handoff`), with its state in the app's data
-    /// directory (not on simulated headphones, see `useSimulator`).
+    /// directory.
     pub async fn follow() {
         #[cfg(not(target_os = "android"))]
-        if !hub::simulated()
-            && let Some(dir) = data_dir()
-        {
+        if let Some(dir) = data_dir() {
             handoff::start(dir, handoff::desktop_name());
         }
         hub::follow().await;
-    }
-
-    /// Development only (`Sandbox.tsx`): runs the session on simulated headphones, one of each
-    /// model the simulator speaks, instead of this host's Bluetooth, with handoff off. Call it
-    /// before any other member but `model` and `models`; again, it does nothing. Rejects once
-    /// the session runs on Bluetooth, and on Android.
-    pub fn use_simulator() -> Result<(), String> {
-        #[cfg(not(target_os = "android"))]
-        {
-            hub::simulate()
-        }
-        #[cfg(target_os = "android")]
-        {
-            Err("the simulator is a desktop development tool".to_owned())
-        }
     }
 
     /// Scans for ROSE headphones for `durationMs` (6000 when left out). Resolves when the scan

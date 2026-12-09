@@ -3,7 +3,6 @@
 import { createSandboxRose, type Scene } from "./rose";
 
 export const firstScene: Scene = {
-  backend: "script",
   modelKey: "EARFREE_I5",
   stage: "loaded",
   preset: "typical",

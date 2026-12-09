@@ -99,14 +99,12 @@ zh and en are complete; the app follows the system's language (`src/i18n.ts`) un
 
 `nsh run Sandbox.tsx` (`--target tui` over SSH) runs the app on a stand-in session (`sandbox/rose.ts`, installed on
 `globalThis.__openroseSandbox` before the store loads) to see every registered model in every state without a device.
-Ctrl+K (⌘K) opens a `Command` palette in a `Dialog`: the backend, the model (all of `Rose.models()`, grouped by family
+Ctrl+K (⌘K) opens a `Command` palette in a `Dialog`: the model (all of `Rose.models()`, grouped by family
 and form factor), the stage (scan list, connecting, handshaking, responding, loaded, lost, failed), the reported values
 (typical, low battery and charging, unreported), how writes end (confirmed, mismatch, unconfirmed, send failed), the
-language and the appearance. Values come from each model's capabilities and option lists (`sandbox/values.ts`).
-The backend is `脚本场景` (the scene above) or `模拟耳机`: the real nshm, its session on simulated headphones
-(`Rose.useSimulator`, the fake backend's ZT models), so scan, connect, handshake and writes run for real; handoff is
-off there. Picking a model, stage, values or holder goes back to the script. The stand-in starts the simulator before
-anything reaches the session, so the sandbox never touches Bluetooth or the app's handoff state.
+handoff holder, the language and the appearance. Values come from each model's capabilities and option lists
+(`sandbox/values.ts`). The stand-in answers every call itself; only `Rose.model` and `Rose.models` reach the nshm (the
+registry), so the sandbox never touches Bluetooth or the app's handoff state.
 Development only: `App.tsx` never imports `sandbox/`, and its labels are not translated.
 
 ## Motion inventory

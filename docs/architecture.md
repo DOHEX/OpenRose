@@ -221,7 +221,7 @@ pub struct Connected { pub device: DeviceId, pub model: &'static ModelSpec, pub 
 
 - **模拟耳机**（`fake/headphone.rs`）：扮演 ZT 族耳机端（i5、i3、HeadFeel），解析写入的帧，按真实格式回包（握手、电量、设置回读）；其他族 `open` 返回 `Error::Transport`。i5 的初值：电量 80/75/60、固件 125、降噪 ANC，其余取实机抓包值。推测的地方写在模块文档里：每个 setter 之后都回新值的报告（实机只抓到 EQ 和游戏模式的空确认，以及降噪切换时多出的一帧空 `06 02`）；HeadFeel 的回包都没有抓包依据。
 - **音频链路**：按 12.6 的实测行为建模：同一时刻只有一台主机持有，被占用时其他主机连接失败（`br-connection-busy`），持有方变化时通知离开和到达的两台主机。
-- **用途**：`tests/fake.rs` 用真实会话连模拟 i5 跑完握手和一次写入确认；`app/ext/openrose` 的 hub 测试用它跑扫描 → 连接 → 握手到 `Loaded` → 切换降噪 `Confirmed` → 断开；Sandbox 的「模拟耳机」后端用它（`Rose.useSimulator()`：hub 在第一次使用前改为 `Platform::fake`，世界里放每个能模拟的型号各一台，不启动流转）。桌面版 nshm 因此带 `fake` feature 编译，Android 不带。`rose-handoff` 自己的 `Host` 假实现保留，它测的是流转节点，不经过 `Platform`。
+- **用途**：`tests/fake.rs` 用真实会话连模拟 i5 跑完握手和一次写入确认；`app/ext/openrose` 的 hub 测试用它跑扫描 → 连接 → 握手到 `Loaded` → 切换降噪 `Confirmed` → 断开。只有测试启用 `fake`（`[dev-dependencies]`），发布的 nshm 不带模拟后端；Sandbox 用纯 TS 的脚本场景调界面，不经过 `Platform`。`rose-handoff` 自己的 `Host` 假实现保留，它测的是流转节点，不经过 `Platform`。
 
 #### 迁移（2026-12-03 完成）
 
