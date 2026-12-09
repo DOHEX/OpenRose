@@ -43,7 +43,7 @@ qrcode = { version = "0.15", default-features = false, features = ["std"] }
 # links the same crate, at this exact version.
 nsh-platform-android = { version = "=0.8.1", default-features = false }
 # The Java host (`android/rose-host`), at the version rose-platform and NSH use.
-jni = "0.21"
+jni = "0.22"
 # Decodes the pairing QR from the camera's luma frames (`decode_qr_luma`).
 rqrr = { version = "0.11", default-features = false }
 
