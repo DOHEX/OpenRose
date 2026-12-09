@@ -37,8 +37,6 @@ serde_json = "1"
 tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
 # The pairing code as a QR matrix; the app draws it (`Canvas`).
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
-# Decodes QR codes from Android camera luma frames (and host round-trip tests).
-rqrr = { version = "0.11", default-features = false }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 # `Rose.useSimulator`: the Sandbox runs the session on simulated headphones.
@@ -50,7 +48,11 @@ rose-platform = { path = "../../../crates/rose-platform", features = ["fake"] }
 nsh-platform-android = { version = "=0.8.1", default-features = false }
 # The Java host (`android/rose-host`), at the version rose-platform and NSH use.
 jni = "0.21"
+# Decodes the pairing QR from the camera's luma frames (`decode_qr_luma`).
+rqrr = { version = "0.11", default-features = false }
 
 [dev-dependencies]
 # Hub tests run the app's connect flow on simulated headphones.
 rose-platform = { path = "../../../crates/rose-platform", features = ["fake"] }
+# `decode_qr_luma`'s round-trip test on the host.
+rqrr = { version = "0.11", default-features = false }

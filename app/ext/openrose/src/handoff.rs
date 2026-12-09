@@ -708,7 +708,7 @@ impl Host for HubAudio {
 
 /// Decodes the first QR code in an 8-bit grayscale (`Y` plane) buffer of `width x height`
 /// with `row_stride` bytes per row.
-#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+#[cfg(any(target_os = "android", test))]
 pub(crate) fn decode_qr_luma(
     luma: &[u8],
     width: usize,
