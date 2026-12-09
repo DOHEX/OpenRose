@@ -75,28 +75,21 @@ impl Reassembler {
     }
 }
 
-fn is_hdr0(b: u8) -> bool {
-    b == 0x00 || b == 0x02
-}
-
-fn is_hdr1(b: u8) -> bool {
+/// RoseLink's only frame check (3.8.7 `F8Receiver.process`): byte 1 is `27` or `28`.
+fn is_door(b: u8) -> bool {
     b == 0x27 || b == 0x28
 }
 
-/// Index of the first complete 3-byte F8 header `(00|02) (27|28) 01`.
+/// Index of the first frame start: any byte followed by `27`/`28`. Bytes 0
+/// and 2 (`00|02`, `01` on the wire RoseLink sends) are not checked.
 fn find_header(buf: &[u8]) -> Option<usize> {
-    buf.windows(3).position(|w| is_hdr0(w[0]) && is_hdr1(w[1]) && w[2] == 0x01)
+    buf.windows(2).position(|w| is_door(w[1]))
 }
 
-/// How many trailing bytes (0..=2) could begin an F8 header across chunks.
+/// How many trailing bytes could begin a frame across chunks: the last byte
+/// always can, since byte 0 is unchecked.
 fn trailing_prefix(buf: &[u8]) -> usize {
-    if buf.len() >= 2 && is_hdr0(buf[buf.len() - 2]) && is_hdr1(buf[buf.len() - 1]) {
-        2
-    } else if buf.last().copied().is_some_and(is_hdr0) {
-        1
-    } else {
-        0
-    }
+    buf.len().min(1)
 }
 
 fn decode_one(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Vec<Event> {

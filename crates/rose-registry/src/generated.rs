@@ -1058,7 +1058,7 @@ pub static MODELS: &[ModelSpec] = &[
         capabilities: &[
             Capability::Battery, Capability::Firmware, Capability::GameMode,
             Capability::Multipoint, Capability::TouchEnabled, Capability::TouchActions,
-            Capability::PromptVolume, Capability::FindDevice,
+            Capability::PromptVolume, Capability::FindDevice, Capability::GainLevel,
         ],
         noise_modes: &[],
         anc_levels: &[],

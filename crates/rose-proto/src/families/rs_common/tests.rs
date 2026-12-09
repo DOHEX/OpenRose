@@ -265,10 +265,22 @@ static OPENFUN: ModelSpec = ModelSpec {
 static SPORTFREE: ModelSpec =
     ModelSpec { id: "SPORTFREE", display_name: "SportFeel", internal_name: "sportfree", ..OPENFUN };
 
+const OPENLINK_CAPS: &[Capability] = &[
+    Capability::Battery,
+    Capability::GameMode,
+    Capability::Multipoint,
+    Capability::FindDevice,
+    Capability::TouchEnabled,
+    Capability::TouchActions,
+    Capability::PromptVolume,
+    Capability::GainLevel,
+];
+
 static OPENLINK: ModelSpec = ModelSpec {
     id: "OPENLINK",
     display_name: "ROSESELSA OPENLINK",
     internal_name: "openlink",
+    capabilities: OPENLINK_CAPS,
     ..OPENFUN
 };
 
@@ -308,9 +320,9 @@ const GET_INFO: &str = "FF 00 0F FA 01 07 08 09 0C 0D 0E 12 2A 2B 2C 2D 2E 33 AA
 
 #[test]
 fn shared_init_is_a_single_get_info() {
-    // rs-common.md: SWIFT, OpenFun, SportFeel, OpenLink and RS-Common share the
-    // closure that only calls getInfo.
-    for model in [&SWIFT, &OPENFUN, &SPORTFREE, &OPENLINK, &GENERIC] {
+    // rs-common.md: SWIFT, OpenFun, SportFeel and RS-Common share the closure
+    // that only calls getInfo.
+    for model in [&SWIFT, &OPENFUN, &SPORTFREE, &GENERIC] {
         let init = codec(model).init_sequence();
         assert_eq!(init.len(), 1, "{}", model.id);
         assert_eq!(init[0].frame, bytes(GET_INFO), "{}", model.id);
@@ -350,6 +362,39 @@ fn openfeel_init_adds_the_audio_query_in_every_branch() {
         assert_eq!(init[1].frame, bytes("FF 00 02 FA 2B AA"));
         assert_eq!(init[1].delay_ms, 0);
     }
+}
+
+#[test]
+fn openlink_init_adds_the_gain_query() {
+    // RoseLink 3.8.7 `OpenlinkDeviceConfig.sendInitCommands`.
+    let init = codec(&OPENLINK).init_sequence();
+    assert_eq!(init.len(), 2);
+    assert_eq!(init[0].frame, bytes(GET_INFO));
+    assert_eq!(init[1].frame, bytes("FF 00 02 FA 45 AA"));
+    assert_eq!(init[1].delay_ms, 0);
+}
+
+#[test]
+fn openlink_gain_level() {
+    assert_eq!(ok(&OPENLINK, Command::SetGainLevel(0)), bytes("FF 00 02 45 00 AA"));
+    assert_eq!(ok(&OPENLINK, Command::SetGainLevel(2)), bytes("FF 00 02 45 02 AA"));
+    assert_eq!(
+        enc(&OPENLINK, Command::SetGainLevel(3)),
+        Err(EncodeError::InvalidValue("gain level (0..=2)"))
+    );
+    assert_eq!(
+        enc(&OPENFUN, Command::SetGainLevel(1)),
+        Err(EncodeError::NotOffered(Capability::GainLevel))
+    );
+    assert_eq!(
+        codec(&OPENLINK).query(&[Capability::GainLevel]).unwrap(),
+        vec![bytes("FF 00 02 FA 45 AA")]
+    );
+    assert_eq!(feed(&OPENLINK, "DD 05 02 45 01 AA"), vec![Event::GainLevel(1)]);
+    assert_eq!(
+        feed(&OPENLINK, "DD 05 02 45 03 AA"),
+        vec![Event::Unknown { key: vec![0x45], raw: bytes("DD 05 02 45 03 AA") }]
+    );
 }
 
 #[test]
@@ -958,25 +1003,17 @@ fn stream_reassembly_handles_splits_coalescing_resync_and_reset() {
     }
     assert_eq!(got, vec![Event::GameMode(true), Event::GameMode(false)]);
 
-    // Back-to-back frame without AA splits when the next FF arrives.
+    // A frame without AA ends where the next complete frame begins.
     assert_eq!(
         c.feed(&bytes("FF 00 02 0E 01 FF 00 02 0E 00 AA")),
         vec![Event::GameMode(true), Event::GameMode(false)]
     );
 
-    // Bad length resynchronizes on a later valid frame.
-    let mut bad = bytes("FF 00 01 0C 5A 5B");
-    bad.extend_from_slice(&game_on);
-    assert_eq!(
-        c.feed(&bad),
-        vec![
-            Event::Malformed {
-                raw: bytes("FF 00 01 0C 5A 5B"),
-                reason: "discarded bytes before a valid frame",
-            },
-            Event::GameMode(true),
-        ]
-    );
+    // A length byte that misses the AA: read at RoseLink's offsets once the
+    // next frame arrives.
+    let mut bad = bytes("FF 00 09 0E 01 AA");
+    bad.extend_from_slice(&game_off);
+    assert_eq!(c.feed(&bad), vec![Event::GameMode(true), Event::GameMode(false)]);
 
     // reset() drops a buffered half-frame.
     assert!(c.feed(&game_on[..4]).is_empty());
@@ -991,7 +1028,10 @@ fn undecodable_bytes_are_reported_not_dropped() {
     assert_eq!(
         events,
         vec![
-            Event::Malformed { raw: bytes("12 34"), reason: "data before frame start (0xFF)" },
+            Event::Malformed {
+                raw: bytes("12 34"),
+                reason: "discarded bytes before a valid frame"
+            },
             Event::GameMode(true),
         ]
     );
@@ -1010,6 +1050,36 @@ fn undecodable_bytes_are_reported_not_dropped() {
     );
     assert!(matches!(feed(&SWIFT, "FF 00 03 0D 01 02 AA").as_slice(), [Event::Malformed { .. }]));
     assert!(matches!(feed(&SWIFT, "FF 00 01 0E AA").as_slice(), [Event::Malformed { .. }]));
+}
+
+#[test]
+fn any_head_byte_is_accepted() {
+    // Issue #17: SportFeel replies `DD SS LL TAG VALUE.. AA`; RoseLink never
+    // reads byte 0.
+    let events = feed(&SPORTFREE, "DD 7F 04 0C 50 64 00 AA DD 80 04 0D 00 01 02 AA DD 7C 01 FE AA");
+    assert_eq!(
+        events,
+        vec![
+            Event::Battery {
+                left: Some(BatteryCell {
+                    raw: 0x50,
+                    percent: Some(80),
+                    charging: None,
+                    in_case: Some(false)
+                }),
+                right: Some(BatteryCell {
+                    raw: 0x64,
+                    percent: Some(100),
+                    charging: None,
+                    in_case: Some(false)
+                }),
+                case: Some(BatteryCell { raw: 0x00, percent: None, charging: None, in_case: None }),
+            },
+            Event::Firmware { raw: vec![0x00, 0x01, 0x02], display: "0 1 2".into() },
+            Event::Unknown { key: vec![0xFE], raw: bytes("DD 7C 01 FE AA") },
+        ]
+    );
+    assert_eq!(feed(&SWIFT, "00 01 02 0E 01 AA"), vec![Event::GameMode(true)]);
 }
 
 #[test]

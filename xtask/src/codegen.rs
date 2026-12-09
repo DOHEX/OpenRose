@@ -778,6 +778,12 @@ fn from_386(m: &Value, v2: Option<&Value>, in_380: bool) -> Result<Vec<Model>> {
     if id != "EARFREE_I3" {
         caps.add(Capability::Firmware);
     }
+    // RoseLink 3.8.7 `OpenlinkDeviceConfig`: a gain widget
+    // (`RDeviceGainLevelItemWidgetModel`) and `getGainLevel` (`FA 45`) at init,
+    // missing from the 3.8.6 widget list.
+    if id == "OPENLINK" {
+        caps.add(Capability::GainLevel);
+    }
 
     // Battery slots.
     let mut battery = list_strings(ol, "BatteryType");

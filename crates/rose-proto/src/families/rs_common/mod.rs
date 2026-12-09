@@ -9,22 +9,23 @@
 //!
 //! ```text
 //! TX  FF SS LL BODY AA     SS = 00 (BudsFree init frame: 05), LL = len(BODY), no checksum
-//! RX  FF SS LL TAG VALUE.. [AA]
+//! RX  ?? SS LL TAG VALUE.. AA     head byte unchecked (SportFeel: DD)
 //! ```
 //!
-//! RoseLink's receiver has no framing: it hex-encodes each notification and
-//! reads fixed *character* offsets (tag = `[6,8)`, first value nibble = `[9,10)`,
-//! battery bytes = `[8,10)`/`[10,12)`/`[12,14)`, key actions = single characters
-//! `11,15,19,31,35,39`). Those offsets correspond to the byte layout above
-//! (`TAG` is byte 3, `VALUE` starts at byte 4), which is what [`rx`] parses.
-//! The structure of an RX frame (in particular whether `LL` counts the tag and
-//! whether a trailing `AA` exists) has never been observed, so [`rx`] tolerates
-//! both a missing terminator and a disagreeing length byte and keeps the raw
-//! frame in every [`Event::Unknown`] / [`Event::Malformed`].
+//! RoseLink's receiver (3.8.7 `RsCommonReceiver.process`) has no framing: it
+//! hex-encodes each notification and reads fixed *character* offsets (tag =
+//! `[6,8)`, first value nibble = `[9,10)`, battery bytes = `[8,10)`/`[10,12)`/
+//! `[12,14)`, key actions = single characters `11,15,19,31,35,39`) without
+//! checking the head byte, sequence, length or `AA`. Those offsets correspond
+//! to the byte layout above (`TAG` is byte 3, `VALUE` starts at byte 4). The
+//! layout was confirmed on SportFeel (issue #17: `LL` counts the tag, a
+//! trailing `AA` follows, head byte `DD`).
 //!
 //! Frames are reassembled across [`Codec::feed`] calls so byte-stream
-//! transports (RFCOMM/SPP) work identically to GATT notifications; [`Codec::reset`]
-//! clears the reassembly buffer.
+//! transports (RFCOMM/SPP) work identically to GATT notifications; see [`rx`]
+//! for how bytes that do not frame are still read. Every [`Event::Unknown`] /
+//! [`Event::Malformed`] keeps the raw bytes; [`Codec::reset`] clears the
+//! reassembly buffer.
 //!
 //! Value mapping (app value ↔ wire byte):
 //! * noise mode: ANC 02, normal 04, transparency 06, wind 08 on write; the
@@ -33,7 +34,7 @@
 //!   ROCK (app 2), both directions.
 //! * audio mode: app value = wire byte, except OpenFeel's "multi-device" (app 7)
 //!   which is wire 04, the same byte as the multipoint switch.
-//! * touch actions, levels, prompt volume: app value = wire byte.
+//! * touch actions, levels, prompt volume, gain: app value = wire byte.
 
 mod rx;
 #[cfg(test)]
@@ -88,6 +89,8 @@ mod cmd {
     pub const FIND: u8 = 0x5E;
     /// `33 01` on / `33 00` off (setSpatialAudioSwitchOn/Off).
     pub const SPATIAL_AUDIO: u8 = 0x33;
+    /// Setter and query ID of OpenLink's gain level (`45 00..02`).
+    pub const GAIN_LEVEL: u8 = 0x45;
 }
 
 /// App value RoseLink uses for OpenFeel's "multi-device" audio entry.
@@ -260,9 +263,13 @@ impl RsCommonCodec {
                 };
                 Ok(Body::two(cmd::FIND, wire))
             }
-            Command::SetGainLevel(_) => {
+            Command::SetGainLevel(level) => {
                 self.require(Capability::GainLevel)?;
-                Err(EncodeError::NoEncoding("gain level (not part of RS Common)"))
+                // RoseLink's setGainLevel sends nothing outside 0..=2.
+                if *level > 2 {
+                    return Err(EncodeError::InvalidValue("gain level (0..=2)"));
+                }
+                Ok(Body::two(cmd::GAIN_LEVEL, *level))
             }
             Command::SetHearingProtection(_) => {
                 self.require(Capability::HearingProtection)?;
@@ -343,12 +350,12 @@ impl RsCommonCodec {
             Capability::EarDetection => Ok(0x08),
             Capability::PromptVolume => Ok(0x2E),
             Capability::SpatialAudio => Ok(0x33),
+            Capability::GainLevel => Ok(cmd::GAIN_LEVEL),
             Capability::PromptLanguage => Ok(0x31),
             Capability::FindDevice => Err(EncodeError::NoEncoding("find device has no readback")),
             Capability::AncCycle
             | Capability::CustomEq
             | Capability::BassBoost
-            | Capability::GainLevel
             | Capability::HearingProtection
             | Capability::HideSearch
             | Capability::EarAdaptive
@@ -405,6 +412,10 @@ impl Codec for RsCommonCodec {
             ],
             "OPENFREE" => {
                 vec![get_info(), InitStep { frame: query_frame(&[cmd::AUDIO]), delay_ms: 0 }]
+            }
+            // `OpenlinkDeviceConfig.sendInitCommands`: getInfo, then getGainLevel.
+            "OPENLINK" => {
+                vec![get_info(), InitStep { frame: query_frame(&[cmd::GAIN_LEVEL]), delay_ms: 0 }]
             }
             _ => vec![get_info()],
         }

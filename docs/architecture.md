@@ -641,10 +641,16 @@ NSH 使用中的问题：首次 `nsh check` / `nsh test` 各需约 2 分钟编�
 
 | 族 | 待确认 |
 |---|---|
-| F8 | 没有任何真实 RX 样本；CERAMICS-X/EXPLORER 按键记录的槽位顺序 |
+| F8 | 没有任何真实 RX 样本；`LEN`（byte 3–4）是否等于 TYPE 起的字节数（RoseLink 不读它，我们靠它在字节流里分帧）；CERAMICS-X/EXPLORER 按键记录的槽位顺序 |
 | ZT | i3 降噪回包尾部格式；HeadFeel ANC/通透档位写 01–03、读 00–02 的不对称；i3 隐藏搜索写读极性相反 |
-| RS Common | 帧内字段字节位置；触控/佩戴检测 `0` 是否表示开启（与 OpenFun/SportFeel 文档冲突） |
+| RS Common | 除 SportFeel 外各型号的 `LL` 语义；触控/佩戴检测 `0` 是否表示开启（与 OpenFun/SportFeel 文档冲突） |
 | RS Common V2 | 空间音频、耳道自适应（`33/38/3A/3D`）只有发送格式，回包仍按 `Unknown` 保留 |
+
+RS Common 实机回包（SportFeel，固件 `0 1 2`，2026-12-07，issue #17 原始日志）：RX 帧为 `DD SS LL TAG VALUE.. AA`，帧头是 `DD` 而不是 TX 的 `FF`；`SS` 每帧递增，`LL` 含 tag，结尾有 `AA`，无校验。电量 `0c 50 64 00` = 左 80%、右 100%、盒 0（未回报）；`FA` 查询先回一帧 `01 FE`（RoseLink 也不处理，保留为 `Unknown`）。
+
+RoseLink 3.8.7 接收端核对（2026-12-09，Blutter 静态分析，`libapp.so` SHA-256 `21e12efd…3aa0`）：每条通知（或 SPP 读到的一块）转成 hex 后整条交给 `receiver.process`，按固定偏移取字段，越界即抛异常、整条丢弃；RS Common、F8、ZT 都不缓冲、不拆多帧。各族实际检查的只有：RS Common 什么都不查（tag = byte 3）；F8 只查 byte 1 ∈ {`27`,`28`}；ZT 只读 byte 5–6 作 key，不查 `09 FF`、长度和校验；RS Common V2 有真正的分帧（`dd`/`ff` 头、LTV、两种校验和）。据此 RS Common 接收端不再认帧头，只用 `LL` 和它指向的 `AA` 分帧，分不出帧的字节等下一帧到来后按 RoseLink 偏移读取；F8 只要求 byte 1 为 `27`/`28`，仍用 `LEN` 分帧。ZT 保持 `09 FF` + 长度 + 校验，因为 i5 实机回包符合，且 SPP 字节流需要它找帧边界。
+
+OpenLink 增益（同一次分析，`.re/openlink-gain.md`）：3.8.7 的 `OpenlinkDeviceConfig` 有增益设置项，初始化在 `getInfo` 之后立即发 `ff 00 02 fa 45 aa`；设置为 `ff 00 02 45 <0|1|2> aa`，写后不回查；回报 tag `45`，取 byte 4 低半字节按十进制读，RoseLink 不查范围。其他 RS Common 型号都没有这一项。3.8.6 的研究 JSON 里 OpenLink 没有这个控件，`xtask/src/codegen.rs` 为 OPENLINK 显式补上 `GainLevel`。[待验证] 没有增益回包的实机样本。
 
 编解码器有意偏离 RoseLink 的地方：RoseLink 会把无法识别的值强制归为默认值，这里保留为 `Unknown`；CERAMICS 的 ROCK 回读保留线值 2，不按 RoseLink 折叠为 0。
 

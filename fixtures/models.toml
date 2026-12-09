@@ -82,7 +82,7 @@ capabilities = ["Battery", "Firmware", "GameMode", "Multipoint", "TouchEnabled",
 
 # ROSESELSA OPENLINK (RsCommon)
 [OPENLINK]
-capabilities = ["Battery", "Firmware", "GameMode", "Multipoint", "TouchEnabled", "TouchActions", "PromptVolume", "FindDevice"]
+capabilities = ["Battery", "Firmware", "GameMode", "Multipoint", "TouchEnabled", "TouchActions", "PromptVolume", "FindDevice", "GainLevel"]
 
 # SportFeel (RsCommon)
 [SPORTFREE]

@@ -4,13 +4,22 @@
 //! With two characters per byte the ranges are: tag = byte 3, first value
 //! nibble = low nibble of byte 4, battery = bytes 4..7, firmware = low nibbles
 //! of bytes 4..7, key actions = low nibbles of bytes 5, 7, 9, 15, 17, 19
-//! (characters 11, 15, 19, 31, 35, 39). This module splits notifications into
-//! `FF SS LL TAG VALUE.. [AA]` records and reads the same fields from the byte
-//! positions; value nibbles are masked like RoseLink's single-character reads.
+//! (characters 11, 15, 19, 31, 35, 39).
+//!
+//! RoseLink checks nothing else: no head byte (SportFeel sends `DD`, the TX
+//! side uses `FF`), sequence, length or trailing `AA`. This module still splits
+//! a byte stream into `?? SS LL TAG VALUE.. AA` frames, so SPP chunks and
+//! coalesced notifications work, but only `LL` and the `AA` it points at
+//! delimit a frame. Bytes that do not form such a frame are read at RoseLink's
+//! offsets once the next frame arrives, like RoseLink reads any notification.
+//! Value nibbles are masked like RoseLink's single-character reads.
 
 use crate::{BatteryCell, Event, Gesture, ModelSpec, NoiseMode, Side, TouchSlot};
 
-use super::{END, START};
+use super::END;
+
+/// `?? SS LL`: the smallest unframed segment that still has a tag at byte 3.
+const HEADER_LEN: usize = 3;
 
 mod tag {
     pub const KEYS: u8 = 0x01;
@@ -26,6 +35,7 @@ mod tag {
     pub const TRANS_LEVEL: u8 = 0x2D;
     pub const PROMPT_VOLUME: u8 = 0x2E;
     pub const SPATIAL_AUDIO: u8 = 0x33;
+    pub const GAIN_LEVEL: u8 = super::super::cmd::GAIN_LEVEL;
 }
 
 /// Payload byte indices (BODY byte 0 is the tag) of the key action nibbles, in
@@ -62,88 +72,51 @@ impl Reassembler {
         self.buf.extend_from_slice(chunk);
         let mut events = Vec::new();
         loop {
-            match self.buf.iter().position(|&b| b == START) {
-                None => {
-                    if !self.buf.is_empty() {
-                        events.push(Event::Malformed {
-                            raw: std::mem::take(&mut self.buf),
-                            reason: "data before frame start (0xFF)",
-                        });
-                    }
-                    return events;
-                }
-                Some(0) => {}
-                Some(p) => {
-                    events.push(Event::Malformed {
-                        raw: self.buf.drain(..p).collect(),
-                        reason: "data before frame start (0xFF)",
-                    });
-                }
-            }
-            if self.buf.len() < 3 {
-                return events;
-            }
-            let body_len = usize::from(self.buf[2]);
-            if body_len == 0 {
-                if self.buf.len() < 4 {
-                    return events;
-                }
-                let consumed = if self.buf[3] == END { 4 } else { 3 };
-                events.push(Event::Malformed {
-                    raw: self.buf.drain(..consumed).collect(),
-                    reason: "frame with empty body",
-                });
+            if let Some(len) = frame_len(&self.buf) {
+                let raw: Vec<u8> = self.buf.drain(..len).collect();
+                decode_record(model, &raw[HEADER_LEN..len - 1], &raw, &mut events);
                 continue;
             }
-            let body_end = 3 + body_len;
-            if self.buf.len() <= body_end {
-                return events;
+            // No frame at the start (wrong `LL`, no `AA`, junk): it ends where
+            // the next complete frame begins.
+            if let Some(p) = (1..self.buf.len()).find(|&p| frame_len(&self.buf[p..]).is_some()) {
+                let raw: Vec<u8> = self.buf.drain(..p).collect();
+                unframed(model, &raw, &mut events);
+                continue;
             }
-            match self.buf[body_end] {
-                END => {
-                    let consumed = body_end + 1;
-                    let raw = self.buf[..consumed].to_vec();
-                    decode_record(model, &raw[3..body_end], &raw, &mut events);
-                    self.buf.drain(..consumed);
-                    continue;
-                }
-                START => {
-                    let raw = self.buf[..body_end].to_vec();
-                    decode_record(model, &raw[3..body_end], &raw, &mut events);
-                    self.buf.drain(..body_end);
-                    continue;
-                }
-                _ => {
-                    // Length byte disagrees with the delimiter: resync on a later valid frame.
-                    let later = (1..self.buf.len())
-                        .filter(|&p| self.buf[p] == START)
-                        .find(|&p| framed_at(&self.buf[p..]));
-                    if let Some(p) = later {
-                        events.push(Event::Malformed {
-                            raw: self.buf.drain(..p).collect(),
-                            reason: "discarded bytes before a valid frame",
-                        });
-                        continue;
-                    }
-                    if self.buf.len() > MAX_BUFFER {
-                        events.push(Event::Malformed {
-                            raw: std::mem::take(&mut self.buf),
-                            reason: "unterminated frame exceeds buffer limit",
-                        });
-                    }
-                    return events;
-                }
+            if self.buf.len() > MAX_BUFFER {
+                events.push(Event::Malformed {
+                    raw: std::mem::take(&mut self.buf),
+                    reason: "unterminated frame exceeds buffer limit",
+                });
             }
+            return events;
         }
     }
 }
 
-fn framed_at(buf: &[u8]) -> bool {
-    if buf.len() < 4 || buf[0] != START {
-        return false;
+/// Length of the complete `?? SS LL BODY AA` frame at the start of `buf`.
+fn frame_len(buf: &[u8]) -> Option<usize> {
+    let len = HEADER_LEN + usize::from(*buf.get(2)?) + 1;
+    (buf.get(len - 1) == Some(&END)).then_some(len)
+}
+
+/// Bytes between frames, read the way RoseLink reads a whole notification:
+/// tag at byte 3, value after it, a trailing `AA` is not part of the value.
+fn unframed(model: &ModelSpec, raw: &[u8], out: &mut Vec<Event>) {
+    if raw.len() <= HEADER_LEN {
+        out.push(Event::Malformed {
+            raw: raw.to_vec(),
+            reason: "discarded bytes before a valid frame",
+        });
+        return;
     }
-    let body_len = usize::from(buf[2]);
-    body_len > 0 && buf.get(3 + body_len) == Some(&END)
+    let end = if raw.len() > HEADER_LEN + 1 && raw.last() == Some(&END) {
+        raw.len() - 1
+    } else {
+        raw.len()
+    };
+    decode_record(model, &raw[HEADER_LEN..end], raw, out);
 }
 
 /// The low nibble RoseLink reads as `input[9,10)`.
@@ -195,7 +168,8 @@ fn decode_record(model: &ModelSpec, body: &[u8], raw: &[u8], out: &mut Vec<Event
         | tag::ANC_LEVEL
         | tag::TRANS_LEVEL
         | tag::PROMPT_VOLUME
-        | tag::SPATIAL_AUDIO => {
+        | tag::SPATIAL_AUDIO
+        | tag::GAIN_LEVEL => {
             let Some(nibble) = value_nibble(payload) else {
                 return malformed(out, "record without a value byte");
             };
@@ -203,7 +177,7 @@ fn decode_record(model: &ModelSpec, body: &[u8], raw: &[u8], out: &mut Vec<Event
                 unknown(out);
             }
         }
-        // Everything else (12, 31, 5E, ...) has no semantic event.
+        // Everything else (12, 31, 5E, FE, ...) has no semantic event.
         _ => unknown(out),
     }
 }
@@ -242,6 +216,12 @@ fn decode_value(model: &ModelSpec, tag: u8, nibble: u8, out: &mut Vec<Event>) ->
         tag::ANC_LEVEL => return level(nibble, Event::AncLevel, out),
         tag::TRANS_LEVEL => return level(nibble, Event::TransparencyLevel, out),
         tag::PROMPT_VOLUME => return level(nibble, Event::PromptVolume, out),
+        // OpenLink (3.8.7 `OpenlinkDeviceConfig`): decimal 0..=2, the three
+        // boxes RoseLink draws; it stores 3..=9 unchecked, we keep them Unknown.
+        tag::GAIN_LEVEL => match decimal(nibble) {
+            Some(v @ 0..=2) => out.push(Event::GainLevel(v)),
+            _ => return false,
+        },
         _ => return false,
     }
     true

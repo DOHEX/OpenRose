@@ -706,12 +706,21 @@ fn byte1_28_is_accepted_like_27() {
 }
 
 #[test]
+fn bytes_0_and_2_are_not_checked() {
+    let mut frame = rx(tag::GAME_MODE, &[0x01]);
+    frame[0] = 0x5A;
+    frame[2] = 0x07;
+    assert_eq!(feed_one(&CERAMICS, &frame), Event::GameMode(true));
+}
+
+#[test]
 fn foreign_and_malformed_frames_are_reported_not_dropped() {
     let mut other = rx(tag::GAME_MODE, &[0x01]);
     other[1] = 0x29;
+    // The last byte stays buffered: it may be byte 0 of the next frame.
     assert_eq!(
         feed_one(&CERAMICS, &other),
-        Event::Malformed { raw: other.clone(), reason: "no F8 frame start" }
+        Event::Malformed { raw: other[..other.len() - 1].to_vec(), reason: "no F8 frame start" }
     );
     assert!(feed(&CERAMICS, &[]).is_empty());
     // Zero-length header is immediately invalid.

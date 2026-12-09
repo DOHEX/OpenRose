@@ -8,7 +8,9 @@
 //! `getKey` (`02`). No checksum, no sequence number, no escaping
 //! (`F8Sender.transform` is the identity).
 //!
-//! Wire format (receive): `HDR0 (27|28) 01 LEN_HI LEN_LO TYPE …` (`total = 5 + LEN`).
+//! Wire format (receive): `?? (27|28) ?? LEN_HI LEN_LO TYPE …` (`total = 5 + LEN`).
+//! RoseLink 3.8.7 checks only byte 1 and never reads the length; this module
+//! needs `LEN` to cut a byte stream into frames.
 //! Frames are reassembled across [`Codec::feed`] calls so byte-stream transports
 //! (RFCOMM/SPP) work identically to GATT notifications.
 //!
