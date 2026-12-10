@@ -1090,8 +1090,8 @@ _version: 2
   zh: "已复制"
   en: "Copied"
 "handoff.refreshCode":
-  zh: "换一个"
-  en: "New code"
+  zh: "刷新"
+  en: "Refresh"
 "handoff.inviteFailed":
   zh: "无法生成配对码"
   en: "Couldn't create pairing code"

@@ -1,9 +1,25 @@
-import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, effect, platform, signal, Text, View } from "nsh";
+import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, effect, platform, reduceMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
-import { Check, CircleCheck, CircleX, Copy } from "nsh-icon-lucide";
+import { Check, CircleCheck, CircleX, Copy, RefreshCw, ScanQrCode } from "nsh-icon-lucide";
 import type { HandoffInvite, PeerView } from "openrose";
-import { Alert, AlertDescription, AlertTitle, Button, Card, CardContent, CardHeader, CardTitle, Field, FieldError, Input, Skeleton } from "shadcn-nsh";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Field,
+  FieldError,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  Skeleton,
+} from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
 import { pendingPairCode } from "../rose/handoff";
 import { handoffInvite, handoffPair, handoffScanQr, state } from "../rose/store";
@@ -119,7 +135,9 @@ export function HandoffPairPage() {
   const code = signal("");
   const codeInvalid = signal(false);
   const localError = signal<string | null>(null);
-  const rejectCount = signal(0);
+  const fieldShake = createMotion();
+  const shaking = signal(false);
+  let shakeGen = 0;
   const pairing = signal(false);
   const pairResult = signal<PairOutcome | null>(null);
 
@@ -176,7 +194,12 @@ export function HandoffPairPage() {
   const rejectCode = (message: string) => {
     codeInvalid.set(true);
     localError.set(message);
-    rejectCount.update((n) => n + 1);
+    if (reduceMotion()) return;
+    const gen = ++shakeGen;
+    shaking.set(true);
+    void fieldShake.play("shake").then(() => {
+      if (gen === shakeGen) shaking.set(false);
+    });
   };
 
   const clearCodeError = () => {
@@ -285,6 +308,9 @@ export function HandoffPairPage() {
                       testID="pair-refresh"
                       onPress={() => void loadInvite()}
                     >
+                      <If when={!loadingInvite()}>
+                        <Icon icon={RefreshCw} class="text-foreground" />
+                      </If>
                       {t("handoff.refreshCode")}
                     </Button>
                   </View>
@@ -322,6 +348,9 @@ export function HandoffPairPage() {
                   testID="pair-refresh"
                   onPress={() => void loadInvite()}
                 >
+                  <If when={!loadingInvite()}>
+                    <Icon icon={RefreshCw} class="text-foreground" />
+                  </If>
                   {t("handoff.refreshCode")}
                 </Button>
               </View>
@@ -337,19 +366,39 @@ export function HandoffPairPage() {
         <CardContent class="gap-3">
           <Text class="text-xs text-muted-foreground">{t("handoff.pairOtherHint")}</Text>
           <Field invalid={codeInvalid()}>
-            <Input
-              multiline
-              grow={4}
-              value={code()}
-              onChange={({ value }) => {
-                code.set(value);
-                clearCodeError();
-              }}
-              placeholder={t("handoff.codePlaceholder")}
-              accessibilityLabel={t("handoff.codeLabel")}
-              reject={rejectCount()}
-              testID="pair-code-input"
-            />
+            <InputGroup style={shaking() ? { transform: fieldShake.transform } : undefined}>
+              <InputGroupInput
+                value={code()}
+                onChange={({ value }) => {
+                  code.set(value);
+                  clearCodeError();
+                }}
+                onSubmit={() => {
+                  if (code().trim().length > 0) void submitPair();
+                }}
+                returnKeyType="done"
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder={t("handoff.codePlaceholder")}
+                accessibilityLabel={t("handoff.codeLabel")}
+                testID="pair-code-input"
+              />
+              <If when={platform.os === "android"}>
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="icon-xs"
+                    pending={scanning()}
+                    accessibilityLabel={t("handoff.scan")}
+                    testID="pair-scan"
+                    onPress={() => void scanCode()}
+                  >
+                    <If when={!scanning()}>
+                      <Icon icon={ScanQrCode} size={20} class="text-muted-foreground" />
+                    </If>
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </If>
+            </InputGroup>
             <If when={localError() != null}>
               <FieldError testID="pair-code-error">
                 <Text class="text-xs text-destructive">{localError() ?? ""}</Text>
@@ -357,16 +406,6 @@ export function HandoffPairPage() {
             </If>
           </Field>
           <View class="flex-row flex-wrap items-center gap-2">
-            <If when={platform.os === "android"}>
-              <Button
-                variant="secondary"
-                pending={scanning()}
-                testID="pair-scan"
-                onPress={() => void scanCode()}
-              >
-                {t("handoff.scan")}
-              </Button>
-            </If>
             <Button variant="secondary" testID="pair-paste" onPress={() => void pasteCode()}>
               {t("handoff.paste")}
             </Button>

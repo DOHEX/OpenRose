@@ -7,11 +7,11 @@ import { Activity, Headphones, SlidersHorizontal } from "nsh-icon-lucide";
 import {
   NavStack,
   Pressable,
+  ResizablePanel,
+  ResizablePanelGroup,
   Separator,
-  SplitView,
-  SplitViewSidebar,
 } from "shadcn-nsh";
-import { animate, colors, header, motion, surface } from "shadcn-nsh/theme";
+import { animate, colors, motion, surface } from "shadcn-nsh/theme";
 import {
   activeStackDepth,
   activeTab,
@@ -20,7 +20,6 @@ import {
   selectTab,
   settingsStack,
   showingDevice,
-  sidebarStack,
   tabs,
   type Tab,
 } from "../nav";
@@ -78,15 +77,13 @@ function SidebarHeader() {
   return (
     <View
       desktop={{ windowDrag: true }}
-      style={{
-        backgroundColor: surface("chrome").style.backgroundColor ?? colors.background,
-      }}
+      class={isDesktopAvailable ? undefined : "pt-[env(safe-area-inset-top)]"}
     >
       <View
         class="flex-row items-center gap-2.5"
         style={{
           height: Math.max(44, isDesktopAvailable ? titleBar().height : 44),
-          paddingLeft: 18,
+          paddingLeft: isDesktopAvailable ? 18 : "calc(env(safe-area-inset-left) + 18px)",
           paddingRight: 12,
         }}
       >
@@ -101,108 +98,77 @@ function SidebarHeader() {
   );
 }
 
-/**
- * The Android sidebar's system header on the sidebar's chrome fill, so the column is one surface from the status bar
- * down (the theme's header sits on the page's fill, which left a black bar over the grey list).
- */
-function sidebarHeaderStyle() {
-  const fill = surface("chrome").style.backgroundColor;
-  return { ...header.headerStyle, backgroundColor: typeof fill === "string" ? fill : colors.background };
-}
-
-/**
- * `px-2`; off iOS also the leading safe area: the sidebar is the window's leading edge, where a landscape phone's
- * camera cutout sits (UIKit's split view keeps its own columns clear).
- */
-const sidebarListInsets =
-  platform.os === "ios"
-    ? { paddingLeft: 8, paddingRight: 8 }
-    : ({ paddingLeft: "calc(env(safe-area-inset-left) + 8px)", paddingRight: 8 } as const);
+/** `px-2`, plus the leading safe area so landscape phones keep clear of a camera cutout. */
+const sidebarListInsets = {
+  paddingLeft: "calc(env(safe-area-inset-left) + 8px)",
+  paddingRight: 8,
+} as const;
 
 /** The sidebar column at regular widths: the top-level tabs, and the shown device below them. */
-function SidebarStack() {
+function Sidebar() {
   return (
-    <NavStack state={sidebarStack} testID="stack-sidebar">
-      {() => (
-        <SplitViewSidebar
-          testID="sidebar"
-          title={t("app.name")}
-          header={<SidebarHeader />}
-          headerStyle={sidebarHeaderStyle()}
-        >
-          <View
-            role="tablist"
-            accessibilityLabel={t("tab.label")}
-            class="flex-1 gap-1 py-2"
-            style={sidebarListInsets}
-          >
-            <Each of={navItems()} key={(item) => item.id}>
-              {(item) => {
-                const selected = () => activeTab() === item().id;
-                return (
-                  <Pressable
-                    testID={`nav-${item().id}`}
-                    role="tab"
-                    selected={selected()}
-                    class="rounded-(--radius) px-2.5 py-2"
-                    style={selected() ? { backgroundColor: colors.accent } : undefined}
-                    onPress={() => selectTab(item().id)}
-                  >
-                    <View class="flex-row items-center gap-2.5">
-                      <View class="size-5 items-center justify-center">
-                        <Icon icon={item().icon} class={selected() ? "text-primary" : "text-muted-foreground"} />
-                      </View>
-                      <Text class={`text-sm font-medium ${selected() ? "text-primary" : "text-foreground"}`}>
-                        {item().label}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              }}
-            </Each>
-          </View>
-          <If when={showingDevice()}>
-            <Separator />
-            <Pressable
-              testID="sidebar-device"
-              class="m-2 rounded-(--radius) px-2.5 py-2"
-              onPress={() => selectTab("device")}
-            >
-              <View class="gap-1">
-                <Text class="truncate text-xs font-medium text-foreground">
-                  {model()?.displayName ?? t("app.name")}
-                </Text>
-                <View class="flex-row">
-                  <PhaseBadge />
+    <View
+      testID="sidebar"
+      class="flex-1"
+      style={{
+        backgroundColor: surface("chrome").style.backgroundColor ?? colors.background,
+        paddingBottom: isDesktopAvailable ? 0 : "env(safe-area-inset-bottom)",
+      }}
+    >
+      <SidebarHeader />
+      <View
+        role="tablist"
+        accessibilityLabel={t("tab.label")}
+        class="flex-1 gap-1 py-2"
+        style={sidebarListInsets}
+      >
+        <Each of={navItems()} key={(item) => item.id}>
+          {(item) => {
+            const selected = () => activeTab() === item().id;
+            return (
+              <Pressable
+                testID={`nav-${item().id}`}
+                role="tab"
+                selected={selected()}
+                class="rounded-(--radius) px-2.5 py-2"
+                style={selected() ? { backgroundColor: colors.accent } : undefined}
+                onPress={() => selectTab(item().id)}
+              >
+                <View class="flex-row items-center gap-2.5">
+                  <View class="size-5 items-center justify-center">
+                    <Icon icon={item().icon} class={selected() ? "text-primary" : "text-muted-foreground"} />
+                  </View>
+                  <Text class={`text-sm font-medium ${selected() ? "text-primary" : "text-foreground"}`}>
+                    {item().label}
+                  </Text>
                 </View>
-              </View>
-            </Pressable>
-          </If>
-        </SplitViewSidebar>
-      )}
-    </NavStack>
-  );
-}
-
-/**
- * The iOS split's detail column: the active tab's stack alone. The split adopts the first stack it
- * finds in the column, so the other tabs' stacks are not mounted; their routes stay in `nav`.
- */
-function DetailStack() {
-  return (
-    <View class="min-h-0 min-w-0 flex-1">
-      <If when={activeTab() === "device"}>
-        <DeviceStack />
-      </If>
-      <If when={activeTab() === "diagnostics"}>
-        <DiagnosticsStack />
-      </If>
-      <If when={activeTab() === "settings"}>
-        <SettingsStack />
+              </Pressable>
+            );
+          }}
+        </Each>
+      </View>
+      <If when={showingDevice()}>
+        <Separator />
+        <Pressable
+          testID="sidebar-device"
+          class="m-2 rounded-(--radius) px-2.5 py-2"
+          style={{ marginLeft: "calc(env(safe-area-inset-left) + 8px)" }}
+          onPress={() => selectTab("device")}
+        >
+          <View class="gap-1">
+            <Text class="truncate text-xs font-medium text-foreground">
+              {model()?.displayName ?? t("app.name")}
+            </Text>
+            <View class="flex-row">
+              <PhaseBadge />
+            </View>
+          </View>
+        </Pressable>
       </If>
     </View>
   );
 }
+
 
 /**
  * The bottom tab bar at compact widths, under the root pages only. iOS: the system `UITabBar` floats over the stacks
@@ -433,18 +399,20 @@ function CompactShell() {
 }
 
 /**
- * Adaptive application shell. Regular widths (≥600pt): the sidebar beside the tabs in a `SplitView`,
- * `UISplitViewController` on iOS, resizable columns elsewhere. Compact widths: the tab stacks over a
- * bottom tab bar.
+ * Adaptive application shell. Regular widths (≥600pt): a resizable sidebar (220pt default, 180–320pt) beside the tabs.
+ * Compact widths: the tab stacks over a bottom tab bar.
  */
 export function AppShell() {
   return (
     <If when={horizontalSizeClass() === "regular"} else={<CompactShell />}>
-      <SplitView
-        class="flex-1 bg-background"
-        sidebar={<SidebarStack />}
-        detail={platform.os === "ios" ? <DetailStack /> : <TabStacks />}
-      />
+      <ResizablePanelGroup class="flex-1 bg-background">
+        <ResizablePanel size={220} minSize={180} maxSize={320} fixed>
+          <Sidebar />
+        </ResizablePanel>
+        <ResizablePanel>
+          <TabStacks />
+        </ResizablePanel>
+      </ResizablePanelGroup>
     </If>
   );
 }

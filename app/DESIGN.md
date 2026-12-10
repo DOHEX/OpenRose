@@ -46,9 +46,8 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
     `添加设备…`, which pushes the pairing page. With no paired device, one line says what pairing gives. Removing a
     device removes it from the whole group.
   - **添加设备 page:** this device's code as a QR code (`Canvas`, drawn from `Rose.handoffInvite`'s matrix) with
-    `复制` and `换一个`, and a field for another device's code (`粘贴`, `配对`). A phone has no scanner in the app: it
-    scans the computer's code with the system's scanner and pastes the text. The code is too long to type, so typing
-    is not offered as a path. When the other device pairs with the shown code, the page says so in place.
+    `复制` and `刷新`, and a single-line `InputGroup` for another device's code (`粘贴`, `配对`, plus a trailing
+    `ScanQrCode` button on Android). When the other device pairs with the shown code, the page says so in place.
   - Failures name what happened (`handoff.last.failure`), never the English details, which stay in the log.
 - **State has one owner.** The session lives in Rust. The UI mirrors it (`rose/store.ts`) and owns only the write in
   flight per capability. A control shows the value the device *reported*, never the value just written. One
@@ -79,7 +78,7 @@ Pages and feature components import standard shadcn-named UI primitives directly
 (`TabsList`, `TabsTrigger`), `Select` (`SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`), `Menu`
 (`MenuTrigger`, `MenuContent`, `MenuItem`, `MenuCheckboxItem`, `MenuLabel`), `Alert` (`AlertTitle`, `AlertDescription`),
 `Item` (`ItemMedia`, `ItemContent`, `ItemTitle`, `ItemDescription`, `ItemActions`: every row of icon, title, description and trailing control, `size="sm"` with `style={cardRow}` (`src/ui/row.ts`: the item's own padding and least height are in its `style`, which a class does not override) inside a card, whose spacing and separators stay the card's; a pressable row keeps its `Pressable` with a `selectable={false}` item inside), `Dialog` (`DialogContent`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose`; every `DialogContent` passes `android={{ statusBarTranslucent: true }}`, since `shadcn-nsh`'s leaves NSH's modal below the status bar, whose strip then stays undimmed while Android's own dialogs dim it), `Checkbox`, `Badge`, `Progress`, `Separator`, `Skeleton`, `Spinner`, `Pressable`, `Empty` (`EmptyHeader`, `EmptyMedia`, `EmptyTitle`,
-`EmptyDescription`, `EmptyContent`), and `Sheet` (`SheetContent`). Icons come from `nsh-icon` (`<Icon>`) and `nsh-icon-lucide`, tinted through theme text classes (`text-muted-foreground`, `text-primary`, etc.).
+`EmptyDescription`, `EmptyContent`), `InputGroup` (`InputGroupInput`, `InputGroupAddon`, `InputGroupButton`), `ResizablePanelGroup` (`ResizablePanel`), and `Sheet` (`SheetContent`). Icons come from `nsh-icon` (`<Icon>`) and `nsh-icon-lucide`, tinted through theme text classes (`text-muted-foreground`, `text-primary`, etc.).
 
 `src/ui/` keeps only OpenRose-specific helpers that complement `shadcn-nsh`:
 - `AppBar`: window title bar (`TitleBar` + `IconButton` + safe-area insets + 0.5px hairline).
@@ -112,7 +111,7 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 
 | Change | Motion | Reduced motion |
 |---|---|---|
-| Top-level tab / sidebar switch | Cross-fade (`TabLayer`): the incoming tab's stack rises to the top and fades in over the outgoing one (`motion.default`), which stays put under it and leaves layout (`display: none`) once covered, keeping its pages. Sibling sections fade rather than slide (Design Guides); iOS's regular-width split keeps the system's swap | Instant swap |
+| Top-level tab / sidebar switch | Cross-fade (`TabLayer`): the incoming tab's stack rises to the top and fades in over the outgoing one (`motion.default`), which stays put under it and leaves layout (`display: none`) once covered, keeping its pages. Sibling sections fade rather than slide (Design Guides) | Instant swap |
 | Push / pop inside `NavStack` | Platform-native `NavStack` transition | Platform default |
 | Sidebar / compact tab press & hover | `Pressable` / theme wash (`instant`, ease-out); app `TabBar` tabs: `feedback.press` scale, hover wash on desktop | Instant |
 | App `TabBar` selection moves | Icon and label cross from muted to `primary` (`motion.default`); floating: the selection pill glides natively to the tab; Android selection haptic | Instant |
@@ -179,11 +178,10 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 |---|---|---|
 | Page opens | `NavStack` push | Platform default |
 | Code loading | A square `Skeleton` the size of the code, pulsing | Static |
-| Code arrives / `换一个` | The QR code rises 4pt and fades in over the skeleton's place (`motion.enter.rise`), keyed by the code | Instant |
+| Code arrives / `刷新` | The QR code rises 4pt and fades in over the skeleton's place (`motion.enter.rise`), keyed by the code | Instant |
 | `复制` → `已复制` (2 s, then back) | Glyph swap copy → check and label change, `base` (`Button` content swap) | Instant |
-| `配对` running | `Button` `pending` | Spinner rests |
-| Code rejected before sending (not a pairing code) | The field shakes once (`Input` `reject`) and edges in the danger tone | No shake, edge only |
-| Pairing result (paired / failed) | An `Alert` rises 4pt and fades in (`motion.enter.rise`) | Instant |
+| `配对` / QR scan running | `Button` / trailing `InputGroupButton` `pending` | Spinner rests |
+| Code rejected before sending (not a pairing code) | The `InputGroup` shakes once (native `"shake"`) and edges in the danger tone | No shake, edge only |
 | Paired from the other side while the code shows | The code card's content swaps to the paired state, rising in (`motion.enter.rise`) | Instant |
 
 ### Settings header: 重启作用域 (Android, module enabled)
