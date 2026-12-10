@@ -341,13 +341,19 @@ public final class RoseBle {
             int type = (write.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
                     ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                     : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
-            if (Build.VERSION.SDK_INT >= 33) {
-                int code = g.writeCharacteristic(write, frame, type);
-                return code == BluetoothGatt.GATT_SUCCESS ? null : "writeCharacteristic code " + code;
+            // BLUETOOTH_CONNECT is requested before connect. If it was revoked, return the
+            // reason instead of throwing out of the GATT callback.
+            try {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    int code = g.writeCharacteristic(write, frame, type);
+                    return code == BluetoothGatt.GATT_SUCCESS ? null : "writeCharacteristic code " + code;
+                }
+                write.setWriteType(type);
+                write.setValue(frame);
+                return g.writeCharacteristic(write) ? null : "writeCharacteristic refused";
+            } catch (SecurityException e) {
+                return "writeCharacteristic permission: " + e.getMessage();
             }
-            write.setWriteType(type);
-            write.setValue(frame);
-            return g.writeCharacteristic(write) ? null : "writeCharacteristic refused";
         }
 
         @Override
