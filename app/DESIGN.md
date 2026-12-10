@@ -38,7 +38,7 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
   - **设备 tab, scan list:** a 流转 card leads the page when this device knows a headphone (`handoff.headphone`: the
     last one it connected, else the one a device holds, else the first the group knows) and has paired devices: the
     headphone's name with where it is under it (在 X 上 / 在本机 / 没有设备在用, from `heldHere` and `holder`),
-    `切到本机` (busy while the claim runs), and the last move under it (`handoff.last`: moved here from X in n s /
+    `切到本机` (pending while the claim runs), and the last move under it (`handoff.last`: moved here from X in n s /
     moved to X / X could not connect and it came back / why the claim failed). Connecting here switches the tab to the
     device home on its own (`followNav`).
   - **设置 tab:** a 流转 card: this device's name, the paired devices, each with its state under its name (在线 / 离线
@@ -159,7 +159,7 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 | Change | Motion | Reduced motion |
 |---|---|---|
 | `切到本机` pressed | `shadcn-nsh` `Button` press scale, `fast`, soft settle | No scale |
-| Claim running | `Button` `busy`: the label stays, a spinner takes the leading slot | Spinner rests |
+| Claim running | `Button` `pending`: the label stays, a spinner takes the leading slot | Spinner rests |
 | Last move changes (a new `last.seq`) | The status line rises 4pt and fades in (`motion.enter.rise`, `fast`, ease-out), keyed by `seq` | Instant |
 | Card appears / leaves (headphone learnt, connected here) | None: it follows the snapshot; connecting here leaves the list for the device home through `followNav` | Same |
 | Where the headphone is changes (holder moves, a device goes offline) | None: the line under the name swaps its text in place | Same |
@@ -182,7 +182,7 @@ Development only: `App.tsx` never imports `sandbox/`, and its labels are not tra
 | Code loading | A square `Skeleton` the size of the code, pulsing | Static |
 | Code arrives / `换一个` | The QR code rises 4pt and fades in over the skeleton's place (`motion.enter.rise`), keyed by the code | Instant |
 | `复制` → `已复制` (2 s, then back) | Glyph swap copy → check and label change, `base` (`Button` content swap) | Instant |
-| `配对` running | `Button` `busy` | Spinner rests |
+| `配对` running | `Button` `pending` | Spinner rests |
 | Code rejected before sending (not a pairing code) | The field shakes once (`Input` `reject`) and edges in the danger tone | No shake, edge only |
 | Pairing result (paired / failed) | An `Alert` rises 4pt and fades in (`motion.enter.rise`) | Instant |
 | Paired from the other side while the code shows | The code card's content swaps to the paired state, rising in (`motion.enter.rise`) | Instant |
@@ -195,7 +195,7 @@ The header's icon button opens a `Dialog` listing the scope's apps as checkboxes
 |---|---|---|
 | Header button pressed | The icon turns into a `Spinner` while the scope loads, then the `Dialog` fades in over the scrim | Dialog instant, spinner rests |
 | An app unpicked / picked | `shadcn-nsh` `Checkbox` mark, `fast`; 重启 disables with none picked | Instant |
-| 重启 confirmed | The checkboxes swap in place for rows with a `Spinner` (正在重启…), the button `busy`, the dialog not dismissable, until su answers (it may wait for the root prompt) and the system has had 2 s to start the apps again | Spinner rests |
+| 重启 confirmed | The checkboxes swap in place for rows with a `Spinner` (正在重启…), the button `pending`, the dialog not dismissable, until su answers (it may wait for the root prompt) and the system has had 2 s to start the apps again | Spinner rests |
 | Outcomes arrive | Each row's spinner and line swap in place to its outcome icon (`success`, `muted`, `warning`) and text; the footer becomes 完成; no motion | Same |
 | Restart could not run | The `Alert` appears above the list, the checkboxes return, no motion | Same |
 

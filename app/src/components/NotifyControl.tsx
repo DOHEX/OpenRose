@@ -56,7 +56,7 @@ export function NotifyControl() {
                   checked={state().companion === true}
                   accessibilityLabel={t("notify.connection")}
                   testID="companion"
-                  onChange={({ checked }) => void setCompanion(checked).then(refused.set)}
+                  onCheckedChange={(checked) => void setCompanion(checked).then(refused.set)}
                 />
               </ItemActions>
             </Item>
@@ -78,7 +78,7 @@ export function NotifyControl() {
                   checked={promptOn()}
                   accessibilityLabel={t(state().island ? "notify.promptIsland" : "notify.promptFocus")}
                   testID="prompt-switch"
-                  onChange={({ checked }) => {
+                  onCheckedChange={(checked) => {
                     // The island time row comes and goes with the switch; the rows below glide.
                     LayoutAnimation.easeInEaseOut();
                     choosePrompt(checked);

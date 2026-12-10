@@ -41,7 +41,7 @@ export function QuickPanel() {
   const hasEq = () => offers(model(), "eqPreset") && (model()?.eqPresets.length ?? 0) > 0;
   const hasGame = () => offers(model(), "gameMode");
   return (
-    <Sheet open={open()} onOpenChange={({ open: next }) => {
+    <Sheet open={open()} onOpenChange={(next) => {
         open.set(next);
         if (!next && blurred) host.post("panel.unblur");
       }} onClose={() => host.post("panel.close")}>

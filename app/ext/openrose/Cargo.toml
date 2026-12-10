@@ -22,7 +22,7 @@ semicolon_if_nothing_returned = "warn"
 [workspace]
 
 [dependencies]
-nsh-core = "0.8.1"
+nsh-core = "0.9.0"
 rose-handoff = { path = "../../../crates/rose-handoff" }
 rose-proto = { path = "../../../crates/rose-proto" }
 rose-registry = { path = "../../../crates/rose-registry" }
@@ -41,7 +41,7 @@ qrcode = { version = "0.15", default-features = false, features = ["std"] }
 [target.'cfg(target_os = "android")'.dependencies]
 # `nsh::permissions`: Android 12+ asks for the nearby-devices permissions. The app's host
 # links the same crate, at this exact version.
-nsh-platform-android = { version = "=0.8.1", default-features = false }
+nsh-platform-android = { version = "=0.9.0", default-features = false }
 # The Java host (`android/rose-host`), at the version rose-platform and NSH use.
 jni = "0.21"
 # Decodes the pairing QR from the camera's luma frames (`decode_qr_luma`).

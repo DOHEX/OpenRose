@@ -24,7 +24,7 @@ export function GameModeSetting() {
             accessibilityLabel={t("connection.game")}
             disabled={!canWrite()}
             testID="game-mode"
-            onChange={({ checked }) => void write({ kind: "setGameMode", enabled: checked })}
+            onCheckedChange={(checked) => void write({ kind: "setGameMode", enabled: checked })}
           />
         }
       />
@@ -85,7 +85,7 @@ export function ConnectionControl() {
                     accessibilityLabel={t("connection.multipoint")}
                     disabled={!canWrite()}
                     testID="multipoint"
-                    onChange={({ checked }) => void write({ kind: "setMultipoint", enabled: checked })}
+                    onCheckedChange={(checked) => void write({ kind: "setMultipoint", enabled: checked })}
                   />
                 }
               />

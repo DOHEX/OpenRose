@@ -59,7 +59,7 @@ function ToggleSetting(props: {
           accessibilityLabel={props.title}
           disabled={!canWrite()}
           testID={`toggle-${props.command}`}
-          onChange={({ checked }) => void write({ kind: props.command, enabled: checked } as Command)}
+          onCheckedChange={(checked) => void write({ kind: props.command, enabled: checked } as Command)}
         />
       }
     />
@@ -110,7 +110,7 @@ function SlotBindings(props: { cap: "touchActions" | "tapControl"; actions: () =
                             value={selectedValue() == null ? null : String(selectedValue())}
                             placeholder={t("choice.placeholder")}
                             disabled={!canWrite()}
-                            onChange={({ value }) => {
+                            onValueChange={(value) => {
                               const picked = (m()?.touchActions ?? []).find((o) => String(o.value) === value);
                               if (picked) {
                                 void write({
@@ -250,7 +250,7 @@ export function AncCycleSection() {
                       accessibilityLabel={named("noise", mode())}
                       disabled={!canWrite() || cycle() == null}
                       testID={`cycle-${mode()}`}
-                      onChange={({ checked }) => {
+                      onCheckedChange={(checked) => {
                         const current: NoiseModeName[] = cycle() ?? [];
                         const modes = checked ? [...current, mode()] : current.filter((x) => x !== mode());
                         void write({ kind: "setAncCycle", modes });

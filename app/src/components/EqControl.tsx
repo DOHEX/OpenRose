@@ -88,13 +88,13 @@ export function EqControl() {
                           value={band().gain}
                           accessibilityLabel={t("eq.band", { n: band().index + 1 })}
                           disabled={!canWrite()}
-                          onChange={({ value }) => {
+                          onValueChange={(value) => {
                             if (typeof value === "number") {
                               dragging.set(true);
                               draft.set(shown().map((g, i) => (i === band().index ? value : g)));
                             }
                           }}
-                          onChangeEnd={({ value }) => {
+                          onValueCommit={(value) => {
                             if (typeof value === "number") {
                               const gains = shown().map((g, i) => (i === band().index ? value : g));
                               draft.set(gains);

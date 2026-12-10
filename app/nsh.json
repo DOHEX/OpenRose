@@ -59,7 +59,7 @@
     },
     "shadcn-nsh": {
       "github": "aningdev/shadcn-nsh",
-      "version": "^0.16.1"
+      "version": "^0.18.1"
     }
   },
   "macos": {

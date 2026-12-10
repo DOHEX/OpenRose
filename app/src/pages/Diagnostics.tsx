@@ -137,7 +137,7 @@ function Log() {
     <View class="flex-1" testID="log" style={{ paddingBottom: bottomBarInset() }}>
       <View class="items-center px-4 py-3">
         <View class="w-full max-w-xl gap-3">
-          <Tabs value={filter()} onChange={({ value }) => filter.set(value as Filter)}>
+          <Tabs value={filter()} onValueChange={(value) => filter.set(value as Filter)}>
             <TabsList fill testID="log-filter" accessibilityLabel={t("log.filter")}>
               <TabsTrigger value="all" class="flex-1">
                 {t("log.all")}
@@ -224,7 +224,7 @@ export function Diagnostics() {
       <View class="flex-1" testID="diagnostics">
         <View class="items-center px-4 pt-3">
           <View class="w-full max-w-xl">
-            <Tabs value={view()} onChange={({ value }) => view.set(value as View_)}>
+            <Tabs value={view()} onValueChange={(value) => view.set(value as View_)}>
               <TabsList fill testID="diag-view" accessibilityLabel={t("diag.view")}>
                 <TabsTrigger value="overview" class="flex-1">
                   {t("diag.overview")}

@@ -125,7 +125,7 @@ export function SandboxPicker() {
   };
 
   return (
-    <Dialog open={open()} onOpenChange={(e) => setOpen(e.open)}>
+    <Dialog open={open()} onOpenChange={(next) => setOpen(next)}>
       <DialogContent width={460} android={{ statusBarTranslucent: true }}>
         <Command
           items={items()}
@@ -137,7 +137,7 @@ export function SandboxPicker() {
           accessibilityLabel="Sandbox"
           searchAccessibilityLabel="搜索型号或设置"
           empty={<CommandEmpty label="没有匹配项" />}
-          onSelect={(e) => choose(e.id)}
+          onSelect={(id) => choose(id)}
           onCancel={() => setOpen(false)}
         />
       </DialogContent>
