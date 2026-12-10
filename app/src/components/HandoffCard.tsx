@@ -1,5 +1,7 @@
 import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { CircleCheck, CircleX, Headphones, Link, TriangleAlert } from "nsh-icon-lucide";
 import type { HandoffEventView } from "openrose";
 import {
   Button,
@@ -17,19 +19,20 @@ import {
 } from "shadcn-nsh";
 import { canClaimHandoff, formatHandoffEvent, handoffHeadphoneName, handoffHolderLine } from "../rose/handoff";
 import { handoffClaim, handoffClaiming, state } from "../rose/store";
-import { AppIcon, cardRow, motion, type IconName, type IconTone } from "../ui";
-function eventLook(event: HandoffEventView): { icon: IconName; tone: IconTone } {
+import { cardRow, motion } from "../ui";
+
+function eventLook(event: HandoffEventView): { icon: string; tone: string } {
   switch (event.kind) {
     case "in":
-      return { icon: "circle-check", tone: "success" };
+      return { icon: CircleCheck, tone: "text-success" };
     case "out":
-      return { icon: "link", tone: "muted" };
+      return { icon: Link, tone: "text-muted-foreground" };
     case "restored":
       return event.ok === false
-        ? { icon: "circle-x", tone: "destructive" }
-        : { icon: "alert", tone: "warning" };
+        ? { icon: CircleX, tone: "text-destructive" }
+        : { icon: TriangleAlert, tone: "text-warning" };
     case "failed":
-      return { icon: "circle-x", tone: "destructive" };
+      return { icon: CircleX, tone: "text-destructive" };
   }
 }
 
@@ -44,7 +47,7 @@ function LastMove(props: { event: HandoffEventView }) {
       role={props.event.kind === "failed" || (props.event.kind === "restored" && props.event.ok === false) ? "alert" : "text"}
       class="flex-row items-center gap-2"
     >
-      <AppIcon name={look().icon} size="sm" tone={look().tone} />
+      <Icon icon={look().icon} class={look().tone} />
       <Text class="min-w-0 flex-1 text-xs tabular-nums text-muted-foreground">{formatHandoffEvent(props.event)}</Text>
     </View>
   );
@@ -54,7 +57,7 @@ function FallbackError() {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View style={enter.style} testID="handoff-claim-error" role="alert" class="flex-row items-center gap-2">
-      <AppIcon name="circle-x" size="sm" tone="destructive" />
+      <Icon icon={CircleX} class="text-destructive" />
       <Text class="min-w-0 flex-1 text-xs text-muted-foreground">{t("handoff.failedOther")}</Text>
     </View>
   );
@@ -90,7 +93,7 @@ export function HandoffCard() {
         <CardContent class="gap-3">
           <Item size="sm" style={cardRow}>
             <ItemMedia class="size-6">
-              <AppIcon name="headphones" size="md" tone="primary" />
+              <Icon icon={Headphones} size={20} class="text-primary" />
             </ItemMedia>
             <ItemContent>
               <ItemTitle>{headphoneName()}</ItemTitle>

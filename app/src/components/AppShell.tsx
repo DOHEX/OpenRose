@@ -2,6 +2,8 @@ import { cleanup, createAnimatedValue, effect, horizontalSizeClass, platform, re
 import { isAvailable as isDesktopAvailable, titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { isAvailable as isMobileAvailable, TabBar as SystemTabBar, type TabBarItem as SystemTabBarItem } from "nsh/mobile";
+import { Icon } from "nsh-icon";
+import { Activity, Headphones, SlidersHorizontal } from "nsh-icon-lucide";
 import {
   NavStack,
   Pressable,
@@ -32,13 +34,13 @@ import { ScopeRestartButton } from "./ScopeRestart";
 import { HandoffPairPage } from "../pages/HandoffPair";
 import { FindSettingsPage, SoundSettingsPage, TouchSettingsPage, WearSettingsPage } from "../pages/MoreSettings";
 import { model } from "../rose/store";
-import { AppIcon, bottomBarInset, Screen, TabBar, type IconName } from "../ui";
+import { bottomBarInset, Screen, TabBar } from "../ui";
 import { PhaseBadge } from "./PhaseBadge";
 
 interface NavItem {
   id: Tab;
   label: string;
-  icon: IconName;
+  icon: string;
   /** The SF Symbol of the native `UITabBar` (iOS only). */
   symbol: string;
 }
@@ -48,19 +50,19 @@ function navItems(): NavItem[] {
     {
       id: "device",
       label: t("tab.device"),
-      icon: "headphones",
+      icon: Headphones,
       symbol: "headphones",
     },
     {
       id: "diagnostics",
       label: t("tab.diagnostics"),
-      icon: "activity",
+      icon: Activity,
       symbol: "waveform.path.ecg",
     },
     {
       id: "settings",
       label: t("tab.settings"),
-      icon: "sliders",
+      icon: SlidersHorizontal,
       symbol: "slider.horizontal.3",
     },
   ];
@@ -90,7 +92,7 @@ function SidebarHeader() {
       >
         <If when={platform.os !== "macos" && (!isDesktopAvailable || titleBar().left === 0)}>
           <View class="size-5 items-center justify-center">
-            <AppIcon name="headphones" size="md" tone="primary" />
+            <Icon icon={Headphones} size={20} class="text-primary" />
           </View>
           <Text class="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{t("app.name")}</Text>
         </If>
@@ -148,7 +150,7 @@ function SidebarStack() {
                   >
                     <View class="flex-row items-center gap-2.5">
                       <View class="size-5 items-center justify-center">
-                        <AppIcon name={item().icon} size="sm" tone={selected() ? "primary" : "muted"} />
+                        <Icon icon={item().icon} class={selected() ? "text-primary" : "text-muted-foreground"} />
                       </View>
                       <Text class={`text-sm font-medium ${selected() ? "text-primary" : "text-foreground"}`}>
                         {item().label}

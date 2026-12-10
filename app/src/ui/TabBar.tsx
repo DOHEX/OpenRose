@@ -1,15 +1,14 @@
 import { createAnimatedValue, effect, signal, Text, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { Haptics, isAvailable as isMobileAvailable } from "nsh/mobile";
+import { Icon } from "nsh-icon";
 import { alpha, animate, colors, feedback, follow, motion, rounded, stroke, surface } from "shadcn-nsh/theme";
-import { AppIcon } from "./AppIcon";
-import type { IconName } from "./icons";
 
 /** One top-level section of the bar. */
 export interface TabBarItem<Id extends string = string> {
   id: Id;
   label: string;
-  icon: IconName;
+  icon: string;
 }
 
 export interface TabBarProps<Id extends string> {
@@ -200,7 +199,7 @@ function TabBarTab(props: { item: TabBarItem; floating: boolean; selected: boole
   const press = feedback.press("ghost", { compact: true });
   // A docked strip under a finger gets the capsule's tab height and icon; under a pointer it stays compact.
   const tall = !props.floating && isMobileAvailable;
-  const iconSize = props.floating || tall ? "lg" : "sm";
+  const iconSize = props.floating || tall ? 24 : 16;
   return (
     <Tab
       testID={`tab-${props.item.id}`}
@@ -221,12 +220,12 @@ function TabBarTab(props: { item: TabBarItem; floating: boolean; selected: boole
       activeStyle={press.activeStyle}
       focusVisibleStyle={feedback.focusRing({ inset: true })}
     >
-      <View class={iconSize === "lg" ? "size-6" : "size-4"}>
+      <View class={iconSize === 24 ? "size-6" : "size-4"}>
         <View class="absolute" style={{ opacity: off }}>
-          <AppIcon name={props.item.icon} size={iconSize} tone="muted" />
+          <Icon icon={props.item.icon} size={iconSize} class="text-muted-foreground" />
         </View>
         <View class="absolute" style={{ opacity: on }}>
-          <AppIcon name={props.item.icon} size={iconSize} tone="primary" />
+          <Icon icon={props.item.icon} size={iconSize} class="text-primary" />
         </View>
       </View>
       <Text

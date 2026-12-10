@@ -1,11 +1,13 @@
 import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, effect, platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { Check, CircleCheck, CircleX, Copy } from "nsh-icon-lucide";
 import type { HandoffInvite, PeerView } from "openrose";
 import { Alert, AlertDescription, AlertTitle, Button, Card, CardContent, CardHeader, CardTitle, Field, FieldError, Input, Skeleton } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
 import { pendingPairCode } from "../rose/handoff";
 import { handoffInvite, handoffPair, handoffScanQr, state } from "../rose/store";
-import { AppIcon, motion, Page } from "../ui";
+import { motion, Page } from "../ui";
 
 const CODE_PREFIX = "openrose-pair:";
 const QUIET_MODULES = 4;
@@ -59,7 +61,7 @@ function CopyGlyph(props: { copied: boolean }) {
   const swap = createMotion({ enter: motion.enter.swap });
   return (
     <View style={swap.style}>
-      <AppIcon name={props.copied ? "check" : "copy"} size="sm" tone={props.copied ? "success" : "foreground"} />
+      <Icon icon={props.copied ? Check : Copy} class={props.copied ? "text-success" : "text-foreground"} />
     </View>
   );
 }
@@ -68,7 +70,7 @@ function RemotePairedBanner(props: { peer: PeerView }) {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View style={enter.style} testID="pair-remote-paired" class="flex-row items-start gap-3 py-2">
-      <AppIcon name="circle-check" size="md" tone="success" />
+      <Icon icon={CircleCheck} size={20} class="text-success" />
       <View class="min-w-0 flex-1 gap-1">
         <Text class="text-sm font-medium text-foreground">
           {t("handoff.pairedFromOther", { name: props.peer.name })}
@@ -89,14 +91,14 @@ function PairResultAlert(props: { outcome: PairOutcome }) {
         when={props.outcome.ok}
         else={
           <Alert variant="destructive" testID="pair-result-error">
-            <AppIcon name="circle-x" size="sm" tone="destructive" />
+            <Icon icon={CircleX} class="text-destructive" />
             <AlertTitle>{t("handoff.pairFailed")}</AlertTitle>
             <AlertDescription>{t("handoff.pairFailedHint")}</AlertDescription>
           </Alert>
         }
       >
         <Alert testID="pair-result-ok">
-          <AppIcon name="circle-check" size="sm" tone="success" />
+          <Icon icon={CircleCheck} class="text-success" />
           <AlertTitle>{t("handoff.pairedWith", { name: props.outcome.ok ? props.outcome.name : "" })}</AlertTitle>
         </Alert>
       </If>
@@ -273,7 +275,7 @@ export function HandoffPairPage() {
               else={
                 <View class="gap-3">
                   <Alert variant="destructive" testID="pair-invite-error">
-                    <AppIcon name="circle-x" size="sm" tone="destructive" />
+                    <Icon icon={CircleX} class="text-destructive" />
                     <AlertTitle>{t("handoff.inviteFailed")}</AlertTitle>
                   </Alert>
                   <View class="flex-row justify-center">

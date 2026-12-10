@@ -1,5 +1,7 @@
 import { createMotion, LayoutAnimation, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { ChevronRight, CircleX, Link, Plus, X } from "nsh-icon-lucide";
 import type { PeerView } from "openrose";
 import {
   Alert,
@@ -22,14 +24,14 @@ import { colors } from "shadcn-nsh/theme";
 import { pushSettings } from "../nav";
 import { peerStatusLine } from "../rose/handoff";
 import { handoffForget, state } from "../rose/store";
-import { AppIcon, cardRow, confirm, motion } from "../ui";
+import { cardRow, confirm, motion } from "../ui";
 
 function PeerRow(props: { peer: () => PeerView; status: () => string; onRemove: (peer: PeerView) => void }) {
   const entrance = createMotion({ enter: motion.enter.row(0) });
   return (
     <Item size="sm" style={[cardRow, entrance.style]} testID={`handoff-peer-${props.peer().id}`}>
       <ItemMedia class="size-6">
-        <AppIcon name="link" size="sm" tone="muted" />
+        <Icon icon={Link} class="text-muted-foreground" />
       </ItemMedia>
       <ItemContent>
         {/* An offline device's name is muted too. */}
@@ -44,7 +46,7 @@ function PeerRow(props: { peer: () => PeerView; status: () => string; onRemove: 
           accessibilityLabel={t("handoff.removeLabel", { name: props.peer().name })}
           onPress={() => props.onRemove(props.peer())}
         >
-          <AppIcon name="x" size="sm" tone="muted" />
+          <Icon icon={X} class="text-muted-foreground" />
         </IconButton>
       </ItemActions>
     </Item>
@@ -56,7 +58,7 @@ function RemoveError() {
   return (
     <View style={enter.style}>
       <Alert variant="destructive" testID="handoff-remove-error">
-        <AppIcon name="circle-x" size="sm" tone="destructive" />
+        <Icon icon={CircleX} class="text-destructive" />
         <AlertTitle>{t("handoff.removeFailed")}</AlertTitle>
       </Alert>
     </View>
@@ -97,7 +99,7 @@ export function HandoffControl() {
             when={!handoff()?.error}
             else={
               <Alert variant="destructive" testID="handoff-unavailable">
-                <AppIcon name="circle-x" size="sm" tone="destructive" />
+                <Icon icon={CircleX} class="text-destructive" />
                 <AlertTitle>{t("handoff.unavailable")}</AlertTitle>
               </Alert>
             }
@@ -149,13 +151,13 @@ export function HandoffControl() {
             >
               <Item size="sm" style={cardRow} selectable={false}>
                 <ItemMedia class="size-6">
-                  <AppIcon name="plus" size="sm" tone="primary" />
+                  <Icon icon={Plus} class="text-primary" />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{t("handoff.addDevice")}</ItemTitle>
                 </ItemContent>
                 <ItemActions>
-                  <AppIcon name="chevron-right" size="sm" tone="muted" />
+                  <Icon icon={ChevronRight} class="text-muted-foreground" />
                 </ItemActions>
               </Item>
             </Pressable>

@@ -1,5 +1,7 @@
 import { host, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { Headphones } from "nsh-icon-lucide";
 import {
   Button,
   Card,
@@ -24,7 +26,6 @@ import { NoiseControl } from "../components/NoiseControl";
 import { PhaseBadge } from "../components/PhaseBadge";
 import { offers } from "../rose/model";
 import { model, progress } from "../rose/store";
-import { AppIcon } from "../ui";
 
 /**
  * The quick panel (Android, `host.params.panel`, docs/architecture.md 6.6): a sheet over whatever is in front, opened
@@ -81,7 +82,7 @@ export function QuickPanel() {
                   <Empty>
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
-                        <AppIcon name="headphones" size="lg" tone="muted" />
+                        <Icon icon={Headphones} size={24} class="text-muted-foreground" />
                       </EmptyMedia>
                       <EmptyTitle>{t("panel.notConnected")}</EmptyTitle>
                       <EmptyDescription>{t("panel.notConnectedHint")}</EmptyDescription>

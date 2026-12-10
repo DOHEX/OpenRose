@@ -1,9 +1,10 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { BatteryCharging } from "nsh-icon-lucide";
 import type { BatterySlotName, CellView } from "openrose";
 import { Card, CardContent, CardHeader, CardTitle, Progress, Separator, Skeleton } from "shadcn-nsh";
 import { model, progress, reported } from "../rose/store";
-import { AppIcon } from "../ui";
 
 /** At or below this the bar turns to the destructive role. */
 const LOW_PERCENT = 15;
@@ -52,7 +53,7 @@ function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean 
             {level() ? `${level()!.percent}%` : "—"}
           </Text>
           <If when={level()?.charging}>
-            <AppIcon name="battery-charging" size="sm" tone="success" />
+            <Icon icon={BatteryCharging} class="text-success" />
           </If>
         </View>
       </If>

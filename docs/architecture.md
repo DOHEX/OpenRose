@@ -575,7 +575,7 @@ impl Handle {
 
 - 桌面端、iOS 和 Android 都使用 NSH mixed 模式（TSX 界面 + Rust nshm）；Android 的系统组件在 Java 组件库里（4.1）。
 - 页面：设备列表、设备主页（电量、降噪、EQ，按能力显示）、更多设置（触控、提示音、寻机）、流转（设备组、配对、当前持有者）、诊断（连接信息、问题报告、原始报文日志），以及 Android 快捷面板。
-- 界面基础控件直接使用 `shadcn-nsh`（`github:aningdev/shadcn-nsh`）的 **Apple** 主题（`app/theme.json` 配启动时 `selectTheme(apple)`）；`app/src/ui/` 仅保留应用级辅助封装（`AppBar`、`Page`、`AppIcon`、`confirm`、`motion`），设计规范记录在 `app/DESIGN.md`。
+- 界面基础控件直接使用 `shadcn-nsh`（`github:aningdev/shadcn-nsh`）的 **Apple** 主题（`app/theme.json` 配启动时 `selectTheme(apple)`），图标使用 `nsh-icon` + `nsh-icon-lucide`；`app/src/ui/` 仅保留应用级辅助封装（`AppBar`、`Page`、`TabBar`、`Screen`、`confirm`、`motion`），设计规范记录在 `app/DESIGN.md`。
 
 ## 9. 路线图
 

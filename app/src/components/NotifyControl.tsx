@@ -1,5 +1,7 @@
 import { LayoutAnimation, signal, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { Battery, Bell, Clock, PanelsTopLeft } from "nsh-icon-lucide";
 import {
   Button,
   Card,
@@ -17,7 +19,7 @@ import {
 } from "shadcn-nsh";
 import { chooseIslandTimeout, choosePrompt, islandTimeout, islandTimeouts, promptOn } from "../prompt";
 import { openBatterySettings, setCompanion, state } from "../rose/store";
-import { AppIcon, cardRow } from "../ui";
+import { cardRow } from "../ui";
 import { Choice } from "./Choice";
 
 /**
@@ -45,7 +47,7 @@ export function NotifyControl() {
           <If when={companion()}>
             <Item size="sm" style={cardRow}>
               <ItemMedia class="size-6">
-                <AppIcon name="bell" size="md" tone="muted" />
+                <Icon icon={Bell} size={20} class="text-muted-foreground" />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>{t("notify.connection")}</ItemTitle>
@@ -67,7 +69,7 @@ export function NotifyControl() {
             </If>
             <Item size="sm" style={cardRow} testID="prompt">
               <ItemMedia class="size-6">
-                <AppIcon name="layout" size="md" tone="muted" />
+                <Icon icon={PanelsTopLeft} size={20} class="text-muted-foreground" />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>{t(state().island ? "notify.promptIsland" : "notify.promptFocus")}</ItemTitle>
@@ -90,7 +92,7 @@ export function NotifyControl() {
               <View class="gap-2.5" testID="island-timeout">
                 <Item size="sm" style={cardRow}>
                   <ItemMedia class="size-6">
-                    <AppIcon name="clock" size="md" tone="muted" />
+                    <Icon icon={Clock} size={20} class="text-muted-foreground" />
                   </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{t("notify.islandTimeout")}</ItemTitle>
@@ -113,7 +115,7 @@ export function NotifyControl() {
           <If when={battery()}>
             <Item size="sm" style={cardRow} testID="background">
               <ItemMedia class="size-6">
-                <AppIcon name="battery" size="md" tone={state().batteryRestricted ? "warning" : "muted"} />
+                <Icon icon={Battery} size={20} class={state().batteryRestricted ? "text-warning" : "text-muted-foreground"} />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>{t("notify.background")}</ItemTitle>

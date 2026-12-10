@@ -1,8 +1,9 @@
 import { Text, View, type JSX } from "nsh";
 import { isAvailable as isDesktopAvailable, titleBar } from "nsh/desktop";
+import { Icon } from "nsh-icon";
+import { ArrowLeft } from "nsh-icon-lucide";
 import { IconButton } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
-import { AppIcon } from "./AppIcon";
 
 /**
  * The window's own title bar: back, title, trailing actions, on the app's surface. On desktops it supports window
@@ -52,7 +53,7 @@ export function AppBar(props: {
               onPress={props.onBack}
               testID="back"
             >
-              <AppIcon name="arrow-left" size="md" />
+              <Icon icon={ArrowLeft} size={20} class="text-foreground" />
             </IconButton>
           </View>
         </If>

@@ -1,5 +1,7 @@
 import { signal, View } from "nsh";
 import { t, type TranslationKey } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { Check, CircleCheck, CircleX, RefreshCw, TriangleAlert, X } from "nsh-icon-lucide";
 import type { ScopeApp } from "openrose";
 import {
   Alert,
@@ -24,15 +26,15 @@ import {
 import { colors } from "shadcn-nsh/theme";
 import { state } from "../rose/store";
 import { restartScope, type ScopeAppState, type ScopeRestart, scopeApps } from "../scope";
-import { AppIcon, cardRow, type IconName, type IconTone } from "../ui";
+import { cardRow } from "../ui";
 
 /** How each outcome of an app reads: its icon and its line. */
 const stateLook = {
-  restarted: { name: "circle-check", tone: "success", text: "scope.state.restarted" },
-  stopped: { name: "check", tone: "muted", text: "scope.state.stopped" },
-  notRunning: { name: "check", tone: "muted", text: "scope.state.notRunning" },
-  partial: { name: "alert", tone: "warning", text: "scope.state.partial" },
-} as const satisfies Record<ScopeAppState, { name: IconName; tone: IconTone; text: TranslationKey }>;
+  restarted: { icon: CircleCheck, tone: "text-success", text: "scope.state.restarted" },
+  stopped: { icon: Check, tone: "text-muted-foreground", text: "scope.state.stopped" },
+  notRunning: { icon: Check, tone: "text-muted-foreground", text: "scope.state.notRunning" },
+  partial: { icon: TriangleAlert, tone: "text-warning", text: "scope.state.partial" },
+} as const satisfies Record<ScopeAppState, { icon: string; tone: string; text: TranslationKey }>;
 
 /**
  * The settings header's 重启作用域 button (Android, while the LSPosed module is enabled): restarts the system apps the
@@ -108,7 +110,7 @@ function ScopeRestartDialog() {
         testID="scope-restart"
         onPress={() => void show()}
       >
-        <If when={loading()} else={<AppIcon name="refresh" size="md" />}>
+        <If when={loading()} else={<Icon icon={RefreshCw} size={20} class="text-foreground" />}>
           <Spinner size="sm" tint={colors.mutedForeground} />
         </If>
       </IconButton>
@@ -120,7 +122,7 @@ function ScopeRestartDialog() {
           <If when={problem()}>
             {(p) => (
               <Alert variant="destructive" testID="scope-problem">
-                <AppIcon name="circle-x" size="sm" tone="destructive" />
+                <Icon icon={CircleX} class="text-destructive" />
                 <AlertTitle>{p().title}</AlertTitle>
                 <AlertDescription>{p().body}</AlertDescription>
               </Alert>
@@ -147,10 +149,10 @@ function ScopeRestartDialog() {
                     <ItemMedia class="size-6">
                       <If
                         when={picked().has(app().package)}
-                        else={<AppIcon name="x" size="md" tone="muted" />}
+                        else={<Icon icon={X} size={20} class="text-muted-foreground" />}
                       >
                         <If when={stateOf(app().package)} else={<Spinner size="sm" tint={colors.mutedForeground} />}>
-                          {(s) => <AppIcon name={stateLook[s()].name} size="md" tone={stateLook[s()].tone} />}
+                          {(s) => <Icon icon={stateLook[s()].icon} size={20} class={stateLook[s()].tone} />}
                         </If>
                       </If>
                     </ItemMedia>

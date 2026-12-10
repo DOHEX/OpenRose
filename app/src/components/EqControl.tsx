@@ -1,5 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { AudioLines, SlidersHorizontal, Volume2 } from "nsh-icon-lucide";
 import { Card, CardContent, CardHeader, CardTitle, Separator, Slider } from "shadcn-nsh";
 import { named } from "../i18n";
 import { offers } from "../rose/model";
@@ -25,7 +26,7 @@ export function EqPresetSetting() {
   };
   return (
     <If when={offers(model(), "eqPreset") && model()!.eqPresets.length > 0}>
-      <Setting cap="eqPreset" icon="equalizer" title={t("eq.preset")} unreported={preset() == null}>
+      <Setting cap="eqPreset" icon={AudioLines} title={t("eq.preset")} unreported={preset() == null}>
         <Choice
           options={(model()?.eqPresets ?? []).map((o) => ({ value: o.value, label: named("eq", o.name) }))}
           value={preset() ?? null}
@@ -69,7 +70,7 @@ export function EqControl() {
               </If>
               <Setting
                 cap="customEq"
-                icon="sliders"
+                icon={SlidersHorizontal}
                 title={t("eq.custom")}
                 description={t("eq.customHint")}
                 unreported={bands() == null}
@@ -116,7 +117,7 @@ export function EqControl() {
               <If when={hasPreset() || hasCustom()}>
                 <Separator />
               </If>
-              <Setting cap="bassBoost" icon="volume" title={t("eq.bass")} unreported={bass() == null}>
+              <Setting cap="bassBoost" icon={Volume2} title={t("eq.bass")} unreported={bass() == null}>
                 <Choice
                   options={(m()?.bassBoostLevels ?? []).map((value) => ({ value, label: String(value) }))}
                   value={bass() ?? null}

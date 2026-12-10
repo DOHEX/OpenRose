@@ -1,20 +1,22 @@
 import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { CircleCheck, CircleX, TriangleAlert, X } from "nsh-icon-lucide";
 import type { Cap, WriteReport, WriteResult } from "openrose";
 import { Button, IconButton, Spinner } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
 import { chooseProblemPrompt, offersReport, problemPromptOn, report, settleReport } from "../report";
 import { clearWrite, isPending, writeOf } from "../rose/store";
-import { AppIcon, motion, type IconName, type IconTone } from "../ui";
+import { motion } from "../ui";
 
-const results: Record<WriteResult, { icon: IconName; tone: IconTone }> = {
-  confirmed: { icon: "circle-check", tone: "success" },
-  mismatch: { icon: "circle-x", tone: "destructive" },
-  unconfirmed: { icon: "alert", tone: "warning" },
-  invalid: { icon: "circle-x", tone: "destructive" },
-  firmware: { icon: "alert", tone: "warning" },
-  transport: { icon: "circle-x", tone: "destructive" },
-  closed: { icon: "circle-x", tone: "destructive" },
+const results: Record<WriteResult, { icon: string; tone: string }> = {
+  confirmed: { icon: CircleCheck, tone: "text-success" },
+  mismatch: { icon: CircleX, tone: "text-destructive" },
+  unconfirmed: { icon: TriangleAlert, tone: "text-warning" },
+  invalid: { icon: CircleX, tone: "text-destructive" },
+  firmware: { icon: TriangleAlert, tone: "text-warning" },
+  transport: { icon: CircleX, tone: "text-destructive" },
+  closed: { icon: CircleX, tone: "text-destructive" },
 };
 
 /** What a write outcome says. "Confirmed" is only said when the device reported the value; nothing says "done" for a write alone. */
@@ -79,7 +81,7 @@ function Done(props: { cap: Cap; report: WriteReport }) {
         role="text"
         class="flex-row items-center gap-2"
       >
-        <AppIcon name={look().icon} size="sm" tone={look().tone} />
+        <Icon icon={look().icon} class={look().tone} />
         <Text class="flex-1 text-xs text-muted-foreground">{outcomeText(props.report)}</Text>
         <If when={props.report.result !== "confirmed"}>
           <IconButton
@@ -92,7 +94,7 @@ function Done(props: { cap: Cap; report: WriteReport }) {
               clearWrite(props.cap);
             }}
           >
-            <AppIcon name="x" size="sm" tone="muted" />
+            <Icon icon={X} class="text-muted-foreground" />
           </IconButton>
         </If>
       </View>

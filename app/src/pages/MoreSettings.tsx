@@ -1,4 +1,6 @@
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { Bell, ChevronRight, Ear, Hand, Volume2 } from "nsh-icon-lucide";
 import type { ModelView } from "openrose";
 import {
   Card,
@@ -26,7 +28,7 @@ import {
 import { pushDevice } from "../nav";
 import { offers } from "../rose/model";
 import { model } from "../rose/store";
-import { AppIcon, cardRow, Page, type IconName } from "../ui";
+import { cardRow, Page } from "../ui";
 
 export function hasTouchGroup(m: ModelView | null): boolean {
   return (
@@ -62,7 +64,7 @@ export function hasFindGroup(m: ModelView | null): boolean {
 
 type MoreGroup = {
   id: "touch" | "sound" | "wear" | "find";
-  icon: IconName;
+  icon: string;
   label: string;
 };
 
@@ -71,10 +73,10 @@ export function DeviceMoreCard() {
   const rows = (): MoreGroup[] => {
     const m = model();
     const list: MoreGroup[] = [];
-    if (hasTouchGroup(m)) list.push({ id: "touch", icon: "hand", label: t("more.touch") });
-    if (hasSoundGroup(m)) list.push({ id: "sound", icon: "volume", label: t("more.sound") });
-    if (hasWearGroup(m)) list.push({ id: "wear", icon: "ear", label: t("more.wear") });
-    if (hasFindGroup(m)) list.push({ id: "find", icon: "bell", label: t("more.find") });
+    if (hasTouchGroup(m)) list.push({ id: "touch", icon: Hand, label: t("more.touch") });
+    if (hasSoundGroup(m)) list.push({ id: "sound", icon: Volume2, label: t("more.sound") });
+    if (hasWearGroup(m)) list.push({ id: "wear", icon: Ear, label: t("more.wear") });
+    if (hasFindGroup(m)) list.push({ id: "find", icon: Bell, label: t("more.find") });
     return list;
   };
   return (
@@ -97,13 +99,13 @@ export function DeviceMoreCard() {
                 >
                   <Item size="sm" style={cardRow} selectable={false}>
                     <ItemMedia class="size-6">
-                      <AppIcon name={row().icon} size="md" tone="muted" />
+                      <Icon icon={row().icon} size={20} class="text-muted-foreground" />
                     </ItemMedia>
                     <ItemContent>
                       <ItemTitle>{row().label}</ItemTitle>
                     </ItemContent>
                     <ItemActions>
-                      <AppIcon name="chevron-right" size="sm" tone="muted" />
+                      <Icon icon={ChevronRight} class="text-muted-foreground" />
                     </ItemActions>
                   </Item>
                 </Pressable>

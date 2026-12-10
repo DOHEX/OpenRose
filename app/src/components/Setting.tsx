@@ -1,9 +1,10 @@
 import { computed, Text, View, type JSX } from "nsh";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "shadcn-nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
 import type { Cap } from "openrose";
 import { isPending, progress } from "../rose/store";
-import { AppIcon, cardRow, type IconName } from "../ui";
+import { cardRow } from "../ui";
 import { WriteStatus } from "./WriteStatus";
 
 /** True while the session can take writes: the device answered at least once. */
@@ -12,7 +13,7 @@ export const canWrite = computed(() => progress() === "connected" || progress() 
 export interface SettingProps {
   /** The capability the row controls: pending state and outcomes follow it. */
   cap: Cap;
-  icon?: IconName;
+  icon?: string;
   title: string;
   description?: string;
   /** The end lane: a switch or a value. */
@@ -30,9 +31,9 @@ export function Setting(props: SettingProps) {
     <View testID={props.testID ?? `setting-${props.cap}`} class="gap-2.5">
       <Item size="sm" style={cardRow}>
         <If when={props.icon}>
-          {(name) => (
+          {(icon) => (
             <ItemMedia class="size-6">
-              <AppIcon name={name()} size="md" tone="muted" />
+              <Icon icon={icon()} size={20} class="text-muted-foreground" />
             </ItemMedia>
           )}
         </If>

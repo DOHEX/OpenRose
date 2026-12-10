@@ -1,5 +1,7 @@
 import { appInfo, Text } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { ChevronRight, Info, Languages } from "nsh-icon-lucide";
 import {
   Card,
   CardContent,
@@ -21,7 +23,7 @@ import { HandoffControl } from "../components/HandoffControl";
 import { NotifyControl } from "../components/NotifyControl";
 import { chooseLanguage, languageChoice, languageChoices, languages } from "../i18n";
 import { pushSettings } from "../nav";
-import { AppIcon, cardRow, Page } from "../ui";
+import { cardRow, Page } from "../ui";
 
 /** App-wide settings: appearance, language, Android notification/background controls, handoff, feedback, and about info. */
 export function AppSettings() {
@@ -32,7 +34,7 @@ export function AppSettings() {
         <CardContent>
           <Item size="sm" style={cardRow}>
             <ItemMedia class="size-6">
-              <AppIcon name="languages" size="md" tone="muted" />
+              <Icon icon={Languages} size={20} class="text-muted-foreground" />
             </ItemMedia>
             <ItemContent>
               <ItemTitle>{t("language.title")}</ItemTitle>
@@ -76,14 +78,14 @@ export function AppSettings() {
           >
             <Item size="sm" style={cardRow} selectable={false}>
               <ItemMedia class="size-6">
-                <AppIcon name="info" size="md" tone="muted" />
+                <Icon icon={Info} size={20} class="text-muted-foreground" />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>{t("about.title")}</ItemTitle>
               </ItemContent>
               <ItemActions>
                 <Text class="text-sm tabular-nums text-muted-foreground">{appInfo().version ?? "—"}</Text>
-                <AppIcon name="chevron-right" size="sm" tone="muted" />
+                <Icon icon={ChevronRight} class="text-muted-foreground" />
               </ItemActions>
             </Item>
           </Pressable>

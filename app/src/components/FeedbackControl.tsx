@@ -1,4 +1,6 @@
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { TriangleAlert } from "nsh-icon-lucide";
 import {
   Card,
   CardContent,
@@ -13,7 +15,7 @@ import {
   Switch,
 } from "shadcn-nsh";
 import { chooseProblemPrompt, problemPromptOn } from "../report";
-import { AppIcon, cardRow } from "../ui";
+import { cardRow } from "../ui";
 
 /** The 反馈 card: whether a setting that did not take offers to report it (`report.ts`). */
 export function FeedbackControl() {
@@ -25,7 +27,7 @@ export function FeedbackControl() {
       <CardContent>
         <Item size="sm" style={cardRow}>
           <ItemMedia class="size-6">
-            <AppIcon name="alert" size="md" tone="muted" />
+            <Icon icon={TriangleAlert} size={20} class="text-muted-foreground" />
           </ItemMedia>
           <ItemContent>
             <ItemTitle>{t("feedback.prompt")}</ItemTitle>

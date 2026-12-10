@@ -1,5 +1,7 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { Bluetooth, CircleX, Ellipsis } from "nsh-icon-lucide";
 import { Alert, AlertDescription, AlertTitle, Button, IconButton, Menu, MenuContent, MenuItem, MenuTrigger } from "shadcn-nsh";
 import { BackgroundGuide } from "../components/BackgroundGuide";
 import { BatteryCard } from "../components/BatteryCard";
@@ -9,7 +11,7 @@ import { NoiseControl } from "../components/NoiseControl";
 import { PhaseBadge } from "../components/PhaseBadge";
 import { leaveDevice, pushDevice } from "../nav";
 import { connect, disconnect, model, progress, refresh, reported, state } from "../rose/store";
-import { AppIcon, Page } from "../ui";
+import { Page } from "../ui";
 import { DeviceMoreCard } from "./MoreSettings";
 
 /** Trailing actions in the Device Home header: connection phase, switch-device button, and device menu. */
@@ -23,11 +25,11 @@ export function DeviceHeaderActions() {
         testID="switch-device-button"
         onPress={() => pushDevice({ id: "devices" })}
       >
-        <AppIcon name="bluetooth" size="md" />
+        <Icon icon={Bluetooth} size={20} class="text-foreground" />
       </IconButton>
       <Menu>
         <MenuTrigger size="icon" variant="ghost" accessibilityLabel={t("menu.device")} testID="device-menu-button">
-          <AppIcon name="ellipsis" size="md" />
+          <Icon icon={Ellipsis} size={20} class="text-foreground" />
         </MenuTrigger>
         <MenuContent align="end" testID="device-menu">
           <MenuItem
@@ -61,7 +63,7 @@ export function DeviceHome() {
     <Page testID="home">
       <If when={progress() === "lost" || progress() === "failed"}>
         <Alert variant="destructive" testID="link-lost">
-          <AppIcon name="circle-x" size="sm" tone="destructive" />
+          <Icon icon={CircleX} class="text-destructive" />
           <AlertTitle>{t(progress() === "failed" ? "home.failed" : "home.lost")}</AlertTitle>
           <AlertDescription>
             <If when={state().error}>

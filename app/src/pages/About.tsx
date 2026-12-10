@@ -1,5 +1,7 @@
 import { appInfo, createMotion, openUrl, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { CircleX, ExternalLink, Headphones } from "nsh-icon-lucide";
 import {
   Alert,
   AlertTitle,
@@ -16,7 +18,7 @@ import {
   Separator,
 } from "shadcn-nsh";
 import { feedback } from "shadcn-nsh/theme";
-import { AppIcon, cardRow, motion, Page } from "../ui";
+import { cardRow, motion, Page } from "../ui";
 
 const LICENSE = "GPL-3.0-or-later";
 const REPO_URL = "https://github.com/DOHEX/OpenRose";
@@ -100,7 +102,7 @@ function LinkRow(props: {
           <ItemDescription>{props.description}</ItemDescription>
         </ItemContent>
         <ItemActions>
-          <AppIcon name="external-link" size="sm" tone="muted" />
+          <Icon icon={ExternalLink} class="text-muted-foreground" />
         </ItemActions>
       </Item>
     </Link>
@@ -112,7 +114,7 @@ function OpenError() {
   return (
     <View style={enter.style}>
       <Alert variant="destructive" testID="about-open-error">
-        <AppIcon name="circle-x" size="sm" tone="destructive" />
+        <Icon icon={CircleX} class="text-destructive" />
         <AlertTitle>{t("about.openFailed")}</AlertTitle>
       </Alert>
     </View>
@@ -139,7 +141,7 @@ export function AboutPage() {
         <CardContent class="gap-3">
           <View class="flex-row items-center gap-3">
             <View class="size-10 items-center justify-center rounded-(--radius-lg) bg-accent">
-              <AppIcon name="headphones" size="lg" tone="primary" />
+              <Icon icon={Headphones} size={24} class="text-primary" />
             </View>
             <View class="min-w-0 flex-1 gap-0.5">
               <Text class="text-base font-semibold text-foreground">{t("app.name")}</Text>

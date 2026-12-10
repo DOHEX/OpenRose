@@ -1,5 +1,7 @@
 import { platform, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { Blend, Contrast, PanelBottom } from "nsh-icon-lucide";
 import {
   Card,
   CardContent,
@@ -25,7 +27,7 @@ import {
   tabBarStyle,
   tabBarStyles,
 } from "../appearance";
-import { AppIcon, cardRow } from "../ui";
+import { cardRow } from "../ui";
 import { Choice } from "./Choice";
 
 /**
@@ -43,7 +45,7 @@ export function AppearanceControl() {
         <View class="gap-2.5">
           <Item size="sm" style={cardRow}>
             <ItemMedia class="size-6">
-              <AppIcon name="contrast" size="md" tone="muted" />
+              <Icon icon={Contrast} size={20} class="text-muted-foreground" />
             </ItemMedia>
             <ItemContent>
               <ItemTitle>{t("appearance.colorMode")}</ItemTitle>
@@ -63,7 +65,7 @@ export function AppearanceControl() {
           <View class="gap-2.5" testID="tab-bar-style">
             <Item size="sm" style={cardRow}>
               <ItemMedia class="size-6">
-                <AppIcon name="panel-bottom" size="md" tone="muted" />
+                <Icon icon={PanelBottom} size={20} class="text-muted-foreground" />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>{t("appearance.tabBar")}</ItemTitle>
@@ -82,7 +84,7 @@ export function AppearanceControl() {
             <Separator />
             <Item size="sm" style={cardRow} testID="tab-bar-blur">
               <ItemMedia class="size-6">
-                <AppIcon name="blend" size="md" tone="muted" />
+                <Icon icon={Blend} size={20} class="text-muted-foreground" />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>{t("appearance.tabBarBlur")}</ItemTitle>

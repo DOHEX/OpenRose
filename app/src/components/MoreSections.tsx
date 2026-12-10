@@ -1,5 +1,6 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Bell, Ear, Hand, Headphones, Languages, PanelsTopLeft, RefreshCw, Search, SlidersHorizontal, Volume2 } from "nsh-icon-lucide";
 import type { Cap, ModelView, NoiseModeName, SideName, SlotAction, ValuesView } from "openrose";
 import {
   Badge,
@@ -24,7 +25,7 @@ import type { Command } from "../rose/commands";
 import { named } from "../i18n";
 import { offers, spatialTuning } from "../rose/model";
 import { model, reported, write } from "../rose/store";
-import { cardRow, confirm, type IconName } from "../ui";
+import { cardRow, confirm } from "../ui";
 import { Choice } from "./Choice";
 import { Setting, canWrite } from "./Setting";
 
@@ -41,7 +42,7 @@ function ToggleSetting(props: {
     | "setSpatialAudio"
     | "setIndependentMicActive"
     | "setIndependentMicMode";
-  icon: IconName;
+  icon: string;
   title: string;
   description?: string;
 }) {
@@ -167,7 +168,7 @@ export function TouchSection() {
                 cap="touchEnabled"
                 value="touchEnabled"
                 command="setTouchEnabled"
-                icon="hand"
+                icon={Hand}
                 title={t("touch.enabled")}
               />
             </If>
@@ -178,7 +179,7 @@ export function TouchSection() {
                 </If>
                 <Setting
                   cap="touchActions"
-                  icon="sliders"
+                  icon={SlidersHorizontal}
                   title={t("touch.actions")}
                   description={t("touch.actionsHint")}
                   unreported={actions() == null}
@@ -211,7 +212,7 @@ export function TapSection() {
               cap="tapControl"
               value="tapEnabled"
               command="setTapEnabled"
-              icon="hand"
+              icon={Hand}
               title={t("tap.enabled")}
             />
           </CardContent>
@@ -235,7 +236,7 @@ export function AncCycleSection() {
         <CardContent>
           <Setting
             cap="ancCycle"
-            icon="refresh"
+            icon={RefreshCw}
             title={t("cycle.modes")}
             description={t("cycle.hint")}
             unreported={cycle() == null}
@@ -282,7 +283,7 @@ export function PromptSection() {
         </CardHeader>
         <CardContent>
           <If when={hasVolume()}>
-            <Setting cap="promptVolume" icon="volume" title={t("prompt.volume")} unreported={volume() == null}>
+            <Setting cap="promptVolume" icon={Volume2} title={t("prompt.volume")} unreported={volume() == null}>
               <Choice
                 options={(m()?.promptVolumeLevels ?? []).map((value) => ({ value, label: String(value) }))}
                 value={volume() ?? null}
@@ -299,7 +300,7 @@ export function PromptSection() {
               <If when={hasVolume()}>
                 <Separator />
               </If>
-              <Setting cap="promptLanguage" icon="languages" title={t("prompt.language")} unreported={language() == null}>
+              <Setting cap="promptLanguage" icon={Languages} title={t("prompt.language")} unreported={language() == null}>
                 <Choice
                   options={[
                     { value: "chinese" as const, label: t("prompt.chinese") },
@@ -340,7 +341,7 @@ export function WearSection() {
               cap="earDetection"
               value="earDetection"
               command="setEarDetection"
-              icon="ear"
+              icon={Ear}
               title={t("wear.earDetection")}
               description={t("wear.earDetectionHint")}
             />
@@ -354,7 +355,7 @@ export function WearSection() {
                 cap="earAdaptive"
                 value="earAdaptive"
                 command="setEarAdaptive"
-                icon="ear"
+                icon={Ear}
                 title={t("wear.earAdaptive")}
               />
             </>
@@ -368,7 +369,7 @@ export function WearSection() {
                 cap="hideSearch"
                 value="hideSearch"
                 command="setHideSearch"
-                icon="search"
+                icon={Search}
                 title={t("wear.hideSearch")}
                 description={t("wear.hideSearchHint")}
               />
@@ -383,7 +384,7 @@ export function WearSection() {
                 cap="independentMic"
                 value="independentMicActive"
                 command="setIndependentMicActive"
-                icon="volume"
+                icon={Volume2}
                 title={t("wear.micActive")}
               />
               <Separator />
@@ -391,7 +392,7 @@ export function WearSection() {
                 cap="independentMic"
                 value="independentMicMode"
                 command="setIndependentMicMode"
-                icon="volume"
+                icon={Volume2}
                 title={t("wear.micMode")}
               />
             </>
@@ -419,7 +420,7 @@ export function SpatialSection() {
             cap="spatialAudio"
             value="spatialAudio"
             command="setSpatialAudio"
-            icon="headphones"
+            icon={Headphones}
             title={t("spatial.enabled")}
           />
           <If when={on() === true && spatialTuning(m())}>
@@ -427,7 +428,7 @@ export function SpatialSection() {
               <Separator />
               <Setting
                 cap="spatialAudio"
-                icon="sliders"
+                icon={SlidersHorizontal}
                 title={t("spatial.mode")}
                 unreported={mode() == null}
                 testID="spatial-mode"
@@ -447,7 +448,7 @@ export function SpatialSection() {
               <Separator />
               <Setting
                 cap="spatialAudio"
-                icon="layout"
+                icon={PanelsTopLeft}
                 title={t("spatial.content")}
                 unreported={content() == null}
                 testID="spatial-content"
@@ -491,7 +492,7 @@ export function LevelsSection() {
         </CardHeader>
         <CardContent>
           <If when={hasGain()}>
-            <Setting cap="gainLevel" icon="volume" title={t("level.gain")} unreported={gain() == null}>
+            <Setting cap="gainLevel" icon={Volume2} title={t("level.gain")} unreported={gain() == null}>
               <Choice
                 options={GAIN_LEVELS.map((value) => ({ value, label: String(value + 1) }))}
                 value={gain() ?? null}
@@ -508,7 +509,7 @@ export function LevelsSection() {
               <If when={hasGain()}>
                 <Separator />
               </If>
-              <Setting cap="hearingProtection" icon="ear" title={t("level.protection")} unreported={protection() == null}>
+              <Setting cap="hearingProtection" icon={Ear} title={t("level.protection")} unreported={protection() == null}>
                 <Choice
                   options={PROTECTION_LEVELS.map((value) => ({ value, label: String(value) }))}
                   value={protection() ?? null}
@@ -551,7 +552,7 @@ export function FindSection() {
         <CardContent>
           <Setting
             cap="findDevice"
-            icon="bell"
+            icon={Bell}
             title={t("find.device")}
             description={t("find.hint")}
             trailing={

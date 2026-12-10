@@ -1,5 +1,7 @@
 import { createMotion, effect, signal, untracked, Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { Bluetooth, ChevronDown, ChevronRight, CircleX, Headphones } from "nsh-icon-lucide";
 import type { ScanDevice } from "openrose";
 import {
   Alert,
@@ -30,7 +32,7 @@ import { PhaseBadge } from "../components/PhaseBadge";
 import { openDevice } from "../nav";
 import { modelFor } from "../rose/model";
 import { connect, progress, scan, scanState, state } from "../rose/store";
-import { AppIcon, cardRow, Page, motion } from "../ui";
+import { cardRow, Page, motion } from "../ui";
 
 function DeviceRow(props: { device: () => ScanDevice; index: () => number }) {
   const entrance = createMotion({ enter: motion.enter.row(props.index()) });
@@ -59,7 +61,7 @@ function DeviceRow(props: { device: () => ScanDevice; index: () => number }) {
     >
       <Item size="sm" style={cardRow} selectable={false}>
         <ItemMedia class="size-6">
-          <AppIcon name={known() ? "headphones" : "bluetooth"} size="md" tone="muted" />
+          <Icon icon={known() ? Headphones : Bluetooth} size={20} class="text-muted-foreground" />
         </ItemMedia>
         <ItemContent>
           <ItemTitle>{known()?.displayName ?? d().name ?? d().address}</ItemTitle>
@@ -70,7 +72,7 @@ function DeviceRow(props: { device: () => ScanDevice; index: () => number }) {
             when={current()}
             else={
               known() ? (
-                <AppIcon name="chevron-right" size="sm" tone="muted" />
+                <Icon icon={ChevronRight} class="text-muted-foreground" />
               ) : (
                 <Badge variant="outline">{t("list.unidentifiedBadge")}</Badge>
               )
@@ -102,7 +104,7 @@ export function DeviceListView() {
       <HandoffCard />
       <If when={progress() === "failed"}>
         <Alert variant="destructive" testID="connect-failed">
-          <AppIcon name="circle-x" size="sm" tone="destructive" />
+          <Icon icon={CircleX} class="text-destructive" />
           <AlertTitle>{t("list.connectFailed")}</AlertTitle>
           <If when={state().error}>{(e) => <AlertDescription>{e()}</AlertDescription>}</If>
         </Alert>
@@ -110,7 +112,7 @@ export function DeviceListView() {
       <If when={scanState().error}>
         {(e) => (
           <Alert variant="destructive" testID="scan-failed">
-            <AppIcon name="circle-x" size="sm" tone="destructive" />
+            <Icon icon={CircleX} class="text-destructive" />
             <AlertTitle>{t("list.scanFailed")}</AlertTitle>
             <AlertDescription>{e()}</AlertDescription>
           </Alert>
@@ -138,7 +140,7 @@ export function DeviceListView() {
                     <Empty testID="list-empty">
                       <EmptyHeader>
                         <EmptyMedia variant="icon">
-                          <AppIcon name="headphones" size="lg" tone="muted" />
+                          <Icon icon={Headphones} size={24} class="text-muted-foreground" />
                         </EmptyMedia>
                         <EmptyTitle>{t("list.emptyTitle")}</EmptyTitle>
                         <EmptyDescription>{t("list.emptyBody")}</EmptyDescription>
@@ -192,13 +194,13 @@ export function DeviceListView() {
             >
               <Item size="sm" style={cardRow} selectable={false}>
                 <ItemMedia class="size-6">
-                  <AppIcon name="bluetooth" size="md" tone="muted" />
+                  <Icon icon={Bluetooth} size={20} class="text-muted-foreground" />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{t("list.others", { count: others().length })}</ItemTitle>
                 </ItemContent>
                 <ItemActions>
-                  <AppIcon name={showOthers() ? "chevron-down" : "chevron-right"} size="sm" tone="muted" />
+                  <Icon icon={showOthers() ? ChevronDown : ChevronRight} class="text-muted-foreground" />
                 </ItemActions>
               </Item>
             </Pressable>

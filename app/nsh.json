@@ -60,7 +60,9 @@
     "shadcn-nsh": {
       "github": "aningdev/shadcn-nsh",
       "version": "^0.18.1"
-    }
+    },
+    "nsh-icon": "^0.2.4",
+    "nsh-icon-lucide": "^0.2.4"
   },
   "macos": {
     "infoPlist": {

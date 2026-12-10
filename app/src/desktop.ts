@@ -6,10 +6,10 @@
 import { cleanup, effect, Notifications, type Signal } from "nsh";
 import { Application, isAvailable as isDesktopAvailable, Tray, Window, type MenuItem } from "nsh/desktop";
 import { t } from "nsh/i18n";
+import { Headphones } from "nsh-icon-lucide";
 import type { Snapshot } from "openrose";
 import { formatHandoffEvent, handoffHeadphoneName } from "./rose/handoff";
 import { handoffClaim, handoffClaiming, model, state, synced } from "./rose/store";
-import { icons } from "./ui/icons";
 
 function batterySummary(snap: Snapshot): string | null {
   const b = snap.values.battery;
@@ -69,7 +69,7 @@ export function initDesktop(windowOpen: Signal<boolean>) {
     ];
 
     Tray.set({
-      icon: icons.headphones,
+      icon: Headphones,
       tooltip,
       menu,
       onClick: showWindow,

@@ -1,5 +1,6 @@
 import { LayoutAnimation } from "nsh";
 import { t } from "nsh/i18n";
+import { Headphones, SlidersHorizontal } from "nsh-icon-lucide";
 import { Card, CardContent, CardHeader, CardTitle, Separator } from "shadcn-nsh";
 import { named } from "../i18n";
 import { offers } from "../rose/model";
@@ -26,7 +27,7 @@ export function NoiseControl() {
           <CardTitle>{t("noise.title")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <Setting cap="noiseMode" icon="headphones" title={t("noise.mode")} unreported={mode() == null}>
+          <Setting cap="noiseMode" icon={Headphones} title={t("noise.mode")} unreported={mode() == null}>
             <Choice
               options={(m()?.noiseModes ?? []).map((value) => ({ value, label: named("noise", value) }))}
               value={mode() ?? null}
@@ -47,7 +48,7 @@ export function NoiseControl() {
                 <Separator />
                 <Setting
                   cap={l().cap}
-                  icon="sliders"
+                  icon={SlidersHorizontal}
                   title={t(l().cap === "ancLevel" ? "noise.ancLevel" : "noise.transparencyLevel")}
                   description={t("noise.levelHint")}
                   unreported={l().value == null}

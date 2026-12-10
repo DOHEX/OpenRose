@@ -1,10 +1,8 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tabs, TabsList, TabsTrigger } from "shadcn-nsh";
-import type { IconName } from "../ui";
 
 export interface ChoiceOption<V extends string | number> {
   value: V;
   label: string;
-  icon?: IconName;
 }
 
 /** One choice among the model's options: a segmented control (`Tabs`) for a few, a `Select` for many. */

@@ -1,9 +1,10 @@
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { Bluetooth, Gamepad2, Info, Link } from "nsh-icon-lucide";
 import { Alert, AlertDescription, AlertTitle, Card, CardContent, CardHeader, CardTitle, Separator, Switch } from "shadcn-nsh";
 import { named } from "../i18n";
 import { audioMultipointCoupled, offers } from "../rose/model";
 import { model, reported, write } from "../rose/store";
-import { AppIcon } from "../ui";
 import { Choice } from "./Choice";
 import { Setting, canWrite } from "./Setting";
 
@@ -14,7 +15,7 @@ export function GameModeSetting() {
     <If when={offers(model(), "gameMode")}>
       <Setting
         cap="gameMode"
-        icon="gamepad"
+        icon={Gamepad2}
         title={t("connection.game")}
         description={t("connection.gameHint")}
         unreported={game() == null}
@@ -55,7 +56,7 @@ export function ConnectionControl() {
               <If when={hasGame()}>
                 <Separator />
               </If>
-              <Setting cap="audioMode" icon="bluetooth" title={t("connection.audio")} unreported={mode() == null}>
+              <Setting cap="audioMode" icon={Bluetooth} title={t("connection.audio")} unreported={mode() == null}>
                 <Choice
                   options={(m()?.audioModes ?? []).map((o) => ({ value: o.value, label: named("audio", o.name) }))}
                   value={mode() ?? null}
@@ -75,7 +76,7 @@ export function ConnectionControl() {
               </If>
               <Setting
                 cap="multipoint"
-                icon="link"
+                icon={Link}
                 title={t("connection.multipoint")}
                 description={t("connection.multipointHint")}
                 unreported={multi() == null}
@@ -95,7 +96,7 @@ export function ConnectionControl() {
       </Card>
       <If when={coupled()}>
         <Alert testID="coupling">
-          <AppIcon name="info" size="sm" tone="muted" />
+          <Icon icon={Info} class="text-muted-foreground" />
           <AlertTitle>{t("connection.coupledTitle")}</AlertTitle>
           <AlertDescription>{t("connection.coupledBody")}</AlertDescription>
         </Alert>

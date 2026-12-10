@@ -1,5 +1,7 @@
 import { Clipboard, computed, List, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
+import { Activity } from "nsh-icon-lucide";
 import type { LogKind, LogLine } from "openrose";
 import {
   Badge,
@@ -29,7 +31,7 @@ import { colors } from "shadcn-nsh/theme";
 import { selectTab, showingDevice } from "../nav";
 import { report } from "../report";
 import { followLog, logState, model, reported, state } from "../rose/store";
-import { AppIcon, cardRow, bottomBarInset, Page } from "../ui";
+import { cardRow, bottomBarInset, Page } from "../ui";
 
 type View_ = "overview" | "log";
 type Filter = "all" | LogKind;
@@ -169,7 +171,7 @@ function Log() {
           <Empty testID="log-empty">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <AppIcon name="activity" size="lg" tone="muted" />
+                <Icon icon={Activity} size={24} class="text-muted-foreground" />
               </EmptyMedia>
               <EmptyTitle>{t("log.emptyTitle")}</EmptyTitle>
               <EmptyDescription>{t("log.emptyBody")}</EmptyDescription>
@@ -199,7 +201,7 @@ function DiagnosticsEmpty() {
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <AppIcon name="activity" size="lg" tone="muted" />
+                <Icon icon={Activity} size={24} class="text-muted-foreground" />
               </EmptyMedia>
               <EmptyTitle>{t("diag.emptyTitle")}</EmptyTitle>
               <EmptyDescription>{t("diag.emptyBody")}</EmptyDescription>
