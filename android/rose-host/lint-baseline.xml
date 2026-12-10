@@ -140,7 +140,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/github/dohex/openrose/android/RoseBle.java"
-            line="329"
+            line="350"
             column="20"/>
     </issue>
 
