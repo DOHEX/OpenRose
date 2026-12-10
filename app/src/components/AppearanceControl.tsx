@@ -93,7 +93,7 @@ export function AppearanceControl() {
                   checked={tabBarBlur()}
                   accessibilityLabel={t("appearance.tabBarBlur")}
                   testID="tab-bar-blur-switch"
-                  onChange={({ checked }) => chooseTabBarBlur(checked)}
+                  onCheckedChange={(checked) => chooseTabBarBlur(checked)}
                 />
               </ItemActions>
             </Item>

@@ -41,7 +41,7 @@ export function AppSettings() {
               <Select
                 value={languageChoice()}
                 placeholder={t("choice.placeholder")}
-                onChange={({ value }) => {
+                onValueChange={(value) => {
                   const picked = languageChoices.find((choice) => choice === value);
                   if (picked) chooseLanguage(picked);
                 }}

@@ -25,7 +25,7 @@ export function Choice<V extends string | number>(props: {
           value={props.value == null ? null : String(props.value)}
           placeholder={props.placeholder}
           disabled={props.disabled}
-          onChange={({ value }) => {
+          onValueChange={(value) => {
             const picked = props.options.find((o) => String(o.value) === value);
             if (picked) props.onChange(picked.value);
           }}
@@ -43,7 +43,7 @@ export function Choice<V extends string | number>(props: {
     >
       <Tabs
         value={props.value == null ? "" : String(props.value)}
-        onChange={({ value }) => {
+        onValueChange={(value) => {
           const picked = props.options.find((o) => String(o.value) === value);
           if (picked) props.onChange(picked.value);
         }}

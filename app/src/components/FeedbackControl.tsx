@@ -36,7 +36,7 @@ export function FeedbackControl() {
               checked={problemPromptOn()}
               accessibilityLabel={t("feedback.prompt")}
               testID="feedback-prompt"
-              onChange={({ checked }) => chooseProblemPrompt(checked)}
+              onCheckedChange={(checked) => chooseProblemPrompt(checked)}
             />
           </ItemActions>
         </Item>

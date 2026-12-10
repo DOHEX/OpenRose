@@ -279,7 +279,7 @@ export function HandoffPairPage() {
                   <View class="flex-row justify-center">
                     <Button
                       variant="outline"
-                      busy={loadingInvite()}
+                      pending={loadingInvite()}
                       testID="pair-refresh"
                       onPress={() => void loadInvite()}
                     >
@@ -316,7 +316,7 @@ export function HandoffPairPage() {
                 </Button>
                 <Button
                   variant="outline"
-                  busy={loadingInvite()}
+                  pending={loadingInvite()}
                   testID="pair-refresh"
                   onPress={() => void loadInvite()}
                 >
@@ -358,7 +358,7 @@ export function HandoffPairPage() {
             <If when={platform.os === "android"}>
               <Button
                 variant="secondary"
-                busy={scanning()}
+                pending={scanning()}
                 testID="pair-scan"
                 onPress={() => void scanCode()}
               >
@@ -370,7 +370,7 @@ export function HandoffPairPage() {
             </Button>
             <Button
               variant="default"
-              busy={pairing()}
+              pending={pairing()}
               disabled={code().trim().length === 0}
               testID="pair-submit"
               onPress={() => void submitPair()}

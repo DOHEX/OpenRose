@@ -1,4 +1,4 @@
-# shadcn-nsh v0.16.1's packages/ui/locales/ui.yml, where a registry install would put it: its
+# shadcn-nsh v0.18.1's packages/ui/locales/ui.yml, where a registry install would put it: its
 # components read these keys with t("ui.…"). Trimmed to the app's languages (en, zh).
 # Refresh it from the new version when shadcn-nsh moves.
 _version: 2

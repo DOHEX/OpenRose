@@ -112,7 +112,7 @@ function ScopeRestartDialog() {
           <Spinner size="sm" tint={colors.mutedForeground} />
         </If>
       </IconButton>
-      <Dialog open={open()} onOpenChange={(e) => !running() && open.set(e.open)}>
+      <Dialog open={open()} onOpenChange={(next) => !running() && open.set(next)}>
         {/* The scrim over the status bar too (app/DESIGN.md, UI Components). */}
         <DialogContent width={360} testID="scope-dialog" android={{ statusBarTranslucent: true }}>
           <DialogTitle>{t("scope.confirmTitle")}</DialogTitle>
@@ -137,7 +137,7 @@ function ScopeRestartDialog() {
                       class="flex-row items-center gap-3"
                       checked={picked().has(app().package)}
                       testID={`scope-app-${app().package}`}
-                      onChange={({ checked }) => toggle(app().package, checked)}
+                      onCheckedChange={(checked) => toggle(app().package, checked === true)}
                     >
                       {app().label ?? app().package}
                     </Checkbox>
@@ -180,7 +180,7 @@ function ScopeRestartDialog() {
                   </DialogClose>
                   <Button
                     variant="destructive"
-                    busy={running()}
+                    pending={running()}
                     disabled={picked().size === 0 || apps().length === 0}
                     testID="scope-confirm"
                     style={{ flex: 1 }}

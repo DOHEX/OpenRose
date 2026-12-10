@@ -122,7 +122,7 @@ export function DeviceListView() {
             {t("list.nearby")}
           </Text>
           <If when={devices().length > 0 || scanning()}>
-            <Button size="sm" variant="secondary" busy={scanning()} testID="scan" onPress={() => void scan()}>
+            <Button size="sm" variant="secondary" pending={scanning()} testID="scan" onPress={() => void scan()}>
               {scanning() ? t("list.scanning") : t("list.scan")}
             </Button>
           </If>

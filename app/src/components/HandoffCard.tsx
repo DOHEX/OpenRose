@@ -102,7 +102,7 @@ export function HandoffCard() {
               <Button
                 variant="default"
                 size="sm"
-                busy={handoffClaiming()}
+                pending={handoffClaiming()}
                 testID="handoff-claim"
                 onPress={() => void claim()}
               >
