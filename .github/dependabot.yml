@@ -7,6 +7,10 @@ updates:
     ignore:
       # nsh-core moves with the nsh CLI in .mise.toml; `nsh package` rejects a mismatch.
       - dependency-name: "nsh-*"
+      # nsh-platform-android links jni 0.21. 0.22 splits JNIEnv into Env and EnvUnowned,
+      # and the Android backends do not build against that alias.
+      - dependency-name: "jni"
+        versions: ["0.22.x"]
     groups:
       cargo:
         update-types: [minor, patch]
