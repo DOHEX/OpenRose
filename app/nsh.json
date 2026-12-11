@@ -19,21 +19,6 @@
     "openrose-pair"
   ],
   "theme": "theme.json",
-  "window": {
-    "title": "OpenRose",
-    "defaultSize": {
-      "width": 820,
-      "height": 640
-    },
-    "minSize": {
-      "width": 340,
-      "height": 480
-    },
-    "titleBar": {
-      "style": "hidden",
-      "height": 44
-    }
-  },
   "capabilities": {
     "application": true,
     "clipboard": true,

@@ -8,6 +8,7 @@ import { selectTheme } from "shadcn-nsh/theme";
 import apple from "shadcn-nsh/themes/apple";
 import { SandboxPicker } from "./sandbox/Picker";
 import { AppShell } from "./src/components/AppShell";
+import { mainWindow } from "./src/desktop";
 import { initLanguage } from "./src/i18n";
 import { followNav } from "./src/nav";
 import { initPrompt } from "./src/prompt";
@@ -21,7 +22,7 @@ mount(() => {
   follow();
   followNav();
   return (
-    <Window id="main">
+    <Window {...mainWindow}>
       {() => (
         <View class="flex-1">
           <AppShell />

@@ -3,7 +3,7 @@ import { Window } from "nsh/desktop";
 import { selectTheme } from "shadcn-nsh/theme";
 import apple from "shadcn-nsh/themes/apple";
 import { AppShell } from "./src/components/AppShell";
-import { initDesktop } from "./src/desktop";
+import { initDesktop, mainWindow } from "./src/desktop";
 import { initAppearance } from "./src/appearance";
 import { initLanguage } from "./src/i18n";
 import { followNav, openPair } from "./src/nav";
@@ -40,7 +40,7 @@ mount(() => {
       <QuickPanel />
     </If>
   ) : (
-    <Window id="main" open={windowOpen()} onOpenChange={({ open }) => windowOpen.set(open)}>
+    <Window {...mainWindow} open={windowOpen()} onOpenChange={({ open }) => windowOpen.set(open)}>
       {() => (
         <If when={synced()}>
           <AppShell />

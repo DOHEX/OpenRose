@@ -3,13 +3,31 @@
 // - Explicit quit mode while handoff has paired peers so closing the window leaves the
 //   tray and handoff node running in the background.
 // - System notifications for handoff outcomes ("已从 X 切到本机", etc.).
-import { cleanup, effect, Notifications, type Signal } from "nsh";
-import { Application, isAvailable as isDesktopAvailable, Tray, Window, type MenuItem } from "nsh/desktop";
+import { cleanup, effect, Notifications, platform, type Signal } from "nsh";
+import { Application, isAvailable as isDesktopAvailable, Tray, Window, type MenuItem, type WindowOptions } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Headphones } from "nsh-icon-lucide";
 import type { Snapshot } from "openrose";
 import { formatHandoffEvent, handoffHeadphoneName } from "./rose/handoff";
 import { handoffClaim, handoffClaiming, model, state, synced } from "./rose/store";
+
+/**
+ * The main window, declared on `<Window>` rather than in nsh.json `"window"`: those launch defaults reach only the
+ * run's first window, so the window a Dock click reopens after closing would get the system title bar back.
+ * On Windows a `controlsOffset` would move the caption buttons instead, so macOS only.
+ */
+export const mainWindow = {
+  id: "main",
+  title: "OpenRose",
+  defaultSize: { width: 820, height: 640 },
+  minSize: { width: 340, height: 480 },
+  titleBar: {
+    style: "hidden",
+    height: 44,
+    // 14pt traffic lights centered in the 44pt bar, as far from the left; a controlsOffset replaces NSH's centering.
+    controlsOffset: platform.os === "macos" ? { x: 15, y: 15 } : null,
+  },
+} satisfies WindowOptions;
 
 function batterySummary(snap: Snapshot): string | null {
   const b = snap.values.battery;
