@@ -1,40 +1,39 @@
 //! Classic RFCOMM / SPP control channel through BlueZ's `org.bluez.ProfileManager1`.
 //!
 //! Each SPP UUID is lazily registered once as a client-only `org.bluez.Profile1`
-//! (`Role = "client"`, `AutoConnect = false`) on a dedicated system D-Bus thread.
-//! Connecting checks that the device is already known and paired in BlueZ, then
-//! calls `Device1.ConnectProfile(uuid)` on a separate system bus connection so
-//! BlueZ can deliver `Profile1.NewConnection(device, fd, props)` without
-//! deadlocking.
+//! (`Role = "client"`, `AutoConnect = false`) on the shared system bus
+//! connection, which also answers BlueZ's `Profile1` calls. Connecting checks
+//! that the device is already known and paired in BlueZ, then calls
+//! `Device1.ConnectProfile(uuid)`; BlueZ delivers
+//! `Profile1.NewConnection(device, fd, props)` while that call is in flight.
 //!
 //! Disconnecting closes the RFCOMM socket and best-effort calls
 //! `Device1.DisconnectProfile(uuid)`, leaving A2DP / HFP untouched.
 
 use std::collections::{HashMap, HashSet};
-use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
+use std::io::{self, Read};
+use std::os::fd::OwnedFd;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc as std_mpsc};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use dbus::Path;
-use dbus::arg::{OwnedFd as DbusOwnedFd, PropMap, RefArg, Variant};
-use dbus::blocking::Connection;
-use dbus::blocking::stdintf::org_freedesktop_dbus::ObjectManager;
+use dbus::arg::{PropMap, Variant, prop_cast};
 use dbus::channel::{MatchingReceiver, Sender};
-use dbus::message::MatchRule;
+use dbus::message::{MatchRule, Message};
+use dbus::nonblock::{Proxy, SyncConnection};
 use rose_session::{FrameWriter, Link, TransportError, WriteFuture};
+use socket2::Socket;
 use tokio::io::unix::AsyncFd;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
+use super::bus::{self, BLUEZ, DEVICE};
 use crate::{Error, Result};
 
-const BLUEZ: &str = "org.bluez";
 const PROFILE_MANAGER: &str = "org.bluez.ProfileManager1";
 const PROFILE_IFACE: &str = "org.bluez.Profile1";
-const DEVICE_IFACE: &str = "org.bluez.Device1";
 const DBUS_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -46,14 +45,7 @@ fn profile_path_for(uuid: &str) -> String {
     format!("/io/github/dohex/openrose/spp/{}", clean.to_ascii_lowercase())
 }
 
-/// Extracts `AA:BB:CC:DD:EE:FF` from any BlueZ object path containing a `dev_…` segment.
-fn device_address(path: &str) -> Option<String> {
-    let dev = path.split('/').find_map(|seg| seg.strip_prefix("dev_"))?;
-    let addr = dev.replace('_', ":").to_ascii_uppercase();
-    (addr.len() == 17).then_some(addr)
-}
-
-/// Shared state between callers and the background `Profile1` D-Bus thread.
+/// Shared state between callers and the `Profile1` handler.
 #[derive(Default)]
 struct ProfileState {
     registered: HashSet<String>,
@@ -67,30 +59,22 @@ struct ProfileState {
 /// Trigger to immediately wake and terminate a running RFCOMM stream.
 #[derive(Clone)]
 struct Shutdown {
-    fd: Arc<AsyncFd<OwnedFd>>,
+    socket: Arc<AsyncFd<Socket>>,
     closed: Arc<AtomicBool>,
 }
 
 impl Shutdown {
     fn trigger(&self) {
         if !self.closed.swap(true, Ordering::SeqCst) {
-            // SAFETY: `self.fd` owns an open socket descriptor for the lifetime of the Arc.
-            unsafe {
-                libc::shutdown(self.fd.as_raw_fd(), libc::SHUT_RDWR);
-            }
+            let _ = self.socket.get_ref().shutdown(std::net::Shutdown::Both);
         }
     }
 }
 
-struct RegisterCmd {
-    uuid: String,
-    path: String,
-    reply: std_mpsc::Sender<std::result::Result<(), String>>,
-}
-
+/// The `Profile1` handler on one system bus connection.
 struct Registry {
+    conn: Arc<SyncConnection>,
     state: Arc<Mutex<ProfileState>>,
-    cmd_tx: std_mpsc::Sender<RegisterCmd>,
 }
 
 static REGISTRY: Mutex<Option<Arc<Registry>>> = Mutex::new(None);
@@ -100,10 +84,33 @@ fn registry() -> Result<Arc<Registry>> {
     if let Some(reg) = guard.as_ref() {
         return Ok(reg.clone());
     }
-    let reg =
-        Arc::new(start_registry().map_err(|e| Error::Bluetooth(format!("SPP profile: {e}")))?);
+    let conn = bus::SYSTEM.get().map_err(|e| Error::Bluetooth(format!("SPP profile: {e}")))?;
+    let state = Arc::new(Mutex::new(ProfileState::default()));
+    let handler_state = state.clone();
+    conn.start_receive(
+        MatchRule::new_method_call().with_interface(PROFILE_IFACE),
+        Box::new(move |msg, conn| {
+            handle_profile_call(&handler_state, conn, &msg);
+            true
+        }),
+    );
+    let reg = Arc::new(Registry { conn, state });
     *guard = Some(reg.clone());
     Ok(reg)
+}
+
+/// The system bus connection was lost, and BlueZ dropped this process's
+/// profiles with it: open links end, and the next connect registers again.
+pub(super) fn bus_lost() {
+    let Some(reg) = REGISTRY.lock().unwrap().take() else {
+        return;
+    };
+    let mut st = reg.state.lock().unwrap();
+    for (_, s) in st.active.drain() {
+        s.trigger();
+    }
+    st.registered.clear();
+    st.waiters.clear();
 }
 
 /// Whether this process currently holds an active SPP connection to `address`.
@@ -115,125 +122,48 @@ pub(super) fn is_connected(address: &str) -> bool {
         .is_some_and(|reg| reg.state.lock().unwrap().active.keys().any(|(_, a)| a == &target))
 }
 
-fn start_registry() -> std::result::Result<Registry, String> {
-    let state = Arc::new(Mutex::new(ProfileState::default()));
-    let (cmd_tx, cmd_rx) = std_mpsc::channel::<RegisterCmd>();
-    let (ready_tx, ready_rx) = std_mpsc::channel::<std::result::Result<(), String>>();
-    let thread_state = state.clone();
-
-    std::thread::Builder::new()
-        .name("bluez-spp-profile".into())
-        .spawn(move || {
-            let conn = match Connection::new_system() {
-                Ok(c) => {
-                    let _ = ready_tx.send(Ok(()));
-                    c
-                }
-                Err(e) => {
-                    let _ = ready_tx.send(Err(format!("system bus: {e}")));
-                    return;
-                }
-            };
-
-            let cb_state = thread_state.clone();
-            conn.start_receive(
-                MatchRule::new_method_call(),
-                Box::new(move |msg, conn| {
-                    if msg.interface().as_deref() != Some(PROFILE_IFACE) {
-                        return false;
-                    }
-                    let Some(path) = msg.path().map(|p| p.to_string()) else {
-                        return false;
-                    };
-                    let Some(member) = msg.member().map(|m| m.to_string()) else {
-                        return false;
-                    };
-                    handle_profile_call(&cb_state, conn, &msg, &path, &member);
-                    true
-                }),
-            );
-
-            loop {
-                while let Ok(cmd) = cmd_rx.try_recv() {
-                    let res = register_profile(&conn, &thread_state, &cmd.path, &cmd.uuid);
-                    let _ = cmd.reply.send(res);
-                }
-                if conn.process(Duration::from_millis(50)).is_err() {
-                    // System bus went away; drop active connections and clear registry.
-                    let mut st = thread_state.lock().unwrap();
-                    for (_, s) in st.active.drain() {
-                        s.trigger();
-                    }
-                    st.registered.clear();
-                    st.waiters.clear();
-                    *REGISTRY.lock().unwrap() = None;
-                    return;
-                }
-            }
-        })
-        .map_err(|e| format!("spawn profile thread: {e}"))?;
-
-    ready_rx.recv().map_err(|_| "profile thread exited early".to_owned())??;
-    Ok(Registry { state, cmd_tx })
-}
-
-fn register_profile(
-    conn: &Connection,
-    state: &Arc<Mutex<ProfileState>>,
+async fn register_profile(
+    conn: &SyncConnection,
     path: &str,
     uuid: &str,
 ) -> std::result::Result<(), String> {
-    if state.lock().unwrap().registered.contains(path) {
-        return Ok(());
-    }
-    let proxy = conn.with_proxy(BLUEZ, "/org/bluez", DBUS_TIMEOUT);
+    let proxy = Proxy::new(BLUEZ, "/org/bluez", DBUS_TIMEOUT, conn);
     let mut opts: PropMap = HashMap::new();
     opts.insert("Role".into(), Variant(Box::new("client".to_owned())));
     opts.insert("AutoConnect".into(), Variant(Box::new(false)));
     opts.insert("Name".into(), Variant(Box::new("OpenRose SPP".to_owned())));
     let dbus_path = Path::new(path).map_err(|e| format!("profile path {path}: {e}"))?;
-    match proxy.method_call::<(), _, _, _>(
-        PROFILE_MANAGER,
-        "RegisterProfile",
-        (dbus_path, uuid, opts),
-    ) {
-        Ok(()) => {}
-        Err(e) if e.name() == Some("org.bluez.Error.AlreadyExists") => {}
+    match proxy
+        .method_call::<(), _, _, _>(PROFILE_MANAGER, "RegisterProfile", (dbus_path, uuid, opts))
+        .await
+    {
+        Ok(()) => Ok(()),
+        Err(e) if e.name() == Some("org.bluez.Error.AlreadyExists") => Ok(()),
         Err(e) => {
-            return Err(format!(
-                "{PROFILE_MANAGER}.RegisterProfile: {}",
-                e.message().unwrap_or("failed")
-            ));
+            Err(format!("{PROFILE_MANAGER}.RegisterProfile: {}", e.message().unwrap_or("failed")))
         }
     }
-    state.lock().unwrap().registered.insert(path.to_owned());
-    Ok(())
 }
 
-fn handle_profile_call(
-    state: &Arc<Mutex<ProfileState>>,
-    conn: &Connection,
-    msg: &dbus::Message,
-    path: &str,
-    member: &str,
-) {
-    match member {
+fn handle_profile_call(state: &Mutex<ProfileState>, conn: &SyncConnection, msg: &Message) {
+    let (Some(path), Some(member)) = (msg.path(), msg.member()) else {
+        return;
+    };
+    let path = path.to_string();
+    match &*member {
         "NewConnection" => {
-            let reply = match msg.read3::<Path<'static>, DbusOwnedFd, PropMap>() {
+            let reply = match msg.read3::<Path<'static>, OwnedFd, PropMap>() {
                 Ok((device, fd, _props)) => {
-                    // SAFETY: `DbusOwnedFd::into_raw_fd` transfers ownership of the fd.
-                    let owned = unsafe { OwnedFd::from_raw_fd(fd.into_raw_fd()) };
-                    if let Some(addr) = device_address(&device)
-                        && let Some(waiter) =
-                            state.lock().unwrap().waiters.remove(&(path.to_owned(), addr))
+                    if let Some(addr) = bus::path_address(&device)
+                        && let Some(waiter) = state.lock().unwrap().waiters.remove(&(path, addr))
                     {
-                        let _ = waiter.send(owned);
+                        let _ = waiter.send(fd);
                     }
                     msg.method_return()
                 }
-                Err(_) => dbus::Message::error(
+                Err(_) => Message::error(
                     msg,
-                    &dbus::strings::ErrorName::from("org.bluez.Error.InvalidArguments"),
+                    &"org.bluez.Error.InvalidArguments".into(),
                     c"bad NewConnection arguments",
                 ),
             };
@@ -241,9 +171,8 @@ fn handle_profile_call(
         }
         "RequestDisconnection" => {
             if let Ok(device) = msg.read1::<Path<'static>>()
-                && let Some(addr) = device_address(&device)
-                && let Some(shutdown) =
-                    state.lock().unwrap().active.remove(&(path.to_owned(), addr))
+                && let Some(addr) = bus::path_address(&device)
+                && let Some(shutdown) = state.lock().unwrap().active.remove(&(path, addr))
             {
                 shutdown.trigger();
             }
@@ -251,8 +180,8 @@ fn handle_profile_call(
         }
         "Release" => {
             let mut st = state.lock().unwrap();
-            st.registered.remove(path);
-            let keys: Vec<_> = st.active.keys().filter(|(p, _)| p == path).cloned().collect();
+            st.registered.remove(&path);
+            let keys: Vec<_> = st.active.keys().filter(|(p, _)| *p == path).cloned().collect();
             for key in keys {
                 if let Some(shutdown) = st.active.remove(&key) {
                     shutdown.trigger();
@@ -270,19 +199,10 @@ impl Registry {
         if self.state.lock().unwrap().registered.contains(&path) {
             return Ok(path);
         }
-        let cmd_tx = self.cmd_tx.clone();
-        let uuid = uuid.to_owned();
-        let path_clone = path.clone();
-        let res = tokio::task::spawn_blocking(move || {
-            let (reply_tx, reply_rx) = std_mpsc::channel();
-            cmd_tx
-                .send(RegisterCmd { uuid, path: path_clone, reply: reply_tx })
-                .map_err(|_| "profile thread stopped".to_owned())?;
-            reply_rx.recv().map_err(|_| "profile registration aborted".to_owned())?
-        })
-        .await
-        .map_err(|e| Error::Bluetooth(format!("SPP register join: {e}")))?;
-        res.map_err(|e| Error::Bluetooth(format!("SPP register: {e}")))?;
+        register_profile(&self.conn, &path, uuid)
+            .await
+            .map_err(|e| Error::Bluetooth(format!("SPP register: {e}")))?;
+        self.state.lock().unwrap().registered.insert(path.clone());
         Ok(path)
     }
 }
@@ -307,68 +227,38 @@ impl Drop for WaiterGuard {
 }
 
 /// Finds the device object path in BlueZ and verifies it is paired.
-fn find_paired_device(address: &str) -> Result<Path<'static>> {
-    let conn =
-        Connection::new_system().map_err(|e| Error::Bluetooth(format!("system bus: {e}")))?;
-    let objects = conn
-        .with_proxy(BLUEZ, "/", DBUS_TIMEOUT)
-        .get_managed_objects()
+async fn find_paired_device(conn: &SyncConnection, address: &str) -> Result<Path<'static>> {
+    let objects = bus::objects(conn, DBUS_TIMEOUT)
+        .await
         .map_err(|e| Error::Bluetooth(format!("GetManagedObjects: {e}")))?;
-    for (path, ifaces) in objects {
-        let Some(dev) = ifaces.get(DEVICE_IFACE) else {
-            continue;
-        };
-        let same = dev
-            .get("Address")
-            .and_then(|v| v.as_str())
-            .is_some_and(|a| a.eq_ignore_ascii_case(address));
-        if !same {
-            continue;
-        }
-        let paired = dev.get("Paired").and_then(|v| v.as_u64()).is_some_and(|b| b != 0);
-        if !paired {
-            return Err(Error::Transport(format!(
-                "device {address} is not paired in BlueZ; pair it first to use SPP"
-            )));
-        }
-        return Ok(path);
+    let (path, ifaces) =
+        bus::device(&objects, address).ok_or_else(|| Error::DeviceNotFound(address.to_owned()))?;
+    let paired = ifaces.get(DEVICE).and_then(|d| prop_cast::<bool>(d, "Paired")) == Some(&true);
+    if !paired {
+        return Err(Error::Transport(format!(
+            "device {address} is not paired in BlueZ; pair it first to use SPP"
+        )));
     }
-    Err(Error::DeviceNotFound(address.to_owned()))
+    Ok(path.clone())
 }
 
-fn connect_profile_call(path: Path<'static>, uuid: String) -> std::result::Result<(), String> {
-    let conn = Connection::new_system().map_err(|e| format!("system bus: {e}"))?;
-    let proxy = conn.with_proxy(BLUEZ, path, DBUS_TIMEOUT);
-    proxy
-        .method_call::<(), _, _, _>(DEVICE_IFACE, "ConnectProfile", (uuid,))
-        .map_err(|e| format!("{DEVICE_IFACE}.ConnectProfile: {}", e.message().unwrap_or("failed")))
-}
-
-fn disconnect_profile_call(address: &str, uuid: &str) {
-    let Ok(conn) = Connection::new_system() else {
+async fn disconnect_profile(address: String, uuid: String) {
+    let Ok(conn) = bus::SYSTEM.get() else {
         return;
     };
-    let Ok(objects) = conn.with_proxy(BLUEZ, "/", DISCONNECT_TIMEOUT).get_managed_objects() else {
+    let Ok(objects) = bus::objects(&conn, DISCONNECT_TIMEOUT).await else {
         return;
     };
-    let Some((path, _)) = objects.into_iter().find(|(_, ifaces)| {
-        ifaces
-            .get(DEVICE_IFACE)
-            .and_then(|d| d.get("Address"))
-            .and_then(|v| v.as_str())
-            .is_some_and(|a| a.eq_ignore_ascii_case(address))
-    }) else {
+    let Some((path, _)) = bus::device(&objects, &address) else {
         return;
     };
-    let proxy = conn.with_proxy(BLUEZ, path, DISCONNECT_TIMEOUT);
-    let _ = proxy.method_call::<(), _, _, _>(DEVICE_IFACE, "DisconnectProfile", (uuid,));
+    let proxy = Proxy::new(BLUEZ, path.clone(), DISCONNECT_TIMEOUT, &*conn);
+    let _ = proxy.method_call::<(), _, _, _>(DEVICE, "DisconnectProfile", (uuid,)).await;
 }
 
 pub(super) async fn connect(address: &str, uuid: &str) -> Result<(Link, SppHandle)> {
-    let addr_owned = address.to_owned();
-    let device_path = tokio::task::spawn_blocking(move || find_paired_device(&addr_owned))
-        .await
-        .map_err(|e| Error::Bluetooth(format!("BlueZ lookup: {e}")))??;
+    let conn = bus::SYSTEM.get().map_err(Error::Bluetooth)?;
+    let device_path = find_paired_device(&conn, address).await?;
 
     let reg = registry()?;
     let profile_path = reg.ensure_registered(uuid).await?;
@@ -378,9 +268,8 @@ pub(super) async fn connect(address: &str, uuid: &str) -> Result<(Link, SppHandl
     reg.state.lock().unwrap().waiters.insert(key.clone(), fd_tx);
     let mut guard = WaiterGuard { state: reg.state.clone(), key: Some(key.clone()) };
 
-    let uuid_owned = uuid.to_owned();
-    let mut connect_task =
-        tokio::task::spawn_blocking(move || connect_profile_call(device_path, uuid_owned));
+    let mut connect_call = Proxy::new(BLUEZ, device_path, DBUS_TIMEOUT, &*reg.conn)
+        .method_call::<(), _, _, _>(DEVICE, "ConnectProfile", (uuid,));
 
     // BlueZ delivers `NewConnection` while `ConnectProfile` is in flight.
     let fd = timeout(CONNECT_TIMEOUT, async {
@@ -388,18 +277,18 @@ pub(super) async fn connect(address: &str, uuid: &str) -> Result<(Link, SppHandl
             received = &mut fd_rx => {
                 received.map_err(|_| Error::Bluetooth("SPP profile channel closed".into()))
             }
-            call = &mut connect_task => {
-                match call {
-                    Ok(Ok(())) => {
-                        // ConnectProfile returned before fd_rx polled; give fd_rx a brief moment.
-                        timeout(Duration::from_secs(2), &mut fd_rx)
-                            .await
-                            .map_err(|_| Error::Timeout("SPP NewConnection"))?
-                            .map_err(|_| Error::Bluetooth("SPP profile channel closed".into()))
-                    }
-                    Ok(Err(e)) => Err(Error::Bluetooth(e)),
-                    Err(e) => Err(Error::Bluetooth(format!("ConnectProfile join: {e}"))),
+            call = &mut connect_call => match call {
+                Ok(()) => {
+                    // ConnectProfile returned before fd_rx polled; give fd_rx a brief moment.
+                    timeout(Duration::from_secs(2), &mut fd_rx)
+                        .await
+                        .map_err(|_| Error::Timeout("SPP NewConnection"))?
+                        .map_err(|_| Error::Bluetooth("SPP profile channel closed".into()))
                 }
+                Err(e) => Err(Error::Bluetooth(format!(
+                    "{DEVICE}.ConnectProfile: {}",
+                    e.message().unwrap_or("failed")
+                ))),
             }
         }
     })
@@ -422,19 +311,6 @@ pub(super) async fn connect(address: &str, uuid: &str) -> Result<(Link, SppHandl
 }
 
 // --------------------------------------------------------------- stream I/O
-
-fn set_nonblocking(fd: &OwnedFd) -> io::Result<()> {
-    // SAFETY: `fd` is a valid open descriptor; F_GETFL/F_SETFL do not take pointers.
-    let flags = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETFL) };
-    if flags < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let rc = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK) };
-    if rc < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
 
 fn is_disconnect_err(e: &io::Error) -> bool {
     matches!(
@@ -459,17 +335,19 @@ fn stream_link(
     fd: OwnedFd,
     cleanup_entry: Option<ActiveEntry>,
 ) -> Result<(Link, Shutdown, AbortHandle)> {
-    set_nonblocking(&fd).map_err(|e| Error::Bluetooth(format!("SPP nonblocking: {e}")))?;
-    // SAFETY: `fd` is an exclusively owned socket descriptor and stays open until `AsyncFd` drops.
-    let async_fd = Arc::new(
-        unsafe { AsyncFd::register(fd) }
+    let socket = Socket::from(fd);
+    socket.set_nonblocking(true).map_err(|e| Error::Bluetooth(format!("SPP nonblocking: {e}")))?;
+    // SAFETY: `Socket` owns its descriptor, keeps it open until dropped, and
+    // always reports the same one; `AsyncFd` owns the `Socket`.
+    let socket = Arc::new(
+        unsafe { AsyncFd::register(socket) }
             .map_err(|e| Error::Bluetooth(format!("SPP AsyncFd: {e}")))?,
     );
     let closed = Arc::new(AtomicBool::new(false));
-    let shutdown = Shutdown { fd: async_fd.clone(), closed: closed.clone() };
+    let shutdown = Shutdown { socket: socket.clone(), closed: closed.clone() };
 
     let (tx, notifications) = mpsc::channel(64);
-    let read_fd = async_fd.clone();
+    let read_socket = socket.clone();
     let read_closed = closed.clone();
     let reader = tokio::spawn(async move {
         let mut buf = [0u8; READ_BUF_SIZE];
@@ -477,34 +355,21 @@ fn stream_link(
             if read_closed.load(Ordering::SeqCst) {
                 break;
             }
-            let Ok(mut guard) = read_fd.readable().await else {
+            let Ok(mut guard) = read_socket.readable().await else {
                 break;
             };
-            let n = loop {
-                // SAFETY: `buf` is valid for writes up to `buf.len()` bytes.
-                let rc =
-                    unsafe { libc::read(read_fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
-                if rc < 0 {
-                    let err = io::Error::last_os_error();
-                    if err.kind() == io::ErrorKind::Interrupted {
-                        continue;
-                    }
-                    if err.kind() == io::ErrorKind::WouldBlock {
-                        guard.clear_ready();
-                        break None;
-                    }
-                    read_closed.store(true, Ordering::SeqCst);
-                    break Some(0);
-                }
-                break Some(rc as usize);
-            };
-            match n {
-                None => continue,
-                Some(0) => break,
-                Some(count) => {
+            match guard.try_io(|s| Read::read(&mut s.get_ref(), &mut buf)) {
+                Err(_would_block) => {}
+                Ok(Ok(0)) => break,
+                Ok(Ok(count)) => {
                     if tx.send(buf[..count].to_vec()).await.is_err() {
                         break;
                     }
+                }
+                Ok(Err(e)) if e.kind() == io::ErrorKind::Interrupted => {}
+                Ok(Err(_)) => {
+                    read_closed.store(true, Ordering::SeqCst);
+                    break;
                 }
             }
         }
@@ -513,12 +378,12 @@ fn stream_link(
         }
     });
 
-    let writer = SppWriter { fd: async_fd, closed };
+    let writer = SppWriter { socket, closed };
     Ok((Link { writer: Box::new(writer), notifications }, shutdown, reader.abort_handle()))
 }
 
 struct SppWriter {
-    fd: Arc<AsyncFd<OwnedFd>>,
+    socket: Arc<AsyncFd<Socket>>,
     closed: Arc<AtomicBool>,
 }
 
@@ -529,37 +394,23 @@ impl SppWriter {
             if self.closed.load(Ordering::SeqCst) {
                 return Err(TransportError::Disconnected);
             }
-            let mut guard = self.fd.writable().await.map_err(|_| TransportError::Disconnected)?;
+            let mut guard =
+                self.socket.writable().await.map_err(|_| TransportError::Disconnected)?;
             let slice = &frame[offset..];
-            // SAFETY: `slice` points to readable initialized bytes for `slice.len()`.
-            let rc = unsafe {
-                libc::send(
-                    self.fd.as_raw_fd(),
-                    slice.as_ptr().cast(),
-                    slice.len(),
-                    libc::MSG_NOSIGNAL,
-                )
-            };
-            if rc < 0 {
-                let err = io::Error::last_os_error();
-                if err.kind() == io::ErrorKind::Interrupted {
-                    continue;
-                }
-                if err.kind() == io::ErrorKind::WouldBlock {
-                    guard.clear_ready();
-                    continue;
-                }
-                if is_disconnect_err(&err) {
+            match guard.try_io(|s| s.get_ref().send_with_flags(slice, libc::MSG_NOSIGNAL)) {
+                Err(_would_block) => {}
+                Ok(Ok(0)) => {
                     self.closed.store(true, Ordering::SeqCst);
                     return Err(TransportError::Disconnected);
                 }
-                return Err(TransportError::Write(err.to_string()));
+                Ok(Ok(sent)) => offset += sent,
+                Ok(Err(e)) if e.kind() == io::ErrorKind::Interrupted => {}
+                Ok(Err(e)) if is_disconnect_err(&e) => {
+                    self.closed.store(true, Ordering::SeqCst);
+                    return Err(TransportError::Disconnected);
+                }
+                Ok(Err(e)) => return Err(TransportError::Write(e.to_string())),
             }
-            if rc == 0 {
-                self.closed.store(true, Ordering::SeqCst);
-                return Err(TransportError::Disconnected);
-            }
-            offset += rc as usize;
         }
         Ok(())
     }
@@ -591,11 +442,10 @@ impl SppHandle {
             state.lock().unwrap().active.remove(key);
         }
         if !self.address.is_empty() && !self.uuid.is_empty() {
-            let address = self.address.clone();
-            let uuid = self.uuid.clone();
+            // A task of its own: `DisconnectProfile` still goes out when the wait ends first.
             let _ = timeout(
                 DISCONNECT_TIMEOUT,
-                tokio::task::spawn_blocking(move || disconnect_profile_call(&address, &uuid)),
+                tokio::spawn(disconnect_profile(self.address.clone(), self.uuid.clone())),
             )
             .await;
         }
@@ -610,20 +460,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn profile_path_and_device_address_parsing() {
+    fn profile_path_parsing() {
         assert_eq!(
             profile_path_for("0cf12d31-fac3-4553-bd80-d6832e7b3931"),
             "/io/github/dohex/openrose/spp/0cf12d31fac34553bd80d6832e7b3931"
         );
-        assert_eq!(
-            device_address("/org/bluez/hci0/dev_D1_02_03_04_14_87"),
-            Some("D1:02:03:04:14:87".into())
-        );
-        assert_eq!(
-            device_address("/org/bluez/hci0/dev_d1_02_03_04_14_87/sep1/fd0"),
-            Some("D1:02:03:04:14:87".into())
-        );
-        assert_eq!(device_address("/org/bluez/hci0"), None);
     }
 
     #[tokio::test]

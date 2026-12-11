@@ -4,13 +4,16 @@
 //! and hands the session engine a [`rose_session::Link`], and moves the
 //! Classic audio link for handoff. It is a value, so callers can be handed
 //! the fake backend instead of the native one. Each platform implements the
-//! private `imp` module (Linux: btleplug over BlueZ; Android: the Java stack
+//! private `imp` module (Linux: btleplug over BlueZ; Windows: btleplug over
+//! WinRT, both through the shared `btle` module; Android: the Java stack
 //! through `RoseBle`); platforms without one report nothing in
 //! [`Capabilities`] and fail every call with [`Error::Unsupported`].
 //!
 //! Invariants: opening the control channel never brings up the Classic audio
 //! link (12.3); the audio link calls never touch the control channel (12.6).
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod btle;
 #[cfg(feature = "fake")]
 mod fake;
 mod matching;

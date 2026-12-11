@@ -7,8 +7,10 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use dbus::blocking::Connection;
-use dbus::blocking::stdintf::org_freedesktop_dbus::Properties;
+use dbus::nonblock::Proxy;
+use dbus::nonblock::stdintf::org_freedesktop_dbus::Properties;
+
+use super::bus;
 
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
@@ -16,43 +18,57 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Pauses every MPRIS player that reports `Playing`, returns how many were
 /// paused. A player that fails to answer is skipped.
-fn pause_all() -> Result<usize, String> {
-    let conn = Connection::new_session().map_err(|e| format!("session bus: {e}"))?;
-    let bus = conn.with_proxy("org.freedesktop.DBus", "/org/freedesktop/DBus", CALL_TIMEOUT);
+pub(super) async fn pause_playback() -> Result<usize, String> {
+    let conn = bus::SESSION.get()?;
+    let bus = Proxy::new("org.freedesktop.DBus", "/org/freedesktop/DBus", CALL_TIMEOUT, &*conn);
     let (names,): (Vec<String>,) = bus
         .method_call("org.freedesktop.DBus", "ListNames", ())
+        .await
         .map_err(|e| format!("ListNames: {e}"))?;
     let mut paused = 0;
     for name in names.iter().filter(|n| n.starts_with(PREFIX)) {
-        let player = conn.with_proxy(name.as_str(), "/org/mpris/MediaPlayer2", CALL_TIMEOUT);
-        let playing = player.get::<String>(PLAYER, "PlaybackStatus").is_ok_and(|s| s == "Playing");
-        if playing && player.method_call::<(), _, _, _>(PLAYER, "Pause", ()).is_ok() {
+        let player = Proxy::new(name.as_str(), "/org/mpris/MediaPlayer2", CALL_TIMEOUT, &*conn);
+        let playing =
+            player.get::<String>(PLAYER, "PlaybackStatus").await.is_ok_and(|s| s == "Playing");
+        if playing && player.method_call::<(), _, _, _>(PLAYER, "Pause", ()).await.is_ok() {
             paused += 1;
         }
     }
     Ok(paused)
 }
 
-pub(super) async fn pause_playback() -> Result<usize, String> {
-    tokio::task::spawn_blocking(pause_all).await.map_err(|e| format!("pause: {e}"))?
-}
-
 const SINK_WAIT: Duration = Duration::from_secs(5);
 
-/// The PipeWire node id of the A2DP sink for `address`, from `pw-dump`.
-fn bluez_sink(address: &str) -> Result<Option<u64>, String> {
+/// Every PipeWire object's `info.props` paired with its id, from `pw-dump`.
+fn pw_props() -> Result<Vec<(Option<u64>, serde_json::Value)>, String> {
     let out = Command::new("pw-dump").output().map_err(|e| format!("pw-dump: {e}"))?;
     if !out.status.success() {
         return Err(format!("pw-dump: {}", out.status));
     }
     let objects: Vec<serde_json::Value> =
         serde_json::from_slice(&out.stdout).map_err(|e| format!("pw-dump: {e}"))?;
-    Ok(objects.iter().find_map(|o| {
-        let props = o.pointer("/info/props")?;
-        let is_sink = props.get("media.class")?.as_str()? == "Audio/Sink";
-        let same = props.get("api.bluez5.address")?.as_str()?.eq_ignore_ascii_case(address);
-        if is_sink && same { o.get("id")?.as_u64() } else { None }
-    }))
+    Ok(objects
+        .into_iter()
+        .filter_map(|mut o| {
+            Some((
+                o.get("id").and_then(serde_json::Value::as_u64),
+                o.pointer_mut("/info/props")?.take(),
+            ))
+        })
+        .collect())
+}
+
+/// The `media.class` of a PipeWire node of the Bluetooth device `address`.
+fn bluez_class<'a>(props: &'a serde_json::Value, address: &str) -> Option<&'a str> {
+    let same = props.get("api.bluez5.address")?.as_str()?.eq_ignore_ascii_case(address);
+    if same { props.get("media.class")?.as_str() } else { None }
+}
+
+/// The PipeWire node id of the A2DP sink for `address`.
+fn bluez_sink(address: &str) -> Result<Option<u64>, String> {
+    Ok(pw_props()?
+        .into_iter()
+        .find_map(|(id, props)| (bluez_class(&props, address)? == "Audio/Sink").then_some(id?)))
 }
 
 /// Waits for the headphone's sink to appear and makes it the default output
@@ -85,26 +101,9 @@ pub(super) async fn route_output(address: &str) -> Result<bool, String> {
 /// duplex/source/sink) for `address`. Used when BlueZ reports `Bearer.BREDR1`
 /// connected without A2DP objects, distinguishing HFP-only from pure SPP.
 fn bluez_audio_node_exists(address: &str) -> Result<bool, String> {
-    let out = Command::new("pw-dump").output().map_err(|e| format!("pw-dump: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("pw-dump: {}", out.status));
-    }
-    let objects: Vec<serde_json::Value> =
-        serde_json::from_slice(&out.stdout).map_err(|e| format!("pw-dump: {e}"))?;
-    Ok(objects.iter().any(|o| {
-        let Some(props) = o.pointer("/info/props") else {
-            return false;
-        };
-        let is_audio = props
-            .get("media.class")
-            .and_then(|v| v.as_str())
-            .is_some_and(|c| c.starts_with("Audio/"));
-        let same = props
-            .get("api.bluez5.address")
-            .and_then(|v| v.as_str())
-            .is_some_and(|a| a.eq_ignore_ascii_case(address));
-        is_audio && same
-    }))
+    Ok(pw_props()?
+        .iter()
+        .any(|(_, props)| bluez_class(props, address).is_some_and(|c| c.starts_with("Audio/"))))
 }
 
 pub(super) async fn has_bluez_audio_node(address: &str) -> Result<bool, String> {

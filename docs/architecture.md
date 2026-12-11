@@ -118,9 +118,11 @@ openrose/
 |---|---|---|---|---|---|
 | Android | `nsh package` APK（同一个 `libnsh.so` 含 nshm）+ Java 组件 aar | Android BLE API，Rust 经 JNI 调用 | `BluetoothA2dp/Headset.connect`，由 Hook 在 `com.android.bluetooth` 里执行 | 断开，并临时把连接策略设为禁止 | 按需启动前台服务 |
 | Linux | NSH mixed | btleplug（BlueZ） | `Device1.Connect` | `Disconnect`，OpenRose 拦截自动回连 | 托盘 |
-| macOS | NSH mixed | btleplug（CoreBluetooth） | `IOBluetoothDevice.openConnection` | `closeConnection` | 托盘 |
-| Windows | NSH mixed | btleplug（WinRT） | [待验证] 音频端点 `KSPROPERTY_ONESHOT_RECONNECT` | [待验证] `KSPROPERTY_ONESHOT_DISCONNECT` | 托盘 |
-| iOS | NSH | btleplug（CoreBluetooth） | 不能 | 不能 | 受限 |
+| macOS | NSH mixed | CoreBluetooth（`objc2`，见 4.3） | `IOBluetoothDevice.openConnection` | `closeConnection` | 托盘 |
+| Windows | NSH mixed | btleplug（WinRT，与 Linux 共用 `src/btle.rs`）+ WinRT 已配对设备枚举（`windows/paired.rs`） | [待验证] 音频端点 `KSPROPERTY_ONESHOT_RECONNECT` | [待验证] `KSPROPERTY_ONESHOT_DISCONNECT` | 托盘 |
+| iOS | NSH | 未实现（计划 CoreBluetooth） | 不能 | 不能 | 受限 |
+
+macOS 和 Windows 是否改用 btleplug，调研结论见 `docs/research/btleplug-desktop.md`。
 
 iOS 可以完整控制耳机，也能查看流转状态、远程让其他设备释放耳机，但不能主动抢占音频。[待验证] 如果 i5 被释放后会自动回连最近使用的设备，iOS 也能作为流转目标。
 
@@ -136,8 +138,8 @@ iOS 可以完整控制耳机，也能查看流转状态、远程让其他设备�
 
 ### 4.2 Linux 后端：btleplug + BlueZ D-Bus（Bearer / ProfileManager1）
 
-- GATT：`rose-platform` 的 Linux 后端继续用 btleplug 做扫描和 GATT；btleplug 没有封装 `org.bluez.Bearer.LE1` / `Bearer.BREDR1`，相关调用由 `crates/rose-platform/src/linux/bearer.rs` 用 `dbus` crate 直接发（btleplug 本身已依赖它）。
-- SPP / RFCOMM：`crates/rose-platform/src/linux/spp.rs` 直接复用同一个 `dbus` crate，在专用后台线程上按 UUID 懒注册 `org.bluez.ProfileManager1` 客户端 `Profile1`（`Role="client"`、`AutoConnect=false`），通过 `Device1.ConnectProfile(spp_uuid)` 让 BlueZ 完成 SDP 查通道并交出 RFCOMM `OwnedFd`，再用 Tokio `AsyncFd` 异步读写；不引入 `bluer` 或 `zbus`，保留已实机打磨的 BlueZ 5.88 GATT 路径。
+- GATT：`rose-platform` 的 Linux 后端继续用 btleplug 做扫描和 GATT；btleplug 没有封装 `org.bluez.Bearer.LE1` / `Bearer.BREDR1`，相关调用由 `crates/rose-platform/src/linux/bearer.rs` 用 `dbus` + `dbus-tokio` 异步发出（btleplug 本身已依赖它们）。所有 D-Bus 调用、信号订阅和 `Profile1` 处理共用 `linux/bus.rs` 里的一条系统总线连接，断线后下次调用时重开。
+- SPP / RFCOMM：`crates/rose-platform/src/linux/spp.rs` 在共享连接上按 UUID 懒注册 `org.bluez.ProfileManager1` 客户端 `Profile1`（`Role="client"`、`AutoConnect=false`），通过 `Device1.ConnectProfile(spp_uuid)` 让 BlueZ 完成 SDP 查通道并交出 RFCOMM `OwnedFd`，再用 `socket2` + Tokio `AsyncFd` 异步读写；不引入 `bluer` 或 `zbus`，保留已实机打磨的 BlueZ 5.88 GATT 路径。[待验证] 2026-12-11 改为异步 D-Bus 后尚未实机回归。
 - 音频链路与 SPP 解耦：`audio_connected` 在 `bearer::audio_probe` 里优先查 `MediaControl1.Connected` / `MediaTransport1`，仅在 `Bearer.BREDR1.Connected` 为真且无 A2DP 对象时再查 PipeWire（`pw-dump` 蓝牙音频节点）以区分纯 HFP 与纯 SPP；`watch_classic` 同步监听 `MediaControl1` 与 `ObjectManager` 的 `MediaTransport1` 增删，避免纯 SPP 连接被流转误判为持有音频链路。
 - 各平台用哪个库，在 4.3 的接口定下来之后逐个平台决定；换库只影响该平台的适配器。
 ### 4.3 蓝牙后端接口（2026-12-03 已实现，Linux / Android 未实机回归）
@@ -212,7 +214,7 @@ pub struct Connected { pub device: DeviceId, pub model: &'static ModelSpec, pub 
 | Linux | 现为 btleplug + `Bearer.LE1`（4.2） | BlueZ RFCOMM（`bluer` 或 `Profile1`） | `Bearer.BREDR1`；变化来自 `PropertiesChanged`（`Bearer.BREDR1` / `Device1` 的 `Connected`），一个后台线程监听 | MPRIS + PipeWire |
 | Android | `RoseBle`（JNI） | `BluetoothSocket` RFCOMM | Hook（`RoseAudioLink`）；变化来自 A2DP / HEADSET 的 `ACTION_CONNECTION_STATE_CHANGED`，经 `RoseAudioLink.onAudioChanged` 送进 Rust | `AudioManager` |
 | macOS | CoreBluetooth（`objc2-core-bluetooth`，专用 GCD 队列） | IOBluetooth RFCOMM（`objc2-io-bluetooth`，独立 `CFRunLoop` 线程） | IOBluetooth 连接/断开 + CoreAudio 设备变化（排除纯 SPP） | CoreAudio 默认输出切换；`pause_playback` 保守返回 `Ok(0)` |
-| Windows | WinRT GATT（`windows` 0.62） | WinRT `RfcommDeviceService` + `StreamSocket` | WASAPI 端点 + `DeviceTopology`/`IKsControl`（`KSPROPERTY_ONESHOT_RECONNECT`/`DISCONNECT`，[待验证]）+ `IMMNotificationClient` | WinRT GSMTC 暂停；`IPolicyConfig::SetDefaultEndpoint` 切默认输出 |
+| Windows | btleplug（WinRT，共用 `src/btle.rs`；`add_peripheral` 按 MAC 建立，`control` 即 `PeripheralId`）+ WinRT 已配对 LE / Classic 枚举记为 `Cache`（`windows/paired.rs`）。[待验证] 2026-12-11 迁移后未实机测试；btleplug 在特征同时支持 Notify 和 Indicate 时订阅 Indicate | WinRT `RfcommDeviceService` + `StreamSocket` | WASAPI 端点 + `DeviceTopology`/`IKsControl`（`KSPROPERTY_ONESHOT_RECONNECT`/`DISCONNECT`，[待验证]）+ `IMMNotificationClient` | WinRT GSMTC 暂停；`IPolicyConfig::SetDefaultEndpoint` 切默认输出 |
 | iOS | CoreBluetooth | 无（经典 SPP 需要 MFi） | 无 | 无 |
 
 #### Fake 后端
