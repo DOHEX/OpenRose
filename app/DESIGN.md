@@ -83,7 +83,7 @@ Pages and feature components import standard shadcn-named UI primitives directly
 
 `src/ui/` keeps only OpenRose-specific helpers that complement `shadcn-nsh`:
 - `AppBar`: window title bar (`TitleBar` + `IconButton` + safe-area insets + 0.5px hairline).
-- `Screen`: `NavPage` wrapper wiring `AppBar` (`TitleBar`) on desktop and native toolbar (`headerStyle`) on mobile.
+- `Screen`: `shadcn-nsh` `NavPage` with `AppBar` (`TitleBar`) in its `header` slot on the desktops and the web, and the native toolbar (`headerStyle`) on mobile.
 - `Page`: centered `max-w-xl` scrollable container with safe-area padding.
 - `confirm`: native `AlertDialog.show` confirmation helper.
 - `TabBar`: the app's bottom tab bar on `nsh/base` `Tabs` / `Tab`: `docked` (desktop compact widths, and Android when the user picks 贴底: chrome strip, top hairline; on touch its tabs take the capsule's 64pt height and 24pt icons) or `floating` (Android's default: a capsule with the overlay surface's shadow and edge, off the edges, a selection pill gliding between tabs). Its fill is opaque (card for the capsule, chrome for the strip) unless `blur`: then either look wears the overlay surface's `backdropFilter` blur under its popover color at 0.72 (the overlay's own 0.88 hid the blur; 0.72 is the theme's glass floor). A change of `variant` rebuilds the bar; `blur` changes in place.

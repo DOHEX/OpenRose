@@ -6,9 +6,9 @@ import { IconButton, TitleBar } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
 
 /**
- * The window's own title bar: back, title, trailing actions, on the app's surface. On desktops it is `shadcn-nsh`'s
- * `TitleBar`, which drags and zooms the window and clears the system's window controls where it overlaps them. On
- * phones, the web and the terminal it is a plain row below the status bar, clear of side safe-area insets.
+ * A page's own title bar on the desktops and the web (`Screen` puts it in `NavPage`'s `header`): back, title, trailing
+ * actions, on the app's surface. On desktops it is `shadcn-nsh`'s `TitleBar`, which drags and zooms the window and
+ * clears the system's window controls where it overlaps them; elsewhere a plain row clear of the safe-area insets.
  */
 export function AppBar(props: {
   title: string;

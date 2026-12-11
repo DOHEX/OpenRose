@@ -238,7 +238,6 @@ function BottomBar() {
 }
 
 function DeviceStack() {
-  const back = () => deviceStack.pop();
   return (
     <NavStack state={deviceStack} testID="stack-device">
       {(route) => {
@@ -256,31 +255,31 @@ function DeviceStack() {
             );
           case "devices":
             return (
-              <Screen onBack={back} hidesBottomBarWhenPushed title={t("list.switchTitle")}>
+              <Screen hidesBottomBarWhenPushed title={t("list.switchTitle")}>
                 <DeviceListView />
               </Screen>
             );
           case "touch":
             return (
-              <Screen onBack={back} hidesBottomBarWhenPushed title={t("more.touch")}>
+              <Screen hidesBottomBarWhenPushed title={t("more.touch")}>
                 <TouchSettingsPage />
               </Screen>
             );
           case "sound":
             return (
-              <Screen onBack={back} hidesBottomBarWhenPushed title={t("more.sound")}>
+              <Screen hidesBottomBarWhenPushed title={t("more.sound")}>
                 <SoundSettingsPage />
               </Screen>
             );
           case "wear":
             return (
-              <Screen onBack={back} hidesBottomBarWhenPushed title={t("more.wear")}>
+              <Screen hidesBottomBarWhenPushed title={t("more.wear")}>
                 <WearSettingsPage />
               </Screen>
             );
           case "find":
             return (
-              <Screen onBack={back} hidesBottomBarWhenPushed title={t("more.find")}>
+              <Screen hidesBottomBarWhenPushed title={t("more.find")}>
                 <FindSettingsPage />
               </Screen>
             );
@@ -318,13 +317,13 @@ function SettingsStack() {
             );
           case "pair":
             return (
-              <Screen onBack={() => settingsStack.pop()} hidesBottomBarWhenPushed title={t("handoff.pairTitle")}>
+              <Screen hidesBottomBarWhenPushed title={t("handoff.pairTitle")}>
                 <HandoffPairPage />
               </Screen>
             );
           case "about":
             return (
-              <Screen onBack={() => settingsStack.pop()} hidesBottomBarWhenPushed title={t("about.title")}>
+              <Screen hidesBottomBarWhenPushed title={t("about.title")}>
                 <AboutPage />
               </Screen>
             );
