@@ -72,9 +72,13 @@ capabilities = ["Battery", "Firmware", "GameMode", "TouchEnabled", "TouchActions
 [CAMBRIAN]
 capabilities = ["Battery", "Firmware", "NoiseMode", "TransparencyLevel", "EqPreset", "GameMode", "Multipoint", "AudioMode", "TouchEnabled", "TouchActions", "PromptVolume", "FindDevice"]
 
-# ROSE CAMBRIAN S (RsCommon)
+# CAMBRIAN S (RsCommon)
 [CAMBRIAN_S]
 capabilities = ["Battery", "Firmware", "NoiseMode", "TransparencyLevel", "EqPreset", "GameMode", "Multipoint", "AudioMode", "TouchEnabled", "TouchActions", "PromptVolume", "FindDevice"]
+
+# RS1 (RsCommonV2)
+[RS1]
+capabilities = ["Battery", "Firmware", "GameMode", "Multipoint", "TouchEnabled", "TouchActions", "PromptVolume", "FindDevice"]
 
 # OpenFun (RsCommon)
 [OPENFUN]
@@ -166,6 +170,10 @@ capabilities = ["Battery", "Firmware", "GameMode", "Multipoint", "TouchEnabled",
 
 # EarFeel i7 (RsCommonV2)
 [EARFEEL_I7]
+capabilities = ["Battery", "Firmware", "NoiseMode", "AncLevel", "TransparencyLevel", "AncCycle", "EqPreset", "CustomEq", "GameMode", "Multipoint", "AudioMode", "TouchEnabled", "TouchActions", "EarDetection", "PromptVolume", "FindDevice", "GainLevel", "HearingProtection"]
+
+# EarFeel i7s (RsCommonV2)
+[EARFEEL_I7S]
 capabilities = ["Battery", "Firmware", "NoiseMode", "AncLevel", "TransparencyLevel", "AncCycle", "EqPreset", "CustomEq", "GameMode", "Multipoint", "AudioMode", "TouchEnabled", "TouchActions", "EarDetection", "PromptVolume", "FindDevice", "GainLevel", "HearingProtection"]
 
 # SPEAKFEEL (RsCommonV2)

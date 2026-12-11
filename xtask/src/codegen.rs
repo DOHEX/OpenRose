@@ -11,13 +11,17 @@ use sha2::{Digest, Sha256};
 
 use crate::Result;
 
-/// Inputs, relative to the research repository root.
+/// Inputs, relative to the research repository root. The 3.8.7 registry is the
+/// model source; the 3.8.6 and 3.8.0 registries only feed `seen_in` (and
+/// MAGICIAN, which only 3.8.0 registers).
+const SRC_387: &str = "docs/supported-devices-3.8.7.json";
 const SRC_386: &str = "docs/supported-devices-3.8.6.json";
 const SRC_380: &str = "docs/supported-devices.json";
 const SRC_V2: &str = "analysis/v2_capabilities.json";
 
 const VERSION_380: &str = "3.8.0";
 const VERSION_386: &str = "3.8.6";
+const VERSION_387: &str = "3.8.7";
 
 /// `Capability` in declaration order; generated lists follow this order.
 const CAPABILITY_ORDER: [Capability; 26] = [
@@ -50,10 +54,11 @@ const CAPABILITY_ORDER: [Capability; 26] = [
 ];
 
 /// RS Common V2 default `getInfo` field list (rose_reverse
-/// `docs/families/rs-common-v2.md` "设置命令", `getInfo` row). Magician is the
-/// only 3.8.0-only V2 model; its 3.8.0 initialization sends exactly this query
-/// (`docs/models/magician-protocol.md` "初始化"), because it has no per-model
-/// 3.8.6 `FA` list.
+/// `docs/families/rs-common-v2.md` "设置命令", `getInfo` row). RoseLink sends it
+/// when a configuration does not build its `FA` list from its widgets: MAGICIAN
+/// (3.8.0 only, `docs/models/magician-protocol.md` "初始化") and HYACINTH, whose
+/// `queryInfoByFeatures` is overridden to false (3.8.7 registry
+/// `query_info_by_features`, `analysis/3.8.7/tx-audit.md` §6).
 const V2_DEFAULT_GET_INFO: [u8; 29] = [
     0x01, 0x07, 0x08, 0x09, 0x0c, 0x0d, 0x0e, 0x12, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x31, 0x32,
     0x33, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3f, 0x45, 0x46, 0x49,
@@ -97,6 +102,7 @@ pub fn gen_registry(root: &Path, source: &Path) -> Result<()> {
 // Sources
 
 struct Source {
+    j387: Value,
     j386: Value,
     j380: Value,
     v2caps: Value,
@@ -118,10 +124,11 @@ impl Source {
             hashes.push((rel, hex));
             Ok(serde_json::from_slice(&bytes).map_err(|e| format!("{rel}: {e}"))?)
         };
+        let j387 = read(SRC_387)?;
         let j386 = read(SRC_386)?;
         let j380 = read(SRC_380)?;
         let v2caps = read(SRC_V2)?;
-        Ok(Source { j386, j380, v2caps, hashes })
+        Ok(Source { j387, j386, j380, v2caps, hashes })
     }
 }
 
@@ -316,7 +323,7 @@ fn parse_gesture(s: &str) -> Result<Gesture> {
         "two" => Gesture::Double,
         "three" => Gesture::Triple,
         "long" => Gesture::Long,
-        _ => bail!("unknown TouchCtlType `{s}`"),
+        _ => bail!("unknown TouchIndex `{s}`"),
     })
 }
 
@@ -328,7 +335,7 @@ fn opt(name: &str, value: u8) -> Opt {
 // Per-model data that the JSON catalogs do not carry. Each table names its
 // source in rose_reverse.
 
-/// Gaps in the 3.8.6 JSON `option_lists`, filled from the model docs. V2 models
+/// Gaps in the registry JSON `option_lists`, filled from the model docs. V2 models
 /// with an entry in `v2_capabilities.json` are filled from it instead (see
 /// callers); this only covers models without such an entry or with a doc
 /// override.
@@ -415,6 +422,9 @@ fn noise_levels(id: &str, family: Family, v2: Option<&Value>) -> Result<(Vec<u8>
     Ok(match id {
         "EXPLORER" | "EARFREE_I5" | "HEADFREE" => (tri.clone(), tri),
         "CAMBRIAN" | "CAMBRIAN_S" => (vec![], vec![1, 2, 3]),
+        // RoseLink 3.8.7 `EarfeelI7sDeviceConfig` builds the same noise bar as
+        // `EarfeelI7DeviceConfig` (`v2_capabilities.json` has no i7s entry).
+        "EARFEEL_I7S" => (tri.clone(), tri),
         _ if family == Family::RsCommonV2 => match v2.map(|e| &e["noise_levels"]) {
             Some(nl) if nl.is_object() => (
                 levels_from_allowed(nl["anc_ui"].as_bool(), nl["anc_allowed"].as_u64(), id)?,
@@ -457,12 +467,17 @@ fn prompt_has_off(id: &str) -> bool {
             | "SPORTFEEL_8912F"
             | "BUDSFEEL_AE_NEO"
             | "EARFEEL_IE_NEO"
+            // RoseLink 3.8.7 `EarfeelI7sDeviceConfig`: the prompt-volume widget
+            // sets `supportClose` (field_23) without i7's firmware gate.
+            | "EARFEEL_I7S"
     )
 }
 
 /// Firmware thresholds (Smi already decoded). Sources: per-model docs, "固件门槛"
 /// column; 3.8.6 changes from `docs/3.8.6-model-delta.md` (CERAMICS-MK2 8912F /
-/// 5736 and CERAMICS-U HSC-2710 carry no threshold).
+/// 5736 and CERAMICS-U HSC-2710 carry no threshold). EARFEEL_I7S (3.8.7) carries
+/// none of i7's: its EAP preset object has no version check and its gain,
+/// hearing-protection and prompt-volume widgets no `sinceVersion`.
 fn thresholds(id: &str, eq: &[Opt]) -> Result<Vec<Thr>> {
     let thr = |capability, value, min_firmware| Thr { capability, value, min_firmware };
     Ok(match id {
@@ -502,12 +517,13 @@ fn thresholds(id: &str, eq: &[Opt]) -> Result<Vec<Thr>> {
 /// Custom EQ curve (RoseLink `hasCustom`). V2 models in
 /// `v2_capabilities.json`: any `custom_eq` text other than "无显式启用" (the 3.8.6
 /// 5736 branch keeps `hasCustom=true`, `3.8.6-model-delta.md`). Not in that
-/// file: HeadFeel (`docs/families/zt.md`, `headfeel-protocol.md`) and the
-/// 3.8.6 additions BudsFeel AE Neo / EarFeel iE Neo / iE2 (their models docs list
-/// `setEqCustom`); SportFeel 8912F has none.
+/// file: HeadFeel (`docs/families/zt.md`, `headfeel-protocol.md`), the 3.8.6
+/// additions BudsFeel AE Neo / EarFeel iE Neo / iE2 (their models docs list
+/// `setEqCustom`) and the 3.8.7 EarFeel i7s (`hasCustom` in its EQ panel, as
+/// i7); SportFeel 8912F has none.
 fn has_custom_eq(id: &str, v2: Option<&Value>) -> bool {
     match id {
-        "HEADFREE" | "BUDSFEEL_AE_NEO" | "EARFEEL_IE_NEO" | "EARFEEL_IE2" => true,
+        "HEADFREE" | "BUDSFEEL_AE_NEO" | "EARFEEL_IE_NEO" | "EARFEEL_IE2" | "EARFEEL_I7S" => true,
         _ => v2.and_then(|e| e["custom_eq"].as_str()).is_some_and(|t| t != "无显式启用"),
     }
 }
@@ -540,7 +556,7 @@ fn bass_levels(id: &str) -> Vec<u8> {
 }
 
 /// Touch slots: every key group (left = first, right = second) × the model's
-/// `TouchCtlType` list, except HeadFeel, whose power key (first group) offers
+/// `TouchIndex` list, except HeadFeel, whose power key (first group) offers
 /// single/double/triple but whose ANC key (second group) only double/triple
 /// (`docs/models/headfeel-protocol.md`: `setRightTouchTwo` / `Three` only).
 /// Swift 2's "function −/+" and Cambrian's "volume −/+" groups are plain
@@ -689,15 +705,19 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
         .iter()
         .map(|e| Ok((str_of(e, "key")?, e)))
         .collect::<Result<_>>()?;
-    let names_380: BTreeSet<&str> = src.j380["models"]
-        .as_array()
-        .ok_or("supported-devices.json: models missing")?
-        .iter()
-        .filter_map(|m| opt_str(m, "enum_name"))
-        .collect();
+    let names = |j: &Value, key: &str, file: &str| -> Result<BTreeSet<String>> {
+        Ok(j["models"]
+            .as_array()
+            .ok_or_else(|| format!("{file}: models missing"))?
+            .iter()
+            .filter_map(|m| opt_str(m, key).map(str::to_owned))
+            .collect())
+    };
+    let names_380 = names(&src.j380, "enum_name", SRC_380)?;
+    let names_386 = names(&src.j386, "enum", SRC_386)?;
 
     let mut out = Vec::new();
-    for m in src.j386["models"].as_array().ok_or("3.8.6 json: models missing")? {
+    for m in src.j387["models"].as_array().ok_or("3.8.7 json: models missing")? {
         // Excludes UNKNOWN, RS_COMMON, RS_COMMON_V2 (kind generic), AURAMIC
         // (microphone) and RZ_200GT (usb_audio).
         if opt_str(m, "kind") != Some("earphone") {
@@ -705,7 +725,15 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
         }
         let id = str_of(m, "enum")?;
         let entry = v2.get(v2caps_key(id).as_str()).copied();
-        out.extend(from_386(m, entry, names_380.contains(id))?);
+        let mut seen_in = Vec::new();
+        if names_380.contains(id) {
+            seen_in.push(VERSION_380);
+        }
+        if names_386.contains(id) {
+            seen_in.push(VERSION_386);
+        }
+        seen_in.push(VERSION_387);
+        out.extend(from_registry(m, entry, seen_in)?);
     }
 
     let magician = src.j380["models"]
@@ -719,9 +747,9 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
     };
     let counts =
         (count(Family::F8), count(Family::Zt), count(Family::RsCommon), count(Family::RsCommonV2));
-    if counts != (6, 3, 8, 32) {
+    if counts != (6, 3, 8, 34) {
         bail!(
-            "unexpected family counts (F8, ZT, RS Common, V2) = {counts:?}, expected (6, 3, 8, 32)"
+            "unexpected family counts (F8, ZT, RS Common, V2) = {counts:?}, expected (6, 3, 8, 34)"
         );
     }
     let mut seen = BTreeSet::new();
@@ -739,7 +767,7 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
     Ok(out)
 }
 
-fn from_386(m: &Value, v2: Option<&Value>, in_380: bool) -> Result<Vec<Model>> {
+fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
     let id = str_of(m, "enum")?.to_owned();
     let family = match str_of(m, "protocol_family")? {
         "f8" => Family::F8,
@@ -777,12 +805,6 @@ fn from_386(m: &Value, v2: Option<&Value>, in_380: bool) -> Result<Vec<Model>> {
     // (docs/models/earfree-i3-protocol.md "初始化").
     if id != "EARFREE_I3" {
         caps.add(Capability::Firmware);
-    }
-    // RoseLink 3.8.7 `OpenlinkDeviceConfig`: a gain widget
-    // (`RDeviceGainLevelItemWidgetModel`) and `getGainLevel` (`FA 45`) at init,
-    // missing from the 3.8.6 widget list.
-    if id == "OPENLINK" {
-        caps.add(Capability::GainLevel);
     }
 
     // Battery slots.
@@ -851,7 +873,7 @@ fn from_386(m: &Value, v2: Option<&Value>, in_380: bool) -> Result<Vec<Model>> {
 
     // Touch.
     let (touch_slots, touch_actions) = if caps.has(Capability::TouchActions) {
-        let gestures: Vec<Gesture> = list_strings(ol, "TouchCtlType")
+        let gestures: Vec<Gesture> = list_strings(ol, "TouchIndex")
             .iter()
             .map(|g| parse_gesture(g))
             .collect::<Result<_>>()?;
@@ -920,12 +942,6 @@ fn from_386(m: &Value, v2: Option<&Value>, in_380: bool) -> Result<Vec<Model>> {
             });
         }
     }
-
-    let mut seen_in = Vec::new();
-    if in_380 {
-        seen_in.push(VERSION_380);
-    }
-    seen_in.push(VERSION_386);
 
     let base = Model {
         branch: None,

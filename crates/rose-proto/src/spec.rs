@@ -126,9 +126,10 @@ pub struct ModelSpec {
     pub touch_actions: &'static [OptionValue],
     pub thresholds: &'static [Threshold],
     /// RS Common V2 only: field IDs of the model's `FA` handshake query, in
-    /// RoseLink 3.8.6 order. Empty for other families.
+    /// RoseLink 3.8.7 order. Empty for other families.
     pub init_query_ids: &'static [u8],
-    /// RoseLink versions that register this configuration ("3.8.0", "3.8.6").
+    /// RoseLink versions that register this configuration ("3.8.0", "3.8.6",
+    /// "3.8.7").
     pub seen_in: &'static [&'static str],
 }
 

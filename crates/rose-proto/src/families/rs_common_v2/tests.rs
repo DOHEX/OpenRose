@@ -237,6 +237,13 @@ static SWIFT2: ModelSpec = ModelSpec {
     ..BASE
 };
 
+static RS1: ModelSpec = ModelSpec {
+    id: "RS1",
+    capabilities: &[C::GameMode],
+    init_query_ids: &[0x0d, 0x0c, 0x0e, 0x32, 0x2f, 0x01, 0x07, 0x2e],
+    ..BASE
+};
+
 /// Magician: not in 3.8.6, so no per-panel list.
 static MAGICIAN: ModelSpec = ModelSpec {
     id: "MAGICIAN",
@@ -596,6 +603,20 @@ fn init_consumes_a_sequence_number() {
     let mut c = codec(&I7);
     c.init_sequence();
     assert_eq!(c.encode(&Command::SetGameMode(true)).unwrap()[0][1], 1);
+}
+
+#[test]
+fn rs1_resends_get_info_after_500_ms() {
+    // RoseLink 3.8.7 `Rs1DeviceConfig.sendInitCommands`: getInfo, then the same
+    // getInfo after 500 ms, each with its own sequence number.
+    let mut c = codec(&RS1);
+    let init = c.init_sequence();
+    assert_eq!(init.len(), 2);
+    assert_eq!(init[0].frame, hex("ff0009fa0d0c0e322f01072ec0aa"));
+    assert_eq!(init[0].delay_ms, 0);
+    assert_eq!(init[1].frame, hex("ff0109fa0d0c0e322f01072ec1aa"));
+    assert_eq!(init[1].delay_ms, 500);
+    assert_eq!(c.encode(&Command::SetGameMode(true)).unwrap()[0][1], 2);
 }
 
 #[test]

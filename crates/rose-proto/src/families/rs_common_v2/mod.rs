@@ -36,6 +36,9 @@ const SERVICE: &str = "000000fe-0000-1000-8000-00805f9b34fb";
 const WRITE_CHAR: &str = "000000f1-0000-1000-8000-00805f9b34fb";
 const NOTIFY_CHAR: &str = "000000f2-0000-1000-8000-00805f9b34fb";
 const WRITE_GAP_MS: u32 = 100;
+/// `Rs1DeviceConfig.sendInitCommands` (RoseLink 3.8.7): `getInfo`, then the same
+/// `getInfo` again after a 500 ms `Future.delayed`.
+const RS1_RESEND_MS: u32 = 500;
 
 /// `getInfo` of RoseLink 3.8.0: used when the model has no per-panel list.
 const LEGACY_INFO_IDS: [u8; 29] = [
@@ -347,7 +350,19 @@ impl Codec for RsCommonV2 {
         let body = [&[0xfa][..], ids].concat();
         // Models with `Capability::TimeSync` (Astro X) also get the host time
         // after getInfo; that is `Command::SyncTime`, sent by the session.
-        self.pack(&[body]).into_iter().map(|frame| InitStep { frame, delay_ms: 0 }).collect()
+        let mut steps: Vec<InitStep> = self
+            .pack(std::slice::from_ref(&body))
+            .into_iter()
+            .map(|frame| InitStep { frame, delay_ms: 0 })
+            .collect();
+        if self.model.id == "RS1" {
+            steps.extend(
+                self.pack(&[body])
+                    .into_iter()
+                    .map(|frame| InitStep { frame, delay_ms: RS1_RESEND_MS }),
+            );
+        }
+        steps
     }
 
     fn encode(&mut self, command: &Command) -> Result<Vec<Frame>, EncodeError> {

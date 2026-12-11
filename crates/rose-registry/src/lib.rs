@@ -104,16 +104,16 @@ mod tests {
 
     #[test]
     fn family_counts() {
-        // 49 RoseLink configurations; OpenFeel and OpenFun are split per prefix branch.
+        // 51 RoseLink configurations; OpenFeel and OpenFun are split per prefix branch.
         let n = |f: Family| {
             MODELS.iter().filter(|m| m.family == f).map(|m| m.id).collect::<BTreeSet<_>>().len()
         };
         assert_eq!(n(Family::F8), 6);
         assert_eq!(n(Family::Zt), 3);
         assert_eq!(n(Family::RsCommon), 8);
-        assert_eq!(n(Family::RsCommonV2), 32);
-        assert_eq!(MODELS.iter().map(|m| m.id).collect::<BTreeSet<_>>().len(), 49);
-        assert_eq!(MODELS.len(), 49 + 2 + 1, "OPENFREE has 3 branches, OPENFUN 2");
+        assert_eq!(n(Family::RsCommonV2), 34);
+        assert_eq!(MODELS.iter().map(|m| m.id).collect::<BTreeSet<_>>().len(), 51);
+        assert_eq!(MODELS.len(), 51 + 2 + 1, "OPENFREE has 3 branches, OPENFUN 2");
     }
 
     #[test]
@@ -149,7 +149,8 @@ mod tests {
 
     #[test]
     fn seen_in_matches_release_history() {
-        // docs/3.8.6-model-delta.md: six configs are new in 3.8.6, Magician is 3.8.0 only.
+        // docs/3.8.6-model-delta.md: six configs are new in 3.8.6, Magician is 3.8.0 only;
+        // RoseLink 3.8.7 adds EarFeel i7s and RS1 and keeps every 3.8.6 config.
         for id in [
             "CAMBRIAN_S",
             "OPENLINK",
@@ -158,13 +159,16 @@ mod tests {
             "EARFEEL_IE_NEO",
             "EARFEEL_IE2",
         ] {
-            assert_eq!(model(id).seen_in, ["3.8.6"], "{id}");
+            assert_eq!(model(id).seen_in, ["3.8.6", "3.8.7"], "{id}");
+        }
+        for id in ["EARFEEL_I7S", "RS1"] {
+            assert_eq!(model(id).seen_in, ["3.8.7"], "{id}");
         }
         assert_eq!(model("MAGICIAN").seen_in, ["3.8.0"]);
-        assert_eq!(model("EARFREE_I5").seen_in, ["3.8.0", "3.8.6"]);
-        let both =
-            MODELS.iter().filter(|m| m.seen_in.len() == 2).map(|m| m.id).collect::<BTreeSet<_>>();
-        assert_eq!(both.len(), 42, "42 configs are registered by both versions");
+        assert_eq!(model("EARFREE_I5").seen_in, ["3.8.0", "3.8.6", "3.8.7"]);
+        let all =
+            MODELS.iter().filter(|m| m.seen_in.len() == 3).map(|m| m.id).collect::<BTreeSet<_>>();
+        assert_eq!(all.len(), 42, "42 configs are registered by all three versions");
     }
 
     // --- prefixes ------------------------------------------------------------
@@ -433,9 +437,13 @@ mod tests {
             }
             if m.family == Family::RsCommonV2 {
                 assert!(m.init_query_ids.contains(&0x0d), "{id}: handshake queries firmware (0D)");
-                if id != "MAGICIAN" {
-                    // 3.8.6 per-model lists start with the firmware query; Magician
-                    // (3.8.0 only) carries the family's default `getInfo` order.
+                if matches!(id, "MAGICIAN" | "HYACINTH") {
+                    // RoseLink's default `getInfo` (Magician is 3.8.0 only; Hyacinth
+                    // overrides `queryInfoByFeatures` to false): 29 ids, ascending.
+                    assert_eq!(m.init_query_ids.len(), 29, "{id}");
+                    assert!(m.init_query_ids.is_sorted(), "{id}");
+                } else {
+                    // Per-model lists start with the firmware query.
                     assert_eq!(m.init_query_ids.first(), Some(&0x0d), "{id}");
                 }
                 let uniq: BTreeSet<_> = m.init_query_ids.iter().collect();
