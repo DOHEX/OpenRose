@@ -14,10 +14,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use btleplug::api::{
-    Central, CentralEvent, CharPropFlags, Characteristic, Manager as _, Peripheral as _,
-    PeripheralProperties, ScanFilter, ValueNotification, WriteType,
+    Central, CentralEvent, CharPropFlags, Characteristic, Peripheral as _, PeripheralProperties,
+    ScanFilter, ValueNotification, WriteType,
 };
-use btleplug::platform::{Adapter, Manager, Peripheral, PeripheralId};
+use btleplug::platform::{Adapter, Peripheral, PeripheralId};
 use futures_util::{Stream, StreamExt};
 use rose_proto::Transport;
 use rose_session::TransportError;
@@ -36,8 +36,13 @@ pub(crate) fn bt(what: &str, e: impl std::fmt::Display) -> Error {
     Error::Bluetooth(format!("{what}: {e}"))
 }
 
+/// The first adapter. macOS makes its own, to tell a denied permission apart.
+#[cfg(not(target_os = "macos"))]
 pub(crate) async fn adapter() -> Result<Adapter> {
-    let manager = Manager::new().await.map_err(|e| bt("bluetooth manager", e))?;
+    use btleplug::api::Manager as _;
+
+    let manager =
+        btleplug::platform::Manager::new().await.map_err(|e| bt("bluetooth manager", e))?;
     manager
         .adapters()
         .await
@@ -194,6 +199,105 @@ pub(crate) async fn subscribe(p: &Peripheral, notify: &Characteristic) -> Result
         Err(e) => return Err(bt("subscribe", e)),
     }
     p.notifications().await.map_err(|e| bt("notifications", e))
+}
+
+// ------------------------------------------- plain connect (not Linux)
+// Linux brings the LE link up through BlueZ's `Bearer.LE1` and rebinds on a
+// first-write `NotConnected`, so it has a connect and writer of its own.
+
+/// Timeouts of [`connect`]'s steps, and what a timed-out connect reports.
+#[cfg(not(target_os = "linux"))]
+pub(crate) struct Steps {
+    pub(crate) connect: Duration,
+    pub(crate) connect_what: &'static str,
+    pub(crate) discover: Duration,
+    pub(crate) subscribe: Duration,
+    pub(crate) write: Duration,
+}
+
+/// Connects `p`, subscribes to the control service's notify characteristic,
+/// and starts the pump. On failure it disconnects again, which also cancels
+/// a connect the OS still has pending.
+#[cfg(not(target_os = "linux"))]
+pub(crate) async fn connect(
+    p: Peripheral,
+    control: &str,
+    u: &Uuids,
+    service_name: &'static str,
+    events: Events,
+    steps: &Steps,
+) -> Result<(rose_session::Link, GattHandle)> {
+    let handle = GattHandle::new(p.clone(), control);
+    match bind(&p, u, service_name, events, steps).await {
+        Ok((link, pump)) => {
+            handle.set_pump(pump);
+            Ok((link, handle))
+        }
+        Err(e) => {
+            handle.disconnect().await;
+            Err(e)
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn bind(
+    p: &Peripheral,
+    u: &Uuids,
+    service_name: &'static str,
+    events: Events,
+    steps: &Steps,
+) -> Result<(rose_session::Link, AbortHandle)> {
+    timeout(steps.connect, p.connect())
+        .await
+        .map_err(|_| Error::Timeout(steps.connect_what))?
+        .map_err(|e| bt("connect", e))?;
+    timeout(steps.discover, p.discover_services())
+        .await
+        .map_err(|_| Error::Timeout("discovering GATT services"))?
+        .map_err(|e| bt("discover_services", e))?;
+    let Some((write, notify)) = control_characteristics(p, u) else {
+        let services = p.services();
+        return Err(if services.iter().any(|s| s.uuid == u.service) {
+            Error::Bluetooth("control service is missing write or notify characteristic".into())
+        } else {
+            Error::ServiceNotFound {
+                service: service_name,
+                found: services.iter().map(|s| s.uuid.to_string()).collect(),
+            }
+        });
+    };
+    // [待验证] On Windows btleplug picks the CCCD value from the
+    // characteristic's properties and prefers Indicate when it allows both;
+    // the WinRT code before it always wrote Notify
+    // (docs/research/btleplug-desktop.md §2).
+    let stream = timeout(steps.subscribe, subscribe(p, &notify))
+        .await
+        .map_err(|_| Error::Timeout("subscribing to GATT notifications"))??;
+    let (notifications, pump, task) = start_pump(p, notify.uuid, stream, events);
+    let writer = Writer { peripheral: p.clone(), write, timeout: steps.write, _pump: pump };
+    Ok((rose_session::Link { writer: Box::new(writer), notifications }, task))
+}
+
+#[cfg(not(target_os = "linux"))]
+struct Writer {
+    peripheral: Peripheral,
+    write: Characteristic,
+    timeout: Duration,
+    /// Dropping it ends the pump, and with it the link.
+    _pump: Pump,
+}
+
+#[cfg(not(target_os = "linux"))]
+impl rose_session::FrameWriter for Writer {
+    fn write<'a>(&'a mut self, frame: &'a [u8]) -> rose_session::WriteFuture<'a> {
+        Box::pin(async move {
+            timeout(self.timeout, write(&self.peripheral, &self.write, frame))
+                .await
+                .map_err(|_| TransportError::Write("GATT write timed out".into()))?
+                .map_err(|e| transport_error(&e))
+        })
+    }
 }
 
 // ---------------------------------------------------------------- pump

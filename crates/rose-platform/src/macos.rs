@@ -1,21 +1,22 @@
-//! macOS backend: CoreBluetooth for BLE GATT, IOBluetooth for Classic SPP /
-//! audio links / paired-device mapping, and CoreAudio HAL for output routing.
+//! macOS backend: btleplug (CoreBluetooth) for BLE GATT through the shared
+//! `btle` module, IOBluetooth for Classic SPP / audio links / paired-device
+//! mapping, and CoreAudio HAL for output routing.
 //!
 //! CoreBluetooth does not expose Bluetooth MAC addresses, only per-host
 //! peripheral UUIDs (`DeviceId.control`). Scanning maps each peripheral to its
 //! paired IOBluetooth Classic address (`DeviceId.audio`) when there is a single
 //! unambiguous match by name or model (`docs/architecture.md` 4.3).
 //!
-//! All CoreBluetooth callbacks run on a dedicated serial GCD queue (`gatt`),
-//! and all IOBluetooth operations run on a dedicated `CFRunLoop` thread
+//! btleplug runs CoreBluetooth on a serial queue and a thread of its own, and
+//! all IOBluetooth operations run on a dedicated `CFRunLoop` thread
 //! (`classic`), so both CLI and GUI (`AppKit`) hosts work identically.
 
 #[path = "macos/audio.rs"]
 mod audio;
+#[path = "macos/ble.rs"]
+mod ble;
 #[path = "macos/classic.rs"]
 mod classic;
-#[path = "macos/gatt.rs"]
-mod gatt;
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -27,12 +28,13 @@ use tokio::sync::broadcast;
 use crate::{
     ActiveTransport, Advert, AudioChange, Capabilities, ControlTransport, DeviceId, Error, Result,
 };
+pub(crate) use ble::{is_link_lost, link_down};
 
 pub(crate) const CAPABILITIES: Capabilities =
     Capabilities { control: true, spp: true, audio_link: true, audio_changes: true };
 
 pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
-    gatt::scan(duration).await
+    ble::scan(duration).await
 }
 
 pub(crate) async fn connect(
@@ -43,7 +45,7 @@ pub(crate) async fn connect(
     let transport = codec_for(model).transport();
     match preference {
         ControlTransport::Gatt => {
-            let (link, handle) = gatt::connect(device, &transport).await?;
+            let (link, handle) = ble::connect(device, &transport).await?;
             Ok((link, Handle::Gatt(handle), ActiveTransport::Gatt))
         }
         ControlTransport::Spp => {
@@ -54,7 +56,7 @@ pub(crate) async fn connect(
             let (link, handle) = classic::connect_spp(mac, uuid).await?;
             Ok((link, Handle::Spp(handle), ActiveTransport::Spp))
         }
-        ControlTransport::Auto => match gatt::connect(device, &transport).await {
+        ControlTransport::Auto => match ble::connect(device, &transport).await {
             Ok((link, handle)) => Ok((link, Handle::Gatt(handle), ActiveTransport::Gatt)),
             Err(gatt_err) => {
                 let Some(uuid) = transport.spp_uuid else {
@@ -137,7 +139,7 @@ pub(crate) fn audio_changes() -> Result<broadcast::Receiver<AudioChange>> {
 }
 
 pub(crate) enum Handle {
-    Gatt(gatt::GattHandle),
+    Gatt(crate::btle::GattHandle),
     Spp(classic::SppHandle),
 }
 

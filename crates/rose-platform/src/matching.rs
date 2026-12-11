@@ -42,17 +42,6 @@ fn normalize(s: &str) -> String {
     s.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect()
 }
 
-/// Splits a raw BLE manufacturer-data blob (little-endian 16-bit company ID
-/// followed by payload, as returned by CoreBluetooth) into `(company_id, payload)`.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-pub(crate) fn parse_manufacturer_blob(raw: &[u8]) -> Option<(u16, &[u8])> {
-    if raw.len() < 2 {
-        return None;
-    }
-    let company_id = u16::from_le_bytes([raw[0], raw[1]]);
-    Some((company_id, &raw[2..]))
-}
-
 /// A paired Classic Bluetooth device known to the host (used on macOS to map
 /// CoreBluetooth peripheral UUIDs to Classic MAC addresses).
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
@@ -101,21 +90,6 @@ pub(crate) fn match_classic_mac(
     });
     let first = hits.next()?;
     hits.next().is_none().then_some(first.mac)
-}
-
-/// Normalizes a Bluetooth UUID string (4-char 16-bit, 8-char 32-bit, or full
-/// 128-bit UUID) into canonical lowercase `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`
-/// form for comparing CoreBluetooth `CBUUID.UUIDString` values.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-pub(crate) fn canonical_uuid(s: &str) -> String {
-    let trimmed = s.trim();
-    if trimmed.len() == 4 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return format!("0000{}-0000-1000-8000-00805f9b34fb", trimmed.to_ascii_lowercase());
-    }
-    if trimmed.len() == 8 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return format!("{}-0000-1000-8000-00805f9b34fb", trimmed.to_ascii_lowercase());
-    }
-    trimmed.to_ascii_lowercase()
 }
 
 /// Extracts a Bluetooth MAC address from a system audio/device identifier such
@@ -241,15 +215,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_corebluetooth_manufacturer_blob() {
-        let raw = [0x52, 0x53, 0x00, 0x01, 0x00, 0x01, 0xaa];
-        let (cid, payload) = parse_manufacturer_blob(&raw).unwrap();
-        assert_eq!(cid, 0x5352);
-        assert_eq!(payload, &I5_PAYLOAD);
-        assert!(parse_manufacturer_blob(&[0x52]).is_none());
-    }
-
-    #[test]
     fn matches_unique_paired_classic_mac_and_rejects_ambiguous_candidates() {
         let i5 = identify_name("EARFREE i5").unwrap();
         let mac_a: Mac = "AA:BB:CC:DD:EE:01".parse().unwrap();
@@ -271,16 +236,6 @@ mod tests {
             PairedClassic { mac: mac_b, name: Some("ROSE EARFREE i5".into()) },
         ];
         assert_eq!(match_classic_mac(Some("ROSE EARFREE i5"), Some(i5), &paired_same), None);
-    }
-
-    #[test]
-    fn canonicalizes_short_and_full_bluetooth_uuids() {
-        assert_eq!(canonical_uuid("FE95"), "0000fe95-0000-1000-8000-00805f9b34fb");
-        assert_eq!(canonical_uuid("0000FE95"), "0000fe95-0000-1000-8000-00805f9b34fb");
-        assert_eq!(
-            canonical_uuid("0000FE95-0000-1000-8000-00805F9B34FB"),
-            "0000fe95-0000-1000-8000-00805f9b34fb"
-        );
     }
 
     #[test]

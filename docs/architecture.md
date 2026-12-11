@@ -118,7 +118,7 @@ openrose/
 |---|---|---|---|---|---|
 | Android | `nsh package` APK（同一个 `libnsh.so` 含 nshm）+ Java 组件 aar | Android BLE API，Rust 经 JNI 调用 | `BluetoothA2dp/Headset.connect`，由 Hook 在 `com.android.bluetooth` 里执行 | 断开，并临时把连接策略设为禁止 | 按需启动前台服务 |
 | Linux | NSH mixed | btleplug（BlueZ） | `Device1.Connect` | `Disconnect`，OpenRose 拦截自动回连 | 托盘 |
-| macOS | NSH mixed | CoreBluetooth（`objc2`，见 4.3） | `IOBluetoothDevice.openConnection` | `closeConnection` | 托盘 |
+| macOS | NSH mixed | btleplug（CoreBluetooth，共用 `src/btle.rs`）+ IOBluetooth（Classic、已配对映射） | `IOBluetoothDevice.openConnection` | `closeConnection` | 托盘 |
 | Windows | NSH mixed | btleplug（WinRT，与 Linux 共用 `src/btle.rs`）+ WinRT 已配对设备枚举（`windows/paired.rs`） | [待验证] 音频端点 `KSPROPERTY_ONESHOT_RECONNECT` | [待验证] `KSPROPERTY_ONESHOT_DISCONNECT` | 托盘 |
 | iOS | NSH | 未实现（计划 CoreBluetooth） | 不能 | 不能 | 受限 |
 
@@ -213,7 +213,7 @@ pub struct Connected { pub device: DeviceId, pub model: &'static ModelSpec, pub 
 |---|---|---|---|---|
 | Linux | 现为 btleplug + `Bearer.LE1`（4.2） | BlueZ RFCOMM（`bluer` 或 `Profile1`） | `Bearer.BREDR1`；变化来自 `PropertiesChanged`（`Bearer.BREDR1` / `Device1` 的 `Connected`），一个后台线程监听 | MPRIS + PipeWire |
 | Android | `RoseBle`（JNI） | `BluetoothSocket` RFCOMM | Hook（`RoseAudioLink`）；变化来自 A2DP / HEADSET 的 `ACTION_CONNECTION_STATE_CHANGED`，经 `RoseAudioLink.onAudioChanged` 送进 Rust | `AudioManager` |
-| macOS | CoreBluetooth（`objc2-core-bluetooth`，专用 GCD 队列） | IOBluetooth RFCOMM（`objc2-io-bluetooth`，独立 `CFRunLoop` 线程） | IOBluetooth 连接/断开 + CoreAudio 设备变化（排除纯 SPP） | CoreAudio 默认输出切换；`pause_playback` 保守返回 `Ok(0)` |
+| macOS | btleplug（CoreBluetooth，共用 `src/btle.rs`；`macos/ble.rs`：进程级 adapter 单例，5 s 等上电，`control` 为大写 `PeripheralId`，每次连接用 `retrieve_peripherals` 取新句柄，已连接的耳机也由它补为 `Cache`）。[待验证] 2026-12-11 迁移后只在 Intel Mac 上跑过扫描，未连真机耳机 | IOBluetooth RFCOMM（`objc2-io-bluetooth`，独立 `CFRunLoop` 线程） | IOBluetooth 连接/断开 + CoreAudio 设备变化（排除纯 SPP） | CoreAudio 默认输出切换；`pause_playback` 保守返回 `Ok(0)` |
 | Windows | btleplug（WinRT，共用 `src/btle.rs`；`add_peripheral` 按 MAC 建立，`control` 即 `PeripheralId`）+ WinRT 已配对 LE / Classic 枚举记为 `Cache`（`windows/paired.rs`）。[待验证] 2026-12-11 迁移后未实机测试；btleplug 在特征同时支持 Notify 和 Indicate 时订阅 Indicate | WinRT `RfcommDeviceService` + `StreamSocket` | WASAPI 端点 + `DeviceTopology`/`IKsControl`（`KSPROPERTY_ONESHOT_RECONNECT`/`DISCONNECT`，[待验证]）+ `IMMNotificationClient` | WinRT GSMTC 暂停；`IPolicyConfig::SetDefaultEndpoint` 切默认输出 |
 | iOS | CoreBluetooth | 无（经典 SPP 需要 MFi） | 无 | 无 |
 

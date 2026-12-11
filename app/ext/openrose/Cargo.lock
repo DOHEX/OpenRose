@@ -2539,9 +2539,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "79b30b9eacc37434a61377866f68b27acef9fa5496f25cc9ca8b2549032e0394"
 dependencies = [
  "bitflags 2.13.2",
- "dispatch2",
  "objc2",
- "objc2-core-foundation",
  "objc2-foundation",
 ]
 
@@ -3134,7 +3132,6 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-core-audio",
- "objc2-core-bluetooth",
  "objc2-core-foundation",
  "objc2-foundation",
  "objc2-io-bluetooth",

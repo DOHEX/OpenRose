@@ -24,7 +24,7 @@ fake = []
 rose-platform = { path = ".", features = ["fake"] }
 tokio = { version = "1", features = ["sync", "time", "rt", "macros", "test-util"] }
 
-[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
 btleplug = "0.13"
 futures-util = "0.3"
 
@@ -45,7 +45,6 @@ block2 = "0.6"
 dispatch2 = "0.3"
 objc2 = "0.6"
 objc2-core-audio = "0.3"
-objc2-core-bluetooth = "0.3"
 objc2-core-foundation = "0.3"
 objc2-foundation = "0.3"
 objc2-io-bluetooth = "0.3"

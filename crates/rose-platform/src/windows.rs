@@ -21,17 +21,16 @@ mod spp;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use btleplug::api::{BDAddr, Central, Characteristic, Peripheral as _, PeripheralProperties};
+use btleplug::api::{BDAddr, Central, Peripheral as _, PeripheralProperties};
 use btleplug::platform::{Adapter, Peripheral};
 use rose_proto::{ModelSpec, Transport, codec_for};
-use rose_session::{FrameWriter, Link, Mac, TransportError, WriteFuture};
+use rose_session::{Link, Mac};
 use tokio::sync::{OnceCell, broadcast};
-use tokio::task::AbortHandle;
 use tokio::time::timeout;
 use uuid::Uuid;
 use windows_core::GUID;
 
-use crate::btle::{self, Events, GattHandle, Pump, Uuids, bt};
+use crate::btle::{self, GattHandle, Steps, Uuids, bt};
 use crate::matching::{advert_hex, identify_device, identify_name};
 use crate::{
     ActiveTransport, Advert, AudioChange, Capabilities, ControlTransport, DeviceId, Error, Result,
@@ -40,9 +39,6 @@ use crate::{
 
 pub(crate) const CAPABILITIES: Capabilities =
     Capabilities { control: true, spp: true, audio_link: true, audio_changes: true };
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
-const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Converts a standard UUID string into a Windows `GUID`.
 pub(crate) fn parse_guid(uuid_str: &str) -> Result<GUID> {
@@ -203,55 +199,16 @@ async fn connect_gatt(mac: Mac, transport: &Transport) -> Result<(Link, GattHand
         .await
         .map_err(|e| bt("add_peripheral", e))?;
 
-    let handle = GattHandle::new(peripheral.clone(), &mac.to_string());
-    match bind(&peripheral, &uuids, transport, events).await {
-        Ok((link, pump)) => {
-            handle.set_pump(pump);
-            Ok((link, handle))
-        }
-        Err(e) => {
-            handle.disconnect().await;
-            Err(e)
-        }
-    }
+    btle::connect(peripheral, &mac.to_string(), &uuids, transport.service, events, &STEPS).await
 }
 
-/// Connects, subscribes, and starts the notification pump.
-async fn bind(
-    p: &Peripheral,
-    u: &Uuids,
-    transport: &Transport,
-    events: Events,
-) -> Result<(Link, AbortHandle)> {
-    timeout(CONNECT_TIMEOUT, p.connect())
-        .await
-        .map_err(|_| Error::Timeout("opening BLE device"))?
-        .map_err(|e| bt("connect", e))?;
-    timeout(CONNECT_TIMEOUT, p.discover_services())
-        .await
-        .map_err(|_| Error::Timeout("discovering GATT services"))?
-        .map_err(|e| bt("discover_services", e))?;
-    let Some((write, notify)) = btle::control_characteristics(p, u) else {
-        let services = p.services();
-        return Err(if services.iter().any(|s| s.uuid == u.service) {
-            Error::Bluetooth("control service is missing write or notify characteristic".into())
-        } else {
-            Error::ServiceNotFound {
-                service: transport.service,
-                found: services.iter().map(|s| s.uuid.to_string()).collect(),
-            }
-        });
-    };
-    // [待验证] btleplug picks the CCCD value from the characteristic's
-    // properties and prefers Indicate when it allows both; the WinRT code
-    // before it always wrote Notify (docs/research/btleplug-desktop.md §2).
-    let stream = timeout(CONNECT_TIMEOUT, btle::subscribe(p, &notify))
-        .await
-        .map_err(|_| Error::Timeout("subscribing to GATT notifications"))??;
-    let (notifications, pump, task) = btle::start_pump(p, notify.uuid, stream, events);
-    let writer = Writer { peripheral: p.clone(), write, _pump: pump };
-    Ok((Link { writer: Box::new(writer), notifications }, task))
-}
+const STEPS: Steps = Steps {
+    connect: Duration::from_secs(20),
+    connect_what: "opening BLE device",
+    discover: Duration::from_secs(20),
+    subscribe: Duration::from_secs(20),
+    write: Duration::from_secs(5),
+};
 
 /// Takes the LE link down.
 pub(crate) async fn link_down(p: &Peripheral, _address: &str) {
@@ -267,22 +224,4 @@ const WRITE_UNREACHABLE: &str = "Windows UWP threw error on write: GattCommunica
 pub(crate) fn is_link_lost(e: &btleplug::Error) -> bool {
     btle::is_not_connected(e)
         || matches!(e, btleplug::Error::Other(_)) && e.to_string() == WRITE_UNREACHABLE
-}
-
-struct Writer {
-    peripheral: Peripheral,
-    write: Characteristic,
-    /// Dropping it ends the pump, and with it the link.
-    _pump: Pump,
-}
-
-impl FrameWriter for Writer {
-    fn write<'a>(&'a mut self, frame: &'a [u8]) -> WriteFuture<'a> {
-        Box::pin(async move {
-            timeout(WRITE_TIMEOUT, btle::write(&self.peripheral, &self.write, frame))
-                .await
-                .map_err(|_| TransportError::Write("GATT write timed out".into()))?
-                .map_err(|e| btle::transport_error(&e))
-        })
-    }
 }

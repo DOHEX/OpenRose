@@ -2,7 +2,9 @@
 
 结论：**改用 btleplug，缺口用薄扩展补上**（第 5 节）。先换 Windows：它的 WinRT 后端从未上过真机，换掉不会丢失已验证的行为。macOS 在第 6 节的回归通过后再换。iOS 走同一条路径，可以顺带获得 GATT 控制。在迁移完成之前，`docs/architecture.md` 第 4 节总表里 macOS / Windows / iOS 写的"btleplug"与代码不符，要先改正（第 7 节）。
 
-**进展（2026-12-11）**：Windows 已迁移，尚未实机测试（第 6 节的 Windows 项全部待测）。与 Linux 共用的部分在 `crates/rose-platform/src/btle.rs`；Windows 钩子在 `windows.rs`（进程级 adapter 单例、`add_peripheral`），`collect_paired` 移到 `windows/paired.rs`。Linux 仍然每次新建 adapter，这是有意保持原样。第 2 节的 `Unreachable`：btleplug 实际给出的文本是 `Windows UWP threw error on write: GattCommunicationStatus(1)`（btleplug 依赖的 `windows` 0.62 把状态打印成数字），现在映射为 `Disconnected`。实际行数约 −769 / +569，比第 5 节的估算少减，原因是 Linux 的代码移进了共用模块。macOS 和 iOS 仍未迁移。
+**进展（2026-12-11）**：Windows 和 macOS 已迁移，都没有连真机耳机测试（第 6 节各项待测）。共用部分在 `crates/rose-platform/src/btle.rs`（含 Windows / macOS 共用的 `btle::connect`：连接、发现、订阅，任何一步失败或超时都调用 `disconnect()`，顺带取消 CoreBluetooth 挂起的连接）。Windows 钩子在 `windows.rs`（进程级 adapter 单例、`add_peripheral`），`collect_paired` 移到 `windows/paired.rs`。macOS 钩子在 `macos/ble.rs`：adapter 单例（#500）、5 s 等上电、`control` 转大写、每次连接 `retrieve_peripherals { identifiers }`（#413）。Linux 仍然每次新建 adapter，这是有意保持原样。第 2 节的 `Unreachable`：btleplug 实际给出的文本是 `Windows UWP threw error on write: GattCommunicationStatus(1)`（btleplug 依赖的 `windows` 0.62 把状态打印成数字），现在映射为 `Disconnected`。
+
+迁移后发现的限制：btleplug 把 CoreBluetooth 的 Unsupported 和首次提示之后的权限拒绝都报成 `Unknown`，这两种情况现在等 5 s 后报 `NoAdapter`；只有 `adapters()` 直接返回 `PermissionDenied` 时才给出原来的权限提示。btleplug 的事件任务挂在第一次创建 adapter 的 tokio 运行时上，那个运行时退出后 adapter 收不到事件（CLI 和 hub 各只有一个运行时，目前没问题）。实际行数：Windows 约 −769 / +569，macOS 约 −1,068 / +362。iOS 仍未迁移。
 
 对照的版本：本仓库锁定的 btleplug `0.13.5`（`Cargo.lock`，`crates/rose-platform/Cargo.toml:28`）。0.13.5 的发布 tag 与当前 `master` 都指向 [`1af8299`](https://github.com/deviceplug/btleplug/commit/1af8299c291f24fca68dfb6b7ef1b5c0475892e1)（crate 包内 `.cargo_vcs_info.json`，也见 [#510](https://github.com/deviceplug/btleplug/issues/510)）。下文的 `B/` 代表 `https://github.com/deviceplug/btleplug/blob/1af8299c291f24fca68dfb6b7ef1b5c0475892e1/`，后面接源码路径。
 
