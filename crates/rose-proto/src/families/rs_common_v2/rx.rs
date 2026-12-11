@@ -18,7 +18,8 @@
 //! [`Event::Malformed`].
 
 use crate::{
-    BatteryCell, BatterySlot, Event, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side, TouchSlot,
+    BatteryCell, BatterySlot, Event, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side,
+    SpatialContent, SpatialMode, TouchSlot,
 };
 
 const HEAD: u8 = 0xdd;
@@ -374,9 +375,35 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
             [_, _] | [_, _, _, _] | [_, _, _, _, _, _] => out.push(unknown()),
             _ => out.push(malformed("independent mic expects 2, 4 or 6 bytes")),
         },
-        // 33 spatial switch, 38 spatial mode, 3A ear adaptive, 3D spatial content:
-        // RX layouts are not documented (only the TX bytes are), so they stay
-        // Unknown. Also 34 MAC pair, 35 time sync, FE and the SDK tags.
+        // RoseLink 3.8.7 `RsCommonV2Receiver`: `_handleSpatialAudio` (33) and
+        // `_handleEarAdaptiveMode` (3A) take 00/01 with 01 = on;
+        // `_handleSpatialAudioMode` (38) 00 off, 01 head tracking, 02 fixed;
+        // `_handleSpatialAudioMusicMode` (3D) 00 TV, 01 music, 02 movie, 03 game.
+        // Other values are logged and skipped, as the TX bytes mirror.
+        0x33 | 0x3a => match single() {
+            None => out.push(malformed("expected 1 byte")),
+            Some(b @ (0 | 1)) => {
+                let on = b == 1;
+                out.push(if t == 0x33 { Event::SpatialAudio(on) } else { Event::EarAdaptive(on) });
+            }
+            Some(_) => out.push(unknown()),
+        },
+        0x38 => match single() {
+            None => out.push(malformed("expected 1 byte")),
+            Some(0) => out.push(Event::SpatialMode(SpatialMode::Off)),
+            Some(1) => out.push(Event::SpatialMode(SpatialMode::HeadTracking)),
+            Some(2) => out.push(Event::SpatialMode(SpatialMode::Fixed)),
+            Some(_) => out.push(unknown()),
+        },
+        0x3d => match single() {
+            None => out.push(malformed("expected 1 byte")),
+            Some(0) => out.push(Event::SpatialContent(SpatialContent::Tv)),
+            Some(1) => out.push(Event::SpatialContent(SpatialContent::Music)),
+            Some(2) => out.push(Event::SpatialContent(SpatialContent::Movie)),
+            Some(3) => out.push(Event::SpatialContent(SpatialContent::Game)),
+            Some(_) => out.push(unknown()),
+        },
+        // 34 MAC pair, 35 time sync, FE and the SDK tags.
         _ => out.push(unknown()),
     }
 }

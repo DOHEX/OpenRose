@@ -886,6 +886,18 @@ fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> R
     } else {
         (vec![], vec![])
     };
+    // The touch page's master switch exists only where RoseLink's `touchInfo`
+    // builds `RTouchInfoModel` with `showSwitch` true (registry
+    // `touch_show_switch`); OpenFun decides per prefix at run time (null, see
+    // `branch_variants`). V2 handshakes drop the `07` query along with it.
+    if caps.has(Capability::TouchEnabled) {
+        match &m["touch_show_switch"] {
+            Value::Bool(true) => {}
+            Value::Bool(false) => caps.0.retain(|c| *c != Capability::TouchEnabled),
+            Value::Null if id == "OPENFUN" => {}
+            other => bail!("{id}: unexpected touch_show_switch {other}"),
+        }
+    }
 
     let init_query_ids = if family == Family::RsCommonV2 {
         let ids: Vec<u8> = m["get_info_query_ids"]
@@ -900,12 +912,6 @@ fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> R
                 )
             })
             .collect::<Result<_>>()?;
-        // The touch master switch is hidden (and its `07` query removed from the
-        // handshake) when the model does not expose it
-        // (docs/3.8.6-model-delta.md "RS Common V2 的实际握手查询").
-        if caps.has(Capability::TouchEnabled) && !ids.contains(&0x07) {
-            caps.0.retain(|c| *c != Capability::TouchEnabled);
-        }
         ids
     } else {
         vec![]

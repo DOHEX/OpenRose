@@ -11,7 +11,8 @@
 
 use crate::{
     BatteryCell, BatterySlot, Capability as C, Command, EarType, EncodeError, Event, Family,
-    FindTarget, Gesture, ModelSpec, NoiseMode, OptionValue, PromptLanguage, Side, TouchSlot,
+    FindTarget, Gesture, ModelSpec, NoiseMode, OptionValue, PromptLanguage, Side, SpatialContent,
+    SpatialMode, TouchSlot,
 };
 
 use super::codec;
@@ -946,6 +947,46 @@ fn polarity_of_switches() {
 }
 
 #[test]
+fn spatial_audio_and_ear_adaptive_replies() {
+    // RoseLink 3.8.7 `RsCommonV2Receiver._handleSpatialAudio` / `Mode` /
+    // `MusicMode` / `_handleEarAdaptiveMode`: the same bytes the setters send.
+    assert_eq!(one(&ASTROX, "02 33 01"), vec![Event::SpatialAudio(true)]);
+    assert_eq!(one(&ASTROX, "02 33 00"), vec![Event::SpatialAudio(false)]);
+    assert_eq!(one(&ASTROX, "02 3a 01"), vec![Event::EarAdaptive(true)]);
+    assert_eq!(one(&ASTROX, "02 3a 00"), vec![Event::EarAdaptive(false)]);
+    for (wire, mode) in
+        [(0, SpatialMode::Off), (1, SpatialMode::HeadTracking), (2, SpatialMode::Fixed)]
+    {
+        assert_eq!(one(&ASTROX, &format!("02 38 {wire:02x}")), vec![Event::SpatialMode(mode)]);
+    }
+    for (wire, content) in [
+        (0, SpatialContent::Tv),
+        (1, SpatialContent::Music),
+        (2, SpatialContent::Movie),
+        (3, SpatialContent::Game),
+    ] {
+        assert_eq!(
+            one(&ASTROX, &format!("02 3d {wire:02x}")),
+            vec![Event::SpatialContent(content)]
+        );
+    }
+    // RoseLink skips other values; they stay Unknown. Wrong length: malformed.
+    assert_eq!(
+        one(&ASTROX, "02 33 02"),
+        vec![Event::Unknown { key: vec![0x33], raw: hex("023302") }]
+    );
+    assert_eq!(
+        one(&ASTROX, "02 38 03"),
+        vec![Event::Unknown { key: vec![0x38], raw: hex("023803") }]
+    );
+    assert_eq!(
+        one(&ASTROX, "02 3d 04"),
+        vec![Event::Unknown { key: vec![0x3d], raw: hex("023d04") }]
+    );
+    assert!(matches!(one(&ASTROX, "03 3a 01 00")[0], Event::Malformed { .. }));
+}
+
+#[test]
 fn noise_modes_levels_and_decimal_parse_quirk() {
     for (wire, mode) in [
         (1, NoiseMode::Anc),
@@ -1054,13 +1095,12 @@ fn touch_pairs_are_collected_in_slot_order() {
 #[test]
 fn unlisted_tags_are_kept_as_unknown() {
     // 34: MAC pair (no semantic event), 35: time sync, FE: ignored by RoseLink,
-    // 99: not a tag at all, 38: spatial mode (no Event variant).
+    // 99: not a tag at all.
     for (ltv, tag) in [
         ("0d 34 01 02 03 04 05 06 11 12 13 14 15 16", 0x34u8),
         ("01 35", 0x35),
         ("02 fe 01", 0xfe),
         ("03 99 aa dd", 0x99),
-        ("02 38 01", 0x38),
     ] {
         let raw = hex(ltv);
         assert_eq!(one(&I7, ltv), vec![Event::Unknown { key: vec![tag], raw }], "{ltv}");
@@ -1111,13 +1151,13 @@ fn astrox_spatial_ear_adaptive_and_tap_frames() {
     let left_double = slot(Side::Left, Gesture::Double);
     let cases: Vec<(Command, &str)> = vec![
         (SetSpatialAudio(true), "ff0002330135aa"),
-        (SetSpatialMode(crate::SpatialMode::Off), "ff0002380039aa"),
-        (SetSpatialMode(crate::SpatialMode::HeadTracking), "ff000238013aaa"),
-        (SetSpatialMode(crate::SpatialMode::Fixed), "ff000238023baa"),
-        (SetSpatialContent(crate::SpatialContent::Tv), "ff00023d003eaa"),
-        (SetSpatialContent(crate::SpatialContent::Music), "ff00023d013faa"),
-        (SetSpatialContent(crate::SpatialContent::Movie), "ff00023d0240aa"),
-        (SetSpatialContent(crate::SpatialContent::Game), "ff00023d0341aa"),
+        (SetSpatialMode(SpatialMode::Off), "ff0002380039aa"),
+        (SetSpatialMode(SpatialMode::HeadTracking), "ff000238013aaa"),
+        (SetSpatialMode(SpatialMode::Fixed), "ff000238023baa"),
+        (SetSpatialContent(SpatialContent::Tv), "ff00023d003eaa"),
+        (SetSpatialContent(SpatialContent::Music), "ff00023d013faa"),
+        (SetSpatialContent(SpatialContent::Movie), "ff00023d0240aa"),
+        (SetSpatialContent(SpatialContent::Game), "ff00023d0341aa"),
         (SetEarAdaptive(true), "ff00023a013caa"),
         (SetEarAdaptive(false), "ff00023a003baa"),
         (SetTapEnabled(true), "ff00023b013daa"),
@@ -1258,11 +1298,4 @@ fn independent_mic_snapshot_rx() {
     assert!(matches!(one(&SPEAKFEEL2, "05 49 01 02 03 04")[0], Event::Unknown { .. }));
     assert!(matches!(one(&SPEAKFEEL2, "04 49 01 02 03")[0], Event::Malformed { .. }));
     assert!(matches!(one(&SPEAKFEEL2, "03 49 02 01")[0], Event::Unknown { .. }));
-}
-
-#[test]
-fn spatial_and_ear_adaptive_rx_stay_unknown_without_documented_layout() {
-    for ltv in ["02 33 01", "02 38 02", "02 3a 01", "02 3d 03"] {
-        assert!(matches!(one(&ASTROX, ltv)[0], Event::Unknown { .. }), "{ltv}");
-    }
 }

@@ -6,15 +6,15 @@
 
 # CERAMICS (F8)
 [CERAMICS]
-capabilities = ["Battery", "Firmware", "EqPreset", "GameMode", "TouchEnabled", "TouchActions"]
+capabilities = ["Battery", "Firmware", "EqPreset", "GameMode", "TouchActions"]
 
 # CERAMICS-X (F8)
 [CERAMICS_X]
-capabilities = ["Battery", "Firmware", "NoiseMode", "EqPreset", "GameMode", "Multipoint", "AudioMode", "TouchEnabled", "TouchActions", "PromptLanguage"]
+capabilities = ["Battery", "Firmware", "NoiseMode", "EqPreset", "GameMode", "Multipoint", "AudioMode", "TouchActions", "PromptLanguage"]
 
 # CERAMICS-X (F8)
 [CERAMICS_X_7034]
-capabilities = ["Battery", "Firmware", "NoiseMode", "EqPreset", "GameMode", "Multipoint", "AudioMode", "TouchEnabled", "TouchActions", "PromptLanguage"]
+capabilities = ["Battery", "Firmware", "NoiseMode", "EqPreset", "GameMode", "Multipoint", "AudioMode", "TouchActions", "PromptLanguage"]
 
 # CERAMICS-MK2 (RsCommonV2)
 [CERAMICS_MK2]
@@ -38,11 +38,11 @@ capabilities = ["Battery", "Firmware", "NoiseMode", "AncLevel", "TransparencyLev
 
 # AGATE (F8)
 [AGATE]
-capabilities = ["Battery", "Firmware", "EqPreset", "GameMode", "TouchEnabled", "TouchActions"]
+capabilities = ["Battery", "Firmware", "EqPreset", "GameMode", "TouchActions"]
 
 # AGATE X (F8)
 [AGATE_X]
-capabilities = ["Battery", "Firmware", "EqPreset", "TouchEnabled", "TouchActions"]
+capabilities = ["Battery", "Firmware", "EqPreset", "TouchActions"]
 
 # EXPLORER (F8)
 [EXPLORER]
@@ -54,7 +54,7 @@ capabilities = ["Battery", "Firmware", "NoiseMode", "AncLevel", "TransparencyLev
 
 # HeadFeel (Zt)
 [HEADFREE]
-capabilities = ["Battery", "Firmware", "NoiseMode", "AncLevel", "TransparencyLevel", "AncCycle", "EqPreset", "CustomEq", "GameMode", "Multipoint", "AudioMode", "TouchEnabled", "TouchActions", "PromptVolume", "FindDevice", "GainLevel"]
+capabilities = ["Battery", "Firmware", "NoiseMode", "AncLevel", "TransparencyLevel", "AncCycle", "EqPreset", "CustomEq", "GameMode", "Multipoint", "AudioMode", "TouchActions", "PromptVolume", "FindDevice", "GainLevel"]
 
 # EarFree-i3 (Zt)
 [EARFREE_I3]
@@ -66,7 +66,7 @@ capabilities = ["Battery", "Firmware", "NoiseMode", "EqPreset", "GameMode", "Aud
 
 # SWIFT (RsCommon)
 [SWIFT]
-capabilities = ["Battery", "Firmware", "GameMode", "TouchEnabled", "TouchActions", "FindDevice"]
+capabilities = ["Battery", "Firmware", "GameMode", "TouchActions", "FindDevice"]
 
 # Cambrian (RsCommon)
 [CAMBRIAN]

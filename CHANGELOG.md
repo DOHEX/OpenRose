@@ -27,6 +27,8 @@
 - Android：App 更新后 LSPosed 模块会自动热重载，不必再手动强制停止作用域或重启手机。从旧版升级上来的这一次仍需重启一次作用域。
 - HYACINTH 连接时发送的状态查询改为与官方 App 一致（官方 App 对这款耳机用的是通用的完整查询，不是按设置项拼的列表）。
 - ROSE CAMBRIAN S 改用官方 App 3.8.7 的名称"CAMBRIAN S"。
+- 空间音频（开关、头部跟踪、内容模式）和耳道自适应的当前状态现在能在 Astro X 等 RS Common V2 耳机上显示，之前耳机回报了也一直是"未回报"。
+- SWIFT、HeadFeel、AGATE、AGATE X、CERAMICS、CERAMICS-X 不再显示触控总开关，与官方 App 一致；按键功能设置不受影响。
 
 ### 改进
 
