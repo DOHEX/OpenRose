@@ -15,11 +15,12 @@ use std::sync::{Mutex, OnceLock};
 use jni::objects::{GlobalRef, JByteBuffer, JClass, JObject, JObjectArray, JString, JValue};
 use jni::sys::jint;
 use jni::{JNIEnv, JavaVM};
+use nsh_core::prelude::PropEnum;
 use tokio::sync::oneshot;
 
 use crate::command::{CommandArg, CommandKind};
 use crate::hub::hub;
-use crate::names::{HandoffFailure, HandoffKind, LinkState, NoiseModeName};
+use crate::names::NoiseModeName;
 use crate::view::{CellView, HandoffView, ScopeApp, ScopeRestarted, Snapshot, model_by_key};
 
 struct Host {
@@ -121,11 +122,11 @@ fn report(snapshot: &Snapshot) -> Result<(), String> {
         | i32::from(charges(battery.and_then(|b| b.right.as_ref()))) << 1
         | i32::from(charges(battery.and_then(|b| b.case.as_ref()))) << 2;
     with_host(|env, host| {
-        let link = JObject::from(env.new_string(link_name(snapshot.link))?);
+        let link = JObject::from(env.new_string(snapshot.link.js_name())?);
         let address = optional(env, snapshot.address.as_deref())?;
         let model_key = optional(env, snapshot.model_key.as_deref())?;
         let model_name = optional(env, model_name)?;
-        let noise = optional(env, snapshot.values.noise_mode.map(noise_name))?;
+        let noise = optional(env, snapshot.values.noise_mode.map(|m| m.js_name()))?;
         env.call_method(
             host,
             "onSnapshot",
@@ -160,14 +161,14 @@ fn report_handoff(handoff: &HandoffView) -> Result<(), String> {
         .map(|hp| model_by_key(&hp.model_key).map_or(hp.model_key.as_str(), |m| m.display_name));
     let last = handoff.last.as_ref();
     let last_seq = last.map_or(0, |e| i32::try_from(e.seq).unwrap_or(i32::MAX));
-    let last_kind = last.map(|e| handoff_kind_name(e.kind));
+    let last_kind = last.map(|e| e.kind.js_name());
     let last_peer = last.and_then(|e| e.peer.as_deref());
     let last_release_ms =
         last.and_then(|e| e.release_ms).map_or(-1, |ms| i32::try_from(ms).unwrap_or(i32::MAX));
     let last_connect_ms =
         last.and_then(|e| e.connect_ms).map_or(-1, |ms| i32::try_from(ms).unwrap_or(i32::MAX));
     let last_ok = last.and_then(|e| e.ok).map_or(-1, i32::from);
-    let last_failure = last.and_then(|e| e.failure).map(handoff_failure_name);
+    let last_failure = last.and_then(|e| e.failure).map(|f| f.js_name());
     with_host(|env, host| {
         let headphone_name = optional(env, headphone_name)?;
         let last_kind = optional(env, last_kind)?;
@@ -194,24 +195,6 @@ fn report_handoff(handoff: &HandoffView) -> Result<(), String> {
     })
 }
 
-fn handoff_kind_name(kind: HandoffKind) -> &'static str {
-    match kind {
-        HandoffKind::In => "in",
-        HandoffKind::Out => "out",
-        HandoffKind::Restored => "restored",
-        HandoffKind::Failed => "failed",
-    }
-}
-
-fn handoff_failure_name(failure: HandoffFailure) -> &'static str {
-    match failure {
-        HandoffFailure::Busy => "busy",
-        HandoffFailure::Refused => "refused",
-        HandoffFailure::Connect => "connect",
-        HandoffFailure::Audio => "audio",
-    }
-}
-
 fn optional<'local>(
     env: &mut JNIEnv<'local>,
     value: Option<&str>,
@@ -222,35 +205,9 @@ fn optional<'local>(
     }
 }
 
-/// The names TSX uses for the same values.
-fn link_name(link: LinkState) -> &'static str {
-    match link {
-        LinkState::Idle => "idle",
-        LinkState::Connecting => "connecting",
-        LinkState::Connected => "connected",
-        LinkState::Lost => "lost",
-        LinkState::Failed => "failed",
-    }
-}
-
-fn noise_name(mode: NoiseModeName) -> &'static str {
-    match mode {
-        NoiseModeName::Anc => "anc",
-        NoiseModeName::Normal => "normal",
-        NoiseModeName::Transparency => "transparency",
-        NoiseModeName::Wind => "wind",
-        NoiseModeName::AutoAnc => "autoAnc",
-        NoiseModeName::DeepAnc => "deepAnc",
-        NoiseModeName::DynamicAnc => "dynamicAnc",
-    }
-}
-
-/// The mode `noise_name` gives this name.
+/// The noise mode whose TSX name (`PropEnum::js_name`) is `name`.
 fn noise_by_name(name: &str) -> Option<NoiseModeName> {
-    use NoiseModeName::*;
-    [Anc, Normal, Transparency, Wind, AutoAnc, DeepAnc, DynamicAnc]
-        .into_iter()
-        .find(|mode| noise_name(*mode) == name)
+    NoiseModeName::ALL.into_iter().find(|mode| mode.js_name() == name)
 }
 
 /// `RoseHost.nativeConnect(address, modelKey)`: connects a device the host remembers,
@@ -318,7 +275,7 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeNetw
     crate::handoff::network_changed();
 }
 
-/// `RoseHost.nativeSetNoise(String mode)`: a noise mode by the name `noise_name` gives it, which
+/// `RoseHost.nativeSetNoise(String mode)`: a noise mode by its TSX name (`"autoAnc"`), which
 /// the system's headphone screens picked (the hooks forward it). The new mode arrives as
 /// snapshots once the device reports it; an unknown name or a mode the model lacks does nothing.
 #[unsafe(no_mangle)]

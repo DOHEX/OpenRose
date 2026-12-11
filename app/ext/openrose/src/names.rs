@@ -21,6 +21,11 @@ macro_rules! mirror {
             )+
         }
 
+        impl $name {
+            /// Every variant, in the order of the mirrored type.
+            pub const ALL: [Self; [$(stringify!($variant)),+].len()] = [$(Self::$variant),+];
+        }
+
         impl From<$other> for $name {
             fn from(value: $other) -> Self {
                 match value {
@@ -97,38 +102,6 @@ mirror! {
         PromptVolume, PromptLanguage, FindDevice, GainLevel, HearingProtection, HideSearch,
         SpatialAudio, EarAdaptive, TapControl, IndependentMic, TimeSync,
     }
-}
-
-impl Cap {
-    /// Every capability, in `rose_proto::Capability` order.
-    pub const ALL: [Cap; 26] = [
-        Cap::Battery,
-        Cap::Firmware,
-        Cap::NoiseMode,
-        Cap::AncLevel,
-        Cap::TransparencyLevel,
-        Cap::AncCycle,
-        Cap::EqPreset,
-        Cap::CustomEq,
-        Cap::BassBoost,
-        Cap::GameMode,
-        Cap::Multipoint,
-        Cap::AudioMode,
-        Cap::TouchEnabled,
-        Cap::TouchActions,
-        Cap::EarDetection,
-        Cap::PromptVolume,
-        Cap::PromptLanguage,
-        Cap::FindDevice,
-        Cap::GainLevel,
-        Cap::HearingProtection,
-        Cap::HideSearch,
-        Cap::SpatialAudio,
-        Cap::EarAdaptive,
-        Cap::TapControl,
-        Cap::IndependentMic,
-        Cap::TimeSync,
-    ];
 }
 
 /// Where the connection to the device stands, as the platform layer sees it.

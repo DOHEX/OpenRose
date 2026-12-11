@@ -7,6 +7,7 @@
 use std::time::Instant;
 
 use nsh_core::prelude::*;
+use rose_proto::adv::hex;
 use rose_proto::{BatteryCell, ModelSpec, OptionValue};
 use rose_session::{Battery, DeviceState, Firmware, LogEntry, TouchSlotKey, Values};
 
@@ -596,15 +597,6 @@ pub struct LogView {
     pub total: u32,
     /// The latest lines, newest first.
     pub lines: Vec<LogLine>,
-}
-
-/// Lowercase hex of `bytes`.
-pub fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write;
-    bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut out, b| {
-        let _ = write!(out, "{b:02x}");
-        out
-    })
 }
 
 impl LogLine {

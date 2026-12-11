@@ -25,6 +25,7 @@ use rose_handoff::{
 };
 use rose_platform::DeviceId;
 use rose_proto::ModelSpec;
+use rose_proto::adv::{hex, unhex};
 use rose_session::Mac;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::RecvError;
@@ -104,40 +105,20 @@ pub(crate) fn start(dir: PathBuf, name: String) {
 /// This desktop's name for the group: the host name.
 #[cfg(not(target_os = "android"))]
 pub(crate) fn desktop_name() -> String {
-    std::fs::read_to_string("/proc/sys/kernel/hostname")
+    gethostname::gethostname()
+        .into_string()
         .ok()
-        .or_else(posix_hostname)
-        .or_else(|| std::env::var("COMPUTERNAME").ok())
         .map(|n| n.trim().to_owned())
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| "OpenRose".to_owned())
 }
 
-#[cfg(all(unix, not(target_os = "android")))]
-fn posix_hostname() -> Option<String> {
-    unsafe extern "C" {
-        fn gethostname(name: *mut std::ffi::c_char, len: usize) -> std::ffi::c_int;
-    }
-    let mut buf = [0u8; 256];
-    // SAFETY: `buf` is a writable stack buffer of length `buf.len()`.
-    let rc = unsafe { gethostname(buf.as_mut_ptr().cast(), buf.len()) };
-    if rc != 0 {
-        return None;
-    }
-    let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-    std::str::from_utf8(&buf[..end]).ok().map(str::to_owned)
-}
-
-#[cfg(all(not(unix), not(target_os = "android")))]
-fn posix_hostname() -> Option<String> {
-    None
-}
-
 async fn run(dir: &Path, name: String) -> Result<(), String> {
     let path = dir.join(FILE);
     let saved = load(dir, &path)?;
-    let secret =
-        unhex::<32>(&saved.secret).ok_or_else(|| format!("{}: bad secret", path.display()))?;
+    let secret = unhex(&saved.secret)
+        .and_then(|b| b.try_into().ok())
+        .ok_or_else(|| format!("{}: bad secret", path.display()))?;
     let Bound { net, incoming, mut paired } = Net::bind(secret, name.clone()).await?;
     let node = rose_handoff::start(
         HubAudio,
@@ -264,21 +245,6 @@ fn write(path: &Path, saved: &Saved) -> Result<(), String> {
     let mut file = options.open(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
     file.write_all(&body).map_err(|e| format!("{}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn unhex<const N: usize>(s: &str) -> Option<[u8; N]> {
-    if s.len() != N * 2 || !s.is_ascii() {
-        return None;
-    }
-    let mut out = [0u8; N];
-    for (b, pair) in out.iter_mut().zip(s.as_bytes().chunks(2)) {
-        *b = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
-    }
-    Some(out)
 }
 
 // ------------------------------------------------------------------ view
@@ -510,7 +476,10 @@ pub(crate) async fn pair(code: String) -> Result<PeerView, String> {
 /// Removes a host from the group, on every member; it has to pair again to rejoin.
 pub(crate) async fn forget(id: String) -> Result<(), String> {
     let h = running()?;
-    let peer = unhex::<32>(&id).map(PeerId).ok_or_else(|| format!("{id} is not a device id"))?;
+    let peer = unhex(&id)
+        .and_then(|b| b.try_into().ok())
+        .map(PeerId)
+        .ok_or_else(|| format!("{id} is not a device id"))?;
     let member = h.node.view().borrow().members.iter().any(|m| m.peer == peer);
     if !member {
         return Err(format!("{id} is not in the group"));
