@@ -146,7 +146,7 @@ public final class RoseHost {
         strings = localized(settings.getString(LANGUAGE, null));
         createChannel();
         // The quiet channel of earlier builds.
-        if (Build.VERSION.SDK_INT >= 26) notifications.deleteNotificationChannel("service");
+        notifications.deleteNotificationChannel("service");
         RoseAudioLink.open(app);
         if (app instanceof Application) {
             ((Application) app).registerActivityLifecycleCallbacks(new Front());
@@ -380,8 +380,7 @@ public final class RoseHost {
         if (RoseService.running) return;
         Intent intent = new Intent(app, RoseService.class);
         try {
-            if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(intent);
-            else app.startService(intent);
+            app.startForegroundService(intent);
         } catch (RuntimeException e) {
             // Started from the background without an exemption: the session still runs
             // while the process lives, with no notification.
@@ -423,9 +422,7 @@ public final class RoseHost {
      * the high-priority channel or HyperOS focus island.
      */
     private Notification standbyNotification() {
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(app, QUIET_CHANNEL)
-                : new Notification.Builder(app);
+        Notification.Builder b = new Notification.Builder(app, QUIET_CHANNEL);
         String title = handoffHeadphone != null
                 ? handoffHeadphone
                 : strings.getString(R.string.rose_handoff_title);
@@ -450,9 +447,7 @@ public final class RoseHost {
         String body = formatHandoffEvent(kind, peer, releaseMs, connectMs, ok, failure);
         if (body == null) return;
         String channel = prompt() ? CONNECTION_CHANNEL : QUIET_CHANNEL;
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(app, channel)
-                : new Notification.Builder(app);
+        Notification.Builder b = new Notification.Builder(app, channel);
         String title = handoffHeadphone != null ? handoffHeadphone : title();
         notifications.notify(HANDOFF_ID, b.setSmallIcon(R.drawable.rose_stat_headphones)
                 .setContentTitle(title)
@@ -526,7 +521,6 @@ public final class RoseHost {
 
     /** The notifications' channels, named in the app's language; creating them again renames them. */
     private void createChannel() {
-        if (Build.VERSION.SDK_INT < 26) return;
         NotificationChannel connection = new NotificationChannel(CONNECTION_CHANNEL,
                 strings.getString(R.string.rose_channel_connection), NotificationManager.IMPORTANCE_HIGH);
         connection.setSound(null, null);
@@ -545,10 +539,8 @@ public final class RoseHost {
 
     private Notification.Builder builder() {
         String channel = prompt() ? CONNECTION_CHANNEL : QUIET_CHANNEL;
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(app, channel)
-                : new Notification.Builder(app);
-        return b.setSmallIcon(R.drawable.rose_stat_headphones)
+        return new Notification.Builder(app, channel)
+                .setSmallIcon(R.drawable.rose_stat_headphones)
                 .setContentTitle(title())
                 .setContentText(text())
                 .setContentIntent(panelIntent())

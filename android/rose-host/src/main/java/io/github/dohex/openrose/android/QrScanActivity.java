@@ -423,9 +423,7 @@ public final class QrScanActivity extends Activity {
             canvas.save();
             cutout.reset();
             cutout.addRoundRect(box, radius, radius, Path.Direction.CW);
-            if (Build.VERSION.SDK_INT >= 26) {
-                canvas.clipOutPath(cutout);
-            }
+            canvas.clipOutPath(cutout);
             canvas.drawRect(0, 0, w, h, scrim);
             canvas.restore();
 
