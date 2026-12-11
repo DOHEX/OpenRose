@@ -21,6 +21,7 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
   - **诊断:** while a device session is active, 概览 (the link, and 报告问题, which opens the GitHub issue form filled from the session) and the raw TX/RX log; otherwise an empty state leading back to `设备`.
   - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底 and, from API 31 where Android draws `backdropFilter`, a 底栏模糊 switch (on by default); all in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), on Android, while the LSPosed module is enabled (`state().lsposed`), a 重启作用域 icon button in the header (`ScopeRestartButton`, see below), feedback (`FeedbackControl`: whether a setting that did not take offers a report, on by default, in `src/report.ts`, kept in `Storage`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
   - On Android also the 快捷面板, a `Sheet` the connection notification opens (`host.params.panel`: its own activity, the same session, no navigation chrome). From Android 12, where the system's cross-window blur is on, the activity blurs what is behind its window (`host.params.blur`); the panel then lays the theme's scrim at half strength and its card fill at 0.72 (the tab bar's glass floor) over the blur. No setting: without the blur it keeps the opaque card and full scrim. The header row carries the device name, the phase badge and a `secondary` `sm` 全部设置 button (opens the full app; read aloud as 打开完整设置), as 扫描设备 sits in the device list's header; the panel runs to the screen's bottom edge, its body scrolling under the gesture bar with the safe area as the body's last padding.
+  - On the desktops, a click on the tray icon opens the same 快捷面板 content (`QuickPanelContent`) in a `popup` window beside the icon (`src/pages/TrayPanel.tsx`): below macOS's menu bar, above Windows' taskbar, placed by the window manager on Linux. Escape or losing the focus closes it, as does a second click on the icon; 全部设置 closes it and brings up the main window. The tray's menu stays on the secondary click. The window is transparent and the panel wears the popup surface (overlay edge, popup corner). What shows through is the panel view's, following its round corners (a window `backdrop` would fill the square window): Liquid Glass (`glassEffect: "regular"`) on macOS 26 and later, as its menu bar popups are; the popover material behind the window on earlier macOS; on Windows 11 the system blur under the popover color at the glass floor (0.72); elsewhere the opaque overlay fill.
 - **Everything is driven by the model**, never by a model id: a control exists when `ModelView.capabilities` has it,
   its options are `ModelView`'s lists. The audio-mode / multipoint coupling notice follows
   `ModelView.audioMultipointCoupled` (`rose/model.ts`, `audioMultipointCoupled`).
@@ -210,6 +211,12 @@ The header's icon button opens a `Dialog` listing the scope's apps as checkboxes
 | Change | Motion | Reduced motion |
 |---|---|---|
 | Panel opens / closes (notification, swipe down, scrim, back) | `shadcn-nsh` `Sheet` slide over its scrim. With the window blur, the blur radius grows to 32dp with the slide in (300ms) and starts shrinking (200ms) the moment the sheet starts closing (`panel.unblur`), so it is gone with the sheet | Sheet instant; the blur follows the system animator scale, so it is instant too when animations are off |
+
+### 快捷面板 (desktop tray)
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Panel opens / closes (icon click, Escape, focus lost, 全部设置) | The platform's own popup window show and hide (`kind: "popup"`); nothing of the app's | Platform default |
 
 ### Sandbox palette
 

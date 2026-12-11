@@ -38,9 +38,6 @@ import { model, progress } from "../rose/store";
 export function QuickPanel() {
   const open = signal(true);
   const blurred = host.params.blur === true;
-  const live = () => progress() === "connecting" || progress() === "connected" || progress() === "loaded";
-  const hasEq = () => offers(model(), "eqPreset") && (model()?.eqPresets.length ?? 0) > 0;
-  const hasGame = () => offers(model(), "gameMode");
   return (
     <Sheet open={open()} onOpenChange={(next) => {
         open.set(next);
@@ -56,62 +53,75 @@ export function QuickPanel() {
         testID="panel"
       >
         <Scroll class="flex-1" contentClass="items-center pt-2" contentStyle={contentInsets}>
-          <View class="w-full max-w-xl gap-5">
-            <View class="flex-row items-center gap-2 px-1">
-              <Text role="header" class="flex-1 text-base font-semibold text-foreground">
-                {model()?.displayName ?? t("panel.title")}
-              </Text>
-              <If when={live()}>
-                <PhaseBadge />
-              </If>
-              <Button
-                size="sm"
-                variant="secondary"
-                testID="panel-open-app"
-                accessibilityLabel={t("panel.openApp")}
-                onPress={() => host.post("panel.openApp")}
-              >
-                {t("panel.allSettings")}
-              </Button>
-            </View>
-            <If
-              when={live()}
-              else={
-                <View class="gap-4">
-                  <HandoffCard />
-                  <Empty>
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Icon icon={Headphones} size={24} class="text-muted-foreground" />
-                      </EmptyMedia>
-                      <EmptyTitle>{t("panel.notConnected")}</EmptyTitle>
-                      <EmptyDescription>{t("panel.notConnectedHint")}</EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                </View>
-              }
-            >
-              <BatteryCard />
-              <NoiseControl />
-              <If when={hasEq() || hasGame()}>
-                <Card testID="panel-sound">
-                  <CardHeader>
-                    <CardTitle>{t("panel.sound")}</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <EqPresetSetting />
-                    <If when={hasEq() && hasGame()}>
-                      <Separator />
-                    </If>
-                    <GameModeSetting />
-                  </CardContent>
-                </Card>
-              </If>
-            </If>
-          </View>
+          <QuickPanelContent onOpenApp={() => host.post("panel.openApp")} />
         </Scroll>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/**
+ * What the quick panel shows, on Android's sheet and in the desktop tray's popup (`TrayPanel`): the device name, the
+ * phase badge and 全部设置 (`onOpenApp`), then the live controls, or handoff and an empty state while disconnected.
+ */
+export function QuickPanelContent(props: { onOpenApp: () => void }) {
+  const live = () => progress() === "connecting" || progress() === "connected" || progress() === "loaded";
+  const hasEq = () => offers(model(), "eqPreset") && (model()?.eqPresets.length ?? 0) > 0;
+  const hasGame = () => offers(model(), "gameMode");
+  return (
+    <View class="w-full max-w-xl gap-5">
+      <View class="flex-row items-center gap-2 px-1">
+        <Text role="header" class="flex-1 text-base font-semibold text-foreground">
+          {model()?.displayName ?? t("panel.title")}
+        </Text>
+        <If when={live()}>
+          <PhaseBadge />
+        </If>
+        <Button
+          size="sm"
+          variant="secondary"
+          testID="panel-open-app"
+          accessibilityLabel={t("panel.openApp")}
+          onPress={props.onOpenApp}
+        >
+          {t("panel.allSettings")}
+        </Button>
+      </View>
+      <If
+        when={live()}
+        else={
+          <View class="gap-4">
+            <HandoffCard />
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Icon icon={Headphones} size={24} class="text-muted-foreground" />
+                </EmptyMedia>
+                <EmptyTitle>{t("panel.notConnected")}</EmptyTitle>
+                <EmptyDescription>{t("panel.notConnectedHint")}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          </View>
+        }
+      >
+        <BatteryCard />
+        <NoiseControl />
+        <If when={hasEq() || hasGame()}>
+          <Card testID="panel-sound">
+            <CardHeader>
+              <CardTitle>{t("panel.sound")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <EqPresetSetting />
+              <If when={hasEq() && hasGame()}>
+                <Separator />
+              </If>
+              <GameModeSetting />
+            </CardContent>
+          </Card>
+        </If>
+      </If>
+    </View>
   );
 }
 

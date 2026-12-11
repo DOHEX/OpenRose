@@ -154,7 +154,7 @@ _version: 2
   zh: "耳机未连接"
   en: "Headphones not connected"
 "panel.notConnectedHint":
-  zh: "耳机连上手机后，这里显示电量和降噪。"
+  zh: "耳机连接后，这里显示电量和降噪。"
   en: "Battery and noise control show here once the headphones connect."
 "panel.sound":
   zh: "声音"

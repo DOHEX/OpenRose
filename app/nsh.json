@@ -25,9 +25,10 @@
     "notifications": true,
     "windows": {
       "kinds": [
-        "normal"
+        "normal",
+        "popup"
       ],
-      "max": 1
+      "max": 2
     },
     "host": [
       "panel.*"

@@ -1,5 +1,6 @@
 // Desktop shell integration (Linux / macOS / Windows):
-// - System tray icon with quick handoff claim, live status, open window, and quit.
+// - System tray icon: a click opens the quick panel beside it; its menu has quick handoff claim, live status, open
+//   window, and quit.
 // - Explicit quit mode while handoff has paired peers so closing the window leaves the
 //   tray and handoff node running in the background.
 // - System notifications for handoff outcomes ("已从 X 切到本机", etc.).
@@ -10,6 +11,7 @@ import { Headphones } from "nsh-icon-lucide";
 import type { Snapshot } from "openrose";
 import { formatHandoffEvent, handoffHeadphoneName } from "./rose/handoff";
 import { handoffClaim, handoffClaiming, model, state, synced } from "./rose/store";
+import { toggleTrayPanel } from "./pages/TrayPanel";
 
 /**
  * The main window, declared on `<Window>` rather than in nsh.json `"window"`: those launch defaults reach only the
@@ -90,7 +92,7 @@ export function initDesktop(windowOpen: Signal<boolean>) {
       icon: Headphones,
       tooltip,
       menu,
-      onClick: showWindow,
+      onClick: ({ bounds }) => toggleTrayPanel(bounds, showWindow),
     });
 
     const last = h?.last;
