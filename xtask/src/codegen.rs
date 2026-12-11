@@ -23,36 +23,6 @@ const VERSION_380: &str = "3.8.0";
 const VERSION_386: &str = "3.8.6";
 const VERSION_387: &str = "3.8.7";
 
-/// `Capability` in declaration order; generated lists follow this order.
-const CAPABILITY_ORDER: [Capability; 26] = [
-    Capability::Battery,
-    Capability::Firmware,
-    Capability::NoiseMode,
-    Capability::AncLevel,
-    Capability::TransparencyLevel,
-    Capability::AncCycle,
-    Capability::EqPreset,
-    Capability::CustomEq,
-    Capability::BassBoost,
-    Capability::GameMode,
-    Capability::Multipoint,
-    Capability::AudioMode,
-    Capability::TouchEnabled,
-    Capability::TouchActions,
-    Capability::EarDetection,
-    Capability::PromptVolume,
-    Capability::PromptLanguage,
-    Capability::FindDevice,
-    Capability::GainLevel,
-    Capability::HearingProtection,
-    Capability::HideSearch,
-    Capability::SpatialAudio,
-    Capability::EarAdaptive,
-    Capability::TapControl,
-    Capability::IndependentMic,
-    Capability::TimeSync,
-];
-
 /// RS Common V2 default `getInfo` field list (rose_reverse
 /// `docs/families/rs-common-v2.md` "设置命令", `getInfo` row). RoseLink sends it
 /// when a configuration does not build its `FA` list from its widgets: MAGICIAN
@@ -94,12 +64,7 @@ impl Source {
         let mut read = |rel: &'static str| -> Result<Value> {
             let bytes = std::fs::read(root.join(rel))
                 .map_err(|e| format!("cannot read {}: {e}", root.join(rel).display()))?;
-            let digest = Sha256::digest(&bytes);
-            let mut hex = String::with_capacity(64);
-            for b in &digest {
-                write!(hex, "{b:02x}").unwrap();
-            }
-            hashes.push((rel, hex));
+            hashes.push((rel, rose_proto::adv::hex(&Sha256::digest(&bytes))));
             Ok(serde_json::from_slice(&bytes).map_err(|e| format!("{rel}: {e}"))?)
         };
         let j387 = read(SRC_387)?;
@@ -138,7 +103,8 @@ struct Model {
     spp_uuid: Option<String>,
     battery_slots: Vec<BatterySlot>,
     single_battery: bool,
-    capabilities: Vec<Capability>,
+    /// Ordered as `Capability` is declared; generated lists follow it.
+    capabilities: BTreeSet<Capability>,
     noise_modes: Vec<NoiseMode>,
     anc_levels: Vec<u8>,
     transparency_levels: Vec<u8>,
@@ -155,26 +121,6 @@ struct Model {
     seen_in: Vec<&'static str>,
     branch: Option<String>,
     bass_boost_levels: Vec<u8>,
-}
-
-#[derive(Default)]
-struct Caps(Vec<Capability>);
-
-impl Caps {
-    fn add(&mut self, c: Capability) {
-        if !self.0.contains(&c) {
-            self.0.push(c);
-        }
-    }
-    fn has(&self, c: Capability) -> bool {
-        self.0.contains(&c)
-    }
-    fn into_sorted(mut self) -> Vec<Capability> {
-        self.0.sort_by_key(|c| {
-            CAPABILITY_ORDER.iter().position(|o| o == c).expect("capability in order table")
-        });
-        self.0
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -486,7 +432,7 @@ fn branch_variants(base: Model, ol: &Value) -> Result<Vec<Model>> {
                 .map(|p| {
                     let mut m = split(p);
                     if p != "0b0a0a10" {
-                        m.capabilities.retain(|c| *c != Capability::TouchEnabled);
+                        m.capabilities.remove(&Capability::TouchEnabled);
                     }
                     m
                 })
@@ -641,21 +587,21 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         }
     }
 
-    let mut caps = Caps::default();
+    let mut caps = BTreeSet::new();
     for w in &widgets {
         for c in widget_caps(w) {
-            caps.add(*c);
+            caps.insert(*c);
         }
     }
     if !has("RDeviceComponentDisplayBarWidgetModel") {
         bail!("{id}: no battery display widget");
     }
-    caps.add(Capability::Battery);
+    caps.insert(Capability::Battery);
     // Every family queries firmware at init (F8 `getVersion`, ZT `0d01`, RS
     // Common / V2 `0D` in `getInfo`) except ZT i3: "没有 getVersion"
     // (docs/models/earfree-i3-protocol.md "初始化").
     if id != "EARFREE_I3" {
-        caps.add(Capability::Firmware);
+        caps.insert(Capability::Firmware);
     }
 
     // Battery slots.
@@ -672,14 +618,14 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
     if noise_names.is_empty() && has("RDeviceComponentOnlyNoiseBarWidgetModel") {
         noise_names = vec!["anc".to_owned(), "normal".to_owned()];
     }
-    if caps.has(Capability::NoiseMode) && noise_names.is_empty() {
+    if caps.contains(&Capability::NoiseMode) && noise_names.is_empty() {
         bail!("{id}: no noise mode data");
     }
     let mut noise_modes: Vec<NoiseMode> =
         noise_names.iter().map(|n| parse_noise(n)).collect::<Result<_>>()?;
     for w in &widgets {
         if let Some(mode) = widget_noise_mode(w) {
-            if !caps.has(Capability::NoiseMode) {
+            if !caps.contains(&Capability::NoiseMode) {
                 bail!("{id}: {w} without a noise bar");
             }
             noise_modes.push(mode);
@@ -695,24 +641,24 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         )
     };
     if !anc_levels.is_empty() {
-        caps.add(Capability::AncLevel);
+        caps.insert(Capability::AncLevel);
     }
     if !transparency_levels.is_empty() {
-        caps.add(Capability::TransparencyLevel);
+        caps.insert(Capability::TransparencyLevel);
     }
 
     // EQ.
-    let eq_presets = if caps.has(Capability::EqPreset) {
+    let eq_presets = if caps.contains(&Capability::EqPreset) {
         list_options(ol, "DeviceEQTypeModel")?
     } else {
         vec![]
     };
     let mut eq_presets = eq_presets;
     let custom_slot = if c["eq"]["has_custom"].as_bool().unwrap_or(false) {
-        if !caps.has(Capability::EqPreset) {
+        if !caps.contains(&Capability::EqPreset) {
             bail!("{id}: custom EQ without an EQ panel");
         }
-        caps.add(Capability::CustomEq);
+        caps.insert(Capability::CustomEq);
         let slot = custom_eq_slot(&id, family)?;
         if eq_presets.iter().any(|o| o.value == slot) {
             bail!("{id}: EQ preset {slot} already taken, custom EQ needs it");
@@ -724,7 +670,7 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
     };
 
     // Audio modes.
-    let audio_modes = if caps.has(Capability::AudioMode) {
+    let audio_modes = if caps.contains(&Capability::AudioMode) {
         let mut a = list_options(ol, "DeviceAudioType")?;
         if a.is_empty() {
             a = runtime_audio_modes(&id).ok_or_else(|| format!("{id}: no audio mode data"))?;
@@ -735,7 +681,7 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
     };
 
     // Touch.
-    let (touch_slots, touch_actions) = if caps.has(Capability::TouchActions) {
+    let (touch_slots, touch_actions) = if caps.contains(&Capability::TouchActions) {
         let gestures: Vec<Gesture> = list_strings(ol, "TouchIndex")
             .iter()
             .map(|g| parse_gesture(g))
@@ -761,10 +707,12 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
     // builds `RTouchInfoModel` with `showSwitch` true (registry
     // `touch_show_switch`); OpenFun decides per prefix at run time (null, see
     // `branch_variants`). V2 handshakes drop the `07` query along with it.
-    if caps.has(Capability::TouchEnabled) {
+    if caps.contains(&Capability::TouchEnabled) {
         match &m["touch_show_switch"] {
             Value::Bool(true) => {}
-            Value::Bool(false) => caps.0.retain(|c| *c != Capability::TouchEnabled),
+            Value::Bool(false) => {
+                caps.remove(&Capability::TouchEnabled);
+            }
             Value::Null if id == "OPENFUN" => {}
             other => bail!("{id}: unexpected touch_show_switch {other}"),
         }
@@ -788,7 +736,7 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         vec![]
     };
 
-    let prompt_volume_levels = if caps.has(Capability::PromptVolume) {
+    let prompt_volume_levels = if caps.contains(&Capability::PromptVolume) {
         let off = c["prompt_volume"]["supports_off"].as_bool().unwrap_or(false);
         (if off { 0 } else { 1 }..=5).collect()
     } else {
@@ -800,12 +748,12 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         c["bass_boost_levels"].as_u64().or_else(|| c["eq"]["bass_loudness_boost_levels"].as_u64());
     let bass_boost_levels: Vec<u8> = (1..=to_u8(bass.unwrap_or(0), "bass levels")?).collect();
     if !bass_boost_levels.is_empty() {
-        caps.add(Capability::BassBoost);
+        caps.insert(Capability::BassBoost);
     }
     // The device expects host time after `getInfo` (docs/3.8.6-model-delta.md:
     // "Astro X 的初始化会在 getInfo 后发送时间").
     if id == "ASTROX" {
-        caps.add(Capability::TimeSync);
+        caps.insert(Capability::TimeSync);
     }
     let mut thresholds = thresholds(&id, c, ol)?;
     // Selecting the custom slot is the custom EQ: it opens at the same firmware.
@@ -834,7 +782,7 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         spp_uuid: opt_str(m, "spp_control_uuid").map(str::to_owned),
         single_battery: battery_slots == [BatterySlot::Case],
         battery_slots,
-        capabilities: caps.into_sorted(),
+        capabilities: caps,
         noise_modes,
         anc_levels,
         transparency_levels,
@@ -869,9 +817,7 @@ fn prefixes(m: &Value, key: &str) -> Result<Vec<String>> {
 fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
     let id = "MAGICIAN";
     let e = v2.ok_or("v2_capabilities.json: magician entry missing")?;
-    let mut caps = Caps::default();
-    caps.add(Capability::Battery);
-    caps.add(Capability::Firmware);
+    let mut caps = BTreeSet::from([Capability::Battery, Capability::Firmware]);
     // `v2_capabilities.json` capability key -> registry capability.
     let table: [(&str, Capability); 15] = [
         ("low_latency", Capability::GameMode),
@@ -892,7 +838,7 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
     ];
     for (key, cap) in table {
         if v2_present(e, key) {
-            caps.add(cap);
+            caps.insert(cap);
         }
     }
     for key in ["anc", "only_anc", "touch", "auto_anc", "dynamic_anc", "deep_anc", "record"] {
@@ -902,12 +848,12 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
     }
     let audio_modes = v2_audio(e)?;
     if !audio_modes.is_empty() {
-        caps.add(Capability::AudioMode);
+        caps.insert(Capability::AudioMode);
     }
     let battery: Vec<BatterySlot> =
         v2_battery(e).iter().map(|b| parse_battery(b)).collect::<Result<_>>()?;
     let prompt_volume_levels =
-        if caps.has(Capability::PromptVolume) { (1..=5).collect() } else { vec![] };
+        if caps.contains(&Capability::PromptVolume) { (1..=5).collect() } else { vec![] };
     Ok(Model {
         id: id.to_owned(),
         branch: None,
@@ -925,7 +871,7 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
         spp_uuid: opt_str(m, "spp_uuid").map(str::to_owned),
         single_battery: battery == [BatterySlot::Case],
         battery_slots: battery,
-        capabilities: caps.into_sorted(),
+        capabilities: caps,
         noise_modes: vec![],
         anc_levels: vec![],
         transparency_levels: vec![],
@@ -1126,16 +1072,10 @@ fn render_model(o: &mut String, m: &Model) {
 /// The website's model catalog: one section per id, in registry order, listing
 /// its capabilities; branches of one id share a section (union of capabilities).
 fn render_models(models: &[Model]) -> String {
-    let mut sections: Vec<(&Model, Vec<Capability>)> = Vec::new();
+    let mut sections: Vec<(&Model, BTreeSet<Capability>)> = Vec::new();
     for m in models {
         match sections.iter_mut().find(|(first, _)| first.id == m.id) {
-            Some((_, caps)) => {
-                for c in &m.capabilities {
-                    if !caps.contains(c) {
-                        caps.push(*c);
-                    }
-                }
-            }
+            Some((_, caps)) => caps.extend(&m.capabilities),
             None => sections.push((m, m.capabilities.clone())),
         }
     }
@@ -1145,10 +1085,7 @@ fn render_models(models: &[Model]) -> String {
     o.push_str("# The capabilities each registry model offers (`rose_proto::Capability` variant\n");
     o.push_str("# names), for the website's model table. Branches of one model (OPENFREE,\n");
     o.push_str("# OPENFUN) share a section: the union of their capabilities.\n");
-    for (m, caps) in &mut sections {
-        caps.sort_by_key(|c| {
-            CAPABILITY_ORDER.iter().position(|o| o == c).expect("capability in order table")
-        });
+    for (m, caps) in &sections {
         let names: Vec<String> = caps.iter().map(|c| format!("\"{c:?}\"")).collect();
         writeln!(o, "\n# {} ({:?})", m.display_name, m.family).unwrap();
         writeln!(o, "[{}]", m.id).unwrap();

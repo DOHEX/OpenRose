@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use rose_proto::adv::{hex, unhex};
+use rose_proto::families::sum8;
 use rose_proto::{
     Capability, Command, EncodeError, Gesture, ModelSpec, NoiseMode, Side, TouchSlot, codec_for,
 };
@@ -77,11 +79,7 @@ impl Rig {
 }
 
 fn h(s: &str) -> Vec<u8> {
-    let digits: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
-    digits
-        .chunks(2)
-        .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
-        .collect()
+    unhex(s).expect("hex")
 }
 
 fn ms(n: u64) -> Duration {
@@ -268,9 +266,9 @@ async fn v2_i7_handshake_then_requery_of_missing_fields() {
 fn dd_frame(ltvs: &str) -> String {
     let mut f = vec![0xdd, 0x00];
     f.extend(h(ltvs));
-    f.push(f.iter().fold(0u8, |a, b| a.wrapping_add(*b)));
+    f.push(sum8(&f));
     f.push(0xaa);
-    f.iter().map(|b| format!("{b:02x}")).collect()
+    hex(&f)
 }
 
 #[tokio::test(start_paused = true)]

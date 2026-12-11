@@ -7,7 +7,7 @@
 //! string before decoding it.
 
 use super::codec;
-use crate::adv::hex;
+use crate::adv::{hex, unhex};
 use crate::{
     BatteryCell, BatterySlot, Capability, Command, EarType, EncodeError, Event, Family, FindTarget,
     Gesture, ModelSpec, NoiseMode, OptionValue, PromptLanguage, Side, TouchSlot,
@@ -285,7 +285,7 @@ static OPENLINK: ModelSpec = ModelSpec {
 };
 
 fn bytes(s: &str) -> Vec<u8> {
-    s.split_whitespace().map(|b| u8::from_str_radix(b, 16).expect("hex byte")).collect()
+    unhex(s).expect("hex")
 }
 
 fn enc(model: &'static ModelSpec, command: Command) -> Result<Vec<u8>, EncodeError> {
@@ -716,7 +716,7 @@ fn every_setter_frame_is_well_formed() {
 
 /// Asserts RoseLink's character-offset view of a hex frame.
 fn roselink_view(frame: &str) -> String {
-    bytes(frame).iter().map(|b| format!("{b:02x}")).collect()
+    hex(&bytes(frame))
 }
 
 #[test]

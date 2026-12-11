@@ -20,6 +20,7 @@
 //! Model quirks switch on [`ModelSpec::id`]: `EARFREE_I3`, `EARFREE_I5`,
 //! `HEADFREE`.
 
+use crate::families::sum8;
 use crate::{
     BatteryCell, Capability, Codec, Command, EncodeError, Event, FindTarget, Frame, Gesture,
     InitStep, ModelSpec, NoiseMode, Side, TouchSlot, Transport,
@@ -75,8 +76,7 @@ fn frame(group: u8, op: u8, payload: &[u8]) -> Frame {
     f.extend_from_slice(&[0x08, 0xEE, 0x00, 0x00, 0x00, group, op]);
     f.extend_from_slice(&(total as u16).to_le_bytes());
     f.extend_from_slice(payload);
-    let sum = f.iter().fold(0u8, |a, b| a.wrapping_add(*b));
-    f.push(sum);
+    f.push(sum8(&f));
     f
 }
 
@@ -483,10 +483,6 @@ fn unknown_one(raw: &[u8]) -> Vec<Event> {
 /// length field says 14, so the field is not trusted here). Setter keys (op
 /// bit 7 set) are acknowledgements; other empty reports are kept as unknown
 /// rather than flagged as truncated.
-fn sum8(bytes: &[u8]) -> u8 {
-    bytes.iter().fold(0u8, |a, b| a.wrapping_add(*b))
-}
-
 fn header_only(raw: &[u8]) -> Option<Event> {
     if raw.len() != 10 {
         return None;
@@ -942,6 +938,7 @@ impl Codec for ZtCodec {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adv::{self, unhex};
     use crate::{EarType, Family, OptionValue};
 
     // ------------------------------------------------------------ fixtures
@@ -1140,12 +1137,7 @@ mod tests {
     };
 
     fn hex(s: &str) -> Vec<u8> {
-        let digits: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
-        assert!(digits.len().is_multiple_of(2), "odd hex length");
-        digits
-            .chunks(2)
-            .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
-            .collect()
+        unhex(s).expect("hex")
     }
 
     /// An RX notification shaped like the live captures (`09 ff 00 00 01 …`)
@@ -1168,11 +1160,7 @@ mod tests {
     }
 
     fn enc(c: &mut Box<dyn Codec>, cmd: Command) -> Vec<String> {
-        c.encode(&cmd)
-            .unwrap()
-            .iter()
-            .map(|f| f.iter().map(|b| format!("{b:02x}")).collect())
-            .collect()
+        c.encode(&cmd).unwrap().iter().map(|f| adv::hex(f)).collect()
     }
 
     fn one(c: &mut Box<dyn Codec>, cmd: Command) -> String {
@@ -1226,7 +1214,7 @@ mod tests {
     fn init_hex(model: &'static ModelSpec) -> Vec<String> {
         let steps = codec(model).init_sequence();
         assert!(steps.iter().all(|s| s.delay_ms == 0));
-        steps.iter().map(|s| s.frame.iter().map(|b| format!("{b:02x}")).collect()).collect()
+        steps.iter().map(|s| adv::hex(&s.frame)).collect()
     }
 
     #[test]
@@ -1299,7 +1287,7 @@ mod tests {
     }
 
     fn hexes(frames: Vec<Frame>) -> Vec<String> {
-        frames.iter().map(|f| f.iter().map(|b| format!("{b:02x}")).collect()).collect()
+        frames.iter().map(|f| adv::hex(f)).collect()
     }
 
     #[test]

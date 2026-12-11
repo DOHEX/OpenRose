@@ -42,7 +42,7 @@ pub struct OptionValue {
 ///
 /// Presence means the configuration builds the widget; it does not prove the
 /// firmware accepts the command; users report the ones that do not take.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Capability {
     Battery,
     Firmware,

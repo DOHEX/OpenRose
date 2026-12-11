@@ -17,6 +17,7 @@
 //! record; a record too short or misaligned for its tag is
 //! [`Event::Malformed`].
 
+use crate::families::sum8;
 use crate::{
     BatteryCell, BatterySlot, Event, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side,
     SpatialContent, SpatialMode, TouchSlot,
@@ -107,8 +108,7 @@ fn walk(frame: &[u8]) -> Option<Vec<(usize, usize)>> {
         return None;
     }
     let cs = frame[n - 2];
-    let sum = |bytes: &[u8]| bytes.iter().fold(0u8, |s, b| s.wrapping_add(*b));
-    if sum(&frame[..n - 2]) != cs && sum(&frame[2..n - 2]) != cs {
+    if sum8(&frame[..n - 2]) != cs && sum8(&frame[2..n - 2]) != cs {
         return None;
     }
     let stop = n - 2;

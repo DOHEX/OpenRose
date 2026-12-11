@@ -32,6 +32,7 @@ mod wire;
 use std::fmt;
 use std::time::Duration;
 
+use rose_proto::adv::{hex, unhex};
 use rose_session::Mac;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -48,30 +49,21 @@ pub struct PeerId(pub [u8; 32]);
 
 impl Serialize for PeerId {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let hex: String = self.0.iter().map(|b| format!("{b:02x}")).collect();
-        s.serialize_str(&hex)
+        s.serialize_str(&hex(&self.0))
     }
 }
 
 impl<'de> Deserialize<'de> for PeerId {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let hex = String::deserialize(d)?;
-        let bad = || serde::de::Error::custom("expected 64 hex digits");
-        if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(bad());
-        }
-        let mut id = [0u8; 32];
-        for (byte, pair) in id.iter_mut().zip(hex.as_bytes().chunks(2)) {
-            let pair = std::str::from_utf8(pair).map_err(|_| bad())?;
-            *byte = u8::from_str_radix(pair, 16).map_err(|_| bad())?;
-        }
-        Ok(Self(id))
+        let text = String::deserialize(d)?;
+        let id = unhex(&text).filter(|_| text.len() == 64).and_then(|b| b.try_into().ok());
+        id.map(Self).ok_or_else(|| serde::de::Error::custom("expected 64 hex digits"))
     }
 }
 
 impl fmt::Display for PeerId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0[..4].iter().try_for_each(|b| write!(f, "{b:02x}"))
+        f.write_str(&hex(&self.0[..4]))
     }
 }
 

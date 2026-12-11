@@ -16,14 +16,11 @@ use crate::{
 };
 
 use super::codec;
+use crate::adv::unhex;
+use crate::families::sum8;
 
 fn hex(s: &str) -> Vec<u8> {
-    let digits: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
-    assert!(digits.len().is_multiple_of(2), "odd hex: {s}");
-    digits
-        .chunks(2)
-        .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
-        .collect()
+    unhex(s).expect("hex")
 }
 
 static SPORTFEEL_8912F: ModelSpec = ModelSpec {
@@ -303,8 +300,7 @@ fn first(frames: Result<Vec<Vec<u8>>, EncodeError>) -> Vec<u8> {
 fn dd_frame(ltvs: &[u8], whole_prefix: bool) -> Vec<u8> {
     let mut frame = vec![0xdd, 0x00];
     frame.extend_from_slice(ltvs);
-    let sum = |b: &[u8]| b.iter().fold(0u8, |s, x| s.wrapping_add(*x));
-    frame.push(if whole_prefix { sum(&frame) } else { sum(ltvs) });
+    frame.push(if whole_prefix { sum8(&frame) } else { sum8(ltvs) });
     frame.push(0xaa);
     frame
 }
@@ -433,8 +429,7 @@ fn sequence_counts_per_frame_and_wraps() {
         assert_eq!(f[0], 0xff);
         assert_eq!(f[2] as usize + 5, f.len());
         assert_eq!(f[f.len() - 1], 0xaa);
-        let sum = f[..f.len() - 2].iter().fold(0u8, |s, b| s.wrapping_add(*b));
-        assert_eq!(sum, f[f.len() - 2]);
+        assert_eq!(sum8(&f[..f.len() - 2]), f[f.len() - 2]);
     }
 }
 

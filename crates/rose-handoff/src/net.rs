@@ -21,6 +21,7 @@ use iroh::endpoint::{Connection, RecvStream, SendStream, presets};
 use iroh::{Endpoint, EndpointAddr, EndpointId, SecretKey};
 
 pub use iroh::TransportAddr;
+use rose_proto::adv::{hex, unhex};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncReadExt;
@@ -60,7 +61,8 @@ const TICKET_PREFIX: &str = "openrose-pair:";
 impl fmt::Display for Ticket {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(TICKET_PREFIX)?;
-        self.peer.0.iter().chain(&self.secret).try_for_each(|b| write!(f, "{b:02x}"))?;
+        f.write_str(&hex(&self.peer.0))?;
+        f.write_str(&hex(&self.secret))?;
         self.addrs.iter().try_for_each(|a| match a {
             TransportAddr::Relay(url) => write!(f, ";r={url}"),
             TransportAddr::Ip(ip) => write!(f, ";i={ip}"),
@@ -75,15 +77,12 @@ impl FromStr for Ticket {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let body = s.trim().strip_prefix(TICKET_PREFIX).ok_or("not an OpenRose pairing code")?;
         let mut parts = body.split(';');
-        let hex = parts.next().unwrap_or_default();
-        if hex.len() != 96 || !hex.is_ascii() {
+        let digits = parts.next().unwrap_or_default();
+        if digits.len() != 96 {
             return Err("pairing code has the wrong length".into());
         }
-        let mut bytes = [0u8; 48];
-        for (b, pair) in bytes.iter_mut().zip(hex.as_bytes().chunks(2)) {
-            let digits = std::str::from_utf8(pair).map_err(|e| e.to_string())?;
-            *b = u8::from_str_radix(digits, 16).map_err(|_| "pairing code is not hex")?;
-        }
+        let bytes: [u8; 48] =
+            unhex(digits).and_then(|b| b.try_into().ok()).ok_or("pairing code is not hex")?;
         let addrs = parts
             .map(|p| match p.split_once('=') {
                 Some(("r", url)) => {

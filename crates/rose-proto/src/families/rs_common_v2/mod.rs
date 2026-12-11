@@ -425,7 +425,7 @@ fn pack(seq: u8, body: &[u8]) -> Frame {
     let mut frame = Vec::with_capacity(body.len() + 5);
     frame.extend_from_slice(&[0xff, seq, body.len() as u8]);
     frame.extend_from_slice(body);
-    frame.push(frame.iter().fold(0u8, |sum, b| sum.wrapping_add(*b)));
+    frame.push(super::sum8(&frame));
     frame.push(0xaa);
     frame
 }

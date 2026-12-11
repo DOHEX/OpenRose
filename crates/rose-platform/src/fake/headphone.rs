@@ -33,6 +33,7 @@
 
 use std::collections::BTreeMap;
 
+use rose_proto::families::sum8;
 use rose_proto::{Capability, Family, ModelSpec};
 
 /// Group and operation of a report, which is also those of its query.
@@ -260,10 +261,6 @@ fn initial_record(variant: Variant, capability: Capability) -> Option<(Key, Vec<
     Some((key, value.to_vec()))
 }
 
-fn sum8(bytes: &[u8]) -> u8 {
-    bytes.iter().fold(0, |sum, byte| sum.wrapping_add(*byte))
-}
-
 /// Group, operation and payload of a well-formed host frame.
 fn parse(frame: &[u8]) -> Option<(u8, u8, &[u8])> {
     let (&sum, body) = frame.split_last()?;
@@ -404,7 +401,7 @@ mod tests {
             .init_sequence()
             .iter()
             .flat_map(|step| sim.write(&step.frame))
-            .map(|reply| reply.iter().map(|b| format!("{b:02x}")).collect())
+            .map(|reply| rose_proto::adv::hex(&reply))
             .collect();
         for live in [
             "09ff00000102010b000118",
