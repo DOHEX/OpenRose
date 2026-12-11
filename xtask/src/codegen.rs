@@ -64,28 +64,6 @@ const V2_DEFAULT_GET_INFO: [u8; 29] = [
     0x33, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3f, 0x45, 0x46, 0x49,
 ];
 
-/// Configurations whose RoseLink multipoint widget passes
-/// `useAudioModeNotMulDeviceMode: true` (the constructor default is false):
-/// multipoint is a value of the audio-mode byte, not a setting of its own.
-/// The research JSON does not carry widget arguments, so this list is read
-/// from the `DeviceMulDevicePanelItemWidgetModel` call in each Blutter config
-/// (rose_reverse `analysis/3.8.6/blutter/asm/roselink/rose_bluetooth/config/`
-/// and `analysis/blutter/…` for 3.8.0): `zt/earfree_i5`, `zt/earfree_i3`,
-/// `rs_common/sportfree`, `rs_common/openlink` (3.8.6), `rs_common/openfun`
-/// (3.8.0), `rs_common/openfree`, `f8/ceramics_x`, `f8/ceramics_x_7034`,
-/// `f8/explorer`. Every other config builds the widget without the argument.
-const AUDIO_MULTIPOINT_COUPLED: [&str; 9] = [
-    "EARFREE_I5",
-    "EARFREE_I3",
-    "SPORTFREE",
-    "OPENLINK",
-    "OPENFUN",
-    "OPENFREE",
-    "CERAMICS_X",
-    "CERAMICS_X_7034",
-    "EXPLORER",
-];
-
 pub fn gen_registry(root: &Path, source: &Path) -> Result<()> {
     let src = Source::load(source)?;
     let models = build_models(&src)?;
@@ -258,24 +236,8 @@ fn list_options(option_lists: &Value, key: &str) -> Result<Vec<Opt>> {
     Ok(out)
 }
 
-/// `v2_capabilities.json` entry key for a registry id (`astro_x` is the only
-/// key that is not the lower-cased enum name).
-fn v2caps_key(id: &str) -> String {
-    if id == "ASTROX" { "astro_x".to_owned() } else { id.to_ascii_lowercase() }
-}
-
 fn v2_present(entry: &Value, key: &str) -> bool {
     entry["capabilities"][key]["present"].as_bool().unwrap_or(false)
-}
-
-/// `fields["10"]` of every `NoiseType` row in a v2 entry.
-fn v2_noise(entry: &Value) -> Vec<String> {
-    entry["NoiseType"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|r| r["fields"]["10"].as_str().map(str::to_owned))
-        .collect()
 }
 
 /// `DeviceAudioType` rows of a v2 entry: name in field `10`, value in field `8`.
@@ -332,44 +294,17 @@ fn opt(name: &str, value: u8) -> Opt {
 }
 
 // ---------------------------------------------------------------------------
-// Per-model data that the JSON catalogs do not carry. Each table names its
-// source in rose_reverse.
+// Per-model data. The registry's `controls` carries what RoseLink passes to each
+// control widget (rose_reverse `analysis/roselink/registry.py`); the few lists
+// RoseLink builds at run time are filled here, each naming its source.
 
-/// Gaps in the registry JSON `option_lists`, filled from the model docs. V2 models
-/// with an entry in `v2_capabilities.json` are filled from it instead (see
-/// callers); this only covers models without such an entry or with a doc
-/// override.
-fn battery_fallback(id: &str, v2: Option<&Value>) -> Option<Vec<String>> {
-    let manual: Option<&[&str]> = match id {
-        // docs/families/f8.md "控件与命令" (DisplayBar row): AGATE, AGATE X and
-        // CERAMICS have left/right slots only; analysis/legacy_capabilities.md.
-        "AGATE" | "AGATE_X" => Some(&["left", "right"]),
-        // docs/models/sportfeel-8912f-protocol.md "电量": left, right and case.
-        "SPORTFEEL_8912F" => Some(&["left", "right", "charge"]),
-        _ => None,
-    };
-    match manual {
-        Some(m) => Some(m.iter().map(|s| (*s).to_owned()).collect()),
-        None => v2.map(v2_battery).filter(|b| !b.is_empty()),
-    }
-}
-
-fn noise_fallback(id: &str, v2: Option<&Value>) -> Option<Vec<String>> {
+/// Audio modes RoseLink picks per advertised prefix at run time, so the registry
+/// cannot read them. OPENFREE (`docs/models/openfree-protocol.md` "设置命令" audio
+/// row + receive table, wire 4 -> app 7): AAC/SBC, LC3 and multi-device on every
+/// branch, LDAC on 0b0a0a0b / 0b0a0a0d, LHDC on 0b0a0a0c / 0b0a0a0d. The union is
+/// listed; `branch_variants` narrows it per prefix.
+fn runtime_audio_modes(id: &str) -> Option<Vec<Opt>> {
     match id {
-        // docs/families/rs-common-v2.md "控件与命令" (OnlyNoiseBar row) and
-        // analysis/v2_capabilities.md: Coral has an ANC on/off switch only
-        // (setNoiseModeAnc / setNoiseModeNormal), JSON NoiseType is empty.
-        "CORAL" => Some(vec!["anc".to_owned(), "normal".to_owned()]),
-        _ => v2.map(v2_noise).filter(|n| !n.is_empty()),
-    }
-}
-
-fn audio_fallback(id: &str, v2: Option<&Value>) -> Result<Option<Vec<Opt>>> {
-    Ok(match id {
-        // docs/models/openfree-protocol.md "设置命令" audio row + receive table
-        // (wire 4 -> app 7): AAC/SBC, LC3 and multi-device on every branch,
-        // LDAC on 0b0a0a0b / 0b0a0a0d, LHDC on 0b0a0a0c / 0b0a0a0d. The
-        // registry keeps the union; per-prefix variation is not expressible.
         "OPENFREE" => Some(vec![
             opt("aacSbc", 0),
             opt("ldac", 1),
@@ -377,19 +312,15 @@ fn audio_fallback(id: &str, v2: Option<&Value>) -> Result<Option<Vec<Opt>>> {
             opt("lc3", 3),
             opt("mulDevice", 7),
         ]),
-        // docs/models/sportfeel-8912f-protocol.md audio row: AAC/SBC=0, LDAC=1.
-        "SPORTFEEL_8912F" => Some(vec![opt("aacSbc", 0), opt("ldac", 1)]),
-        _ => match v2 {
-            Some(e) => Some(v2_audio(e)?).filter(|a| !a.is_empty()),
-            None => None,
-        },
-    })
+        _ => None,
+    }
 }
 
 /// docs/models/earfree-i3-protocol.md (below the settings table): i3 offers six
-/// touch actions; the JSON `IntValueModel` list is empty for it. Order follows
-/// the i5 list (ZT action codes, docs/families/zt.md "触摸绑定").
-fn touch_actions_fallback(id: &str) -> Option<Vec<Opt>> {
+/// touch actions; its `touchInfo` builds the list at run time, so the registry
+/// has none. Order follows the i5 list (ZT action codes, docs/families/zt.md
+/// "触摸绑定").
+fn runtime_touch_actions(id: &str) -> Option<Vec<Opt>> {
     match id {
         "EARFREE_I3" => Some(vec![
             opt("touch-none", 6),
@@ -403,129 +334,70 @@ fn touch_actions_fallback(id: &str) -> Option<Vec<Opt>> {
     }
 }
 
-/// ANC / transparency UI levels `(anc, transparency)`.
-///
-/// * F8 EXPLORER: `docs/models/explorer-protocol.md` (UI 1/3/5). CERAMICS-X and
-///   its 7034 variant have no level control (`docs/families/f8.md`).
-/// * ZT i5 and HeadFeel: UI 1/3/5 (`earfeel-i5-protocol.md`,
-///   `headfeel-protocol.md`); i3 has no level control
-///   (`analysis/legacy_capabilities.md` §6 flags).
-/// * RS Common Cambrian / Cambrian S: transparency only, levels 1..3
-///   (`cambrian-protocol.md`, `cambrian-s-protocol.md`). Others: none.
-/// * RS Common V2: `noise_levels` in `v2_capabilities.json`; 3 allowed → UI
-///   1/3/5 (low/mid/high, e.g. `earfeel-i7-protocol.md`), 2 allowed → 1/5
-///   (`ceramics-u-protocol.md`). Models without that data (the four 3.8.6
-///   additions) have the level controls switched off
-///   (`earfeel-ie2-protocol.md`, `earfeel-ie-neo-protocol.md`).
-fn noise_levels(id: &str, family: Family, v2: Option<&Value>) -> Result<(Vec<u8>, Vec<u8>)> {
-    let tri = vec![1, 3, 5];
-    Ok(match id {
-        "EXPLORER" | "EARFREE_I5" | "HEADFREE" => (tri.clone(), tri),
-        "CAMBRIAN" | "CAMBRIAN_S" => (vec![], vec![1, 2, 3]),
-        // RoseLink 3.8.7 `EarfeelI7sDeviceConfig` builds the same noise bar as
-        // `EarfeelI7DeviceConfig` (`v2_capabilities.json` has no i7s entry).
-        "EARFEEL_I7S" => (tri.clone(), tri),
-        _ if family == Family::RsCommonV2 => match v2.map(|e| &e["noise_levels"]) {
-            Some(nl) if nl.is_object() => (
-                levels_from_allowed(nl["anc_ui"].as_bool(), nl["anc_allowed"].as_u64(), id)?,
-                levels_from_allowed(nl["trans_ui"].as_bool(), nl["trans_allowed"].as_u64(), id)?,
-            ),
-            _ => (vec![], vec![]),
-        },
-        _ => (vec![], vec![]),
-    })
+/// UI levels for the `NoiseLevelType` names one noise-bar level list allows
+/// (`controls.noise_levels`). RS Common (Cambrian) writes levels 1..3 directly;
+/// every other family shows low/mid/high as UI 1/3/5 (e.g.
+/// `earfeel-i7-protocol.md`; CERAMICS-U's two transparency levels are low and
+/// high, `ceramics-u-protocol.md`).
+fn noise_ui_levels(id: &str, family: Family, levels: &Value) -> Result<Vec<u8>> {
+    let names = levels.as_array().ok_or_else(|| format!("{id}: noise levels are not a list"))?;
+    names
+        .iter()
+        .map(|n| {
+            Ok(match (n.as_str(), family) {
+                (Some("low"), _) => 1,
+                (Some("medium"), Family::RsCommon) => 2,
+                (Some("high"), Family::RsCommon) => 3,
+                (Some("medium"), _) => 3,
+                (Some("high"), _) => 5,
+                _ => bail!("{id}: unknown noise level {n}"),
+            })
+        })
+        .collect()
 }
 
-fn levels_from_allowed(ui: Option<bool>, allowed: Option<u64>, id: &str) -> Result<Vec<u8>> {
-    if ui != Some(true) {
-        return Ok(vec![]);
+fn min_firmware(v: &Value, what: &str) -> Result<Option<u32>> {
+    match v {
+        Value::Null => Ok(None),
+        other => Ok(Some(
+            other
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(|| format!("{what}: bad firmware gate {other}"))?,
+        )),
     }
-    Ok(match allowed {
-        Some(3) => vec![1, 3, 5],
-        Some(2) => vec![1, 5],
-        other => bail!("{id}: unsupported noise level count {other:?}"),
-    })
 }
 
-/// Models whose prompt-volume control offers a "0" (off) option. Per-model docs
-/// (`docs/models/*-protocol.md`, prompt-volume row): listed with 0..5 either
-/// unconditionally or behind a firmware threshold (see [`thresholds`]). All
-/// other models offer 1..5.
-fn prompt_has_off(id: &str) -> bool {
-    matches!(
-        id,
-        "EARFEEL_I7"
-            | "CERAMICS_MK2"
-            | "CERAMICS_MK2_8912F"
-            | "CERAMICS_MK2_5736"
-            | "CERAMICS_U"
-            | "CERAMICS_U_HSC_2710"
-            | "FIRST_ANGEL"
-            | "OPENFEEL_L"
-            | "OPENFEEL_MK2"
-            | "SPEAKFEEL2"
-            | "SPORTFEEL_8912F"
-            | "BUDSFEEL_AE_NEO"
-            | "EARFEEL_IE_NEO"
-            // RoseLink 3.8.7 `EarfeelI7sDeviceConfig`: the prompt-volume widget
-            // sets `supportClose` (field_23) without i7's firmware gate.
-            | "EARFEEL_I7S"
-    )
-}
-
-/// Firmware thresholds (Smi already decoded). Sources: per-model docs, "固件门槛"
-/// column; 3.8.6 changes from `docs/3.8.6-model-delta.md` (CERAMICS-MK2 8912F /
-/// 5736 and CERAMICS-U HSC-2710 carry no threshold). EARFEEL_I7S (3.8.7) carries
-/// none of i7's: its EAP preset object has no version check and its gain,
-/// hearing-protection and prompt-volume widgets no `sinceVersion`.
-fn thresholds(id: &str, eq: &[Opt]) -> Result<Vec<Thr>> {
-    let thr = |capability, value, min_firmware| Thr { capability, value, min_firmware };
-    Ok(match id {
-        "ASTROX" => vec![
-            thr(Capability::GainLevel, None, 152),
-            thr(Capability::HearingProtection, None, 152),
-        ],
-        "CERAMICS_MK2" => {
-            vec![thr(Capability::CustomEq, None, 154), thr(Capability::PromptVolume, Some(0), 153)]
+/// Firmware thresholds from the registry: EQ presets with a version check, the
+/// custom curve (`customSinceVersion`), gain and hearing protection (their
+/// widgets' `sinceVersion`) and the prompt volume's off option.
+fn thresholds(id: &str, c: &Value, ol: &Value) -> Result<Vec<Thr>> {
+    let mut out: Vec<Thr> = Vec::new();
+    for inner in ol["DeviceEQTypeModel"].as_array().into_iter().flatten() {
+        for item in inner.as_array().into_iter().flatten() {
+            if let Some(gate) = min_firmware(&item["min_firmware"], id)? {
+                let value = to_u8(item["value"].as_u64().ok_or("EQ option without value")?, "EQ")?;
+                if !out.iter().any(|t| t.value == Some(value)) {
+                    out.push(Thr {
+                        capability: Capability::EqPreset,
+                        value: Some(value),
+                        min_firmware: gate,
+                    });
+                }
+            }
         }
-        "CERAMICS_U" => vec![
-            thr(Capability::CustomEq, None, 33),
-            thr(Capability::GainLevel, None, 33),
-            thr(Capability::PromptVolume, Some(0), 33),
-        ],
-        "EARFEEL_I7" => {
-            let eap = eq
-                .iter()
-                .find(|o| o.name == "eq_custom_EAP_i7")
-                .ok_or("EARFEEL_I7: EAP preset missing from EQ list")?
-                .value;
-            vec![
-                thr(Capability::EqPreset, Some(eap), 152),
-                thr(Capability::GainLevel, None, 213),
-                thr(Capability::HearingProtection, None, 213),
-                thr(Capability::PromptVolume, Some(0), 304),
-            ]
-        }
-        "FIRST_ANGEL" => vec![thr(Capability::PromptVolume, Some(0), 510)],
-        "HEADFREE" => {
-            vec![thr(Capability::CustomEq, None, 130), thr(Capability::GainLevel, None, 130)]
-        }
-        _ => vec![],
-    })
-}
-
-/// Custom EQ curve (RoseLink `hasCustom`). V2 models in
-/// `v2_capabilities.json`: any `custom_eq` text other than "无显式启用" (the 3.8.6
-/// 5736 branch keeps `hasCustom=true`, `3.8.6-model-delta.md`). Not in that
-/// file: HeadFeel (`docs/families/zt.md`, `headfeel-protocol.md`), the 3.8.6
-/// additions BudsFeel AE Neo / EarFeel iE Neo / iE2 (their models docs list
-/// `setEqCustom`) and the 3.8.7 EarFeel i7s (`hasCustom` in its EQ panel, as
-/// i7); SportFeel 8912F has none.
-fn has_custom_eq(id: &str, v2: Option<&Value>) -> bool {
-    match id {
-        "HEADFREE" | "BUDSFEEL_AE_NEO" | "EARFEEL_IE_NEO" | "EARFEEL_IE2" | "EARFEEL_I7S" => true,
-        _ => v2.and_then(|e| e["custom_eq"].as_str()).is_some_and(|t| t != "无显式启用"),
     }
+    for (capability, value, gate) in [
+        (Capability::CustomEq, None, &c["eq"]["custom_min_firmware"]),
+        (Capability::GainLevel, None, &c["gain_min_firmware"]),
+        (Capability::HearingProtection, None, &c["hearing_protection_min_firmware"]),
+        (Capability::PromptVolume, Some(0), &c["prompt_volume"]["off_min_firmware"]),
+    ] {
+        if let Some(min_firmware) = min_firmware(gate, id)? {
+            out.push(Thr { capability, value, min_firmware });
+        }
+    }
+    Ok(out)
 }
 
 /// The EQ preset value that selects the custom curve: the first write of
@@ -540,37 +412,14 @@ fn custom_eq_slot(id: &str, family: Family) -> Result<u8> {
     }
 }
 
-/// Bass-boost UI levels (1-based), by the per-model docs: BudsFeel MK2 5
-/// (`budsfeel-mk2-protocol.md`), Coral 3 (`coral-protocol.md`), SpeakFeel2 2
-/// (`speakfeel2-protocol.md`), OpenFeel MK2 3 (`openfeel-mk2-protocol.md`: the
-/// "loudness boost" EQ preset sends `2A 05 level`, levels 1..3). Only these
-/// models have a bass-boost control.
-fn bass_levels(id: &str) -> Vec<u8> {
-    let n: u8 = match id {
-        "BUDSFEEL_MK2" => 5,
-        "CORAL" | "OPENFEEL_MK2" => 3,
-        "SPEAKFEEL2" => 2,
-        _ => 0,
-    };
-    (1..=n).collect()
-}
-
 /// Touch slots: every key group (left = first, right = second) × the model's
-/// `TouchIndex` list, except HeadFeel, whose power key (first group) offers
-/// single/double/triple but whose ANC key (second group) only double/triple
-/// (`docs/models/headfeel-protocol.md`: `setRightTouchTwo` / `Three` only).
-/// Swift 2's "function −/+" and Cambrian's "volume −/+" groups are plain
+/// `TouchIndex` list. A model whose second key offers fewer gestures carries
+/// them in `controls.touch_right_gestures` (HeadFeel's ANC key: double/triple
+/// only). Swift 2's "function −/+" and Cambrian's "volume −/+" groups are plain
 /// left/right slots (`swift2-protocol.md`, `cambrian-s-protocol.md`).
-fn touch_slots(id: &str, gestures: &[Gesture]) -> Vec<(Side, Gesture)> {
-    let mut out = Vec::new();
-    for side in [Side::Left, Side::Right] {
-        for g in gestures {
-            if id == "HEADFREE" && side == Side::Right && *g == Gesture::Single {
-                continue;
-            }
-            out.push((side, *g));
-        }
-    }
+fn touch_slots(left: &[Gesture], right: Option<&[Gesture]>) -> Vec<(Side, Gesture)> {
+    let mut out: Vec<(Side, Gesture)> = left.iter().map(|g| (Side::Left, *g)).collect();
+    out.extend(right.unwrap_or(left).iter().map(|g| (Side::Right, *g)));
     out
 }
 
@@ -724,7 +573,6 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
             continue;
         }
         let id = str_of(m, "enum")?;
-        let entry = v2.get(v2caps_key(id).as_str()).copied();
         let mut seen_in = Vec::new();
         if names_380.contains(id) {
             seen_in.push(VERSION_380);
@@ -733,7 +581,7 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
             seen_in.push(VERSION_386);
         }
         seen_in.push(VERSION_387);
-        out.extend(from_registry(m, entry, seen_in)?);
+        out.extend(from_registry(m, seen_in)?);
     }
 
     let magician = src.j380["models"]
@@ -759,15 +607,10 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
         }
         check(m)?;
     }
-    for id in AUDIO_MULTIPOINT_COUPLED {
-        if !out.iter().any(|m| m.id == id) {
-            bail!("AUDIO_MULTIPOINT_COUPLED names {id}, which the registry does not build");
-        }
-    }
     Ok(out)
 }
 
-fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
+fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
     let id = str_of(m, "enum")?.to_owned();
     let family = match str_of(m, "protocol_family")? {
         "f8" => Family::F8,
@@ -789,6 +632,14 @@ fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> R
         .collect();
     let has = |w: &str| widgets.contains(&w);
     let ol = &m["option_lists"];
+    let c = &m["controls"];
+    // A control RoseLink only shows from some firmware on would need a threshold
+    // the registry cannot express per panel.
+    for (w, since) in c["gated_widgets"].as_object().into_iter().flatten() {
+        if !widget_caps(w).is_empty() {
+            bail!("{id}: {w} only shows from firmware {since}; add a threshold");
+        }
+    }
 
     let mut caps = Caps::default();
     for w in &widgets {
@@ -808,17 +659,21 @@ fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> R
     }
 
     // Battery slots.
-    let mut battery = list_strings(ol, "BatteryType");
+    let battery = list_strings(ol, "BatteryType");
     if battery.is_empty() {
-        battery = battery_fallback(&id, v2).ok_or_else(|| format!("{id}: no battery slot data"))?;
+        bail!("{id}: no battery slot data");
     }
     let battery_slots: Vec<BatterySlot> =
         battery.iter().map(|b| parse_battery(b)).collect::<Result<_>>()?;
 
-    // Noise modes.
+    // Noise modes. The ANC-only bar is a plain switch (setNoiseModeAnc /
+    // setNoiseModeNormal, docs/families/rs-common-v2.md "控件与命令") with no list.
     let mut noise_names = list_strings(ol, "NoiseType");
+    if noise_names.is_empty() && has("RDeviceComponentOnlyNoiseBarWidgetModel") {
+        noise_names = vec!["anc".to_owned(), "normal".to_owned()];
+    }
     if caps.has(Capability::NoiseMode) && noise_names.is_empty() {
-        noise_names = noise_fallback(&id, v2).ok_or_else(|| format!("{id}: no noise mode data"))?;
+        bail!("{id}: no noise mode data");
     }
     let mut noise_modes: Vec<NoiseMode> =
         noise_names.iter().map(|n| parse_noise(n)).collect::<Result<_>>()?;
@@ -830,7 +685,15 @@ fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> R
             noise_modes.push(mode);
         }
     }
-    let (anc_levels, transparency_levels) = noise_levels(&id, family, v2)?;
+    let nl = &c["noise_levels"];
+    let (anc_levels, transparency_levels) = if nl.is_null() {
+        (vec![], vec![])
+    } else {
+        (
+            noise_ui_levels(&id, family, &nl["anc"])?,
+            noise_ui_levels(&id, family, &nl["transparency"])?,
+        )
+    };
     if !anc_levels.is_empty() {
         caps.add(Capability::AncLevel);
     }
@@ -845,7 +708,7 @@ fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> R
         vec![]
     };
     let mut eq_presets = eq_presets;
-    let custom_slot = if has_custom_eq(&id, v2) {
+    let custom_slot = if c["eq"]["has_custom"].as_bool().unwrap_or(false) {
         if !caps.has(Capability::EqPreset) {
             bail!("{id}: custom EQ without an EQ panel");
         }
@@ -864,7 +727,7 @@ fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> R
     let audio_modes = if caps.has(Capability::AudioMode) {
         let mut a = list_options(ol, "DeviceAudioType")?;
         if a.is_empty() {
-            a = audio_fallback(&id, v2)?.ok_or_else(|| format!("{id}: no audio mode data"))?;
+            a = runtime_audio_modes(&id).ok_or_else(|| format!("{id}: no audio mode data"))?;
         }
         a
     } else {
@@ -880,9 +743,17 @@ fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> R
         let mut actions = list_options(ol, "IntValueModel")?;
         if actions.is_empty() {
             actions =
-                touch_actions_fallback(&id).ok_or_else(|| format!("{id}: no touch action data"))?;
+                runtime_touch_actions(&id).ok_or_else(|| format!("{id}: no touch action data"))?;
         }
-        (touch_slots(&id, &gestures), actions)
+        let right: Option<Vec<Gesture>> = match c["touch_right_gestures"].as_array() {
+            Some(r) => Some(
+                r.iter()
+                    .map(|g| parse_gesture(g.as_str().ok_or("gesture is not a string")?))
+                    .collect::<Result<_>>()?,
+            ),
+            None => None,
+        };
+        (touch_slots(&gestures, right.as_deref()), actions)
     } else {
         (vec![], vec![])
     };
@@ -918,12 +789,16 @@ fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> R
     };
 
     let prompt_volume_levels = if caps.has(Capability::PromptVolume) {
-        let from = if prompt_has_off(&id) { 0 } else { 1 };
-        (from..=5).collect()
+        let off = c["prompt_volume"]["supports_off"].as_bool().unwrap_or(false);
+        (if off { 0 } else { 1 }..=5).collect()
     } else {
         vec![]
     };
-    let bass_boost_levels = bass_levels(&id);
+    // A bass-plus bar, or OpenFeel MK2's "loudness boost" EQ preset with its own
+    // level count (`bassLoudnessBoostValue`).
+    let bass =
+        c["bass_boost_levels"].as_u64().or_else(|| c["eq"]["bass_loudness_boost_levels"].as_u64());
+    let bass_boost_levels: Vec<u8> = (1..=to_u8(bass.unwrap_or(0), "bass levels")?).collect();
     if !bass_boost_levels.is_empty() {
         caps.add(Capability::BassBoost);
     }
@@ -932,7 +807,7 @@ fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> R
     if id == "ASTROX" {
         caps.add(Capability::TimeSync);
     }
-    let mut thresholds = thresholds(&id, &eq_presets)?;
+    let mut thresholds = thresholds(&id, c, ol)?;
     // Selecting the custom slot is the custom EQ: it opens at the same firmware.
     if let Some(slot) = custom_slot {
         let gate: Vec<u32> = thresholds
@@ -966,7 +841,7 @@ fn from_registry(m: &Value, v2: Option<&Value>, seen_in: Vec<&'static str>) -> R
         prompt_volume_levels,
         eq_presets,
         audio_modes,
-        audio_multipoint_coupled: AUDIO_MULTIPOINT_COUPLED.contains(&id.as_str()),
+        audio_multipoint_coupled: c["multipoint_audio_coupled"].as_bool().unwrap_or(false),
         touch_slots,
         touch_actions,
         thresholds,

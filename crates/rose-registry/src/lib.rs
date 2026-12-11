@@ -675,12 +675,11 @@ mod tests {
 
     #[test]
     fn v2_models_without_prompt_off_offer_one_to_five() {
-        for id in
-            ["JASMINE", "SWIFT2", "BUDSFEEL_MK2", "HYACINTH", "MOKA", "MAGICIAN", "EARFEEL_IE2"]
-        {
+        for id in ["JASMINE", "SWIFT2", "BUDSFEEL_MK2", "HYACINTH", "MOKA", "MAGICIAN"] {
             assert_eq!(model(id).prompt_volume_levels, [1, 2, 3, 4, 5], "{id}");
         }
-        for id in ["OPENFEEL_MK2", "SPORTFEEL_8912F", "BUDSFEEL_AE_NEO"] {
+        // EarFeel iE2's prompt widget sets supportClose from RoseLink 3.8.7 on.
+        for id in ["OPENFEEL_MK2", "SPORTFEEL_8912F", "BUDSFEEL_AE_NEO", "EARFEEL_IE2"] {
             assert_eq!(model(id).prompt_volume_levels, [0, 1, 2, 3, 4, 5], "{id}");
         }
     }
@@ -700,7 +699,7 @@ mod tests {
         let s = model("SPEAKFEEL2");
         assert!(s.has(Capability::TouchActions) && !s.has(Capability::TouchEnabled));
         assert!(model("EARFEEL_IE2").has(Capability::TouchEnabled));
-        // MK2 audio list comes from the 3.8.0 catalog (3.8.6 JSON lacks it).
+        // MK2 builds its audio list in code; the registry resolves it.
         assert_eq!(values(model("CERAMICS_MK2").audio_modes), [0, 1]);
         assert!(model("CERAMICS_MK2_5736").audio_modes.is_empty());
         assert_eq!(values(model("FIRST_ANGEL").eq_presets), [160, 1, 0, 4]);

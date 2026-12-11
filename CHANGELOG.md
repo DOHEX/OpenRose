@@ -29,6 +29,8 @@
 - ROSE CAMBRIAN S 改用官方 App 3.8.7 的名称"CAMBRIAN S"。
 - 空间音频（开关、头部跟踪、内容模式）和耳道自适应的当前状态现在能在 Astro X 等 RS Common V2 耳机上显示，之前耳机回报了也一直是"未回报"。
 - SWIFT、HeadFeel、AGATE、AGATE X、CERAMICS、CERAMICS-X 不再显示触控总开关，与官方 App 一致；按键功能设置不受影响。
+- EarFeel iE2 的提示音量可以选"0"（关闭），与官方 App 3.8.7 一致。
+- MOKA 的 EQ 预设里不再出现"自定义"：官方 App 3.8.6 起已不给这款耳机自定义均衡。
 
 ### 改进
 

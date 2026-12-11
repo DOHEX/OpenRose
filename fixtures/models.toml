@@ -190,7 +190,7 @@ capabilities = ["Battery", "Firmware", "EqPreset", "CustomEq", "GameMode", "Mult
 
 # MOKA (RsCommonV2)
 [MOKA]
-capabilities = ["Battery", "Firmware", "EqPreset", "CustomEq", "GameMode", "Multipoint", "AudioMode", "PromptVolume"]
+capabilities = ["Battery", "Firmware", "EqPreset", "GameMode", "Multipoint", "AudioMode", "PromptVolume"]
 
 # BudsFeel AE Neo (RsCommonV2)
 [BUDSFEEL_AE_NEO]
