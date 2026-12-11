@@ -1,6 +1,7 @@
-import { appInfo, Clipboard, openUrl, platform, signal, Storage } from "nsh";
+import { appInfo, Clipboard, openUrl, platform } from "nsh";
 import type { Cap, LogLine, WriteResult } from "openrose";
 import { Rose } from "./rose/native";
+import { onOff, persisted, type Codec } from "./persisted";
 import { model, state } from "./rose/store";
 
 /**
@@ -17,37 +18,29 @@ const LOG_BUDGET = 3000;
 /** What a write to these never gets back from the device, so `unconfirmed` is their normal end. */
 const NO_READBACK: readonly Cap[] = ["findDevice", "timeSync"];
 
-const PROMPT = "problemPrompt";
-const HANDLED = "problemsHandled";
-let promptRev = 0;
-let handledRev = 0;
-
 /** Whether a write that did not take offers to report it. On by default. */
-export const problemPromptOn = signal(true);
+export const problemPromptOn = persisted("problemPrompt", onOff, true);
+
+/** A list of strings kept as JSON; entries that are not strings are dropped. */
+const stringList: Codec<readonly string[]> = {
+  parse: (saved) => {
+    const list: unknown = JSON.parse(saved);
+    return Array.isArray(list) ? list.filter((k): k is string => typeof k === "string") : undefined;
+  },
+  format: (list) => JSON.stringify(list),
+};
+
 /** `modelKey:cap` pairs already reported or waved away: their offer does not come back. */
-const handled = signal<readonly string[]>([]);
+const handled = persisted("problemsHandled", stringList, []);
 
 /** Reads the user's choice and the pairs already handled. */
 export function initReport() {
-  const pRev = promptRev;
-  const hRev = handledRev;
-  void Promise.all([Storage.getItem(PROMPT), Storage.getItem(HANDLED)])
-    .then(([on, saved]) => {
-      if (promptRev === pRev) problemPromptOn.set(on !== "off");
-      if (handledRev === hRev && saved) {
-        const list: unknown = JSON.parse(saved);
-        if (Array.isArray(list)) handled.set(list.filter((k): k is string => typeof k === "string"));
-      }
-    })
-    .catch(() => {});
+  void problemPromptOn.load();
+  void handled.load();
 }
 
 /** Turns the offer on or off and remembers it. */
-export function chooseProblemPrompt(on: boolean) {
-  promptRev += 1;
-  problemPromptOn.set(on);
-  void Storage.setItem(PROMPT, on ? "on" : "off").catch(() => {});
-}
+export const chooseProblemPrompt = problemPromptOn.set;
 
 const keyOf = (cap: Cap) => `${state().modelKey ?? "?"}:${cap}`;
 
@@ -61,9 +54,12 @@ export function offersReport(cap: Cap, result: WriteResult): boolean {
 export function settleReport(cap: Cap) {
   const key = keyOf(cap);
   if (handled().includes(key)) return;
-  handledRev += 1;
-  handled.update((list) => [...list, key]);
-  void Storage.setItem(HANDLED, JSON.stringify(handled())).catch(() => {});
+  handled.set([...handled(), key]);
+}
+
+/** A raw log line as text: time, direction, hex and the decoder's note. */
+export function logLineText(l: LogLine): string {
+  return `+${l.atMs}ms ${l.kind} ${l.hex}${l.note ? ` # ${l.note}` : ""}`;
 }
 
 function logText(lines: readonly LogLine[]): string {
@@ -71,7 +67,7 @@ function logText(lines: readonly LogLine[]): string {
   let size = 0;
   // `lines` is newest first: keep the newest that fit, then put them in time order.
   for (const l of lines) {
-    const text = `+${l.atMs}ms ${l.kind} ${l.hex}${l.note ? ` # ${l.note}` : ""}`;
+    const text = logLineText(l);
     if (size + text.length + 1 > LOG_BUDGET) break;
     picked.push(text);
     size += text.length + 1;

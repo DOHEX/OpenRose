@@ -1,4 +1,4 @@
-import { horizontalSizeClass, platform, View, type JSX } from "nsh";
+import { platform, View, type JSX } from "nsh";
 import { NavPage as BaseNavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { colors, header } from "shadcn-nsh/theme";
@@ -57,7 +57,6 @@ export function Screen(props: ScreenProps) {
             onBack={props.onBack ? handleBack : undefined}
             backLabel={t("back")}
             trailing={props.trailing}
-            clearLeft={horizontalSizeClass() !== "regular"}
           />
           {props.children}
         </View>

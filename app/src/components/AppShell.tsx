@@ -10,6 +10,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
   Separator,
+  TitleBar,
 } from "shadcn-nsh";
 import { animate, colors, motion, surface } from "shadcn-nsh/theme";
 import {
@@ -68,31 +69,36 @@ function navItems(): NavItem[] {
 }
 
 /**
- * The sidebar's header on the desktops and the web: a borderless drag region on the sidebar's
- * chrome surface. Where the window places leading controls (macOS traffic lights, or a desktop
- * with left-side buttons), it stays clear of them without crowding a brand mark beside the
- * controls; elsewhere it carries the app's mark aligned to the nav list's leading spine.
+ * The sidebar's header on the desktops and the web: a borderless title bar (`TitleBar`: drag, double-click zoom) on
+ * the sidebar's chrome surface. Where the window places leading controls (macOS traffic lights, or a desktop with
+ * left-side buttons), it stays clear of them without crowding a brand mark beside the controls; elsewhere it carries
+ * the app's mark aligned to the nav list's leading spine.
  */
 function SidebarHeader() {
+  const mark = (
+    <If when={platform.os !== "macos" && (!isDesktopAvailable || titleBar().left === 0)}>
+      <View class="size-5 items-center justify-center">
+        <Icon icon={Headphones} size={20} class="text-primary" />
+      </View>
+      <Text class="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{t("app.name")}</Text>
+    </If>
+  );
+  if (isDesktopAvailable)
+    return (
+      <TitleBar
+        style={{ minHeight: 44, backgroundColor: "transparent", borderBottomWidth: 0 }}
+        contentStyle={{ gap: 10, paddingLeft: 18, paddingRight: 12 }}
+      >
+        {mark}
+      </TitleBar>
+    );
   return (
-    <View
-      desktop={{ windowDrag: true }}
-      class={isDesktopAvailable ? undefined : "pt-[env(safe-area-inset-top)]"}
-    >
+    <View class="pt-[env(safe-area-inset-top)]">
       <View
         class="flex-row items-center gap-2.5"
-        style={{
-          height: Math.max(44, isDesktopAvailable ? titleBar().height : 44),
-          paddingLeft: isDesktopAvailable ? 18 : "calc(env(safe-area-inset-left) + 18px)",
-          paddingRight: 12,
-        }}
+        style={{ height: 44, paddingLeft: "calc(env(safe-area-inset-left) + 18px)", paddingRight: 12 }}
       >
-        <If when={platform.os !== "macos" && (!isDesktopAvailable || titleBar().left === 0)}>
-          <View class="size-5 items-center justify-center">
-            <Icon icon={Headphones} size={20} class="text-primary" />
-          </View>
-          <Text class="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{t("app.name")}</Text>
-        </If>
+        {mark}
       </View>
     </View>
   );

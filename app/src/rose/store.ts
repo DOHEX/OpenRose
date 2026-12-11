@@ -7,6 +7,11 @@ import { Rose } from "./native";
 import { capabilityOf, toArg, type Command } from "./commands";
 import { modelFor } from "./model";
 
+/** What a failed call says: an `Error`'s message, else the thrown value as text. */
+export function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
 // Rust answers at once. A test stand-in answers with a promise: the store starts empty, `follow`'s `resync` applies
 // the answer and `synced` turns true then. No top-level `await`: the development bundle (hot updates) cannot hold one.
 let firstReadPending = false;
@@ -205,7 +210,7 @@ export async function setCompanion(on: boolean): Promise<string | null> {
     await Rose.setCompanion(on);
     return null;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return errorText(e);
   } finally {
     await resync();
   }
@@ -220,7 +225,7 @@ export async function openBatterySettings(): Promise<string | null> {
     await Rose.openBatterySettings();
     return null;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return errorText(e);
   } finally {
     await resync();
   }
@@ -240,7 +245,7 @@ export async function handoffClaim(): Promise<string | null> {
     await Rose.handoffClaim();
     return null;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return errorText(e);
   } finally {
     claimingLocal.set(false);
     await resync();
@@ -255,7 +260,7 @@ export async function handoffInvite(): Promise<
     const invite = await Rose.handoffInvite();
     return { invite, error: null };
   } catch (e) {
-    return { invite: null, error: e instanceof Error ? e.message : String(e) };
+    return { invite: null, error: errorText(e) };
   } finally {
     await resync();
   }
@@ -269,7 +274,7 @@ export async function handoffPair(
     const peer = await Rose.handoffPair(code);
     return { peer, error: null };
   } catch (e) {
-    return { peer: null, error: e instanceof Error ? e.message : String(e) };
+    return { peer: null, error: errorText(e) };
   } finally {
     await resync();
   }
@@ -281,7 +286,7 @@ export async function handoffForget(id: string): Promise<string | null> {
     await Rose.handoffForget(id);
     return null;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return errorText(e);
   } finally {
     await resync();
   }
@@ -295,6 +300,6 @@ export async function handoffScanQr(): Promise<
     const code = await Rose.handoffScanQr();
     return { code: code ?? null, error: null };
   } catch (e) {
-    return { code: null, error: e instanceof Error ? e.message : String(e) };
+    return { code: null, error: errorText(e) };
   }
 }

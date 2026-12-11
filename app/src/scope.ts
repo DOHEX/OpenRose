@@ -2,6 +2,7 @@
 // they load the module again when its hot reload did not take.
 import type { ScopeApp } from "openrose";
 import { Rose } from "./rose/native";
+import { errorText } from "./rose/store";
 
 /** How an app came out of a restart (`ScopeRestarted.state`). */
 export type ScopeAppState = "restarted" | "stopped" | "notRunning" | "partial";
@@ -18,16 +19,12 @@ export type ScopeRestart =
   | { kind: "denied" }
   | { kind: "failed"; reason: string };
 
-function reasonOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
 /** The apps of the scope, or why they could not be listed. */
 export async function scopeApps(): Promise<{ apps: ScopeApp[] } | { failed: string }> {
   try {
     return { apps: await Rose.scopeApps() };
   } catch (e) {
-    return { failed: reasonOf(e) };
+    return { failed: errorText(e) };
   }
 }
 
@@ -44,7 +41,7 @@ export async function restartScope(packages: string[]): Promise<ScopeRestart> {
       })),
     };
   } catch (e) {
-    const reason = reasonOf(e);
+    const reason = errorText(e);
     if (reason === "nosu") return { kind: "noSu" };
     if (reason === "denied") return { kind: "denied" };
     return { kind: "failed", reason };

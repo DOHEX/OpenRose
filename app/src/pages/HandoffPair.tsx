@@ -1,4 +1,4 @@
-import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, effect, platform, reduceMotion, signal, Text, View } from "nsh";
+import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, effect, platform, reduceMotion, resource, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { Check, CircleCheck, CircleX, Copy, RefreshCw, ScanQrCode } from "nsh-icon-lucide";
@@ -23,11 +23,10 @@ import {
 import { colors } from "shadcn-nsh/theme";
 import { pendingPairCode } from "../rose/handoff";
 import { handoffInvite, handoffPair, handoffScanQr, state } from "../rose/store";
-import { motion, Page } from "../ui";
+import { motion, Page, useCopied } from "../ui";
 
 const CODE_PREFIX = "openrose-pair:";
 const QUIET_MODULES = 4;
-const COPIED_MS = 2000;
 
 function QrMatrix(props: { invite: HandoffInvite }) {
   const enter = createMotion({ enter: motion.enter.rise });
@@ -82,6 +81,24 @@ function CopyGlyph(props: { copied: boolean }) {
   );
 }
 
+/** Copies the code on show; a new code (or none, while one loads) starts with a fresh button. */
+function CopyCodeButton(props: { code: string | null }) {
+  const { copied, mark } = useCopied();
+  const copy = async () => {
+    if (props.code == null) return;
+    await Clipboard.writeText(props.code);
+    mark();
+  };
+  return (
+    <Button variant="secondary" disabled={props.code == null} testID="pair-copy" onPress={() => void copy()}>
+      <Each of={[copied()]} key={(c) => (c ? "check" : "copy")}>
+        {(c) => <CopyGlyph copied={c()} />}
+      </Each>
+      {copied() ? t("handoff.copied") : t("handoff.copy")}
+    </Button>
+  );
+}
+
 function RemotePairedBanner(props: { peer: PeerView }) {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
@@ -127,10 +144,14 @@ function PairResultAlert(props: { outcome: PairOutcome }) {
  * another device's pairing code via paste. Switches the code card in place if another device pairs using it.
  */
 export function HandoffPairPage() {
-  const invite = signal<HandoffInvite | null>(null);
-  const loadingInvite = signal(true);
-  const inviteFailed = signal(false);
-  const copied = signal(false);
+  // Dropped when the page goes or a refresh starts another load; `handoffInvite` resyncs the store either way.
+  const invite = resource(async () => {
+    const res = await handoffInvite();
+    if (!res.invite) throw new Error(res.error);
+    return res.invite;
+  });
+  /** The code on show: none while one loads. */
+  const shown = computed(() => (invite.loading() ? null : (invite() ?? null)));
 
   const code = signal("");
   const codeInvalid = signal(false);
@@ -149,47 +170,11 @@ export function HandoffPairPage() {
   );
 
   let alive = true;
-  let inviteReq = 0;
   let resultSeq = 0;
-  let copyTimer: number | undefined;
 
   cleanup(() => {
     alive = false;
-    clearTimeout(copyTimer);
   });
-
-  const clearCopyState = () => {
-    clearTimeout(copyTimer);
-    copyTimer = undefined;
-    copied.set(false);
-  };
-
-  const loadInvite = async () => {
-    const req = ++inviteReq;
-    clearCopyState();
-    loadingInvite.set(true);
-    inviteFailed.set(false);
-    const res = await handoffInvite();
-    if (!alive || req !== inviteReq) return;
-    loadingInvite.set(false);
-    if (res.invite) {
-      invite.set(res.invite);
-    } else {
-      inviteFailed.set(true);
-    }
-  };
-
-  const copyCode = async () => {
-    const current = invite();
-    if (!current) return;
-    await Clipboard.writeText(current.code);
-    if (!alive) return;
-    clearCopyState();
-    copied.set(true);
-    copyTimer = setTimeout(() => {
-      if (alive) copied.set(false);
-    }, COPIED_MS);
-  };
 
   const rejectCode = (message: string) => {
     codeInvalid.set(true);
@@ -276,8 +261,6 @@ export function HandoffPairPage() {
     void submitPair();
   });
 
-  void loadInvite();
-
   return (
     <Page testID="pair-page">
       <Card testID="pair-invite-card">
@@ -294,7 +277,7 @@ export function HandoffPairPage() {
             }
           >
             <If
-              when={!inviteFailed()}
+              when={invite.loading() || invite.error() === undefined}
               else={
                 <View class="gap-3">
                   <Alert variant="destructive" testID="pair-invite-error">
@@ -302,15 +285,8 @@ export function HandoffPairPage() {
                     <AlertTitle>{t("handoff.inviteFailed")}</AlertTitle>
                   </Alert>
                   <View class="flex-row justify-center">
-                    <Button
-                      variant="outline"
-                      pending={loadingInvite()}
-                      testID="pair-refresh"
-                      onPress={() => void loadInvite()}
-                    >
-                      <If when={!loadingInvite()}>
-                        <Icon icon={RefreshCw} class="text-foreground" />
-                      </If>
+                    <Button variant="outline" testID="pair-refresh" onPress={invite.refetch}>
+                      <Icon icon={RefreshCw} class="text-foreground" />
                       {t("handoff.refreshCode")}
                     </Button>
                   </View>
@@ -318,37 +294,29 @@ export function HandoffPairPage() {
               }
             >
               <If
-                when={invite() != null}
+                when={shown() != null}
                 else={
                   <View class="items-center">
                     <Skeleton testID="pair-qr-skeleton" class="size-[224px] rounded-(--radius-lg)" />
                   </View>
                 }
               >
-                <Each of={invite() ? [invite()!] : []} key={(inv) => inv.code}>
+                <Each of={shown() ? [shown()!] : []} key={(inv) => inv.code}>
                   {(inv) => <QrMatrix invite={inv()} />}
                 </Each>
               </If>
               <Text class="text-center text-xs text-muted-foreground">{t("handoff.myCodeHint")}</Text>
               <View class="flex-row items-center justify-center gap-2">
-                <Button
-                  variant="secondary"
-                  disabled={invite() == null}
-                  testID="pair-copy"
-                  onPress={() => void copyCode()}
-                >
-                  <Each of={[copied()]} key={(c) => (c ? "check" : "copy")}>
-                    {(c) => <CopyGlyph copied={c()} />}
-                  </Each>
-                  {copied() ? t("handoff.copied") : t("handoff.copy")}
-                </Button>
+                <Each of={[shown()?.code ?? null]} key={(c) => c ?? ""}>
+                  {(c) => <CopyCodeButton code={c()} />}
+                </Each>
                 <Button
                   variant="outline"
-                  pending={loadingInvite()}
+                  pending={invite.loading()}
                   testID="pair-refresh"
-                  onPress={() => void loadInvite()}
+                  onPress={invite.refetch}
                 >
-                  <If when={!loadingInvite()}>
+                  <If when={!invite.loading()}>
                     <Icon icon={RefreshCw} class="text-foreground" />
                   </If>
                   {t("handoff.refreshCode")}

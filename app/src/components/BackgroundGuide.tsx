@@ -1,12 +1,11 @@
-import { createMotion, signal, Storage, Text, View } from "nsh";
+import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { Battery } from "nsh-icon-lucide";
 import { Alert, AlertDescription, AlertTitle, Button } from "shadcn-nsh";
 import { openBatterySettings, state } from "../rose/store";
+import { persisted } from "../persisted";
 import { motion } from "../ui";
-
-const DISMISSED = "batteryGuideDismissed";
 
 /**
  * The first-use guide where the battery saver freezes the app in the background (HyperOS): it explains why the
@@ -14,18 +13,21 @@ const DISMISSED = "batteryGuideDismissed";
  * app unrestricted, or for good when the user says not to show it again; the 通知 card keeps the setting.
  */
 export function BackgroundGuide() {
-  const dismissed = signal(true);
-  void Storage.getItem(DISMISSED).then((saved) => dismissed.set(saved === "1"));
+  // Hidden until the saved choice is read.
+  const dismissed = persisted(
+    "batteryGuideDismissed",
+    { parse: (saved) => (saved === "1" ? true : undefined), format: (on) => (on ? "1" : "0") },
+    false,
+    { initial: true },
+  );
+  void dismissed.load();
   const failed = signal<string | null>(null);
   return (
     <If when={state().batteryRestricted === true && !dismissed()}>
       <Guide
         failed={failed()}
         onOpen={() => void openBatterySettings().then(failed.set)}
-        onDismiss={() => {
-          dismissed.set(true);
-          void Storage.setItem(DISMISSED, "1");
-        }}
+        onDismiss={() => dismissed.set(true)}
       />
     </If>
   );

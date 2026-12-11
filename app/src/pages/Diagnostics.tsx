@@ -29,9 +29,9 @@ import {
 import type { Tone } from "shadcn-nsh/theme";
 import { colors } from "shadcn-nsh/theme";
 import { selectTab, showingDevice } from "../nav";
-import { report } from "../report";
+import { logLineText, report } from "../report";
 import { followLog, logState, model, reported, state } from "../rose/store";
-import { cardRow, bottomBarInset, Page } from "../ui";
+import { cardRow, bottomBarInset, Page, useCopied } from "../ui";
 
 type View_ = "overview" | "log";
 type Filter = "all" | LogKind;
@@ -125,15 +125,10 @@ function Log() {
   const filter = signal<Filter>("all");
   const lines = computed(() => logState().lines.filter((l) => filter() === "all" || l.kind === filter()));
   const undecoded = computed(() => logState().lines.filter((l) => l.kind === "undecoded").length);
-  const copied = signal(false);
+  const { copied, mark } = useCopied();
   const copy = async () => {
-    const text = [...lines()]
-      .reverse()
-      .map((l) => `+${l.atMs}ms ${l.kind} ${l.hex}${l.note ? ` # ${l.note}` : ""}`)
-      .join("\n");
-    await Clipboard.writeText(text);
-    copied.set(true);
-    setTimeout(() => copied.set(false), 2000);
+    await Clipboard.writeText([...lines()].reverse().map(logLineText).join("\n"));
+    mark();
   };
   return (
     <View class="flex-1" testID="log" style={{ paddingBottom: bottomBarInset() }}>
