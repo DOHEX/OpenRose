@@ -6,6 +6,8 @@
 
 迁移后发现的限制：btleplug 把 CoreBluetooth 的 Unsupported 和首次提示之后的权限拒绝都报成 `Unknown`，这两种情况现在等 5 s 后报 `NoAdapter`；只有 `adapters()` 直接返回 `PermissionDenied` 时才给出原来的权限提示。btleplug 的事件任务挂在第一次创建 adapter 的 tokio 运行时上，那个运行时退出后 adapter 收不到事件（CLI 和 hub 各只有一个运行时，目前没问题）。实际行数：Windows 约 −769 / +569，macOS 约 −1,068 / +362。iOS 仍未迁移。
 
+2026-12-11 的 macOS 实机尝试在黑苹果（Intel 蓝牙 + IntelBluetoothFirmware）上进行，只有扫描有效；连接在迁移前后的后端上同样卡在控制器层，记录见 `docs/architecture.md` 12.6。第 6 节的 macOS 回归要在原生蓝牙的 Mac 上做。
+
 对照的版本：本仓库锁定的 btleplug `0.13.5`（`Cargo.lock`，`crates/rose-platform/Cargo.toml:28`）。0.13.5 的发布 tag 与当前 `master` 都指向 [`1af8299`](https://github.com/deviceplug/btleplug/commit/1af8299c291f24fca68dfb6b7ef1b5c0475892e1)（crate 包内 `.cargo_vcs_info.json`，也见 [#510](https://github.com/deviceplug/btleplug/issues/510)）。下文的 `B/` 代表 `https://github.com/deviceplug/btleplug/blob/1af8299c291f24fca68dfb6b7ef1b5c0475892e1/`，后面接源码路径。
 
 ## 1. 现状与文档出入
