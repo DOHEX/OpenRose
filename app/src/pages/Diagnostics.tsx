@@ -99,7 +99,7 @@ function Overview() {
   );
 }
 
-const kindTone: Record<LogKind, Tone> = { tx: "accent", rx: "neutral", undecoded: "warning" };
+const kindTone: Record<LogKind, Tone> = { tx: "primary", rx: "neutral", undecoded: "warning" };
 
 function LogRow(props: { line: () => LogLine }) {
   return (

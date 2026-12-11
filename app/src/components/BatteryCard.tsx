@@ -60,7 +60,7 @@ function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean 
       <Progress
         value={level() ? Math.max(level()!.percent, 2) : 0}
         height={6}
-        tone={level() ? (low() ? "destructive" : "accent") : "neutral"}
+        tone={level() ? (low() ? "destructive" : "primary") : "neutral"}
       />
       <Text class="text-xs text-muted-foreground">
         {props.state.kind === "level"

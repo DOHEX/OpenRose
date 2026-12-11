@@ -557,7 +557,7 @@ export function FindSection() {
             description={t("find.hint")}
             trailing={
               <If when={ringing()}>
-                <Badge tone="accent" testID="ringing">
+                <Badge tone="primary" testID="ringing">
                   {t("find.ringing")}
                 </Badge>
               </If>

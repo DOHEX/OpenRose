@@ -7,7 +7,7 @@ import { progress, type Progress } from "../rose/store";
 const looks: Record<Progress, { variant: BadgeVariant; tone: Tone }> = {
   idle: { variant: "outline", tone: "neutral" },
   connecting: { variant: "default", tone: "neutral" },
-  connected: { variant: "default", tone: "accent" },
+  connected: { variant: "default", tone: "primary" },
   loaded: { variant: "default", tone: "success" },
   lost: { variant: "default", tone: "destructive" },
   failed: { variant: "default", tone: "destructive" },
