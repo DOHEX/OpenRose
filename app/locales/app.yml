@@ -75,6 +75,18 @@ _version: 2
 "more.find":
   zh: "查找设备"
   en: "Find device"
+"hyperos.title":
+  zh: "HyperOS 集成"
+  en: "HyperOS integration"
+"hyperos.noise":
+  zh: "降噪模式"
+  en: "Noise modes"
+"hyperos.off":
+  zh: "「关闭」对应"
+  en: "“Off” switches to"
+"hyperos.offHint":
+  zh: "在融合设备中心或系统耳机页选择「关闭」时切到的模式。不影响 OpenRose 内的选择。"
+  en: "The mode that Off in the device center or the system headset page switches to. Choices in OpenRose are not affected."
 "diag.emptyTitle":
   zh: "未连接设备"
   en: "No device connected"
@@ -312,6 +324,9 @@ _version: 2
 "menu.disconnect":
   zh: "断开连接"
   en: "Disconnect"
+"menu.hyperos":
+  zh: "HyperOS 集成…"
+  en: "HyperOS integration…"
 "language.menu":
   zh: "语言"
   en: "Language"

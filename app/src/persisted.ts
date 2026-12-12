@@ -20,6 +20,15 @@ export function oneOf<const C extends readonly (string | number)[]>(choices: C):
   };
 }
 
+/** A list of strings kept as JSON; entries that are not strings are dropped. */
+export const stringList: Codec<readonly string[]> = {
+  parse: (saved) => {
+    const list: unknown = JSON.parse(saved);
+    return Array.isArray(list) ? list.filter((k): k is string => typeof k === "string") : undefined;
+  },
+  format: (list) => JSON.stringify(list),
+};
+
 /** A preference: read it as a signal; `load` takes the saved value, `set` takes the user's and saves it. */
 export interface Persisted<T> extends Accessor<T> {
   /** Reads the saved value (the fallback where none is valid). A `set` while it reads wins; a failed read changes nothing. */

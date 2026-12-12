@@ -9,13 +9,20 @@ export const bottomBarInset = signal(0);
 /**
  * The scrolling body of a screen: one scroll owner, content in a readable column that stays centred in wide windows.
  * The content keeps clear of the side and bottom safe area (cutouts, the gesture bar; zero on desktops), and of a
- * floating bottom bar.
+ * floating bottom bar. With `onRefresh`, pulling it down refreshes; `refreshing` keeps the spinner up.
  */
-export function Page(props: { testID?: string; children?: JSX.Element }) {
+export function Page(props: {
+  testID?: string;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+  children?: JSX.Element;
+}) {
   return (
     <Scroll
       testID={props.testID}
       class="flex-1"
+      refreshing={props.refreshing}
+      onRefresh={props.onRefresh}
       contentClass="items-center pt-4"
       contentStyle={{
         ...sideInsets(),

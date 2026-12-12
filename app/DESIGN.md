@@ -17,7 +17,8 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
 
 - **Primary task:** see the state of the headphones and change a setting with confidence about what happened.
 - **Navigation and object:** three top-level tabs (`设备`, `诊断`, `设置`), each backed by its own flat `NavStack` (desktop shows a left sidebar at `horizontalSizeClass() === "regular"`, compact widths show a bottom bar, hidden when a tab pushes a subpage):
-  - **设备:** root switches between the scan list (when disconnected) and the connected device home (a `ModelView` from the registry: battery, noise control, EQ, connection & audio, and a `更多设置` card). From device home, the header offers `切换设备` (pushes the scan list) and `⋯` (`重新读取` / `断开连接`), and `更多设置` rows push capability-gated subpages (`触控与手势`, `声音与提示音`, `佩戴与麦克风`, `查找设备`).
+  - **设备:** root switches between the scan list (when disconnected) and the connected device home (a `ModelView` from the registry: battery, noise control, EQ, connection & audio, a `更多设置` card, and a full-width destructive `断开连接` button at the end, above the firmware line). On touch screens pulling the home down reads every capability again (`重新读取`); the desktops have no pull, so their header carries a `重新读取` icon button instead. The header offers `切换设备` (pushes the scan list) and, only while the HyperOS integration page applies (see below), `⋯` with `HyperOS 集成…`; `更多设置` rows push capability-gated subpages (`触控与手势`, `声音与提示音`, `佩戴与麦克风`, `查找设备`).
+  - **HyperOS 集成 page** (Android, `state().lsposed`, and a model whose `noiseModes` have both `normal` and `wind`; `src/hyperos.ts`): what Xiaomi's screens mean by their noise modes on this device (docs/architecture.md 5.2). Xiaomi has 关闭 / 降噪 / 通透; 「关闭」对应 picks 关闭 (normal, the default) or 风噪, kept per device address. These are the app's choices, not the device's settings: `Item` + `Choice`, never `Setting`, so no pending and no write outcome, and they take effect at once. Later HyperOS options (the disguised model, a device left undisguised, the system's own connection pop-up) belong on this page.
   - **诊断:** while a device session is active, 概览 (the link, and 报告问题, which opens the GitHub issue form filled from the session) and the raw TX/RX log; otherwise an empty state leading back to `设备`.
   - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底 and, from API 31 where Android draws `backdropFilter`, a 底栏模糊 switch (on by default); all in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), on Android, while the LSPosed module is enabled (`state().lsposed`), a 重启作用域 icon button in the header (`ScopeRestartButton`, see below), feedback (`FeedbackControl`: whether a setting that did not take offers a report, on by default, in `src/report.ts`, kept in `Storage`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
   - On Android also the 快捷面板, a `Sheet` the connection notification opens (`host.params.panel`: its own activity, the same session, no navigation chrome). From Android 12, where the system's cross-window blur is on, the activity blurs what is behind its window (`host.params.blur`); the panel then lays the theme's scrim at half strength and its card fill at 0.72 (the tab bar's glass floor) over the blur. No setting: without the blur it keeps the opaque card and full scrim. The header row carries the device name, the phase badge and a `secondary` `sm` 全部设置 button (opens the full app; read aloud as 打开完整设置), as 扫描设备 sits in the device list's header; the panel runs to the screen's bottom edge, its body scrolling under the gesture bar with the safe area as the body's last padding.
@@ -104,7 +105,8 @@ and form factor), the stage (scan list, connecting, handshaking, responding, loa
 handoff holder, the language and the appearance. Values come from each model's capabilities and option lists
 (`sandbox/values.ts`). The stand-in answers every call itself; only `Rose.model` and `Rose.models` reach the nshm (the
 registry), so the sandbox never touches Bluetooth or the app's handoff state.
-Development only: `App.tsx` never imports `sandbox/`, and its labels are not translated.
+Development only: `App.tsx` never imports `sandbox/`, and its labels are not translated. Its connected snapshots count
+the LSPosed module as enabled, so the HyperOS integration page shows for the models it applies to.
 
 ## Motion inventory
 
@@ -224,6 +226,15 @@ The header's icon button opens a `Dialog` listing the scope's apps as checkboxes
 |---|---|---|
 | Palette opens / closes (Ctrl+K, Escape, a choice) | `DialogContent` default `fade` over the scrim | Instant |
 | Scene changes after a choice | The app's own transitions for that change (`NavStack`, outcomes); nothing of the sandbox's | Same |
+
+### Device home: read again, disconnect, HyperOS integration
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Pull down (touch screens) | The platform's pull-to-refresh spinner stays while the read-back runs (`Page` `refreshing`) | Same |
+| 重新读取 pressed (desktops) | The icon turns into a `Spinner` and the button disables until the read-back ends | Spinner rests |
+| 断开连接 pressed | The Device tab returns to the scan list with the stack's own transition | Instant |
+| `⋯` → HyperOS 集成… | The page pushes like the `更多设置` subpages; a pick moves the `Tabs` indicator, no outcome | Instant |
 
 ## Decisions and open points
 

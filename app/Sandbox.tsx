@@ -9,6 +9,7 @@ import apple from "shadcn-nsh/themes/apple";
 import { SandboxPicker } from "./sandbox/Picker";
 import { AppShell } from "./src/components/AppShell";
 import { mainWindow } from "./src/desktop";
+import { initHyperos } from "./src/hyperos";
 import { initLanguage } from "./src/i18n";
 import { followNav } from "./src/nav";
 import { initPrompt } from "./src/prompt";
@@ -19,6 +20,7 @@ selectTheme(apple);
 mount(() => {
   initLanguage();
   initPrompt();
+  initHyperos();
   follow();
   followNav();
   return (

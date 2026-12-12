@@ -309,6 +309,8 @@ flowchart LR
 
 **Hook → App**：系统界面选了降噪模式时，Hook 发显式广播 `io.github.dohex.openrose.action.SET_NOISE`（`FLAG_RECEIVER_REGISTERED_ONLY | FLAG_RECEIVER_FOREGROUND`），`BroadcastOptions.setShareIdentityEnabled(true)`。App 运行时注册的接收器用 `getSentFromPackage()` 只认 `com.xiaomi.bluetooth` / `com.milink.service`（Android 14+；这两个进程没有可要求的权限），地址是当前连接的设备时调 `nativeSetNoise`。新模式由下一次快照经 `state` 回到系统界面。
 
+**「关闭」对应风噪**（2026-12-12）：小米的三种模式里没有风噪。型号同时有普通和风噪时，用户可以在设备主页 `⋯` →「HyperOS 集成」里按设备把系统界面的「关闭」改成风噪。选择由 TSX 持有（`app/src/hyperos.ts`，`Storage` 里记风噪的地址表），启动时和每次修改时经 `Rose.setOffAsWind(addresses)`（API 版本 10）交给 `RoseHost.setOffAsWind`，存进 `settings` 的 `off_as_wind`，给 Hook 先于界面拉起的进程用。只在 App 这边映射，Hook 不变：`NoiseFromSystem` 收到 `normal` 时改发 `wind`（`RoseDisguise.fromSystem`）；`publishState` 里风噪报 0（关），普通也仍报 0，所以卡片上分不出这两种，但始终有一项亮着（报 -1 会让 `setAncStateBlock` 直接返回 207）。没打开时风噪照旧算 1。改了选择会立即重发 `state`。
+
 **xbt Hook**（`xposed/XiaomiHeadset`，类名、方法名均未混淆）：
 
 | Hook 点 | 对伪装地址的处理 |

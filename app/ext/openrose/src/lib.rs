@@ -54,7 +54,7 @@ pub struct Rose;
 impl Rose {
     /// The version of this module's API; it grows when members are added.
     pub fn api_version() -> u32 {
-        9
+        10
     }
 
     /// What the registry says about a model: capabilities and options.
@@ -234,6 +234,22 @@ impl Rose {
         #[cfg(not(target_os = "android"))]
         {
             let _ = (on, island_timeout);
+            Ok(())
+        }
+    }
+
+    /// The devices (addresses) whose 关闭 on HyperOS's screens, the device center and the
+    /// headset settings page, stands for wind (Android, while the LSPosed module disguises
+    /// them, docs/architecture.md 5.2): picking it there sets wind, and wind reads as 关闭
+    /// there. Every other known device keeps 关闭 as normal. Does nothing elsewhere.
+    pub fn set_off_as_wind(addresses: Vec<String>) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        {
+            android::set_off_as_wind(&addresses)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = addresses;
             Ok(())
         }
     }

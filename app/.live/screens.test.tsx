@@ -38,10 +38,10 @@ for (const scheme of ["light", "dark"] as const) {
     await app.wait(500);
     await app.screenshot(`${dir}/5-diagnostics-log.png`);
     await app.press("role:tab[主页]");
-    await app.press("id:device-menu-button");
+    await app.scroll("id:home", 2000);
     await app.wait(500);
-    await app.screenshot(`${dir}/6-device-menu.png`);
-    await app.press("id:menu-disconnect");
+    await app.screenshot(`${dir}/6-home-end.png`);
+    await app.press("id:disconnect");
     await app.waitFor("id:devices");
   }, 240000);
 }

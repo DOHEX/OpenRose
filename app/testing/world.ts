@@ -93,6 +93,7 @@ export interface World {
     handoffClaim: number;
     handoffScanQr: number;
     restartScope: string[][];
+    offAsWind: string[][];
   };
   /** What the system answers a companion request with: the association it ends up with. */
   companionAnswer: (on: boolean) => boolean;
@@ -141,6 +142,7 @@ export function createWorld(): World {
       handoffClaim: 0,
       handoffScanQr: 0,
       restartScope: [],
+      offAsWind: [],
     },
     companionAnswer: (on) => on,
     batterySettingsAnswer: () => false,
@@ -237,6 +239,9 @@ export function stubs(world: World) {
       },
       "Rose.setLanguage": (language: string) => {
         world.calls.language.push(language);
+      },
+      "Rose.setOffAsWind": (addresses: string[]) => {
+        world.calls.offAsWind.push(addresses);
       },
       "Rose.send": (command: CommandArg) =>
         new Promise<WriteReport>((resolve) => {

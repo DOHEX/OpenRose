@@ -32,6 +32,7 @@ import { DeviceListView } from "../pages/DeviceList";
 import { Diagnostics } from "../pages/Diagnostics";
 import { ScopeRestartButton } from "./ScopeRestart";
 import { HandoffPairPage } from "../pages/HandoffPair";
+import { HyperosSettingsPage } from "../pages/HyperosSettings";
 import { FindSettingsPage, SoundSettingsPage, TouchSettingsPage, WearSettingsPage } from "../pages/MoreSettings";
 import { model } from "../rose/store";
 import { bottomBarInset, Screen, TabBar } from "../ui";
@@ -281,6 +282,12 @@ function DeviceStack() {
             return (
               <Screen hidesBottomBarWhenPushed title={t("more.find")}>
                 <FindSettingsPage />
+              </Screen>
+            );
+          case "hyperos":
+            return (
+              <Screen hidesBottomBarWhenPushed title={t("hyperos.title")}>
+                <HyperosSettingsPage />
               </Screen>
             );
         }

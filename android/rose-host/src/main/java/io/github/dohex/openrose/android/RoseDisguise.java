@@ -41,13 +41,16 @@ public final class RoseDisguise {
 
     /**
      * Xiaomi's noise mode for a mode name as TSX has it, or {@link #XIAOMI_UNKNOWN} for null.
-     * Xiaomi knows three modes, so every kind of noise cancelling is its ANC.
+     * Xiaomi knows three modes, so every kind of noise cancelling is its ANC; with
+     * {@code offIsWind} (the user's choice for the device, docs/architecture.md 5.2) wind is
+     * its off, as normal still is.
      */
-    public static int xiaomiNoise(String noise) {
+    public static int xiaomiNoise(String noise, boolean offIsWind) {
         if (noise == null) return XIAOMI_UNKNOWN;
         switch (noise) {
             case "normal": return XIAOMI_OFF;
             case "transparency": return XIAOMI_TRANSPARENCY;
+            case "wind": return offIsWind ? XIAOMI_OFF : XIAOMI_ANC;
             default: return XIAOMI_ANC;
         }
     }
@@ -60,6 +63,11 @@ public final class RoseDisguise {
             case XIAOMI_TRANSPARENCY: return "transparency";
             default: return null;
         }
+    }
+
+    /** The mode a system screen's pick ({@link #EXTRA_MODE}) sets: its off is wind with {@code offIsWind}. */
+    public static String fromSystem(String mode, boolean offIsWind) {
+        return offIsWind && mode.equals("normal") ? "wind" : mode;
     }
 
     /** Xiaomi's battery byte: the percent, with bit 7 while charging; {@link #XIAOMI_ABSENT} for -1. */

@@ -61,12 +61,10 @@ test("the phase indicator follows connecting, connected and loaded", async () =>
   const { app } = await connected(world);
   expect(app.shows("text:连接中")).toBe(true);
   world.update({ phase: "responding", values: { firmware: i5Values.firmware } });
-  await app.press("id:device-menu-button");
-  await app.press("id:menu-refresh");
+  await app.press("id:refresh-button");
   await app.waitFor("text:已连接");
   world.update({ phase: "loaded", values: i5Values });
-  await app.press("id:device-menu-button");
-  await app.press("id:menu-refresh");
+  await app.press("id:refresh-button");
   await app.waitFor("text:加载完成");
   expect(world.calls.refresh.length).toBe(2);
 });
@@ -97,8 +95,7 @@ test("home for the i5 is driven by its capabilities", async () => {
 test("the level control follows the reported noise mode", async () => {
   const { app, world } = await connected();
   world.update({ values: { ...i5Values, noiseMode: "transparency" } });
-  await app.press("id:device-menu-button");
-  await app.press("id:menu-refresh");
+  await app.press("id:refresh-button");
   await app.waitFor("id:level-transparencyLevel");
   expect(app.shows("id:level-ancLevel")).toBe(false);
 });
@@ -121,8 +118,7 @@ test("home for a model with custom EQ shows its controls as live", async () => {
   // The custom curve is a preset slot too: pickable, and shown when the device reports it.
   expect(app.accessibility("role:tab[自定义]")?.selected).toBe(false);
   world.update({ values: { ...mk2Values, eqPreset: 4 } });
-  await app.press("id:device-menu-button");
-  await app.press("id:menu-refresh");
+  await app.press("id:refresh-button");
   expect(await until(() => app.accessibility("role:tab[自定义]")?.selected === true)).toBe(true);
   // Every control the configuration offers is live: nothing is marked or held back.
   expect(app.shows("id:untested")).toBe(false);
@@ -173,8 +169,7 @@ test("a write shows pending, keeps the reported value, then the session's outcom
   expect(app.shows("text:设备已报告新值")).toBe(true);
   expect(app.shows("id:write-noiseMode-pending")).toBe(false);
   // The value moves only when the device reports it (the next read of Rust's state).
-  await app.press("id:device-menu-button");
-  await app.press("id:menu-refresh");
+  await app.press("id:refresh-button");
   await app.waitFor("id:level-transparencyLevel");
   expect(app.accessibility("role:tab[通透]")?.selected).toBe(true);
 });
@@ -485,8 +480,7 @@ test("diagnostics shows an empty state before connecting and links to the device
 test("a lost link says so and can reconnect", async () => {
   const { app, world } = await connected();
   world.update({ link: "lost", error: "link closed", phase: "closed" });
-  await app.press("id:device-menu-button");
-  await app.press("id:menu-refresh");
+  await app.press("id:refresh-button");
   await app.waitFor("id:link-lost");
   expect(app.shows("text:连接已断开")).toBe(true);
   expect(app.shows("text:已断开")).toBe(true);
@@ -505,12 +499,69 @@ test("a failed connect stays on the list with the reason", async () => {
   expect(app.shows("id:devices")).toBe(true);
 });
 
-test("disconnecting from the device menu returns to the list", async () => {
+test("disconnecting from the end of the device home returns to the list", async () => {
   const { app, world } = await connected();
-  await app.press("id:device-menu-button");
-  await app.press("id:menu-disconnect");
+  expect(app.shows("id:device-menu-button")).toBe(false);
+  await app.scroll("id:home", 2000);
+  await app.press("id:disconnect");
   await app.waitFor("id:devices");
   expect(world.calls.disconnect).toBe(1);
+});
+
+test("on Android the device home reads again on a pull, and the header has no read-again button", async () => {
+  const world = createWorld();
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "android", width: 400, height: 800 });
+  await app.waitFor("text:EarFeel-i5");
+  await app.press("id:device-" + I5_ADDRESS);
+  await app.waitFor("id:home");
+  expect(app.shows("id:refresh-button")).toBe(false);
+  expect(app.shows("id:device-menu-button")).toBe(false);
+  await app.drag("id:home", { y: 300 });
+  await app.waitUntil(() => world.calls.refresh.length === 1);
+});
+
+test("with the module enabled, the device menu opens HyperOS integration, where 关闭 can stand for wind per device", async () => {
+  // Without the module: no menu.
+  const bare = createWorld();
+  bare.update({ lsposed: false });
+  const without = await open("./App.tsx", { locale: "zh", modules: stubs(bare), platform: "android", width: 400, height: 800 });
+  await without.waitFor("text:EarFeel-i5");
+  await without.press("id:device-" + I5_ADDRESS);
+  await without.waitFor("id:home");
+  expect(without.shows("id:device-menu-button")).toBe(false);
+
+  const world = createWorld();
+  world.update({ lsposed: true });
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "android", width: 400, height: 800 });
+  await app.waitFor("text:EarFeel-i5");
+  // The platform gets the saved choice at start: none yet.
+  await app.waitUntil(() => world.calls.offAsWind.length === 1);
+  expect(world.calls.offAsWind[0]).toEqual([]);
+  await app.press("id:device-" + I5_ADDRESS);
+  await app.waitFor("id:home");
+  await app.press("id:device-menu-button");
+  await app.press("id:menu-hyperos");
+  await app.waitFor("id:sub-hyperos");
+  expect(app.shows("text:HyperOS 集成")).toBe(true);
+  // Normal by default; the app's choice, so no write and no outcome.
+  expect(app.accessibility("id:hyperos-off >> role:tab[关闭]")?.selected).toBe(true);
+  await app.press("id:hyperos-off >> role:tab[风噪]");
+  expect(await until(() => app.accessibility("id:hyperos-off >> role:tab[风噪]")?.selected === true)).toBe(true);
+  expect(world.calls.offAsWind.at(-1)).toEqual([I5_ADDRESS.toUpperCase()]);
+  expect(world.calls.send).toEqual([]);
+  await app.press("id:hyperos-off >> role:tab[关闭]");
+  await app.waitUntil(() => world.calls.offAsWind.at(-1)?.length === 0);
+});
+
+test("a model without wind has no HyperOS integration page", async () => {
+  const world = createWorld();
+  world.update({ lsposed: true });
+  world.connectTo = { ...world.connectTo, modelKey: "BUDSFREE", values: { noiseMode: "anc" } };
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "android", width: 400, height: 800 });
+  await app.waitFor("text:EarFeel-i5");
+  await app.press("id:device-" + I5_ADDRESS);
+  await app.waitFor("id:home");
+  expect(app.shows("id:device-menu-button")).toBe(false);
 });
 
 test("the language setting switches to English and back, and the notifications follow", async () => {
@@ -734,18 +785,23 @@ test("dragging the sidebar's edge keeps the width after release and across tabs"
 });
 
 test("beside the sidebar, the header menu opens under its trigger and only the active tab's header shows", async () => {
-  const { app } = await connected();
+  const world = createWorld();
+  world.update({ lsposed: true });
+  const { app } = await connected(world);
   await app.press("id:device-menu-button");
-  await app.waitFor("id:menu-refresh");
+  await app.waitFor("id:menu-hyperos");
   const trigger = app.layout("id:device-menu-button")!;
-  const item = app.layout("id:menu-refresh")!;
+  const item = app.layout("id:menu-hyperos")!;
   // `align="end"`: the popup's items end at the trigger's right edge (inside the popup's padding) and sit below it,
   // not shifted by the sidebar's width.
   const inset = trigger.x + trigger.width - (item.x + item.width);
   expect(inset).toBeGreaterThanOrEqual(0);
   expect(inset).toBeLessThan(12);
   expect(item.y).toBeGreaterThanOrEqual(trigger.y + trigger.height);
-  await app.press("id:menu-refresh");
+  await app.press("id:menu-hyperos");
+  await app.waitFor("id:sub-hyperos");
+  await app.back();
+  await app.waitFor("id:device-menu-button");
   await app.press("id:nav-settings");
   await app.waitFor("text:语言");
   // The device tab's header leaves with its stack once the settings tab has faded in over it.

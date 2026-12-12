@@ -5,6 +5,7 @@ import apple from "shadcn-nsh/themes/apple";
 import { AppShell } from "./src/components/AppShell";
 import { initDesktop, mainWindow } from "./src/desktop";
 import { initAppearance } from "./src/appearance";
+import { initHyperos } from "./src/hyperos";
 import { initLanguage } from "./src/i18n";
 import { followNav, openPair } from "./src/nav";
 import { pendingPairCode } from "./src/rose/handoff";
@@ -22,6 +23,7 @@ mount(() => {
   initLanguage();
   initPrompt();
   initReport();
+  initHyperos();
   follow();
   followNav();
   const windowOpen = signal(true);

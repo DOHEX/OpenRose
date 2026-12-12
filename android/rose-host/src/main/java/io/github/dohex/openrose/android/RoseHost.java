@@ -34,6 +34,7 @@ import android.provider.Settings;
 import android.util.Log;
 import io.github.libxposed.service.IXposedService;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
@@ -92,6 +93,8 @@ public final class RoseHost {
     private static final String ISLAND_TIMEOUT = "island_timeout";
     /** The island's time on screen before the user picks one (the app's default, as in TSX). */
     private static final int DEFAULT_ISLAND_TIMEOUT_S = 60;
+    /** The devices whose off on Xiaomi's screens is wind (upper-case addresses; {@link #setOffAsWind}). */
+    private static final String OFF_AS_WIND = "off_as_wind";
 
     private static RoseHost instance;
 
@@ -132,6 +135,8 @@ public final class RoseHost {
     private volatile IXposedService xposed;
     /** The disguise state last published for the hooks ({@link RoseDisguise#STATE}). Main thread only. */
     private String published;
+    /** {@link #OFF_AS_WIND}, as kept. Main thread only. */
+    private Set<String> offAsWind;
     /** Handoff state mirrored from the hub, main thread only. */
     private boolean handoffStandby;
     private String handoffHeadphone;
@@ -144,6 +149,7 @@ public final class RoseHost {
         models = app.getSharedPreferences(MODELS, Context.MODE_PRIVATE);
         settings = app.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE);
         strings = localized(settings.getString(LANGUAGE, null));
+        offAsWind = new HashSet<>(settings.getStringSet(OFF_AS_WIND, Collections.emptySet()));
         createChannel();
         // The quiet channel of earlier builds.
         notifications.deleteNotificationChannel("service");
@@ -677,6 +683,28 @@ public final class RoseHost {
         });
     }
 
+    /**
+     * The devices whose off on Xiaomi's screens (device center, the headset settings page)
+     * stands for wind, from Rust (docs/architecture.md 5.2); kept for a process a hook starts
+     * before the app's screen runs. The connected device's state goes out again in the new
+     * encoding.
+     */
+    void setOffAsWind(String[] addresses) {
+        HashSet<String> next = new HashSet<>();
+        for (String a : addresses) next.add(a.toUpperCase(Locale.ROOT));
+        main.post(() -> {
+            if (next.equals(offAsWind)) return;
+            settings.edit().putStringSet(OFF_AS_WIND, next).apply();
+            offAsWind = next;
+            publishState();
+        });
+    }
+
+    /** Whether {@code address}'s off on Xiaomi's screens is wind. Main thread only. */
+    private boolean offIsWind(String address) {
+        return offAsWind.contains(address.toUpperCase(Locale.ROOT));
+    }
+
     /** The app's resources in {@code tag}'s language; the system's with none. */
     private Context localized(String tag) {
         if (tag == null) return app;
@@ -970,7 +998,7 @@ public final class RoseHost {
                 RoseDisguise.xiaomiBattery(left, (charging & 1) != 0),
                 RoseDisguise.xiaomiBattery(right, (charging & 2) != 0),
                 RoseDisguise.xiaomiBattery(box, (charging & 4) != 0),
-                RoseDisguise.xiaomiNoise(noise)).encode();
+                RoseDisguise.xiaomiNoise(noise, offIsWind(address))).encode();
         if (xposed == null || state.equals(published)) return;
         HashMap<String, Object> put = new HashMap<>();
         put.put(RoseDisguise.STATE, state);
@@ -1019,7 +1047,9 @@ public final class RoseHost {
             String mode = intent.getStringExtra(RoseDisguise.EXTRA_MODE);
             if (target == null || mode == null) return;
             Log.i(TAG, sender + " sets the noise mode of " + target + " to " + mode);
-            if (link.equals("connected") && target.equalsIgnoreCase(address)) nativeSetNoise(mode);
+            if (link.equals("connected") && target.equalsIgnoreCase(address)) {
+                nativeSetNoise(RoseDisguise.fromSystem(mode, offIsWind(address)));
+            }
         }
     }
 

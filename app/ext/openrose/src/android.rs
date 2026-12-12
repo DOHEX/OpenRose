@@ -40,6 +40,7 @@ const OPEN_QR_SCANNER: &str = "()Ljava/lang/String;";
 const OPEN_BATTERY_SETTINGS: &str = "()Ljava/lang/String;";
 const SET_LANGUAGE: &str = "(Ljava/lang/String;)V";
 const SET_PROMPT: &str = "(ZI)V";
+const SET_OFF_AS_WIND: &str = "([Ljava/lang/String;)V";
 const SCOPE_APPS: &str = "()[Ljava/lang/String;";
 const RESTART_SCOPE: &str = "([Ljava/lang/String;)[Ljava/lang/String;";
 
@@ -423,6 +424,20 @@ pub(crate) fn set_prompt(on: bool, island_timeout: u32) -> Result<(), String> {
             SET_PROMPT,
             &[JValue::Bool(on.into()), JValue::Int(timeout)],
         )?;
+        Ok(())
+    })
+}
+
+/// Hands `RoseHost.setOffAsWind` the devices whose 关闭 on Xiaomi's screens stands for wind.
+pub(crate) fn set_off_as_wind(addresses: &[String]) -> Result<(), String> {
+    with_host(|env, host| {
+        let array =
+            env.new_object_array(addresses.len() as i32, "java/lang/String", JObject::null())?;
+        for (i, address) in addresses.iter().enumerate() {
+            let address = env.new_string(address)?;
+            env.set_object_array_element(&array, i as i32, address)?;
+        }
+        env.call_method(host, "setOffAsWind", SET_OFF_AS_WIND, &[JValue::Object(&array)])?;
         Ok(())
     })
 }

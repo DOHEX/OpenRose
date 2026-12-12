@@ -1,7 +1,7 @@
 import { appInfo, Clipboard, openUrl, platform } from "nsh";
 import type { Cap, LogLine, WriteResult } from "openrose";
 import { Rose } from "./rose/native";
-import { onOff, persisted, type Codec } from "./persisted";
+import { onOff, persisted, stringList } from "./persisted";
 import { model, state } from "./rose/store";
 
 /**
@@ -20,15 +20,6 @@ const NO_READBACK: readonly Cap[] = ["findDevice", "timeSync"];
 
 /** Whether a write that did not take offers to report it. On by default. */
 export const problemPromptOn = persisted("problemPrompt", onOff, true);
-
-/** A list of strings kept as JSON; entries that are not strings are dropped. */
-const stringList: Codec<readonly string[]> = {
-  parse: (saved) => {
-    const list: unknown = JSON.parse(saved);
-    return Array.isArray(list) ? list.filter((k): k is string => typeof k === "string") : undefined;
-  },
-  format: (list) => JSON.stringify(list),
-};
 
 /** `modelKey:cap` pairs already reported or waved away: their offer does not come back. */
 const handled = persisted("problemsHandled", stringList, []);

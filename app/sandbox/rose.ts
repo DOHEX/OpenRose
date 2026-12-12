@@ -189,7 +189,15 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
   const snapshotOf = (stage: Stage): Omit<Snapshot, "rev"> => {
     const model = real.model(scene.modelKey);
     const values = model ? valuesFor(model, scene.preset) : {};
-    const device = { address: ADDRESS, modelKey: scene.modelKey, pending: [] as Cap[], companion: null, handoff: handoffView() };
+    // The module counts as enabled, so the HyperOS integration page shows for the models it applies to.
+    const device = {
+      address: ADDRESS,
+      modelKey: scene.modelKey,
+      pending: [] as Cap[],
+      companion: null,
+      handoff: handoffView(),
+      lsposed: true,
+    };
     switch (stage) {
       case "list":
         return { link: "idle", values: {}, pending: [], handoff: handoffView() };
@@ -285,6 +293,7 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     },
     setLanguage: () => {},
     setConnectionPrompt: () => {},
+    setOffAsWind: () => {},
     scopeApps: () => {
       throw new Error("the sandbox has no LSPosed scope");
     },

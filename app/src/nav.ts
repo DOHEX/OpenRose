@@ -13,7 +13,8 @@ export type DeviceRoute =
   | { id: "touch" }
   | { id: "sound" }
   | { id: "wear" }
-  | { id: "find" };
+  | { id: "find" }
+  | { id: "hyperos" };
 
 export type DiagnosticsRoute = { id: "root" };
 export type SettingsRoute = { id: "root" } | { id: "pair" } | { id: "about" };
