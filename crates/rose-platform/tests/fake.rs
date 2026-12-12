@@ -103,3 +103,29 @@ async fn auto_falls_back_to_spp_and_explicit_spp_respects_model_support() {
     assert_eq!(explicit.transport, ActiveTransport::Spp);
     explicit.handle.disconnect().await;
 }
+
+#[tokio::test]
+async fn auto_reports_both_failures_and_keeps_the_gatt_error_where_spp_is_no_option() {
+    const HF_MAC: Mac = Mac([0xD1, 0x02, 0x03, 0x04, 0x14, 0x99]);
+    let i5 = &rose_proto::models::by_id("EARFREE_I5")[0];
+    let hf = &rose_proto::models::by_id("HEADFREE")[0];
+    let world = FakeWorld::new();
+    world.add(FakeHeadphone::new(i5, MAC).without_gatt());
+    world.add(FakeHeadphone::new(hf, HF_MAC).without_gatt().without_spp());
+    let platform = Platform::fake(&world);
+
+    let hf_dev = rose_platform::DeviceId::from_address(HF_MAC.to_string());
+    let Err(Error::Fallback { gatt, spp }) =
+        platform.open_with(&hf_dev, hf, ControlTransport::Auto).await
+    else {
+        panic!("both transports failed");
+    };
+    assert!(matches!(*gatt, Error::ServiceNotFound { .. }), "{gatt}");
+    assert!(matches!(*spp, Error::Bluetooth(_)), "{spp}");
+
+    let i5_dev = rose_platform::DeviceId::from_address(MAC.to_string());
+    assert!(matches!(
+        platform.open_with(&i5_dev, i5, ControlTransport::Auto).await,
+        Err(Error::ServiceNotFound { .. })
+    ));
+}

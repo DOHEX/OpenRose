@@ -25,14 +25,12 @@ use std::time::Duration;
 use btleplug::api::{Central, Characteristic, Peripheral as _, PeripheralProperties, ScanFilter};
 use btleplug::platform::{Adapter, Peripheral};
 use rose_proto::{ModelSpec, Transport, codec_for};
-use rose_session::{FrameWriter, Link, TransportError, WriteFuture};
+use rose_session::{FrameWriter, Link, Mac, TransportError, WriteFuture};
 use tokio::task::AbortHandle;
 use tokio::time::{Instant, sleep, timeout};
 
 use crate::btle::{self, Events, GattHandle, Pump, PumpCtl, Uuids, bt};
-use crate::{
-    ActiveTransport, Advert, AudioChange, Capabilities, ControlTransport, DeviceId, Error, Result,
-};
+use crate::{Advert, AudioChange, Capabilities, DeviceId, Error, Result};
 use bearer::{Bearer, Outcome};
 
 pub(crate) const CAPABILITIES: Capabilities =
@@ -75,7 +73,9 @@ pub(crate) async fn link_down(p: &Peripheral, address: &str) {
 
 const AUDIO_TIMEOUT: Duration = Duration::from_secs(35);
 
-pub(crate) async fn audio_connected(address: &str) -> Result<bool> {
+pub(crate) async fn audio_connected(mac: Mac) -> Result<bool> {
+    let address = mac.to_string();
+    let address = address.as_str();
     match bearer::audio_probe(address).await.map_err(|e| bt("audio state", e))? {
         bearer::AudioProbe::Connected => Ok(true),
         bearer::AudioProbe::Disconnected => Ok(false),
@@ -89,7 +89,9 @@ pub(crate) async fn audio_connected(address: &str) -> Result<bool> {
 /// Connects the Classic bearer: BlueZ brings up every auto-connectable
 /// audio profile (A2DP, HFP). Without `Bearer.BREDR1` falls back to
 /// `Device1.Connect`.
-pub(crate) async fn connect_audio(address: &str) -> Result<()> {
+pub(crate) async fn connect_audio(mac: Mac) -> Result<()> {
+    let address = mac.to_string();
+    let address = address.as_str();
     let up = async {
         match bearer::connect(Bearer::BrEdr, address).await? {
             Outcome::Done(()) => Ok(()),
@@ -104,7 +106,9 @@ pub(crate) async fn connect_audio(address: &str) -> Result<()> {
 
 /// Disconnects the Classic bearer, leaving an LE control link up. Without
 /// `Bearer.BREDR1` falls back to `Device1.Disconnect`, which drops LE too.
-pub(crate) async fn disconnect_audio(address: &str) -> Result<()> {
+pub(crate) async fn disconnect_audio(mac: Mac) -> Result<()> {
+    let address = mac.to_string();
+    let address = address.as_str();
     let down = async {
         match bearer::disconnect(Bearer::BrEdr, address).await? {
             Outcome::Done(()) => Ok(()),
@@ -121,8 +125,8 @@ pub(crate) async fn pause_playback() -> Result<usize> {
     media::pause_playback().await.map_err(|e| Error::Bluetooth(format!("media: {e}")))
 }
 
-pub(crate) async fn route_output(address: &str) -> Result<bool> {
-    media::route_output(address).await.map_err(|e| Error::Bluetooth(format!("media: {e}")))
+pub(crate) async fn route_output(mac: Mac) -> Result<bool> {
+    media::route_output(&mac.to_string()).await.map_err(|e| Error::Bluetooth(format!("media: {e}")))
 }
 
 /// One BlueZ watch for the process, started on first use; it stops once
@@ -198,42 +202,17 @@ async fn find_peripheral(adapter: &Adapter, address: &str) -> Result<Peripheral>
     found.ok_or_else(|| Error::DeviceNotFound(address.to_owned()))
 }
 
-pub(crate) async fn connect(
+pub(crate) async fn open_gatt(
     device: &DeviceId,
     model: &'static ModelSpec,
-    preference: ControlTransport,
-) -> Result<(Link, Handle, ActiveTransport)> {
-    let address = device.control.as_str();
-    let transport = codec_for(model).transport();
-    match preference {
-        ControlTransport::Gatt => {
-            let (link, gatt) = connect_gatt(address, &transport).await?;
-            Ok((link, Handle::Gatt(gatt), ActiveTransport::Gatt))
-        }
-        ControlTransport::Spp => {
-            let uuid = transport.spp_uuid.ok_or_else(|| {
-                Error::Transport(format!("{} does not allow SPP", model.display_name))
-            })?;
-            let (link, spp_handle) = spp::connect(address, uuid).await?;
-            Ok((link, Handle::Spp(spp_handle), ActiveTransport::Spp))
-        }
-        ControlTransport::Auto => match connect_gatt(address, &transport).await {
-            Ok((link, gatt)) => Ok((link, Handle::Gatt(gatt), ActiveTransport::Gatt)),
-            Err(gatt_err) => {
-                let Some(uuid) = transport.spp_uuid else {
-                    return Err(gatt_err);
-                };
-                match spp::connect(address, uuid).await {
-                    Ok((link, spp_handle)) => {
-                        Ok((link, Handle::Spp(spp_handle), ActiveTransport::Spp))
-                    }
-                    Err(spp_err) => Err(Error::Bluetooth(format!(
-                        "GATT failed ({gatt_err}); SPP fallback failed ({spp_err})"
-                    ))),
-                }
-            }
-        },
-    }
+) -> Result<(Link, Handle)> {
+    let (link, gatt) = connect_gatt(&device.control, &codec_for(model).transport()).await?;
+    Ok((link, Handle::Gatt(gatt)))
+}
+
+pub(crate) async fn open_spp(device: &DeviceId, spp_uuid: &'static str) -> Result<(Link, Handle)> {
+    let (link, spp_handle) = spp::connect(&device.control, spp_uuid).await?;
+    Ok((link, Handle::Spp(spp_handle)))
 }
 
 async fn connect_gatt(address: &str, transport: &Transport) -> Result<(Link, GattHandle)> {

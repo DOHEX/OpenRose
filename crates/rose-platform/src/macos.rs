@@ -25,9 +25,7 @@ use rose_proto::{ModelSpec, codec_for};
 use rose_session::{Link, Mac};
 use tokio::sync::broadcast;
 
-use crate::{
-    ActiveTransport, Advert, AudioChange, Capabilities, ControlTransport, DeviceId, Error, Result,
-};
+use crate::{Advert, AudioChange, Capabilities, DeviceId, Error, Result};
 pub(crate) use ble::{is_link_lost, link_down};
 
 pub(crate) const CAPABILITIES: Capabilities =
@@ -37,43 +35,17 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
     ble::scan(duration).await
 }
 
-pub(crate) async fn connect(
+pub(crate) async fn open_gatt(
     device: &DeviceId,
     model: &'static ModelSpec,
-    preference: ControlTransport,
-) -> Result<(Link, Handle, ActiveTransport)> {
-    let transport = codec_for(model).transport();
-    match preference {
-        ControlTransport::Gatt => {
-            let (link, handle) = ble::connect(device, &transport).await?;
-            Ok((link, Handle::Gatt(handle), ActiveTransport::Gatt))
-        }
-        ControlTransport::Spp => {
-            let uuid = transport.spp_uuid.ok_or_else(|| {
-                Error::Transport(format!("{} does not allow SPP", model.display_name))
-            })?;
-            let mac = classic_mac_for_spp(device)?;
-            let (link, handle) = classic::connect_spp(mac, uuid).await?;
-            Ok((link, Handle::Spp(handle), ActiveTransport::Spp))
-        }
-        ControlTransport::Auto => match ble::connect(device, &transport).await {
-            Ok((link, handle)) => Ok((link, Handle::Gatt(handle), ActiveTransport::Gatt)),
-            Err(gatt_err) => {
-                let Some(uuid) = transport.spp_uuid else {
-                    return Err(gatt_err);
-                };
-                let Ok(mac) = classic_mac_for_spp(device) else {
-                    return Err(gatt_err);
-                };
-                match classic::connect_spp(mac, uuid).await {
-                    Ok((link, handle)) => Ok((link, Handle::Spp(handle), ActiveTransport::Spp)),
-                    Err(spp_err) => Err(Error::Bluetooth(format!(
-                        "GATT failed ({gatt_err}); SPP fallback failed ({spp_err})"
-                    ))),
-                }
-            }
-        },
-    }
+) -> Result<(Link, Handle)> {
+    let (link, handle) = ble::connect(device, &codec_for(model).transport()).await?;
+    Ok((link, Handle::Gatt(handle)))
+}
+
+pub(crate) async fn open_spp(device: &DeviceId, spp_uuid: &'static str) -> Result<(Link, Handle)> {
+    let (link, handle) = classic::connect_spp(classic_mac_for_spp(device)?, spp_uuid).await?;
+    Ok((link, Handle::Spp(handle)))
 }
 
 fn classic_mac_for_spp(device: &DeviceId) -> Result<Mac> {
@@ -88,26 +60,17 @@ fn classic_mac_for_spp(device: &DeviceId) -> Result<Mac> {
     })
 }
 
-pub(crate) async fn audio_connected(address: &str) -> Result<bool> {
-    let mac: Mac = address
-        .parse()
-        .map_err(|e| Error::Bluetooth(format!("invalid Bluetooth address {address}: {e}")))?;
+pub(crate) async fn audio_connected(mac: Mac) -> Result<bool> {
     tokio::task::spawn_blocking(move || audio::has_bluetooth_audio_device(mac))
         .await
         .map_err(|e| Error::Bluetooth(format!("audio check task: {e}")))
 }
 
-pub(crate) async fn connect_audio(address: &str) -> Result<()> {
-    let mac: Mac = address
-        .parse()
-        .map_err(|e| Error::Bluetooth(format!("invalid Bluetooth address {address}: {e}")))?;
+pub(crate) async fn connect_audio(mac: Mac) -> Result<()> {
     classic::connect_audio(mac).await
 }
 
-pub(crate) async fn disconnect_audio(address: &str) -> Result<()> {
-    let mac: Mac = address
-        .parse()
-        .map_err(|e| Error::Bluetooth(format!("invalid Bluetooth address {address}: {e}")))?;
+pub(crate) async fn disconnect_audio(mac: Mac) -> Result<()> {
     classic::disconnect_audio(mac).await
 }
 
@@ -115,10 +78,7 @@ pub(crate) async fn pause_playback() -> Result<usize> {
     audio::pause_playback().await
 }
 
-pub(crate) async fn route_output(address: &str) -> Result<bool> {
-    let mac: Mac = address
-        .parse()
-        .map_err(|e| Error::Bluetooth(format!("invalid Bluetooth address {address}: {e}")))?;
+pub(crate) async fn route_output(mac: Mac) -> Result<bool> {
     audio::route_output(mac).await
 }
 

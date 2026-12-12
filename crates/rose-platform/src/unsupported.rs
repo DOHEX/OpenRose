@@ -3,12 +3,10 @@
 use std::time::Duration;
 
 use rose_proto::ModelSpec;
-use rose_session::Link;
+use rose_session::{Link, Mac};
 use tokio::sync::broadcast;
 
-use crate::{
-    ActiveTransport, Advert, AudioChange, Capabilities, ControlTransport, DeviceId, Error, Result,
-};
+use crate::{Advert, AudioChange, Capabilities, DeviceId, Error, Result};
 
 pub(crate) const CAPABILITIES: Capabilities =
     Capabilities { control: false, spp: false, audio_link: false, audio_changes: false };
@@ -23,23 +21,29 @@ pub(crate) async fn scan(_duration: Duration) -> Result<Vec<Advert>> {
     Err(Error::Unsupported)
 }
 
-pub(crate) async fn connect(
+pub(crate) async fn open_gatt(
     _device: &DeviceId,
     _model: &'static ModelSpec,
-    _transport: ControlTransport,
-) -> Result<(Link, Handle, ActiveTransport)> {
+) -> Result<(Link, Handle)> {
     Err(Error::Unsupported)
 }
 
-pub(crate) async fn audio_connected(_address: &str) -> Result<bool> {
+pub(crate) async fn open_spp(
+    _device: &DeviceId,
+    _spp_uuid: &'static str,
+) -> Result<(Link, Handle)> {
     Err(Error::Unsupported)
 }
 
-pub(crate) async fn connect_audio(_address: &str) -> Result<()> {
+pub(crate) async fn audio_connected(_mac: Mac) -> Result<bool> {
     Err(Error::Unsupported)
 }
 
-pub(crate) async fn disconnect_audio(_address: &str) -> Result<()> {
+pub(crate) async fn connect_audio(_mac: Mac) -> Result<()> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) async fn disconnect_audio(_mac: Mac) -> Result<()> {
     Err(Error::Unsupported)
 }
 
@@ -47,7 +51,7 @@ pub(crate) async fn pause_playback() -> Result<usize> {
     Err(Error::Unsupported)
 }
 
-pub(crate) async fn route_output(_address: &str) -> Result<bool> {
+pub(crate) async fn route_output(_mac: Mac) -> Result<bool> {
     Err(Error::Unsupported)
 }
 

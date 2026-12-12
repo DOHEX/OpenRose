@@ -44,7 +44,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rose_proto::ModelSpec;
+use rose_proto::{ModelSpec, codec_for};
 use rose_session::{Link, Mac};
 use tokio::sync::broadcast;
 
@@ -156,6 +156,11 @@ pub enum Error {
     Timeout(&'static str),
     /// Any other failure from the Bluetooth stack.
     Bluetooth(String),
+    /// [`ControlTransport::Auto`] tried BLE GATT, then Classic SPP, and both failed.
+    Fallback {
+        gatt: Box<Error>,
+        spp: Box<Error>,
+    },
 }
 
 impl fmt::Display for Error {
@@ -170,6 +175,9 @@ impl fmt::Display for Error {
             Self::Transport(e) => f.write_str(e),
             Self::Timeout(what) => write!(f, "timed out: {what}"),
             Self::Bluetooth(e) => f.write_str(e),
+            Self::Fallback { gatt, spp } => {
+                write!(f, "GATT failed ({gatt}); SPP fallback failed ({spp})")
+            }
         }
     }
 }
@@ -219,12 +227,16 @@ impl DeviceHandle {
 trait Backend: Send + Sync {
     fn capabilities(&self) -> Capabilities;
     fn scan(&self, duration: Duration) -> BoxFuture<'_, Result<Vec<Advert>>>;
-    fn open<'a>(
+    fn open_gatt<'a>(
         &'a self,
         device: &'a DeviceId,
         model: &'static ModelSpec,
-        transport: ControlTransport,
-    ) -> BoxFuture<'a, Result<(Link, DeviceHandle, ActiveTransport)>>;
+    ) -> BoxFuture<'a, Result<(Link, DeviceHandle)>>;
+    fn open_spp<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        spp_uuid: &'static str,
+    ) -> BoxFuture<'a, Result<(Link, DeviceHandle)>>;
     fn audio_connected(&self, mac: Mac) -> BoxFuture<'_, Result<bool>>;
     fn connect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>>;
     fn disconnect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>>;
@@ -279,9 +291,48 @@ impl Platform {
         model: &'static ModelSpec,
         transport: ControlTransport,
     ) -> Result<Connected> {
-        let (link, handle, active) = self.0.open(device, model, transport).await?;
+        let (link, handle, active) = match transport {
+            ControlTransport::Gatt => {
+                let (link, handle) = self.0.open_gatt(device, model).await?;
+                (link, handle, ActiveTransport::Gatt)
+            }
+            ControlTransport::Spp => {
+                let (link, handle) = self.0.open_spp(device, self.spp_uuid(model)?).await?;
+                (link, handle, ActiveTransport::Spp)
+            }
+            ControlTransport::Auto => match self.0.open_gatt(device, model).await {
+                Ok((link, handle)) => (link, handle, ActiveTransport::Gatt),
+                Err(gatt) => {
+                    let Ok(uuid) = self.spp_uuid(model) else {
+                        return Err(gatt);
+                    };
+                    match self.0.open_spp(device, uuid).await {
+                        Ok((link, handle)) => (link, handle, ActiveTransport::Spp),
+                        Err(spp) => {
+                            return Err(Error::Fallback {
+                                gatt: Box::new(gatt),
+                                spp: Box::new(spp),
+                            });
+                        }
+                    }
+                }
+            },
+        };
         Ok(Connected { device: device.clone(), model, transport: active, link, handle })
     }
+
+    /// The SPP service `model` is controlled through, where this backend and
+    /// the model both allow SPP.
+    fn spp_uuid(&self, model: &'static ModelSpec) -> Result<&'static str> {
+        if !self.capabilities().spp {
+            return Err(Error::Unsupported);
+        }
+        codec_for(model)
+            .transport()
+            .spp_uuid
+            .ok_or_else(|| Error::Transport(format!("{} does not allow SPP", model.display_name)))
+    }
+
     /// Whether this host holds the headphone's Classic audio link (A2DP / HFP).
     pub async fn audio_connected(&self, mac: Mac) -> Result<bool> {
         self.0.audio_connected(mac).await
@@ -342,28 +393,38 @@ impl Backend for Native {
         Box::pin(imp::scan(duration))
     }
 
-    fn open<'a>(
+    fn open_gatt<'a>(
         &'a self,
         device: &'a DeviceId,
         model: &'static ModelSpec,
-        transport: ControlTransport,
-    ) -> BoxFuture<'a, Result<(Link, DeviceHandle, ActiveTransport)>> {
+    ) -> BoxFuture<'a, Result<(Link, DeviceHandle)>> {
         Box::pin(async move {
-            let (link, handle, active) = imp::connect(device, model, transport).await?;
-            Ok((link, DeviceHandle(Box::new(handle)), active))
+            let (link, handle) = imp::open_gatt(device, model).await?;
+            Ok((link, DeviceHandle(Box::new(handle))))
+        })
+    }
+
+    fn open_spp<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        spp_uuid: &'static str,
+    ) -> BoxFuture<'a, Result<(Link, DeviceHandle)>> {
+        Box::pin(async move {
+            let (link, handle) = imp::open_spp(device, spp_uuid).await?;
+            Ok((link, DeviceHandle(Box::new(handle))))
         })
     }
 
     fn audio_connected(&self, mac: Mac) -> BoxFuture<'_, Result<bool>> {
-        Box::pin(async move { imp::audio_connected(&mac.to_string()).await })
+        Box::pin(imp::audio_connected(mac))
     }
 
     fn connect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>> {
-        Box::pin(async move { imp::connect_audio(&mac.to_string()).await })
+        Box::pin(imp::connect_audio(mac))
     }
 
     fn disconnect_audio(&self, mac: Mac) -> BoxFuture<'_, Result<()>> {
-        Box::pin(async move { imp::disconnect_audio(&mac.to_string()).await })
+        Box::pin(imp::disconnect_audio(mac))
     }
 
     fn pause_playback(&self) -> BoxFuture<'_, Result<usize>> {
@@ -371,7 +432,7 @@ impl Backend for Native {
     }
 
     fn route_audio_output(&self, mac: Mac) -> BoxFuture<'_, Result<bool>> {
-        Box::pin(async move { imp::route_output(&mac.to_string()).await })
+        Box::pin(imp::route_output(mac))
     }
 
     fn audio_changes(&self) -> Result<broadcast::Receiver<AudioChange>> {

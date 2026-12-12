@@ -308,7 +308,8 @@ impl Platform {
 pub struct Connected { pub device: DeviceId, pub model: &'static ModelSpec, pub transport: ActiveTransport, pub link: Link, pub handle: DeviceHandle }
 ```
 
-和草案的差别：`Capabilities` 分四项（GATT 控制、SPP 控制、音频链路、音频链路事件）；`open` 默认 `ControlTransport::Auto`（BLE GATT 优先，GATT 失败且型号允许 SPP、后端支持时回退 SPP），`open_with` 允许 CLI / 测试显式指定 `Gatt` 或 `Spp`；新增 `audio_changes()`（7.4 判断持有用）。
+和草案的差别：`Capabilities` 分四项（GATT 控制、SPP 控制、音频链路、音频链路事件）；`open` 默认 `ControlTransport::Auto`（BLE GATT 优先，GATT 失败且型号允许 SPP、后端支持时回退 SPP，两者都失败时返回 `Error::Fallback`，同时带两条错误），`open_with` 允许 CLI / 测试显式指定 `Gatt` 或 `Spp`；新增 `audio_changes()`（7.4 判断持有用）。
+- **传输策略只在 `Platform` 里**：私有 `Backend` 只提供 `open_gatt` 和 `open_spp` 两个原语，`Auto` 的先后顺序、「型号是否允许 SPP」的判断和回退失败时的错误都在 `Platform::open_with` 里实现一次，本机后端和 fake 走同一套策略，`tests/fake.rs` 覆盖回退成功、两者都失败、型号不允许 SPP 三种情形。后端的音频函数直接接收 `Mac`，各平台不再自己解析地址字符串。
 - **一个值，不是自由函数**：`hub.rs`、`cli` 和 `HubAudio`（`rose_handoff::Host` 的适配器）都持有 `Platform`。`Backend` 不公开，接口只有 `Platform` 的方法；适配器只有两种：本机后端和 fake。异步方法经 `Arc<dyn>` 和装箱 future 分发，开销相对蓝牙延迟可以忽略。
 - **不变式**：控制通道只连 BLE（或 SPP），永远不顺带拉起经典音频链路（12.3）；音频链路只动经典链路，不碰控制通道（12.6）；没有能力时方法返回 `Error::Unsupported`，调用方应先查 `capabilities()`。
 - **各平台的怪癖留在适配器里**：BlueZ 的 Bearer、`ServicesResolved` 等待和首帧重绑定，Android 的 status 133 重试，都不出现在接口上。

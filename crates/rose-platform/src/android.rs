@@ -20,15 +20,12 @@ use jni::objects::{
 use jni::sys::{jint, jlong};
 use jni::{JNIEnv, JavaVM};
 use rose_proto::{ModelSpec, Transport, codec_for};
-use rose_session::{FrameWriter, Link, TransportError, WriteFuture};
+use rose_session::{FrameWriter, Link, Mac, TransportError, WriteFuture};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use crate::matching::{advert_hex, identify_device, identify_name};
-use crate::{
-    ActiveTransport, Advert, AudioChange, Capabilities, ControlTransport, DeviceId, Error, Result,
-    Source,
-};
+use crate::{Advert, AudioChange, Capabilities, DeviceId, Error, Result, Source};
 
 pub(crate) const CAPABILITIES: Capabilities =
     Capabilities { control: true, spp: false, audio_link: true, audio_changes: true };
@@ -338,27 +335,29 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseBle_onClosed(
     conns().remove(&token);
 }
 
-pub(crate) async fn connect(
+pub(crate) async fn open_gatt(
     device: &DeviceId,
     model: &'static ModelSpec,
-    preference: ControlTransport,
-) -> Result<(Link, Handle, ActiveTransport)> {
-    let address = device.control.as_str();
-    if preference == ControlTransport::Spp {
-        return Err(Error::Unsupported);
-    }
+) -> Result<(Link, Handle)> {
     let transport = codec_for(model).transport();
     let mut last = Error::Bluetooth("no connect attempt".into());
     for attempt in 0..CONNECT_ATTEMPTS {
         if attempt > 0 {
             sleep(Duration::from_millis(600)).await;
         }
-        match connect_once(address, &transport).await {
-            Ok((link, handle)) => return Ok((link, handle, ActiveTransport::Gatt)),
+        match connect_once(&device.control, &transport).await {
+            Ok(connected) => return Ok(connected),
             Err(e) => last = e,
         }
     }
     Err(last)
+}
+
+pub(crate) async fn open_spp(
+    _device: &DeviceId,
+    _spp_uuid: &'static str,
+) -> Result<(Link, Handle)> {
+    Err(Error::Unsupported)
 }
 
 async fn connect_once(address: &str, t: &Transport) -> Result<(Link, Handle)> {
@@ -528,25 +527,28 @@ async fn wait_audio(
     }
 }
 
-pub(crate) async fn audio_connected(address: &str) -> Result<bool> {
-    Ok(audio_state(address)? != AUDIO_NONE)
+pub(crate) async fn audio_connected(mac: Mac) -> Result<bool> {
+    Ok(audio_state(&mac.to_string())? != AUDIO_NONE)
 }
 
 /// Done once the media link (A2DP) is up; the call link may follow.
-pub(crate) async fn connect_audio(address: &str) -> Result<()> {
-    if audio_state(address)? == AUDIO_MEDIA {
+pub(crate) async fn connect_audio(mac: Mac) -> Result<()> {
+    let address = mac.to_string();
+    if audio_state(&address)? == AUDIO_MEDIA {
         return Ok(());
     }
-    request_audio(address, true).await?;
-    wait_audio(address, |s| s == AUDIO_MEDIA, Duration::from_secs(10), "audio connect (10 s)").await
+    request_audio(&address, true).await?;
+    wait_audio(&address, |s| s == AUDIO_MEDIA, Duration::from_secs(10), "audio connect (10 s)")
+        .await
 }
 
-pub(crate) async fn disconnect_audio(address: &str) -> Result<()> {
-    if audio_state(address)? == AUDIO_NONE {
+pub(crate) async fn disconnect_audio(mac: Mac) -> Result<()> {
+    let address = mac.to_string();
+    if audio_state(&address)? == AUDIO_NONE {
         return Ok(());
     }
-    request_audio(address, false).await?;
-    wait_audio(address, |s| s == AUDIO_NONE, Duration::from_secs(5), "audio disconnect (5 s)")
+    request_audio(&address, false).await?;
+    wait_audio(&address, |s| s == AUDIO_NONE, Duration::from_secs(5), "audio disconnect (5 s)")
         .await?;
     sleep(Duration::from_millis(250)).await;
     Ok(())
@@ -559,7 +561,7 @@ pub(crate) async fn pause_playback() -> Result<usize> {
 }
 
 /// Android makes a newly connected A2DP device the active output itself.
-pub(crate) async fn route_output(_address: &str) -> Result<bool> {
+pub(crate) async fn route_output(_mac: Mac) -> Result<bool> {
     Ok(true)
 }
 
