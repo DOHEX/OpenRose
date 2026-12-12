@@ -4,6 +4,7 @@
 //! cargo xtask gen-registry   [--source <rose_reverse>]
 //! cargo xtask android        [<nsh package flags>]
 //! cargo xtask check
+//! cargo xtask comments       [--update | --list]
 //! cargo xtask completions    <shell> [--bin-name <name>]
 //! ```
 
@@ -21,6 +22,7 @@ macro_rules! bail {
 }
 
 mod codegen;
+mod comments;
 mod tasks;
 
 #[derive(Parser)]
@@ -41,9 +43,18 @@ enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "NSH_FLAG")]
         nsh_args: Vec<String>,
     },
-    /// Check formatting, then run clippy and tests for the workspace, app/ext/openrose
-    /// (host + Android), and the TSX app.
+    /// Check the comment ratchet and formatting, then run clippy and tests for the
+    /// workspace, app/ext/openrose (host + Android), and the TSX app.
     Check,
+    /// Check the comment ratchet against xtask/comment-baseline.txt.
+    Comments {
+        /// Rewrite the baseline to the current comment counts.
+        #[arg(long, conflicts_with = "list")]
+        update: bool,
+        /// Print every banned comment as `path:line: text`.
+        #[arg(long)]
+        list: bool,
+    },
     /// Print a shell completion script to stdout.
     Completions {
         /// Target shell.
@@ -81,6 +92,14 @@ fn run() -> Result<()> {
         Cmd::GenRegistry(args) => codegen::gen_registry(root, &resolve_source(root, args.source)),
         Cmd::Android { nsh_args } => tasks::android(root, nsh_args),
         Cmd::Check => tasks::check(root),
+        Cmd::Comments { update, list } => comments::run(
+            root,
+            match (update, list) {
+                (true, _) => comments::Mode::Update,
+                (_, true) => comments::Mode::List,
+                _ => comments::Mode::Check,
+            },
+        ),
         Cmd::Completions { shell, bin_name } => {
             let mut cmd = Cli::command();
             clap_complete::generate(shell, &mut cmd, bin_name, &mut io::stdout());

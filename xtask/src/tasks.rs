@@ -38,9 +38,11 @@ fn commit_count(root: &Path) -> Result<String> {
     Ok(String::from_utf8(out.stdout)?.trim().to_owned())
 }
 
-/// Checks formatting, then lints and tests the workspace, the app's nshm on
-/// the host and on Android, and the TSX app. Stops at the first failure.
+/// Checks the comment ratchet and formatting, then lints and tests the
+/// workspace, the app's nshm on the host and on Android, and the TSX app.
+/// Stops at the first failure.
 pub fn check(root: &Path) -> Result<()> {
+    crate::comments::run(root, crate::comments::Mode::Check)?;
     let ext = root.join("app/ext/openrose");
     let app = root.join("app");
     let cargo_bin = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
@@ -52,8 +54,6 @@ pub fn check(root: &Path) -> Result<()> {
     let lint = ["clippy", "--all-targets", "--", "-D", "warnings"];
     let mut android_lint =
         cargo(&ext, &["clippy", "--target", "aarch64-linux-android", "--", "-D", "warnings"]);
-    // `ring` compiles C for the target, and `nsh-platform-android` is a
-    // `cdylib` that clippy links: both need the NDK's clang, not the host `cc`.
     let clang = if cfg!(windows) {
         "aarch64-linux-android24-clang.cmd"
     } else {
