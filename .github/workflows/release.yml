@@ -48,7 +48,6 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       build: ${{ steps.version.outputs.build }}
       prerelease: ${{ steps.version.outputs.prerelease }}
-      nsh: ${{ steps.version.outputs.nsh }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -71,17 +70,10 @@ jobs:
           fi
           prerelease=false
           [[ "$version" == *-* ]] && prerelease=true
-          # .mise.toml pins the CLI to app/ext/openrose's nsh-core (`nsh package` refuses others).
-          nsh=$(sed -n 's|^"github:longbridge/nsh" = "\(.*\)"$|\1|p' .mise.toml)
-          if [[ -z "$nsh" ]]; then
-            echo "::error::.mise.toml pins no github:longbridge/nsh version"
-            exit 1
-          fi
           {
             echo "version=$version"
             echo "build=$(git rev-list --count HEAD)"
             echo "prerelease=$prerelease"
-            echo "nsh=$nsh"
           } >> "$GITHUB_OUTPUT"
 
   android:
@@ -106,10 +98,7 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: native-shell/setup-nsh@v1
-        with:
-          version: ${{ needs.version.outputs.nsh }}
-          components: android
+      - uses: jdx/mise-action@v5
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -199,9 +188,7 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: native-shell/setup-nsh@v1
-        with:
-          version: ${{ needs.version.outputs.nsh }}
+      - uses: jdx/mise-action@v5
       # Apple silicon, Intel, and one universal app of both; the universal build reuses the other two.
       # nsh writes only the .app: each goes out as a zip and as a drag-to-Applications disk image.
       - name: Package the app
@@ -334,9 +321,7 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: native-shell/setup-nsh@v1
-        with:
-          version: ${{ needs.version.outputs.nsh }}
+      - uses: jdx/mise-action@v5
       - name: Build dependencies
         run: |
           sudo apt-get update
@@ -433,9 +418,7 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: native-shell/setup-nsh@v1
-        with:
-          version: ${{ needs.version.outputs.nsh }}
+      - uses: jdx/mise-action@v5
       - name: Package the app
         working-directory: app
         env:
