@@ -52,18 +52,26 @@ pub fn check(root: &Path) -> Result<()> {
     let lint = ["clippy", "--all-targets", "--", "-D", "warnings"];
     let mut android_lint =
         cargo(&ext, &["clippy", "--target", "aarch64-linux-android", "--", "-D", "warnings"]);
-    // `ring` compiles C for the target, with the NDK's clang.
-    if env::var_os("CC_aarch64_linux_android").is_none() {
+    // `ring` compiles C for the target, and `nsh-platform-android` is a
+    // `cdylib` that clippy links: both need the NDK's clang, not the host `cc`.
+    let clang = if cfg!(windows) {
+        "aarch64-linux-android24-clang.cmd"
+    } else {
+        "aarch64-linux-android24-clang"
+    };
+    let ar = if cfg!(windows) { "llvm-ar.exe" } else { "llvm-ar" };
+    let android_vars = [
+        ("CC_aarch64_linux_android", clang),
+        ("AR_aarch64_linux_android", ar),
+        ("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", clang),
+    ];
+    if android_vars.iter().any(|(var, _)| env::var_os(var).is_none()) {
         let bin = ndk_bin(&android_sdk()?)?;
-        let clang = if cfg!(windows) {
-            "aarch64-linux-android24-clang.cmd"
-        } else {
-            "aarch64-linux-android24-clang"
-        };
-        let ar = if cfg!(windows) { "llvm-ar.exe" } else { "llvm-ar" };
-        android_lint
-            .env("CC_aarch64_linux_android", bin.join(clang))
-            .env("AR_aarch64_linux_android", bin.join(ar));
+        for (var, tool) in android_vars {
+            if env::var_os(var).is_none() {
+                android_lint.env(var, bin.join(tool));
+            }
+        }
     }
     let mut nsh_check = Command::new("nsh");
     nsh_check.arg("check").current_dir(&app);
