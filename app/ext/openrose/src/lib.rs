@@ -57,15 +57,15 @@ impl Rose {
         10
     }
 
-    /// What the registry says about a model: capabilities and options.
+    /// What the model table says about a model: capabilities and options.
     /// Absent for an unknown key. Keys come from `Snapshot.modelKey` and `ScanDevice.modelKey`.
     pub fn model(key: String) -> Option<ModelView> {
         view::model_by_key(&key).map(ModelView::of)
     }
 
-    /// Every registered model, in the registry's order: for tools that show each model's screens.
+    /// Every registered model, in table order: for tools that show each model's screens.
     pub fn models() -> Vec<ModelView> {
-        rose_registry::MODELS.iter().map(ModelView::of).collect()
+        rose_proto::models::MODELS.iter().map(ModelView::of).collect()
     }
 
     /// The connection and the device's reported state right now.

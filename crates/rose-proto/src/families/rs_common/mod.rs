@@ -40,8 +40,8 @@ mod rx;
 mod tests;
 
 use crate::{
-    Capability, Codec, Command, EncodeError, Event, FindTarget, Frame, Gesture, InitStep,
-    ModelSpec, NoiseMode, PromptLanguage, Side, TouchSlot, Transport,
+    Capability, Codec, Command, EncodeError, Event, FindTarget, Frame, Gesture, InitExtra,
+    InitStep, ModelSpec, NoiseMode, PromptLanguage, Side, TouchSlot, Transport,
 };
 
 pub fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
@@ -56,8 +56,6 @@ const WRITE: &str = "000000f1-0000-1000-8000-00805f9b34fb";
 const NOTIFY: &str = "000000f2-0000-1000-8000-00805f9b34fb";
 /// RoseLink's default `gapAfterMs`.
 const WRITE_GAP_MS: u32 = 100;
-/// `Duration(microseconds: 500000)` between Cambrian's two `getInfo` sends.
-const CAMBRIAN_RESEND_MS: u32 = 500;
 
 /// First BODY byte of a query: `FA <id>...`.
 const QUERY: u8 = 0xFA;
@@ -65,11 +63,6 @@ const QUERY: u8 = 0xFA;
 /// RoseLink never handles a reply tagged `12`.
 const GET_INFO_IDS: [u8; 14] =
     [0x01, 0x07, 0x08, 0x09, 0x0C, 0x0D, 0x0E, 0x12, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x33];
-/// BudsFree's extra init frame. `SS = 05` is hard-coded in RoseLink's
-/// `BudsfreeDeviceConfig.sendInitCommands` and is the only non-zero sequence
-/// byte seen anywhere in the family.
-const BUDSFREE_EXTRA_INIT: [u8; 12] =
-    [0xFF, 0x05, 0x08, 0xFA, 0x2A, 0x09, 0x0C, 0x0E, 0x07, 0x01, 0x2B, 0xAA];
 
 /// Command bytes (first BODY byte) of the setters, from RoseLink 3.8.7
 /// `RsCommonSender`. Blutter prints Dart Smi constants tagged (`r16 = 92` is
@@ -252,10 +245,8 @@ impl RsCommonCodec {
             }
             Command::FindDevice(target) => {
                 self.require(Capability::FindDevice)?;
-                if m.id == "CAMBRIAN_S" && matches!(target, FindTarget::Left | FindTarget::Right) {
-                    return Err(EncodeError::InvalidValue(
-                        "Cambrian S finds the whole device only",
-                    ));
+                if !m.find_targets.contains(target) {
+                    return Err(EncodeError::InvalidValue("find target"));
                 }
                 let wire = match target {
                     FindTarget::Left => 0x01,
@@ -399,23 +390,16 @@ impl Codec for RsCommonCodec {
     }
 
     fn init_sequence(&mut self) -> Vec<InitStep> {
-        let get_info = || InitStep { frame: query_frame(&GET_INFO_IDS), delay_ms: 0 };
-        match self.model.id {
-            "BUDSFREE" => {
-                vec![get_info(), InitStep { frame: BUDSFREE_EXTRA_INIT.to_vec(), delay_ms: 0 }]
+        let get_info = InitStep { frame: query_frame(&GET_INFO_IDS), delay_ms: 0 };
+        let extra = match self.model.init_extra {
+            InitExtra::None => return vec![get_info],
+            InitExtra::Resend { ms } => {
+                InitStep { frame: query_frame(&GET_INFO_IDS), delay_ms: ms }
             }
-            "CAMBRIAN" | "CAMBRIAN_S" => vec![
-                get_info(),
-                InitStep { frame: query_frame(&GET_INFO_IDS), delay_ms: CAMBRIAN_RESEND_MS },
-            ],
-            "OPENFREE" => {
-                vec![get_info(), InitStep { frame: query_frame(&[cmd::AUDIO]), delay_ms: 0 }]
-            }
-            "OPENLINK" => {
-                vec![get_info(), InitStep { frame: query_frame(&[cmd::GAIN_LEVEL]), delay_ms: 0 }]
-            }
-            _ => vec![get_info()],
-        }
+            InitExtra::Query(ids) => InitStep { frame: query_frame(ids), delay_ms: 0 },
+            InitExtra::Frame(frame) => InitStep { frame: frame.to_vec(), delay_ms: 0 },
+        };
+        vec![get_info, extra]
     }
 
     fn encode(&mut self, command: &Command) -> Result<Vec<Frame>, EncodeError> {

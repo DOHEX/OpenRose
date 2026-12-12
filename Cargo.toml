@@ -4,7 +4,6 @@ members = [
     "crates/rose-handoff",
     "crates/rose-platform",
     "crates/rose-proto",
-    "crates/rose-registry",
     "crates/rose-session",
     "cli",
     "xtask",
@@ -13,7 +12,6 @@ default-members = [
     "crates/rose-handoff",
     "crates/rose-platform",
     "crates/rose-proto",
-    "crates/rose-registry",
     "crates/rose-session",
     "cli",
 ]
@@ -45,6 +43,5 @@ semicolon_if_nothing_returned = "warn"
 [workspace.dependencies]
 rose-platform = { path = "crates/rose-platform" }
 rose-proto = { path = "crates/rose-proto" }
-rose-registry = { path = "crates/rose-registry" }
 rose-session = { path = "crates/rose-session" }
 clap = { version = "4", features = ["derive"] }

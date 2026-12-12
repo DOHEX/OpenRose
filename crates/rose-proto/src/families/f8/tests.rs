@@ -7,175 +7,18 @@
 //! RoseLink's `F8Receiver` slices; they are not hardware samples.
 
 use super::*;
+use crate::models::{AGATE, AGATE_X, CERAMICS, CERAMICS_X, CERAMICS_X_7034, EXPLORER};
 use crate::{
-    BatteryCell, Capability as C, Command, EarType, EncodeError, Event, Family, FindTarget,
-    Gesture, LocalTime, ModelSpec, NoiseMode, OptionValue, PromptLanguage, Side, SpatialContent,
-    SpatialMode, TouchSlot,
-};
-
-const fn opt(name: &'static str, value: u8) -> OptionValue {
-    OptionValue { name, value }
-}
-
-const BASE: ModelSpec = ModelSpec {
-    id: "",
-    display_name: "",
-    internal_name: "",
-    family: Family::F8,
-    ear_type: EarType::Tws,
-    prefixes: &[],
-    spp_allowed: false,
-    spp_uuid: None,
-    battery_slots: &[],
-    single_battery: false,
-    capabilities: &[],
-    noise_modes: &[],
-    anc_levels: &[],
-    transparency_levels: &[],
-    prompt_volume_levels: &[],
-    eq_presets: &[],
-    audio_modes: &[],
-    touch_slots: &[],
-    bass_boost_levels: &[],
-    branch: None,
-    touch_actions: &[],
-    thresholds: &[],
-    init_query_ids: &[],
-    seen_in: &["3.8.0"],
-    audio_multipoint_coupled: false,
+    BatteryCell, Capability as C, Command, EncodeError, Event, FindTarget, Gesture, LocalTime,
+    ModelSpec, NoiseMode, PromptLanguage, Side, SpatialContent, SpatialMode, TouchSlot,
 };
 
 const SPP: &str = "0cf12d31-fac3-4553-bd80-d6832e7b3931";
 
-/// 0, 2, 3, 4, 5, 6, 7, 9 (AGATE, CERAMICS, CERAMICS-X, 7034, EXPLORER).
-const ACTIONS_8: &[OptionValue] = &[
-    opt("touch-none", 0),
-    opt("touch-assistant", 2),
-    opt("touch-pre-music", 3),
-    opt("touch-next-music", 4),
-    opt("touch-up-volume", 5),
-    opt("touch-down-volume", 6),
-    opt("touch-play-pause", 7),
-    opt("touch-anc-control", 9),
-];
-/// AGATE X has no `09`.
-const ACTIONS_7: &[OptionValue] = &[
-    opt("touch-none", 0),
-    opt("touch-assistant", 2),
-    opt("touch-pre-music", 3),
-    opt("touch-next-music", 4),
-    opt("touch-up-volume", 5),
-    opt("touch-down-volume", 6),
-    opt("touch-play-pause", 7),
-];
-const EQ_AGATE: &[OptionValue] = &[opt("Rock", 0), opt("HIFI", 1)];
-const EQ_AGATE_X: &[OptionValue] = &[opt("Rock", 0), opt("POP", 1)];
-const EQ_3: &[OptionValue] = &[opt("POP", 0), opt("HIFI", 1), opt("ROCK", 2)];
-const AUDIO: &[OptionValue] = &[opt("AAC/SBC", 0), opt("LDAC", 1), opt("Multipoint", 7)];
-const fn ts(side: Side, gesture: Gesture) -> TouchSlot {
-    TouchSlot { side, gesture }
+fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
+    crate::codec_for(model)
 }
-/// AGATE / AGATE X / CERAMICS: single, double, long on both sides (no triple).
-const SLOTS_OTL: &[TouchSlot] = &[
-    ts(Side::Left, Gesture::Single),
-    ts(Side::Right, Gesture::Single),
-    ts(Side::Left, Gesture::Double),
-    ts(Side::Right, Gesture::Double),
-    ts(Side::Left, Gesture::Long),
-    ts(Side::Right, Gesture::Long),
-];
-/// CERAMICS-X / 7034 / EXPLORER: all eight slots.
-const SLOTS_4: &[TouchSlot] = &[
-    ts(Side::Left, Gesture::Single),
-    ts(Side::Right, Gesture::Single),
-    ts(Side::Left, Gesture::Double),
-    ts(Side::Right, Gesture::Double),
-    ts(Side::Left, Gesture::Triple),
-    ts(Side::Right, Gesture::Triple),
-    ts(Side::Left, Gesture::Long),
-    ts(Side::Right, Gesture::Long),
-];
 
-static AGATE: ModelSpec = ModelSpec {
-    id: "AGATE",
-    capabilities: &[C::Battery, C::Firmware, C::EqPreset, C::GameMode, C::TouchActions],
-    eq_presets: EQ_AGATE,
-    touch_slots: SLOTS_OTL,
-    touch_actions: ACTIONS_8,
-    ..BASE
-};
-static AGATE_X: ModelSpec = ModelSpec {
-    id: "AGATE_X",
-    capabilities: &[C::Battery, C::Firmware, C::EqPreset, C::TouchActions],
-    eq_presets: EQ_AGATE_X,
-    touch_slots: SLOTS_OTL,
-    touch_actions: ACTIONS_7,
-    ..BASE
-};
-static CERAMICS: ModelSpec = ModelSpec {
-    id: "CERAMICS",
-    capabilities: &[C::Battery, C::Firmware, C::EqPreset, C::GameMode, C::TouchActions],
-    eq_presets: EQ_3,
-    touch_slots: SLOTS_OTL,
-    touch_actions: ACTIONS_8,
-    ..BASE
-};
-static CERAMICS_X: ModelSpec = ModelSpec {
-    id: "CERAMICS_X",
-    capabilities: &[
-        C::Battery,
-        C::Firmware,
-        C::NoiseMode,
-        C::EqPreset,
-        C::GameMode,
-        C::Multipoint,
-        C::AudioMode,
-        C::TouchActions,
-        C::TouchEnabled,
-        C::PromptLanguage,
-    ],
-    noise_modes: &[NoiseMode::Anc, NoiseMode::Wind, NoiseMode::Normal, NoiseMode::Transparency],
-    eq_presets: EQ_3,
-    audio_modes: AUDIO,
-    touch_slots: SLOTS_4,
-    touch_actions: ACTIONS_8,
-    audio_multipoint_coupled: true,
-    ..BASE
-};
-static CERAMICS_X_7034: ModelSpec =
-    ModelSpec { id: "CERAMICS_X_7034", spp_allowed: true, spp_uuid: Some(SPP), ..CERAMICS_X };
-static EXPLORER: ModelSpec = ModelSpec {
-    id: "EXPLORER",
-    spp_allowed: true,
-    spp_uuid: Some(SPP),
-    capabilities: &[
-        C::Battery,
-        C::Firmware,
-        C::NoiseMode,
-        C::AncLevel,
-        C::TransparencyLevel,
-        C::EqPreset,
-        C::GameMode,
-        C::Multipoint,
-        C::AudioMode,
-        C::TouchActions,
-        C::TouchEnabled,
-        C::PromptLanguage,
-        C::EarDetection,
-        C::PromptVolume,
-        C::FindDevice,
-    ],
-    noise_modes: &[NoiseMode::Anc, NoiseMode::Normal, NoiseMode::Transparency],
-    anc_levels: &[1, 3, 5],
-    transparency_levels: &[1, 3, 5],
-    prompt_volume_levels: &[1, 2, 3, 4, 5],
-    eq_presets: EQ_3,
-    audio_modes: AUDIO,
-    touch_slots: SLOTS_4,
-    touch_actions: ACTIONS_8,
-    audio_multipoint_coupled: true,
-    ..BASE
-};
 /// An EXPLORER spec that (wrongly) offers capabilities F8 has no wire format for.
 static EXPLORER_EXTRAS: ModelSpec = ModelSpec {
     capabilities: &[
@@ -327,8 +170,6 @@ fn every_fixed_set_vector() {
         (Command::SetNoiseMode(NoiseMode::Wind), vec![0x00, 0x2C, 0x01, 0x00, 0x01, 0x00]),
         (Command::SetGameMode(false), vec![0x00, 0x25, 0x01, 0x00, 0x01, 0x00]),
         (Command::SetGameMode(true), vec![0x00, 0x25, 0x01, 0x00, 0x01, 0x01]),
-        (Command::SetTouchEnabled(false), vec![0x00, 0x33, 0x01, 0x00, 0x01, 0x00]),
-        (Command::SetTouchEnabled(true), vec![0x00, 0x33, 0x01, 0x00, 0x01, 0x01]),
         (Command::SetAudioMode(0), vec![0x00, 0x2B, 0x01, 0x00, 0x01, 0x02]),
         (Command::SetAudioMode(1), vec![0x00, 0x2B, 0x01, 0x00, 0x01, 0x01]),
         (Command::SetAudioMode(7), vec![0x00, 0x2B, 0x01, 0x00, 0x01, 0x00]),
@@ -349,6 +190,10 @@ fn every_fixed_set_vector() {
     for (command, bytes) in table {
         assert_eq!(enc(&CERAMICS_X, command.clone()), bytes, "{command:?}");
         assert_eq!(enc(&CERAMICS_X_7034, command.clone()), bytes, "7034 {command:?}");
+    }
+    for (on, byte) in [(false, 0x00), (true, 0x01)] {
+        let bytes = vec![0x00, 0x33, 0x01, 0x00, 0x01, byte];
+        assert_eq!(enc(&EXPLORER, Command::SetTouchEnabled(on)), bytes, "touch switch {on}");
     }
 }
 
@@ -634,13 +479,6 @@ fn query_is_atomic_deduplicated_and_gated() {
         Err(EncodeError::NoEncoding("capability has no F8 query"))
     );
     assert_eq!(codec(&EXPLORER).query(&[]).unwrap(), Vec::<Vec<u8>>::new());
-}
-
-#[test]
-#[should_panic(expected = "not a known F8 model")]
-fn unknown_model_id_is_refused() {
-    static FOREIGN: ModelSpec = ModelSpec { id: "EARFREE_I5", ..BASE };
-    let _ = codec(&FOREIGN);
 }
 
 #[test]
@@ -1037,7 +875,7 @@ fn audio_mode_and_multipoint_round_trip() {
     let read_back = |command| {
         feed(&CERAMICS_X, &rx(tag::AUDIO_MODE, &[value_byte(&enc(&CERAMICS_X, command))]))
     };
-    for option in AUDIO {
+    for option in CERAMICS_X.audio_modes {
         let events = read_back(Command::SetAudioMode(option.value));
         assert_eq!(events[0], Event::AudioMode(option.value), "{}", option.name);
     }

@@ -1,6 +1,6 @@
 //! Semantic command → F8 frames.
 
-use super::{Handler, tag};
+use super::{F8Handler, tag};
 use crate::{
     Capability, Command, EncodeError, FindTarget, Frame, Gesture, ModelSpec, NoiseMode,
     PromptLanguage, Side, TouchSlot,
@@ -127,12 +127,12 @@ pub(super) fn audio_wire(app: u8) -> Option<u8> {
     }
 }
 
-fn noise_wire(handler: Handler, mode: NoiseMode) -> Option<u8> {
+fn noise_wire(handler: F8Handler, mode: NoiseMode) -> Option<u8> {
     match mode {
         NoiseMode::Anc => Some(0x01),
         NoiseMode::Transparency => Some(0x02),
         NoiseMode::Wind => Some(0x00),
-        NoiseMode::Normal if handler == Handler::Explorer => Some(0x00),
+        NoiseMode::Normal if handler == F8Handler::Explorer => Some(0x00),
         NoiseMode::Normal => Some(0x03),
         NoiseMode::AutoAnc | NoiseMode::DeepAnc | NoiseMode::DynamicAnc => None,
     }
@@ -140,7 +140,7 @@ fn noise_wire(handler: Handler, mode: NoiseMode) -> Option<u8> {
 
 pub(super) fn encode(
     model: &'static ModelSpec,
-    handler: Handler,
+    handler: F8Handler,
     cmd: &Command,
 ) -> Result<Vec<Frame>, EncodeError> {
     match cmd {

@@ -25,7 +25,6 @@ semicolon_if_nothing_returned = "warn"
 nsh-core = "0.9.0"
 rose-handoff = { path = "../../../crates/rose-handoff" }
 rose-proto = { path = "../../../crates/rose-proto" }
-rose-registry = { path = "../../../crates/rose-registry" }
 rose-session = { path = "../../../crates/rose-session" }
 rose-platform = { path = "../../../crates/rose-platform" }
 # Handoff steps and their timing (the release and acquire of the audio link).

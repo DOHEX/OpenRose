@@ -70,7 +70,7 @@ fn every_value(at: Instant) -> Values {
 fn every_reported_value_survives_the_trip() {
     let at = Instant::now();
     let state = DeviceState {
-        model: &rose_registry::by_id("EARFREE_I5")[0],
+        model: &rose_proto::models::by_id("EARFREE_I5")[0],
         phase: Phase::Loaded,
         values: every_value(at),
         pending: vec![Capability::NoiseMode, Capability::TouchActions],
@@ -81,7 +81,7 @@ fn every_reported_value_survives_the_trip() {
 
 #[test]
 fn the_model_branch_survives_the_trip() {
-    let model = rose_registry::by_key("OPENFREE", Some("0b0a0a0c")).unwrap();
+    let model = rose_proto::models::by_key("OPENFREE", Some("0b0a0a0c")).unwrap();
     let state = DeviceState {
         model,
         phase: Phase::Handshaking,
@@ -97,7 +97,7 @@ fn the_model_branch_survives_the_trip() {
 #[test]
 fn a_model_this_host_does_not_know_has_no_state() {
     let state = DeviceState {
-        model: &rose_registry::by_id("EARFREE_I5")[0],
+        model: &rose_proto::models::by_id("EARFREE_I5")[0],
         phase: Phase::Loaded,
         values: Values::default(),
         pending: Vec::new(),

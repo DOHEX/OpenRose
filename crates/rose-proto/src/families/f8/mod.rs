@@ -14,8 +14,8 @@
 //! Frames are reassembled across [`Codec::feed`] calls so byte-stream transports
 //! (RFCOMM/SPP) work identically to GATT notifications.
 //!
-//! RoseLink wires three receive-handler groups; they differ in what they
-//! decode, which this module reproduces:
+//! RoseLink wires three receive-handler groups ([`F8Handler`]); they differ in
+//! what they decode, which this module reproduces:
 //!
 //! | group | models | differences |
 //! |---|---|---|
@@ -32,7 +32,8 @@ mod encode;
 mod tests;
 
 use crate::{
-    Capability, Codec, Command, EncodeError, Event, Frame, InitStep, ModelSpec, Transport,
+    Capability, Codec, Command, EncodeError, Event, F8Handler, Frame, InitStep, ModelSpec,
+    Transport,
 };
 
 const SERVICE: &str = "0000fdb3-0000-1000-8000-00805f9b34fb";
@@ -58,24 +59,7 @@ pub(crate) mod tag {
     pub const TOUCH_SWITCH: u8 = 0x16;
 }
 
-/// Receive-handler group RoseLink binds to the model.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Handler {
-    Agate,
-    CeramicsX,
-    Explorer,
-}
-
-impl Handler {
-    fn of(model: &ModelSpec) -> Self {
-        match model.id {
-            "AGATE" | "AGATE_X" | "CERAMICS" => Self::Agate,
-            "CERAMICS_X" | "CERAMICS_X_7034" => Self::CeramicsX,
-            "EXPLORER" => Self::Explorer,
-            other => panic!("`{other}` is not a known F8 model"),
-        }
-    }
-
+impl F8Handler {
     /// Query targets RoseLink's `sendInitCommands` sends, in order. AGATE,
     /// AGATE X and CERAMICS use the 11-query `CeramicsDeviceConfig` target;
     /// the other three share EXPLORER's 12-query target (one extra
@@ -116,18 +100,13 @@ impl Handler {
 
 struct F8Codec {
     model: &'static ModelSpec,
-    handler: Handler,
+    handler: F8Handler,
     rx: decode::Reassembler,
 }
 
-/// Builds the codec for an F8 model.
-///
-/// # Panics
-///
-/// If `model.id` is not one of the six F8 configurations: the per-model
-/// quirks cannot be guessed, and the registry only lists these six.
-pub fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
-    Box::new(F8Codec { model, handler: Handler::of(model), rx: decode::Reassembler::default() })
+/// Builds the codec for an F8 model bound to `handler`.
+pub fn codec(model: &'static ModelSpec, handler: F8Handler) -> Box<dyn Codec> {
+    Box::new(F8Codec { model, handler, rx: decode::Reassembler::default() })
 }
 
 impl Codec for F8Codec {

@@ -6,63 +6,29 @@
 //! documented character offsets; the tests assert those offsets on the hex
 //! string before decoding it.
 
-use super::codec;
 use crate::adv::{hex, unhex};
-use crate::{
-    BatteryCell, BatterySlot, Capability, Command, EarType, EncodeError, Event, Family, FindTarget,
-    Gesture, ModelSpec, NoiseMode, OptionValue, PromptLanguage, Side, TouchSlot,
+use crate::models::{
+    BUDSFREE, CAMBRIAN, CAMBRIAN_S, OPENFREE_0B0A0A0B as OPENFEEL_B,
+    OPENFREE_0B0A0A0C as OPENFEEL_C, OPENFREE_0B0A0A0D as OPENFEEL_D, OPENFUN_0B0A0A10 as OPENFUN,
+    OPENLINK, SPORTFREE, SWIFT,
 };
+use crate::{
+    BatteryCell, BatterySlot, Capability, Codec, Command, EncodeError, Event, FindTarget, Gesture,
+    ModelSpec, NoiseMode, OptionValue, PromptLanguage, Side, TouchSlot,
+};
+
+fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
+    crate::codec_for(model)
+}
 
 const fn opt(name: &'static str, value: u8) -> OptionValue {
     OptionValue { name, value }
 }
 
-const POP_HIFI_ROCK: &[OptionValue] = &[opt("POP", 0), opt("HIFI", 1), opt("ROCK", 2)];
-const BASS_BALANCE: &[OptionValue] = &[opt("BASS", 0), opt("BALANCE", 1)];
-const ACTIONS_0_5: &[OptionValue] = &[
-    opt("touch-none", 0),
-    opt("touch-play-pause", 1),
-    opt("touch-pre-music", 2),
-    opt("touch-next-music", 3),
-    opt("touch-up-volume", 4),
-    opt("touch-down-volume", 5),
-];
-/// BudsFree i: volume up/down are IntValueModel 5/6 and there is no 4.
-const ACTIONS_BUDSFREE: &[OptionValue] = &[
-    opt("touch-none", 0),
-    opt("touch-play-pause", 1),
-    opt("touch-pre-music", 2),
-    opt("touch-next-music", 3),
-    opt("touch-up-volume", 5),
-    opt("touch-down-volume", 6),
-];
-/// OpenFeel 0b0a0a0b / 0b0a0a0c: the list without "none".
-const ACTIONS_1_5: &[OptionValue] = &[
-    opt("touch-play-pause", 1),
-    opt("touch-pre-music", 2),
-    opt("touch-next-music", 3),
-    opt("touch-up-volume", 4),
-    opt("touch-down-volume", 5),
-];
-const AAC_LDAC: &[OptionValue] = &[opt("aacSbc", 0), opt("ldac", 1)];
-const OPENFEEL_LDAC: &[OptionValue] =
-    &[opt("aacSbc", 0), opt("ldac", 1), opt("lc3", 3), opt("mulDevice", 7)];
-const OPENFEEL_LHDC: &[OptionValue] =
-    &[opt("aacSbc", 0), opt("lhdc", 2), opt("lc3", 3), opt("mulDevice", 7)];
-const OPENFEEL_BOTH: &[OptionValue] =
-    &[opt("aacSbc", 0), opt("ldac", 1), opt("lhdc", 2), opt("lc3", 3), opt("mulDevice", 7)];
 const fn slot(side: Side, gesture: Gesture) -> TouchSlot {
     TouchSlot { side, gesture }
 }
 
-const TRIPLE_SLOTS: &[TouchSlot] = &[
-    slot(Side::Left, Gesture::Single),
-    slot(Side::Left, Gesture::Double),
-    slot(Side::Left, Gesture::Triple),
-    slot(Side::Right, Gesture::Single),
-    slot(Side::Right, Gesture::Double),
-    slot(Side::Right, Gesture::Triple),
-];
 const LEFT_ONLY_SLOTS: &[TouchSlot] = &[
     slot(Side::Left, Gesture::Single),
     slot(Side::Left, Gesture::Double),
@@ -80,36 +46,15 @@ const SLOTS_WITH_LONG: &[TouchSlot] = &[
 ];
 const SPP_UUID: &str = "0cf12d31-fac3-4553-bd80-d6832e7b3931";
 
-const BASE: ModelSpec = ModelSpec {
+/// RoseLink's unregistered generic `RS_COMMON` configuration: the widest
+/// capability set of the family.
+static GENERIC: ModelSpec = ModelSpec {
     id: "RS_COMMON",
-    branch: None,
     display_name: "RS-Common",
     internal_name: "RS-Common",
-    family: Family::RsCommon,
-    ear_type: EarType::Tws,
     prefixes: &[],
     spp_allowed: false,
     spp_uuid: None,
-    battery_slots: &[BatterySlot::Left, BatterySlot::Right],
-    single_battery: false,
-    capabilities: &[],
-    noise_modes: &[],
-    anc_levels: &[],
-    transparency_levels: &[],
-    prompt_volume_levels: &[],
-    eq_presets: &[],
-    bass_boost_levels: &[],
-    audio_modes: &[],
-    touch_slots: TRIPLE_SLOTS,
-    touch_actions: ACTIONS_0_5,
-    thresholds: &[],
-    init_query_ids: &[],
-    seen_in: &["3.8.6"],
-    audio_multipoint_coupled: false,
-};
-
-/// The generic configuration: the widest capability set of the family.
-static GENERIC: ModelSpec = ModelSpec {
     battery_slots: &[BatterySlot::Left, BatterySlot::Right, BatterySlot::Case],
     capabilities: &[
         Capability::Battery,
@@ -131,156 +76,9 @@ static GENERIC: ModelSpec = ModelSpec {
     noise_modes: &[NoiseMode::Anc, NoiseMode::Wind, NoiseMode::Normal, NoiseMode::Transparency],
     anc_levels: &[1, 2, 3],
     transparency_levels: &[1, 2, 3],
-    prompt_volume_levels: &[1, 2, 3, 4, 5],
-    eq_presets: POP_HIFI_ROCK,
-    ..BASE
-};
-
-static BUDSFREE: ModelSpec = ModelSpec {
-    id: "BUDSFREE",
-    display_name: "BudsFree i",
-    internal_name: "budsfree",
-    capabilities: &[
-        Capability::Battery,
-        Capability::NoiseMode,
-        Capability::EqPreset,
-        Capability::GameMode,
-        Capability::AudioMode,
-        Capability::TouchEnabled,
-        Capability::TouchActions,
-    ],
-    noise_modes: &[NoiseMode::Anc, NoiseMode::Normal, NoiseMode::Transparency],
-    eq_presets: POP_HIFI_ROCK,
-    audio_modes: AAC_LDAC,
-    touch_actions: ACTIONS_BUDSFREE,
-    ..BASE
-};
-
-static SWIFT: ModelSpec = ModelSpec {
-    id: "SWIFT",
-    display_name: "SWIFT",
-    internal_name: "swift",
-    ear_type: EarType::Head,
-    battery_slots: &[BatterySlot::Case],
-    single_battery: true,
-    capabilities: &[
-        Capability::Battery,
-        Capability::GameMode,
-        Capability::FindDevice,
-        Capability::TouchActions,
-    ],
-    ..BASE
-};
-
-static CAMBRIAN: ModelSpec = ModelSpec {
-    id: "CAMBRIAN",
-    display_name: "Cambrian",
-    internal_name: "cambrian",
-    ear_type: EarType::Head,
-    spp_allowed: true,
-    spp_uuid: Some(SPP_UUID),
-    battery_slots: &[BatterySlot::Case],
-    single_battery: true,
-    capabilities: &[
-        Capability::Battery,
-        Capability::NoiseMode,
-        Capability::TransparencyLevel,
-        Capability::EqPreset,
-        Capability::GameMode,
-        Capability::Multipoint,
-        Capability::AudioMode,
-        Capability::FindDevice,
-        Capability::TouchEnabled,
-        Capability::TouchActions,
-        Capability::PromptVolume,
-    ],
-    noise_modes: &[NoiseMode::Anc, NoiseMode::Wind, NoiseMode::Normal, NoiseMode::Transparency],
-    transparency_levels: &[1, 2, 3],
-    prompt_volume_levels: &[1, 2, 3, 4, 5],
-    eq_presets: POP_HIFI_ROCK,
-    audio_modes: AAC_LDAC,
-    ..BASE
-};
-
-static CAMBRIAN_S: ModelSpec = ModelSpec {
-    id: "CAMBRIAN_S",
-    display_name: "ROSE CAMBRIAN S",
-    internal_name: "cambrian-s",
-    ..CAMBRIAN
-};
-
-const OPENFEEL_CAPS: &[Capability] = &[
-    Capability::Battery,
-    Capability::EqPreset,
-    Capability::GameMode,
-    Capability::Multipoint,
-    Capability::AudioMode,
-    Capability::TouchEnabled,
-    Capability::TouchActions,
-];
-
-/// 0b0a0a0d: LDAC + LHDC and the six-entry action list.
-static OPENFEEL_D: ModelSpec = ModelSpec {
-    id: "OPENFREE",
-    display_name: "OpenFeel",
-    internal_name: "OpenFree",
-    battery_slots: &[BatterySlot::Left, BatterySlot::Right, BatterySlot::Case],
-    capabilities: OPENFEEL_CAPS,
-    eq_presets: BASS_BALANCE,
-    audio_modes: OPENFEEL_BOTH,
-    touch_actions: ACTIONS_0_5,
-    ..BASE
-};
-
-/// 0b0a0a0b: LDAC, five actions.
-static OPENFEEL_B: ModelSpec =
-    ModelSpec { audio_modes: OPENFEEL_LDAC, touch_actions: ACTIONS_1_5, ..OPENFEEL_D };
-
-/// 0b0a0a0c: LHDC, five actions.
-static OPENFEEL_C: ModelSpec =
-    ModelSpec { audio_modes: OPENFEEL_LHDC, touch_actions: ACTIONS_1_5, ..OPENFEEL_D };
-
-const SIDE_CAPS: &[Capability] = &[
-    Capability::Battery,
-    Capability::GameMode,
-    Capability::Multipoint,
-    Capability::FindDevice,
-    Capability::TouchEnabled,
-    Capability::TouchActions,
-    Capability::PromptVolume,
-];
-
-static OPENFUN: ModelSpec = ModelSpec {
-    id: "OPENFUN",
-    display_name: "OpenFun",
-    internal_name: "openfun",
-    spp_allowed: true,
-    spp_uuid: Some(SPP_UUID),
-    capabilities: SIDE_CAPS,
-    prompt_volume_levels: &[1, 2, 3, 4, 5],
-    ..BASE
-};
-
-static SPORTFREE: ModelSpec =
-    ModelSpec { id: "SPORTFREE", display_name: "SportFeel", internal_name: "sportfree", ..OPENFUN };
-
-const OPENLINK_CAPS: &[Capability] = &[
-    Capability::Battery,
-    Capability::GameMode,
-    Capability::Multipoint,
-    Capability::FindDevice,
-    Capability::TouchEnabled,
-    Capability::TouchActions,
-    Capability::PromptVolume,
-    Capability::GainLevel,
-];
-
-static OPENLINK: ModelSpec = ModelSpec {
-    id: "OPENLINK",
-    display_name: "ROSESELSA OPENLINK",
-    internal_name: "openlink",
-    capabilities: OPENLINK_CAPS,
-    ..OPENFUN
+    eq_presets: &[opt("POP", 0), opt("HIFI", 1), opt("ROCK", 2)],
+    audio_multipoint_coupled: false,
+    ..SPORTFREE
 };
 
 fn bytes(s: &str) -> Vec<u8> {

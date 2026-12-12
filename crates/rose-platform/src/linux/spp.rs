@@ -510,7 +510,7 @@ mod tests {
         let (local, peer) = UnixStream::pair().unwrap();
         let (link, shutdown, reader) = stream_link(local.into(), None).unwrap();
 
-        let hf = &rose_registry::by_id("HEADFREE")[0];
+        let hf = &rose_proto::models::by_id("HEADFREE")[0];
         let mut sim = SimHeadphone::new(hf).expect("HeadFeel simulator");
 
         let device_task = tokio::task::spawn_blocking(move || {
@@ -563,7 +563,7 @@ mod tests {
         let (local, mut peer) = UnixStream::pair().unwrap();
         let (mut link, shutdown, reader) = stream_link(local.into(), None).unwrap();
 
-        let hf = &rose_registry::by_id("HEADFREE")[0];
+        let hf = &rose_proto::models::by_id("HEADFREE")[0];
         let mut codec = codec_for(hf);
 
         let mut wire = Vec::new();

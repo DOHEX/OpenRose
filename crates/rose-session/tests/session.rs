@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use rose_proto::adv::{hex, unhex};
 use rose_proto::families::sum8;
+use rose_proto::models::by_id;
 use rose_proto::{
     Capability, Command, EncodeError, Gesture, ModelSpec, NoiseMode, Side, TouchSlot, codec_for,
 };
-use rose_registry::by_id;
 use rose_session::{
     CommandError, FrameWriter, Link, LogEntry, Phase, SessionHandle, TouchSlotKey, TransportError,
     WriteFuture, WriteOutcome, start,

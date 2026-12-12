@@ -4,8 +4,20 @@ The language for controlling ROSE / ROSESELSA headphones: what a model offers, w
 
 ## Language
 
+**Model**:
+A headphone configuration RoseLink registers under one device type name, such as `EARFREE_I5`.
+_Avoid_: device type, product, configuration
+
+**Branch**:
+A part of a **Model** that RoseLink tells apart by advertised prefix because its options differ, such as OpenFeel's three prefixes. Most **Models** have none.
+_Avoid_: sub-model, prefix variant
+
+**Family**:
+The wire protocol a **Model** speaks: F8, ZT, RS Common or RS Common V2.
+_Avoid_: protocol, dialect
+
 **Capability**:
-A user-facing control that a model's RoseLink configuration exposes, such as spatial audio or tap control. Having it means the configuration builds the control. It does not prove that the firmware accepts writes to it.
+A user-facing control that a **Model**'s RoseLink configuration exposes, such as spatial audio or tap control. Having it means the configuration builds the control. It does not prove that the firmware accepts writes to it.
 _Avoid_: feature, function
 
 **Setting**:

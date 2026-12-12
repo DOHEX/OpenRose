@@ -9,81 +9,25 @@
 //!
 //! None of these are captures from hardware.
 
-use crate::{
-    BatteryCell, BatterySlot, Capability as C, Command, EarType, EncodeError, Event, Family,
-    FindTarget, Gesture, ModelSpec, NoiseMode, OptionValue, PromptLanguage, Side, SpatialContent,
-    SpatialMode, TouchSlot,
-};
-
-use super::codec;
 use crate::adv::unhex;
 use crate::families::sum8;
+use crate::models::{
+    ASTROX, BUDSFEEL_AE_NEO, BUDSFEEL_MK2, CERAMICS_MK2, CORAL, EARFEEL_I7 as I7, EARFEEL_IE_NEO,
+    FIRST_ANGEL, JASMINE, MAGICIAN, MOKA, OPENFEEL_MK2, RS1, SPEAKFEEL2, SPEAKFREE,
+    SPORTFEEL_8912F, SWIFT2,
+};
+use crate::{
+    BatteryCell, Capability as C, Codec, Command, EncodeError, Event, FindTarget, Gesture,
+    ModelSpec, NoiseMode, PromptLanguage, Side, SpatialContent, SpatialMode, TouchSlot,
+};
+
+fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
+    crate::codec_for(model)
+}
 
 fn hex(s: &str) -> Vec<u8> {
     unhex(s).expect("hex")
 }
-
-static SPORTFEEL_8912F: ModelSpec = ModelSpec {
-    id: "SPORTFEEL_8912F",
-    init_query_ids: &[0x0d, 0x0c, 0x2a, 0x0e, 0x32, 0x2b, 0x2f, 0x01, 0x07, 0x2e],
-    ..BASE
-};
-
-static BUDSFEEL_AE_NEO: ModelSpec = ModelSpec {
-    id: "BUDSFEEL_AE_NEO",
-    init_query_ids: &[0x0d, 0x0c, 0x2a, 0x45, 0x46, 0x0e, 0x32, 0x01, 0x07, 0x2f, 0x2e],
-    ..BASE
-};
-
-static EARFEEL_IE_NEO: ModelSpec = ModelSpec {
-    id: "EARFEEL_IE_NEO",
-    init_query_ids: &[0x0d, 0x0c, 0x09, 0x2a, 0x45, 0x46, 0x0e, 0x32, 0x01, 0x07, 0x2f, 0x2e, 0x36],
-    ..BASE
-};
-
-static BUDSFEEL_MK2: ModelSpec = ModelSpec {
-    id: "BUDSFEEL_MK2",
-    capabilities: &[C::BassBoost],
-    bass_boost_levels: &[1, 2, 3, 4, 5],
-    ..BASE
-};
-
-static CORAL: ModelSpec =
-    ModelSpec { id: "CORAL", capabilities: &[C::BassBoost], bass_boost_levels: &[1, 2, 3], ..BASE };
-
-macro_rules! options {
-    ($(($name:expr, $value:expr)),* $(,)?) => {
-        &[$(OptionValue { name: $name, value: $value }),*]
-    };
-}
-
-const BASE: ModelSpec = ModelSpec {
-    id: "TEST",
-    display_name: "test",
-    internal_name: "test",
-    family: Family::RsCommonV2,
-    ear_type: EarType::Tws,
-    prefixes: &[],
-    spp_allowed: true,
-    spp_uuid: Some("0cf12d31-fac3-4553-bd80-d6832e7b3931"),
-    battery_slots: &[BatterySlot::Left, BatterySlot::Right, BatterySlot::Case],
-    single_battery: false,
-    capabilities: &[],
-    noise_modes: &[],
-    anc_levels: &[],
-    transparency_levels: &[],
-    prompt_volume_levels: &[],
-    eq_presets: &[],
-    audio_modes: &[],
-    touch_slots: &[],
-    bass_boost_levels: &[],
-    branch: None,
-    touch_actions: &[],
-    thresholds: &[],
-    init_query_ids: &[],
-    seen_in: &["3.8.6"],
-    audio_multipoint_coupled: false,
-};
 
 const ALL_GESTURES: &[Gesture] =
     &[Gesture::Single, Gesture::Double, Gesture::Triple, Gesture::Long];
@@ -91,204 +35,6 @@ const ALL_GESTURES: &[Gesture] =
 const fn slot(side: Side, gesture: Gesture) -> TouchSlot {
     TouchSlot { side, gesture }
 }
-
-const ALL_SLOTS: &[TouchSlot] = &[
-    slot(Side::Left, Gesture::Single),
-    slot(Side::Left, Gesture::Double),
-    slot(Side::Left, Gesture::Triple),
-    slot(Side::Left, Gesture::Long),
-    slot(Side::Right, Gesture::Single),
-    slot(Side::Right, Gesture::Double),
-    slot(Side::Right, Gesture::Triple),
-    slot(Side::Right, Gesture::Long),
-];
-
-/// RoseLink i7 configuration (docs/models/earfeel-i7-protocol.md).
-static I7: ModelSpec = ModelSpec {
-    id: "EARFEEL_I7",
-    capabilities: &[
-        C::Battery,
-        C::Firmware,
-        C::NoiseMode,
-        C::AncLevel,
-        C::TransparencyLevel,
-        C::AncCycle,
-        C::EqPreset,
-        C::CustomEq,
-        C::GameMode,
-        C::Multipoint,
-        C::AudioMode,
-        C::TouchEnabled,
-        C::TouchActions,
-        C::EarDetection,
-        C::PromptVolume,
-        C::FindDevice,
-        C::GainLevel,
-        C::HearingProtection,
-    ],
-    noise_modes: &[
-        NoiseMode::Anc,
-        NoiseMode::Normal,
-        NoiseMode::Transparency,
-        NoiseMode::Wind,
-        NoiseMode::AutoAnc,
-        NoiseMode::DynamicAnc,
-    ],
-    anc_levels: &[1, 3, 5],
-    transparency_levels: &[1, 3, 5],
-    prompt_volume_levels: &[0, 1, 2, 3, 4, 5],
-    eq_presets: options![
-        ("eq_custom_POPS_i7", 0),
-        ("eq_custom_HIFI_i7", 1),
-        ("eq_custom_ROCK_i7", 2),
-        ("eq_custom_LIGHT_i7", 3),
-        ("eq_custom_EAP_i7", 6),
-        ("customCurve", 4)
-    ],
-    audio_modes: options![("aacSbc", 0), ("ldac", 1), ("lhdc", 2), ("lc3", 3)],
-    touch_slots: ALL_SLOTS,
-    touch_actions: options![
-        ("none", 0),
-        ("play-pause", 1),
-        ("prev", 2),
-        ("next", 3),
-        ("vol-up", 4),
-        ("vol-down", 5),
-        ("game", 6),
-        ("assistant", 7),
-        ("anc", 8)
-    ],
-    init_query_ids: &[
-        0x0d, 0x0c, 0x09, 0x2c, 0x2d, 0x2a, 0x45, 0x46, 0x0e, 0x32, 0x2b, 0x01, 0x07, 0x2f, 0x08,
-        0x2e, 0x36,
-    ],
-    ..BASE
-};
-
-static CERAMICS_MK2: ModelSpec = ModelSpec {
-    id: "CERAMICS_MK2",
-    init_query_ids: &[
-        0x0d, 0x0c, 0x09, 0x2c, 0x2d, 0x2a, 0x0e, 0x32, 0x2b, 0x2f, 0x01, 0x07, 0x31, 0x2e, 0x36,
-    ],
-    ..BASE
-};
-
-static ASTROX: ModelSpec = ModelSpec {
-    id: "ASTROX",
-    init_query_ids: &[
-        0x0d, 0x0c, 0x38, 0x3d, 0x2a, 0x45, 0x46, 0x0e, 0x32, 0x2b, 0x01, 0x07, 0x3b, 0x3c, 0x2f,
-        0x08, 0x2e, 0x3a,
-    ],
-    capabilities: &[
-        C::EqPreset,
-        C::SpatialAudio,
-        C::TapControl,
-        C::EarAdaptive,
-        C::FindDevice,
-        C::TimeSync,
-    ],
-    eq_presets: options![("BASS", 0), ("BALANCE", 1), ("BASS+", 2)],
-    touch_actions: options![
-        ("none", 0),
-        ("play-pause", 1),
-        ("prev", 2),
-        ("next", 3),
-        ("vol-up", 4),
-        ("vol-down", 5),
-        ("game", 6),
-        ("assistant", 7)
-    ],
-    ..BASE
-};
-
-/// Single-battery speaker with POP/HIFI/ROCK (docs/models/moka-protocol.md).
-static MOKA: ModelSpec = ModelSpec {
-    id: "MOKA",
-    ear_type: EarType::Head,
-    battery_slots: &[BatterySlot::Case],
-    single_battery: true,
-    capabilities: &[
-        C::EqPreset,
-        C::CustomEq,
-        C::GameMode,
-        C::Multipoint,
-        C::AudioMode,
-        C::PromptVolume,
-    ],
-    eq_presets: options![("POP", 0), ("HIFI", 1), ("ROCK", 2)],
-    audio_modes: options![("aacSbc", 0), ("ldac", 1)],
-    prompt_volume_levels: &[1, 2, 3, 4, 5],
-    init_query_ids: &[0x0d, 0x0c, 0x2a, 0x0e, 0x32, 0x2b, 0x2e],
-    ..BASE
-};
-
-static SWIFT2: ModelSpec = ModelSpec {
-    id: "SWIFT2",
-    ear_type: EarType::Head,
-    battery_slots: &[BatterySlot::Case],
-    single_battery: true,
-    capabilities: &[C::FindDevice, C::TouchActions, C::TouchEnabled],
-    touch_slots: ALL_SLOTS,
-    touch_actions: options![("none", 0), ("play-pause", 1), ("game", 6), ("assistant", 7)],
-    init_query_ids: &[0x0d, 0x0c, 0x0e, 0x32, 0x01, 0x07, 0x2f, 0x2e],
-    ..BASE
-};
-
-static RS1: ModelSpec = ModelSpec {
-    id: "RS1",
-    capabilities: &[C::GameMode],
-    init_query_ids: &[0x0d, 0x0c, 0x0e, 0x32, 0x2f, 0x01, 0x07, 0x2e],
-    ..BASE
-};
-
-/// Magician: not in 3.8.6, so no per-panel list.
-static MAGICIAN: ModelSpec = ModelSpec {
-    id: "MAGICIAN",
-    battery_slots: &[BatterySlot::Case],
-    single_battery: true,
-    capabilities: &[C::PromptLanguage, C::FindDevice],
-    ..BASE
-};
-
-static FIRST_ANGEL: ModelSpec = ModelSpec {
-    id: "FIRST_ANGEL",
-    battery_slots: &[BatterySlot::Case],
-    single_battery: true,
-    capabilities: &[C::EqPreset],
-    eq_presets: options![("first_angle_game_eq_1", 160), ("HIFI", 1), ("POP", 0)],
-    ..BASE
-};
-
-static SPEAKFREE: ModelSpec = ModelSpec {
-    id: "SPEAKFREE",
-    battery_slots: &[BatterySlot::Case],
-    single_battery: true,
-    capabilities: &[C::AudioMode],
-    audio_modes: options![
-        ("aacSbc", 0),
-        ("ldac", 1),
-        ("aptx", 4),
-        ("aptxHD", 5),
-        ("aptxAdaptive", 6)
-    ],
-    ..BASE
-};
-
-static OPENFEEL_MK2: ModelSpec = ModelSpec {
-    id: "OPENFEEL_MK2",
-    capabilities: &[C::EqPreset, C::CustomEq],
-    bass_boost_levels: &[1, 2, 3],
-    eq_presets: options![("eq-bass-loudness-boost", 5)],
-    ..BASE
-};
-
-static JASMINE: ModelSpec = ModelSpec {
-    id: "JASMINE",
-    battery_slots: &[BatterySlot::Left, BatterySlot::Right],
-    capabilities: &[C::PromptLanguage, C::PromptVolume, C::FindDevice],
-    prompt_volume_levels: &[1, 2, 3, 4, 5],
-    ..BASE
-};
 
 fn first(frames: Result<Vec<Vec<u8>>, EncodeError>) -> Vec<u8> {
     let mut frames = frames.unwrap();
@@ -1043,15 +789,6 @@ fn truncated_ltv_chain_rejects_the_whole_frame() {
     assert!(events.iter().all(|e| !matches!(e, Event::NoiseMode(_) | Event::AncLevel(_))));
 }
 
-static SPEAKFEEL2: ModelSpec = ModelSpec {
-    id: "SPEAKFEEL2",
-    battery_slots: &[BatterySlot::Case],
-    single_battery: true,
-    capabilities: &[C::BassBoost, C::IndependentMic],
-    bass_boost_levels: &[1, 2],
-    ..BASE
-};
-
 #[test]
 fn astrox_spatial_ear_adaptive_and_tap_frames() {
     use Command::*;
@@ -1140,13 +877,8 @@ fn independent_mic_frames_and_bass_levels_from_spec() {
     );
 }
 
-static ONE_SLOT: ModelSpec = ModelSpec {
-    id: "ONE_SLOT",
-    capabilities: &[C::TouchActions],
-    touch_slots: &[slot(Side::Left, Gesture::Single)],
-    touch_actions: options![("none", 0), ("play-pause", 1)],
-    ..BASE
-};
+static ONE_SLOT: ModelSpec =
+    ModelSpec { id: "ONE_SLOT", touch_slots: &[slot(Side::Left, Gesture::Single)], ..I7 };
 
 #[test]
 fn touch_slots_are_validated_against_the_model() {

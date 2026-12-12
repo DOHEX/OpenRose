@@ -2643,7 +2643,6 @@ dependencies = [
  "rose-handoff",
  "rose-platform",
  "rose-proto",
- "rose-registry",
  "rose-session",
  "rqrr",
  "serde",
@@ -3111,7 +3110,6 @@ dependencies = [
  "iroh",
  "log",
  "rose-proto",
- "rose-registry",
  "rose-session",
  "serde",
  "serde_json",
@@ -3136,7 +3134,6 @@ dependencies = [
  "objc2-foundation",
  "objc2-io-bluetooth",
  "rose-proto",
- "rose-registry",
  "rose-session",
  "serde_json",
  "socket2",
@@ -3150,13 +3147,6 @@ dependencies = [
 [[package]]
 name = "rose-proto"
 version = "0.1.0"
-
-[[package]]
-name = "rose-registry"
-version = "0.1.0"
-dependencies = [
- "rose-proto",
-]
 
 [[package]]
 name = "rose-session"

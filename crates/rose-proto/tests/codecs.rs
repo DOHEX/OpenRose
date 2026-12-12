@@ -1,7 +1,7 @@
-//! Every registered model must get a working codec from its family.
+//! Every model in the table must get a working codec from its family.
 
-use rose_proto::{Capability, Event, codec_for};
-use rose_registry::{MODELS, identify};
+use rose_proto::models::{MODELS, identify};
+use rose_proto::{Capability, EncodeError, Event, codec_for};
 
 #[test]
 fn every_model_builds_a_codec_with_a_handshake() {
@@ -26,7 +26,12 @@ fn every_offered_queryable_capability_is_queryable_or_explicitly_unencodable() {
     for model in MODELS {
         let mut codec = codec_for(model);
         for &cap in model.capabilities {
-            let _ = codec.query(&[cap]);
+            let query = codec.query(&[cap]);
+            assert!(
+                matches!(query, Ok(_) | Err(EncodeError::NoEncoding(_))),
+                "{}: query of {cap:?} gave {query:?}",
+                model.id
+            );
         }
         assert!(
             model.capabilities.contains(&Capability::Battery),
@@ -36,12 +41,12 @@ fn every_offered_queryable_capability_is_queryable_or_explicitly_unencodable() {
     }
 }
 
-/// Every option the registry offers for a model must be accepted by its codec
+/// Every option the table offers for a model must be accepted by its codec
 /// (`NoEncoding` is allowed and reported; `InvalidValue`/`NotOffered` mean the
-/// registry and the codec disagree).
+/// table and the codec disagree).
 #[test]
-fn registry_options_are_accepted_by_codecs() {
-    use rose_proto::{Command, EncodeError};
+fn table_options_are_accepted_by_codecs() {
+    use rose_proto::Command;
     let mut mismatches = Vec::new();
     for model in MODELS {
         let mut codec = codec_for(model);
@@ -90,10 +95,10 @@ fn registry_options_are_accepted_by_codecs() {
             }
         }
     }
-    assert!(mismatches.is_empty(), "registry/codec mismatches:\n{}", mismatches.join("\n"));
+    assert!(mismatches.is_empty(), "table/codec mismatches:\n{}", mismatches.join("\n"));
 }
 
-/// The real 2026-10-18 i5 exchange, end to end through registry + codec:
+/// The real 2026-10-18 i5 exchange, end to end through the table and the codec:
 /// identification from the advertised prefix, the first handshake frame, and
 /// the battery report (rose_reverse analysis/i5_live_read_2026-10-18.jsonl L3).
 #[test]

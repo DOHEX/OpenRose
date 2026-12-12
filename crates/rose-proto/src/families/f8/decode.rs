@@ -7,7 +7,7 @@
 //! [`Event::Unknown`] rather than failing.
 
 use super::encode::{audio_wire, eq_wire};
-use super::{Handler, tag};
+use super::{F8Handler, tag};
 use crate::{BatteryCell, Event, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side, TouchSlot};
 
 /// Upper bound for an unfinished F8 frame. Real frames are a few dozen bytes.
@@ -23,7 +23,12 @@ impl Reassembler {
         self.buf.clear();
     }
 
-    pub(super) fn feed(&mut self, model: &ModelSpec, handler: Handler, chunk: &[u8]) -> Vec<Event> {
+    pub(super) fn feed(
+        &mut self,
+        model: &ModelSpec,
+        handler: F8Handler,
+        chunk: &[u8],
+    ) -> Vec<Event> {
         if chunk.is_empty() {
             return Vec::new();
         }
@@ -92,7 +97,7 @@ fn trailing_prefix(buf: &[u8]) -> usize {
     buf.len().min(1)
 }
 
-fn decode_one(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Vec<Event> {
+fn decode_one(model: &ModelSpec, handler: F8Handler, raw: &[u8]) -> Vec<Event> {
     if raw.len() < 6 {
         return vec![malformed(raw, "no notification type byte")];
     }
@@ -117,7 +122,7 @@ fn unknown(raw: &[u8]) -> Event {
     Event::Unknown { key: vec![raw[5]], raw: raw.to_vec() }
 }
 
-fn dispatch(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Event {
+fn dispatch(model: &ModelSpec, handler: F8Handler, raw: &[u8]) -> Event {
     let agate_thrower = matches!(
         raw[5],
         tag::EAR_DETECTION
@@ -128,7 +133,7 @@ fn dispatch(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Event {
             | tag::PROMPT_VOLUME
             | tag::TOUCH_SWITCH
     );
-    if handler == Handler::Agate && agate_thrower {
+    if handler == F8Handler::Agate && agate_thrower {
         return unknown(raw);
     }
     match raw[5] {
@@ -147,7 +152,7 @@ fn dispatch(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Event {
             Some(&v) => Event::PromptVolume(v),
             None => too_short(raw),
         },
-        tag::TOUCH_SWITCH if handler == Handler::CeramicsX => unknown(raw),
+        tag::TOUCH_SWITCH if handler == F8Handler::CeramicsX => unknown(raw),
         tag::TOUCH_SWITCH => bool_byte7(raw, Event::TouchEnabled),
         _ => unknown(raw),
     }
@@ -157,7 +162,7 @@ fn dispatch(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Event {
 /// the low 7 bits are taken as the percentage ([INFERENCE]: unverified on
 /// hardware). The app never reads a case charging bit. `FF` marks "no case
 /// data" (the app logs 没有充电仓数据). AGATE-group handlers only show two slots.
-fn battery(handler: Handler, raw: &[u8]) -> Event {
+fn battery(handler: F8Handler, raw: &[u8]) -> Event {
     if raw.len() < 10 {
         return too_short(raw);
     }
@@ -173,7 +178,7 @@ fn battery(handler: Handler, raw: &[u8]) -> Event {
             in_case: None,
         }
     };
-    let case = (handler != Handler::Agate).then(|| BatteryCell {
+    let case = (handler != F8Handler::Agate).then(|| BatteryCell {
         raw: raw[9],
         percent: (raw[9] <= 100).then_some(raw[9]),
         charging: None,
@@ -228,9 +233,9 @@ fn eq(model: &ModelSpec, raw: &[u8]) -> Event {
 ///   30 for slots left-single, right-single, left-double, right-double, …
 ///
 /// An action above 9 (RoseLink parses a decimal digit) is not a known code.
-fn keys(handler: Handler, raw: &[u8]) -> Event {
+fn keys(handler: F8Handler, raw: &[u8]) -> Event {
     let (need, layout): (usize, &[(Side, Gesture, usize)]) = match handler {
-        Handler::Agate => (
+        F8Handler::Agate => (
             13,
             &[
                 (Side::Left, Gesture::Single, 7),
@@ -241,7 +246,7 @@ fn keys(handler: Handler, raw: &[u8]) -> Event {
                 (Side::Right, Gesture::Long, 12),
             ],
         ),
-        Handler::CeramicsX | Handler::Explorer => (
+        F8Handler::CeramicsX | F8Handler::Explorer => (
             31,
             &[
                 (Side::Left, Gesture::Single, 9),
@@ -301,11 +306,11 @@ fn audio_mode(raw: &[u8]) -> Event {
 /// Noise mode wire values are the same bytes the setters send, except that
 /// EXPLORER's wire 0 is "normal" (its `setNoiseModeNormal` sends the wind
 /// frame) and it does not handle wire 3.
-fn noise_mode(handler: Handler, raw: &[u8]) -> Event {
+fn noise_mode(handler: F8Handler, raw: &[u8]) -> Event {
     let Some(&wire) = raw.get(7) else { return too_short(raw) };
     let mode = match (handler, wire) {
-        (Handler::Explorer, 0) => Some(NoiseMode::Normal),
-        (Handler::Explorer, 3) => None,
+        (F8Handler::Explorer, 0) => Some(NoiseMode::Normal),
+        (F8Handler::Explorer, 3) => None,
         (_, 0) => Some(NoiseMode::Wind),
         (_, 1) => Some(NoiseMode::Anc),
         (_, 2) => Some(NoiseMode::Transparency),

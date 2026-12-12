@@ -19,8 +19,8 @@
 
 use crate::families::sum8;
 use crate::{
-    BatteryCell, BatterySlot, Event, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side,
-    SpatialContent, SpatialMode, TouchSlot,
+    BatteryCell, BatterySlot, Event, Family, Gesture, ModelSpec, NoiseMode, PromptLanguage,
+    RsCommonV2Handler, Side, SpatialContent, SpatialMode, TouchSlot,
 };
 
 const HEAD: u8 = 0xdd;
@@ -257,7 +257,13 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 return;
             };
             out.push(match t {
-                0x2b if model.id == "SPEAKFREE" && !matches!(n, 0 | 1 | 4 | 5 | 6) => unknown(),
+                0x2b if matches!(
+                    model.family,
+                    Family::RsCommonV2(RsCommonV2Handler::SpeakFeel)
+                ) && !model.audio_modes.iter().any(|o| o.value == n) =>
+                {
+                    unknown()
+                }
                 0x2b => Event::AudioMode(n),
                 0x2c => Event::AncLevel(n),
                 0x2d => Event::TransparencyLevel(n),

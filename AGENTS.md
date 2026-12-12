@@ -26,4 +26,4 @@ Cross-platform client for ROSE / ROSESELSA headphones: Rust core crates (`crates
 
 - **Protocol, session, handoff, HyperOS hooks, notifications, or `[待验证]` hardware logs** → read `docs/architecture.md`.
 - **App screens, model-driven controls, navigation, `shadcn-nsh` wrappers, copy and locales, Sandbox, or motion** → read `app/DESIGN.md`.
-- **Models or capabilities changed, or registry codegen (`xtask/src/codegen.rs`)** → read `fixtures/README.md`.
+- **Models or capabilities changed, or the model table codegen (`xtask/src/codegen.rs`)** → read `fixtures/README.md`.

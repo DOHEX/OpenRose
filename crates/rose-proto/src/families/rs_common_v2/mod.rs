@@ -28,17 +28,15 @@ mod rx;
 mod tests;
 
 use crate::{
-    Capability, Codec, Command, EncodeError, Event, FindTarget, Frame, Gesture, InitStep,
-    LocalTime, ModelSpec, NoiseMode, PromptLanguage, Side, SpatialContent, SpatialMode, Transport,
+    Capability, Codec, Command, EncodeError, Event, FindTarget, Frame, Gesture, InitExtra,
+    InitStep, LocalTime, ModelSpec, NoiseMode, PromptLanguage, Side, SpatialContent, SpatialMode,
+    Transport,
 };
 
 const SERVICE: &str = "000000fe-0000-1000-8000-00805f9b34fb";
 const WRITE_CHAR: &str = "000000f1-0000-1000-8000-00805f9b34fb";
 const NOTIFY_CHAR: &str = "000000f2-0000-1000-8000-00805f9b34fb";
 const WRITE_GAP_MS: u32 = 100;
-/// `Rs1DeviceConfig.sendInitCommands` (RoseLink 3.8.7): `getInfo`, then the same
-/// `getInfo` again after a 500 ms `Future.delayed`.
-const RS1_RESEND_MS: u32 = 500;
 
 /// `getInfo` of RoseLink 3.8.0: used when the model has no per-panel list.
 const LEGACY_INFO_IDS: [u8; 29] = [
@@ -346,11 +344,9 @@ impl Codec for RsCommonV2 {
             .into_iter()
             .map(|frame| InitStep { frame, delay_ms: 0 })
             .collect();
-        if self.model.id == "RS1" {
+        if let InitExtra::Resend { ms } = self.model.init_extra {
             steps.extend(
-                self.pack(&[body])
-                    .into_iter()
-                    .map(|frame| InitStep { frame, delay_ms: RS1_RESEND_MS }),
+                self.pack(&[body]).into_iter().map(|frame| InitStep { frame, delay_ms: ms }),
             );
         }
         steps

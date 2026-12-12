@@ -1,17 +1,64 @@
-//! Static description of one RoseLink headphone configuration.
-//!
-//! Instances live in `rose-registry` (generated from the research repository);
-//! this crate only defines the shape so codecs can read it.
+//! Static description of one RoseLink headphone configuration: the shape of
+//! the generated [`super::MODELS`], read by the codecs.
 
-use crate::types::{NoiseMode, TouchSlot};
+use crate::types::{FindTarget, NoiseMode, TouchSlot};
 
-/// Control protocol family.
+/// Control protocol family, with the RoseLink class that sets the model's
+/// quirks where the family has more than one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Family {
-    F8,
-    Zt,
+    F8(F8Handler),
+    Zt(ZtSender),
     RsCommon,
-    RsCommonV2,
+    RsCommonV2(RsCommonV2Handler),
+}
+
+/// The receive-handler group RoseLink binds to an F8 model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum F8Handler {
+    /// AGATE, AGATE X, CERAMICS.
+    Agate,
+    /// CERAMICS-X, CERAMICS-X-7034.
+    CeramicsX,
+    Explorer,
+}
+
+/// The RoseLink Sender class of a ZT model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ZtSender {
+    /// `Zt219Sender`: EarFree i3.
+    Zt219,
+    /// `Zt229Sender`: EarFeel i5.
+    Zt229,
+    /// `Zt231Sender`: HeadFeel.
+    Zt231,
+}
+
+/// The receive handler RoseLink binds to an RS Common V2 model, where it
+/// changes what OpenRose decodes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RsCommonV2Handler {
+    /// `RsCommonV2ReceiveHandler`, and every handler with no difference
+    /// modeled here (FIRST ANGEL's `FirstAngleReceiveHandler`).
+    Standard,
+    /// `SpeakfreeReceiveHandler`: an audio mode outside the model's list is
+    /// dropped.
+    SpeakFeel,
+}
+
+/// What the model's RoseLink `sendInitCommands` writes after the family's
+/// handshake query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InitExtra {
+    None,
+    /// The handshake query again, `ms` after the first one (Cambrian, RS1).
+    Resend {
+        ms: u32,
+    },
+    /// A query of these field IDs (OpenFeel's audio mode, OpenLink's gain).
+    Query(&'static [u8]),
+    /// This frame, as RoseLink hard-codes it (BudsFree).
+    Frame(&'static [u8]),
 }
 
 /// RoseLink `earType`. `Head` is a program category, not a proof of form factor.
@@ -86,13 +133,13 @@ pub struct Threshold {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelSpec {
-    /// RoseLink `RDeviceType` enum name, e.g. `EARFREE_I5`. Codecs key
-    /// per-model behavior on it. Not unique on its own: see `branch`.
+    /// RoseLink `RDeviceType` enum name, e.g. `EARFREE_I5`. Not unique on its
+    /// own: see `branch`.
     pub id: &'static str,
     /// Set when RoseLink varies options by advertised prefix within one
-    /// configuration (e.g. OpenFeel `0b0a0a0b`/`0c`/`0d`): the registry emits
-    /// one spec per branch, keyed by `(id, branch)`, each with that branch's
-    /// prefixes and options. `None` for single-branch configurations.
+    /// configuration (e.g. OpenFeel `0b0a0a0b`/`0c`/`0d`): one spec per
+    /// branch, keyed by `(id, branch)`, each with that branch's prefixes and
+    /// options. `None` for single-branch configurations.
     pub branch: Option<&'static str>,
     pub display_name: &'static str,
     pub internal_name: &'static str,
@@ -124,10 +171,13 @@ pub struct ModelSpec {
     /// groups may offer different gestures (HeadFeel power key vs ANC key).
     pub touch_slots: &'static [TouchSlot],
     pub touch_actions: &'static [OptionValue],
+    /// What the find-device control can ask for; empty without `FindDevice`.
+    pub find_targets: &'static [FindTarget],
     pub thresholds: &'static [Threshold],
     /// RS Common V2 only: field IDs of the model's `FA` handshake query, in
     /// RoseLink 3.8.7 order. Empty for other families.
     pub init_query_ids: &'static [u8],
+    pub init_extra: InitExtra,
     /// RoseLink versions that register this configuration ("3.8.0", "3.8.6",
     /// "3.8.7").
     pub seen_in: &'static [&'static str],

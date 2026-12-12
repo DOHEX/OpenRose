@@ -2,7 +2,7 @@
 
 use rose_proto::ModelSpec;
 use rose_proto::adv::manufacturer_hex;
-use rose_registry::{MODELS, identify};
+use rose_proto::models::{MODELS, identify};
 use rose_session::Mac;
 
 /// Normalized manufacturer-data hex of an advertisement (see
@@ -20,10 +20,10 @@ pub fn identify_device(
     identify(&advert_hex(manufacturer_data)).or_else(|| name.and_then(identify_name))
 }
 
-/// Matches a Bluetooth name such as `ROSE EARFREE i5` against the registry's
+/// Matches a Bluetooth name such as `ROSE EARFREE i5` against the model table's
 /// `internal_name` / `display_name`, ignoring case, spaces, hyphens and a
 /// leading `ROSE`. Returns a model only when the name selects exactly one
-/// registry entry (branch specs of one configuration share a name, so they
+/// table entry (branch specs of one configuration share a name, so they
 /// stay ambiguous).
 pub fn identify_name(name: &str) -> Option<&'static ModelSpec> {
     let wanted = normalize(name);

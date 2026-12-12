@@ -11,8 +11,8 @@ All of OpenRose’s logic is written in Rust and shared by every platform. The p
 
 <FileTree>
 - crates/
-  - rose-registry/ model table: RoseLink headphone configurations, generated from research data
   - rose-proto/ protocol codecs for F8, ZT, RS Common and RS Common V2, with no IO
+    - models/ model table: RoseLink headphone configurations, generated from research data
   - rose-session/ session engine: send queue, handshake, re-query, write confirmation, state store
   - rose-platform/ Bluetooth backends: scan, connect, hand the link to the session engine
   - rose-handoff/ handoff: moves a headphone’s audio link within a device group

@@ -3,7 +3,7 @@ import { Rose } from "./native";
 
 const cache = new Map<string, ModelView | null>();
 
-/** The registry description of a model; the same object for the same key, so memos on it stay quiet. */
+/** The model table description of a model; the same object for the same key, so memos on it stay quiet. */
 export function modelFor(key: string | null | undefined): ModelView | null {
   if (!key) return null;
   let model = cache.get(key);
@@ -34,7 +34,7 @@ export function spatialTuning(model: ModelView | null | undefined): boolean {
 }
 
 /**
- * Whether the UI explains the coupling: the registry's `audioMultipointCoupled` (multipoint is a value of the audio-mode
+ * Whether the UI explains the coupling: the model table's `audioMultipointCoupled` (multipoint is a value of the audio-mode
  * byte) on a model that shows both controls. A model with only the multipoint switch has nothing to explain.
  */
 export function audioMultipointCoupled(model: ModelView | null | undefined): boolean {

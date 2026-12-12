@@ -11,8 +11,8 @@ OpenRose 的业务逻辑全部写在 Rust 里，所有平台共用。平台层�
 
 <FileTree>
 - crates/
-  - rose-registry/ 型号表：RoseLink 耳机配置，由研究数据生成
   - rose-proto/ 协议编解码：F8、ZT、RS Common、RS Common V2，不做 IO
+    - models/ 型号表：RoseLink 耳机配置，由研究数据生成
   - rose-session/ 会话引擎：发送队列、握手、补查、写入确认、状态仓库
   - rose-platform/ 平台蓝牙后端：扫描、连接，把链路交给会话引擎
   - rose-handoff/ 流转：在设备组之间转移耳机的音频连接

@@ -1,11 +1,14 @@
-//! Registry (`crates/rose-registry/src/generated.rs`) and model catalog
+//! Model table (`crates/rose-proto/src/models/generated.rs`) and model catalog
 //! (`fixtures/models.toml`) generators driven by the `rose_reverse` JSONs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use rose_proto::{BatterySlot, Capability, EarType, Family, Gesture, NoiseMode, Side};
+use rose_proto::{
+    BatterySlot, Capability, EarType, F8Handler, Family, FindTarget, Gesture, NoiseMode,
+    RsCommonV2Handler, Side, ZtSender,
+};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -34,11 +37,11 @@ const V2_DEFAULT_GET_INFO: [u8; 29] = [
     0x33, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3f, 0x45, 0x46, 0x49,
 ];
 
-pub fn gen_registry(root: &Path, source: &Path) -> Result<()> {
+pub fn gen_models(root: &Path, source: &Path) -> Result<()> {
     let src = Source::load(source)?;
     let models = build_models(&src)?;
-    let path = root.join("crates/rose-registry/src/generated.rs");
-    std::fs::write(&path, render_registry(&models, &src.hashes))?;
+    let path = root.join("crates/rose-proto/src/models/generated.rs");
+    std::fs::write(&path, render_table(&models, &src.hashes))?;
     println!("wrote {} models to {}", models.len(), path.display());
     let catalog = root.join("fixtures/models.toml");
     std::fs::write(&catalog, render_models(&models))?;
@@ -86,6 +89,14 @@ struct Thr {
 }
 
 #[derive(Clone)]
+enum InitExtra {
+    None,
+    Resend(u32),
+    Query(Vec<u8>),
+    Frame(Vec<u8>),
+}
+
+#[derive(Clone)]
 struct Model {
     id: String,
     display_name: String,
@@ -110,8 +121,10 @@ struct Model {
     /// first key group, `Side::Right` the second.
     touch_slots: Vec<(Side, Gesture)>,
     touch_actions: Vec<Opt>,
+    find_targets: Vec<FindTarget>,
     thresholds: Vec<Thr>,
     init_query_ids: Vec<u8>,
+    init_extra: InitExtra,
     seen_in: Vec<&'static str>,
     branch: Option<String>,
     bass_boost_levels: Vec<u8>,
@@ -266,6 +279,73 @@ fn runtime_touch_actions(id: &str) -> Option<Vec<Opt>> {
     }
 }
 
+/// The F8 receive-handler group RoseLink binds per configuration
+/// (`docs/families/f8.md`): AGATE, AGATE X and CERAMICS share `Agate`,
+/// CERAMICS-X and CERAMICS-X-7034 share `CeramicsX`.
+fn f8_handler(id: &str) -> Result<F8Handler> {
+    Ok(match id {
+        "AGATE" | "AGATE_X" | "CERAMICS" => F8Handler::Agate,
+        "CERAMICS_X" | "CERAMICS_X_7034" => F8Handler::CeramicsX,
+        "EXPLORER" => F8Handler::Explorer,
+        other => bail!("{other}: no F8 receive-handler group known"),
+    })
+}
+
+/// The Sender class of each ZT configuration (`docs/families/zt.md`).
+fn zt_sender(id: &str) -> Result<ZtSender> {
+    Ok(match id {
+        "EARFREE_I3" => ZtSender::Zt219,
+        "EARFREE_I5" => ZtSender::Zt229,
+        "HEADFREE" => ZtSender::Zt231,
+        other => bail!("{other}: no ZT Sender class known"),
+    })
+}
+
+/// SpeakFeel's configuration binds `SpeakfreeReceiveHandler`
+/// (`docs/families/rs-common-v2.md`, receive handlers).
+fn v2_handler(id: &str) -> RsCommonV2Handler {
+    if id == "SPEAKFREE" { RsCommonV2Handler::SpeakFeel } else { RsCommonV2Handler::Standard }
+}
+
+/// What a configuration's `sendInitCommands` writes after the handshake
+/// query; the registry does not carry it. BudsFree's frame hard-codes
+/// `SS = 05` (`docs/models/budsfree-i-protocol.md`); Cambrian, Cambrian S and
+/// RS1 send `getInfo` again after `Duration(microseconds: 500000)`; OpenFeel
+/// queries its audio mode (`2B`) and OpenLink its gain level (`45`).
+fn init_extra(id: &str) -> InitExtra {
+    match id {
+        "BUDSFREE" => InitExtra::Frame(vec![
+            0xFF, 0x05, 0x08, 0xFA, 0x2A, 0x09, 0x0C, 0x0E, 0x07, 0x01, 0x2B, 0xAA,
+        ]),
+        "CAMBRIAN" | "CAMBRIAN_S" | "RS1" => InitExtra::Resend(500),
+        "OPENFREE" => InitExtra::Query(vec![0x2B]),
+        "OPENLINK" => InitExtra::Query(vec![0x45]),
+        _ => InitExtra::None,
+    }
+}
+
+/// The find-device targets a configuration offers. Cambrian S starts and stops
+/// the whole device only (`docs/models/cambrian-s-protocol.md`, 寻机).
+fn find_targets(id: &str, caps: &BTreeSet<Capability>) -> Vec<FindTarget> {
+    if !caps.contains(&Capability::FindDevice) {
+        return vec![];
+    }
+    if id == "CAMBRIAN_S" {
+        vec![FindTarget::Both, FindTarget::Stop]
+    } else {
+        vec![FindTarget::Left, FindTarget::Right, FindTarget::Both, FindTarget::Stop]
+    }
+}
+
+fn family_name(family: Family) -> &'static str {
+    match family {
+        Family::F8(_) => "F8",
+        Family::Zt(_) => "Zt",
+        Family::RsCommon => "RsCommon",
+        Family::RsCommonV2(_) => "RsCommonV2",
+    }
+}
+
 /// UI levels for the `NoiseLevelType` names one noise-bar level list allows
 /// (`controls.noise_levels`). RS Common (Cambrian) writes levels 1..3 directly;
 /// every other family shows low/mid/high as UI 1/3/5 (e.g.
@@ -338,8 +418,8 @@ fn thresholds(id: &str, c: &Value, ol: &Value) -> Result<Vec<Thr>> {
 /// can show and pick it.
 fn custom_eq_slot(id: &str, family: Family) -> Result<u8> {
     match family {
-        Family::RsCommonV2 => Ok(4),
-        Family::Zt => Ok(3),
+        Family::RsCommonV2(_) => Ok(4),
+        Family::Zt(_) => Ok(3),
         other => bail!("{id}: no custom EQ slot known for {other:?}"),
     }
 }
@@ -514,11 +594,14 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
         .ok_or("supported-devices.json: MAGICIAN missing")?;
     out.push(magician_model(magician, v2.get("magician").copied())?);
 
-    let count = |f: Family| {
-        out.iter().filter(|m| m.family == f).map(|m| m.id.as_str()).collect::<BTreeSet<_>>().len()
+    let count = |name: &str| {
+        out.iter()
+            .filter(|m| family_name(m.family) == name)
+            .map(|m| m.id.as_str())
+            .collect::<BTreeSet<_>>()
+            .len()
     };
-    let counts =
-        (count(Family::F8), count(Family::Zt), count(Family::RsCommon), count(Family::RsCommonV2));
+    let counts = (count("F8"), count("Zt"), count("RsCommon"), count("RsCommonV2"));
     if counts != (6, 3, 8, 34) {
         bail!(
             "unexpected family counts (F8, ZT, RS Common, V2) = {counts:?}, expected (6, 3, 8, 34)"
@@ -537,10 +620,10 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
 fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
     let id = str_of(m, "enum")?.to_owned();
     let family = match str_of(m, "protocol_family")? {
-        "f8" => Family::F8,
-        "zt" => Family::Zt,
+        "f8" => Family::F8(f8_handler(&id)?),
+        "zt" => Family::Zt(zt_sender(&id)?),
         "rs_common" => Family::RsCommon,
-        "rs_common_v2" => Family::RsCommonV2,
+        "rs_common_v2" => Family::RsCommonV2(v2_handler(&id)),
         other => bail!("{id}: unknown protocol family {other}"),
     };
     let ear_type = match str_of(m, "app_type")? {
@@ -681,7 +764,7 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         }
     }
 
-    let init_query_ids = if family == Family::RsCommonV2 {
+    let init_query_ids = if matches!(family, Family::RsCommonV2(_)) {
         let ids: Vec<u8> = m["get_info_query_ids"]
             .as_array()
             .ok_or_else(|| format!("{id}: V2 model without get_info_query_ids"))?
@@ -730,6 +813,7 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         }
     }
 
+    let find_targets = find_targets(&id, &caps);
     let base = Model {
         branch: None,
         bass_boost_levels,
@@ -750,8 +834,10 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         audio_multipoint_coupled: c["multipoint_audio_coupled"].as_bool().unwrap_or(false),
         touch_slots,
         touch_actions,
+        find_targets,
         thresholds,
         init_query_ids,
+        init_extra: init_extra(&id),
         seen_in,
         family,
         ear_type,
@@ -817,7 +903,7 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
         bass_boost_levels: vec![],
         display_name: str_of(m, "display_name")?.to_owned(),
         internal_name: str_of(m, "ear_object_name")?.to_owned(),
-        family: Family::RsCommonV2,
+        family: Family::RsCommonV2(RsCommonV2Handler::Standard),
         ear_type: match str_of(m, "ear_type")? {
             "tws" => EarType::Tws,
             "head" => EarType::Head,
@@ -828,6 +914,7 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
         spp_uuid: opt_str(m, "spp_uuid").map(str::to_owned),
         single_battery: battery == [BatterySlot::Case],
         battery_slots: battery,
+        find_targets: find_targets(id, &caps),
         capabilities: caps,
         noise_modes: vec![],
         anc_levels: vec![],
@@ -840,11 +927,12 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
         touch_actions: vec![],
         thresholds: vec![],
         init_query_ids: V2_DEFAULT_GET_INFO.to_vec(),
+        init_extra: InitExtra::None,
         seen_in: vec![VERSION_380],
     })
 }
 
-/// Internal consistency of one built model; the registry tests repeat these
+/// Internal consistency of one built model; the model tests repeat these
 /// checks on the committed output.
 fn check(m: &Model) -> Result<()> {
     let id = &m.id;
@@ -879,35 +967,58 @@ fn check(m: &Model) -> Result<()> {
         need(has(t.capability), "threshold on a capability the model lacks")?;
     }
     need(
-        (m.family == Family::RsCommonV2) == !m.init_query_ids.is_empty(),
+        matches!(m.family, Family::RsCommonV2(_)) == !m.init_query_ids.is_empty(),
         "init_query_ids must be set exactly for V2",
+    )?;
+    need(has(Capability::FindDevice) == !m.find_targets.is_empty(), "FindDevice vs find_targets")?;
+    need(
+        match m.init_extra {
+            InitExtra::None => true,
+            InitExtra::Resend(_) => matches!(m.family, Family::RsCommon | Family::RsCommonV2(_)),
+            InitExtra::Query(_) | InitExtra::Frame(_) => m.family == Family::RsCommon,
+        },
+        "init_extra the family does not send",
     )?;
     Ok(())
 }
 
-fn render_registry(models: &[Model], hashes: &[(&str, String)]) -> String {
+fn render_table(models: &[Model], hashes: &[(&str, String)]) -> String {
     let mut o = String::new();
-    o.push_str("// @generated by `cargo run -p xtask -- gen-registry`; do not edit.\n");
+    o.push_str("// @generated by `cargo xtask gen-models`; do not edit.\n");
     o.push_str("//\n");
     o.push_str("// Source files (SHA-256) from the rose_reverse research repository:\n");
     for (path, hash) in hashes {
         writeln!(o, "//   {hash}  {path}").unwrap();
     }
     o.push('\n');
-    o.push_str("use rose_proto::{\n");
-    o.push_str("    BatterySlot, Capability, EarType, Family, Gesture, ModelSpec, NoiseMode, OptionValue, Side,\n");
-    o.push_str("    Threshold, TouchSlot,\n");
+    o.push_str("use crate::{\n");
+    o.push_str("    BatterySlot, Capability, EarType, F8Handler, Family, FindTarget, Gesture, InitExtra, ModelSpec,\n");
+    o.push_str(
+        "    NoiseMode, OptionValue, RsCommonV2Handler, Side, Threshold, TouchSlot, ZtSender,\n",
+    );
     o.push_str("};\n\n");
     o.push_str("const fn left(gesture: Gesture) -> TouchSlot {\n");
     o.push_str("    TouchSlot { side: Side::Left, gesture }\n}\n\n");
     o.push_str("const fn right(gesture: Gesture) -> TouchSlot {\n");
-    o.push_str("    TouchSlot { side: Side::Right, gesture }\n}\n\n");
-    o.push_str("pub static MODELS: &[ModelSpec] = &[\n");
+    o.push_str("    TouchSlot { side: Side::Right, gesture }\n}\n");
     for m in models {
+        o.push('\n');
         render_model(&mut o, m);
+    }
+    o.push_str("\npub static MODELS: &[ModelSpec] = &[\n");
+    for m in models {
+        writeln!(o, "    {},", const_name(m)).unwrap();
     }
     o.push_str("];\n");
     o
+}
+
+/// The constant a spec is generated as: its id, plus the branch prefix.
+fn const_name(m: &Model) -> String {
+    match &m.branch {
+        Some(branch) => format!("{}_{}", m.id, branch.to_ascii_uppercase()),
+        None => m.id.clone(),
+    }
 }
 
 fn lit(s: &str) -> String {
@@ -927,8 +1038,32 @@ fn opts(list: &[Opt]) -> Vec<String> {
         .collect()
 }
 
+fn bytes(list: &[u8]) -> Vec<String> {
+    list.iter().map(|b| format!("{b:#04x}")).collect()
+}
+
+fn family_lit(family: Family) -> String {
+    match family {
+        Family::F8(handler) => format!("Family::F8(F8Handler::{handler:?})"),
+        Family::Zt(sender) => format!("Family::Zt(ZtSender::{sender:?})"),
+        Family::RsCommon => "Family::RsCommon".to_owned(),
+        Family::RsCommonV2(handler) => {
+            format!("Family::RsCommonV2(RsCommonV2Handler::{handler:?})")
+        }
+    }
+}
+
+fn init_extra_lit(extra: &InitExtra) -> String {
+    match extra {
+        InitExtra::None => "InitExtra::None".to_owned(),
+        InitExtra::Resend(ms) => format!("InitExtra::Resend {{ ms: {ms} }}"),
+        InitExtra::Query(ids) => format!("InitExtra::Query(&[{}])", bytes(ids).join(", ")),
+        InitExtra::Frame(frame) => format!("InitExtra::Frame(&[{}])", bytes(frame).join(", ")),
+    }
+}
+
 fn field(o: &mut String, name: &str, items: Vec<String>) {
-    const IND: &str = "        ";
+    const IND: &str = "    ";
     const WIDTH: usize = 96;
     if items.is_empty() {
         writeln!(o, "{IND}{name}: &[],").unwrap();
@@ -963,22 +1098,22 @@ fn field(o: &mut String, name: &str, items: Vec<String>) {
 }
 
 fn render_model(o: &mut String, m: &Model) {
-    o.push_str("    ModelSpec {\n");
-    writeln!(o, "        id: {},", lit(&m.id)).unwrap();
-    writeln!(o, "        branch: {},", opt_lit(&m.branch)).unwrap();
-    writeln!(o, "        display_name: {},", lit(&m.display_name)).unwrap();
-    writeln!(o, "        internal_name: {},", lit(&m.internal_name)).unwrap();
-    writeln!(o, "        family: Family::{:?},", m.family).unwrap();
-    writeln!(o, "        ear_type: EarType::{:?},", m.ear_type).unwrap();
+    writeln!(o, "pub const {}: ModelSpec = ModelSpec {{", const_name(m)).unwrap();
+    writeln!(o, "    id: {},", lit(&m.id)).unwrap();
+    writeln!(o, "    branch: {},", opt_lit(&m.branch)).unwrap();
+    writeln!(o, "    display_name: {},", lit(&m.display_name)).unwrap();
+    writeln!(o, "    internal_name: {},", lit(&m.internal_name)).unwrap();
+    writeln!(o, "    family: {},", family_lit(m.family)).unwrap();
+    writeln!(o, "    ear_type: EarType::{:?},", m.ear_type).unwrap();
     field(o, "prefixes", m.prefixes.iter().map(|p| lit(p)).collect());
-    writeln!(o, "        spp_allowed: {},", m.spp_allowed).unwrap();
-    writeln!(o, "        spp_uuid: {},", opt_lit(&m.spp_uuid)).unwrap();
+    writeln!(o, "    spp_allowed: {},", m.spp_allowed).unwrap();
+    writeln!(o, "    spp_uuid: {},", opt_lit(&m.spp_uuid)).unwrap();
     field(
         o,
         "battery_slots",
         m.battery_slots.iter().map(|b| format!("BatterySlot::{b:?}")).collect(),
     );
-    writeln!(o, "        single_battery: {},", m.single_battery).unwrap();
+    writeln!(o, "    single_battery: {},", m.single_battery).unwrap();
     field(o, "capabilities", m.capabilities.iter().map(|c| format!("Capability::{c:?}")).collect());
     field(o, "noise_modes", m.noise_modes.iter().map(|n| format!("NoiseMode::{n:?}")).collect());
     field(o, "anc_levels", m.anc_levels.iter().map(u8::to_string).collect());
@@ -987,7 +1122,7 @@ fn render_model(o: &mut String, m: &Model) {
     field(o, "bass_boost_levels", m.bass_boost_levels.iter().map(u8::to_string).collect());
     field(o, "eq_presets", opts(&m.eq_presets));
     field(o, "audio_modes", opts(&m.audio_modes));
-    writeln!(o, "        audio_multipoint_coupled: {},", m.audio_multipoint_coupled).unwrap();
+    writeln!(o, "    audio_multipoint_coupled: {},", m.audio_multipoint_coupled).unwrap();
     field(
         o,
         "touch_slots",
@@ -1000,6 +1135,7 @@ fn render_model(o: &mut String, m: &Model) {
             .collect(),
     );
     field(o, "touch_actions", opts(&m.touch_actions));
+    field(o, "find_targets", m.find_targets.iter().map(|t| format!("FindTarget::{t:?}")).collect());
     field(
         o,
         "thresholds",
@@ -1014,12 +1150,13 @@ fn render_model(o: &mut String, m: &Model) {
             })
             .collect(),
     );
-    field(o, "init_query_ids", m.init_query_ids.iter().map(|b| format!("{b:#04x}")).collect());
+    field(o, "init_query_ids", bytes(&m.init_query_ids));
+    writeln!(o, "    init_extra: {},", init_extra_lit(&m.init_extra)).unwrap();
     field(o, "seen_in", m.seen_in.iter().map(|s| lit(s)).collect());
-    o.push_str("    },\n");
+    o.push_str("};\n");
 }
 
-/// The website's model catalog: one section per id, in registry order, listing
+/// The website's model catalog: one section per id, in table order, listing
 /// its capabilities; branches of one id share a section (union of capabilities).
 fn render_models(models: &[Model]) -> String {
     let mut sections: Vec<(&Model, BTreeSet<Capability>)> = Vec::new();
@@ -1030,14 +1167,14 @@ fn render_models(models: &[Model]) -> String {
         }
     }
     let mut o = String::new();
-    o.push_str("# @generated by `cargo xtask gen-registry`; do not edit.\n");
+    o.push_str("# @generated by `cargo xtask gen-models`; do not edit.\n");
     o.push_str("#\n");
-    o.push_str("# The capabilities each registry model offers (`rose_proto::Capability` variant\n");
+    o.push_str("# The capabilities each model offers (`rose_proto::Capability` variant\n");
     o.push_str("# names), for the website's model table. Branches of one model (OPENFREE,\n");
     o.push_str("# OPENFUN) share a section: the union of their capabilities.\n");
     for (m, caps) in &sections {
         let names: Vec<String> = caps.iter().map(|c| format!("\"{c:?}\"")).collect();
-        writeln!(o, "\n# {} ({:?})", m.display_name, m.family).unwrap();
+        writeln!(o, "\n# {} ({})", m.display_name, family_name(m.family)).unwrap();
         writeln!(o, "[{}]", m.id).unwrap();
         writeln!(o, "capabilities = [{}]", names.join(", ")).unwrap();
     }

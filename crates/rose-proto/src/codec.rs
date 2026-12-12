@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::families;
-use crate::spec::{Capability, Family, ModelSpec};
+use crate::models::{Capability, Family, ModelSpec};
 use crate::types::{Command, Event};
 
 /// One complete write to the control characteristic or SPP socket.
@@ -20,7 +20,7 @@ pub struct Transport {
 
 /// One handshake write. `delay_ms` is waited after the previous step's write
 /// completes, on top of [`Transport::write_gap_ms`] (e.g. Cambrian re-sends
-/// `getInfo` after 500 ms).
+/// `getInfo` after 500 ms, [`crate::InitExtra::Resend`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InitStep {
     pub frame: Frame,
@@ -78,9 +78,9 @@ pub trait Codec: Send {
 /// Builds the codec for a registered model.
 pub fn codec_for(model: &'static ModelSpec) -> Box<dyn Codec> {
     match model.family {
-        Family::F8 => families::f8::codec(model),
-        Family::Zt => families::zt::codec(model),
+        Family::F8(handler) => families::f8::codec(model, handler),
+        Family::Zt(sender) => families::zt::codec(model, sender),
         Family::RsCommon => families::rs_common::codec(model),
-        Family::RsCommonV2 => families::rs_common_v2::codec(model),
+        Family::RsCommonV2(_) => families::rs_common_v2::codec(model),
     }
 }

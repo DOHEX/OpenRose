@@ -79,9 +79,28 @@ mirror! {
     SpatialContentName <=> SpatialContent { Music, Movie, Game, Tv }
 }
 
-mirror! {
-    /// The control protocol family.
-    FamilyName <=> Family { F8, Zt, RsCommon, RsCommonV2 }
+/// The control protocol family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, PropEnum)]
+pub enum FamilyName {
+    #[allow(missing_docs)]
+    F8,
+    #[allow(missing_docs)]
+    Zt,
+    #[allow(missing_docs)]
+    RsCommon,
+    #[allow(missing_docs)]
+    RsCommonV2,
+}
+
+impl From<Family> for FamilyName {
+    fn from(family: Family) -> Self {
+        match family {
+            Family::F8(_) => Self::F8,
+            Family::Zt(_) => Self::Zt,
+            Family::RsCommon => Self::RsCommon,
+            Family::RsCommonV2(_) => Self::RsCommonV2,
+        }
+    }
 }
 
 mirror! {

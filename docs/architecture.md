@@ -25,7 +25,7 @@ OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端
 ```mermaid
 flowchart TB
   subgraph Core["Rust 核心（所有平台共用）"]
-    REG[rose-registry<br/>49 个型号能力表，生成代码]
+    REG[rose-proto::models<br/>49 个型号的型号表，生成代码]
     PRO[rose-proto<br/>F8 / ZT / RSC / RSCv2 编解码]
     SES[rose-session<br/>队列、初始化、补查、状态仓库]
     HO[rose-handoff<br/>iroh、配对、仲裁、状态广播]
@@ -58,8 +58,8 @@ flowchart TB
 ```text
 openrose/
   crates/
-    rose-proto/        纯编解码，不做 IO；按协议族分模块，留型号覆写钩子
-    rose-registry/     由 rose_reverse 的 JSON 生成的型号表（xtask 生成后提交入库）
+    rose-proto/        纯编解码，不做 IO；按协议族分模块；models 为由 rose_reverse 的 JSON
+                       生成的型号表（xtask 生成后提交入库）
     rose-session/      会话引擎：发送队列、初始化序列、补查、状态仓库、能力判定
     rose-handoff/      流转：身份、配对、iroh 通信、仲裁状态机
     rose-platform/     BleTransport + AudioLink 的 bluez / winrt / apple 实现
@@ -69,7 +69,7 @@ openrose/
   android/             Java 组件库（aar）：前台服务、快捷面板 Activity、
                        CompanionDeviceService、BLE GATT 封装、LSPosed 模块
   fixtures/            网站用的型号目录 models.toml（由型号表生成）
-  xtask/               注册表代码生成、Android bundle 构建
+  xtask/               型号表代码生成、Android bundle 构建
   docs/                本文、平台验证记录、架构决策
 ```
 
@@ -77,14 +77,16 @@ openrose/
 
 ## 3. Rust 核心
 
-### 3.1 rose-registry：数据驱动的型号表
+### 3.1 rose-proto::models：数据驱动的型号表
 
-- 输入是 `supported-devices-3.8.6.json`，再加上 3.8.0 独有的 Magician。表由 xtask 生成为 Rust 代码，运行时不解析 JSON。
+- 输入是 `supported-devices-3.8.7.json`；3.8.6 和 3.8.0 的数据只用于 `seen_in`，以及仅 3.8.0 有的 Magician。表由 `cargo xtask gen-models` 生成为 Rust 代码，每条 spec 同时是一个具名常量（如 `EARFREE_I5`、`OPENFREE_0B0A0A0D`），测试直接用它们；运行时不解析 JSON。型号表和编解码器在同一个 crate，协议族的测试用的就是发布的数据。
 - 每个条目包含：
   - 识别前缀。按前 12、8、6 个十六进制字符依次做最长匹配。manufacturer 数据要按 company ID 加 payload 规范化，例如 i5 的 company ID 是 `0x5352`，payload 前缀是 `00010001`。
-  - 协议族和 Sender 变体。
+  - 协议族，以及族内的 RoseLink 类：ZT 的 Sender（`Zt219` / `Zt229` / `Zt231`），F8 的接收处理组（Agate / CeramicsX / Explorer），RS Common V2 的接收处理器（SpeakFeel 的 `SpeakfreeReceiveHandler` 只接受型号音频列表内的值）。编解码器按这个字段分支，不按型号 id。
   - 电量槽位语义：左、右、盒，或者单体设备复用 charge 槽。
   - 能力清单、枚举线值映射、固件门槛、初始化查询序列。
+  - `sendInitCommands` 在握手查询之后的附加写入（`InitExtra`）：BudsFree 写死 `SS = 05` 的一帧，Cambrian、Cambrian S 和 RS1 500 ms 后重发 `getInfo`，OpenFeel 补查音频（`2B`），OpenLink 补查增益（`45`）。
+  - 查找设备可用的目标（`find_targets`）：Cambrian S 只能整机开始和停止。
 - 同名的硬件分支各自是独立条目，例如 CERAMICS-MK2 的标准版、8912F 和 5736。
 - 有自定义 EQ 的型号，EQ 预设表里由 xtask 补一项 `customCurve`：RS Common V2 是 4，HeadFeel 是 3，也就是 RoseLink `setEqCustom` 的第一帧（`2a 04` / `02 81 03`）。RoseLink 的预设表不含这一项，它的自定义曲线在单独页面里。曲线有固件门槛的型号，这一项用同样的门槛。[待验证] 切到别的预设再选回"自定义"时，耳机是否仍用之前写入的曲线。
 - RoseLink 3.8.7 共 51 个配置（3.8.6 新增 6 个，Magician 仅 3.8.0 有；3.8.7 新增 EarFeel i7s 和 RS1，并保留 3.8.6 的全部配置）。OpenFeel 和 OpenFun 按前缀分支拆成多条 spec，每个前缀一条（来源 `rose_reverse` 的 `docs/3.8.6-model-delta.md`）。

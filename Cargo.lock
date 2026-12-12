@@ -2216,7 +2216,6 @@ dependencies = [
  "clap",
  "rose-platform",
  "rose-proto",
- "rose-registry",
  "rose-session",
  "serde_json",
  "tokio",
@@ -2611,7 +2610,6 @@ dependencies = [
  "log",
  "proptest",
  "rose-proto",
- "rose-registry",
  "rose-session",
  "serde",
  "serde_json",
@@ -2637,7 +2635,6 @@ dependencies = [
  "objc2-io-bluetooth",
  "rose-platform",
  "rose-proto",
- "rose-registry",
  "rose-session",
  "serde_json",
  "socket2",
@@ -2651,12 +2648,7 @@ dependencies = [
 [[package]]
 name = "rose-proto"
 version = "0.1.0"
-
-[[package]]
-name = "rose-registry"
-version = "0.1.0"
 dependencies = [
- "rose-proto",
  "toml",
 ]
 
@@ -2666,7 +2658,6 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "rose-proto",
- "rose-registry",
  "tokio",
 ]
 

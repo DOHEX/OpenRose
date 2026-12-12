@@ -17,13 +17,12 @@
 //! wire `03`); levels are UI values (ANC/transparency 1/3/5, prompt volume
 //! 1..5, HeadFeel gain 0..2).
 //!
-//! Model quirks switch on [`ModelSpec::id`]: `EARFREE_I3`, `EARFREE_I5`,
-//! `HEADFREE`.
+//! Model quirks switch on the model's Sender class ([`ZtSender`]).
 
 use crate::families::sum8;
 use crate::{
     BatteryCell, Capability, Codec, Command, EncodeError, Event, FindTarget, Frame, Gesture,
-    InitStep, ModelSpec, NoiseMode, Side, TouchSlot, Transport,
+    InitStep, ModelSpec, NoiseMode, Side, TouchSlot, Transport, ZtSender,
 };
 
 const SERVICE: &str = "011bf5da-0000-1000-8000-00805f9b34fb";
@@ -35,36 +34,14 @@ const RX_HEAD: [u8; 2] = [0x09, 0xFF];
 /// Upper bound for an unfinished frame. Real frames are a few dozen bytes.
 const MAX_BUFFER: usize = 4096;
 
-/// Models of the family; each one has its own Sender class and quirks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Variant {
-    I3,
-    I5,
-    HeadFeel,
-}
-
-impl Variant {
-    fn of(model: &ModelSpec) -> Self {
-        match model.id {
-            "EARFREE_I3" => Self::I3,
-            "EARFREE_I5" => Self::I5,
-            "HEADFREE" => Self::HeadFeel,
-            other => panic!("ZT codec built for unknown model id {other:?}"),
-        }
-    }
-}
-
-/// Builds the codec for a ZT-family model.
-///
-/// Panics if `model.id` is not one of `EARFREE_I3`, `EARFREE_I5`, `HEADFREE`:
-/// the registry assigns the family, so a mismatch is a registry bug.
-pub fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
-    Box::new(ZtCodec { model, variant: Variant::of(model), buf: Vec::new() })
+/// Builds the codec for a ZT-family model with RoseLink Sender class `sender`.
+pub fn codec(model: &'static ModelSpec, sender: ZtSender) -> Box<dyn Codec> {
+    Box::new(ZtCodec { model, sender, buf: Vec::new() })
 }
 
 struct ZtCodec {
     model: &'static ModelSpec,
-    variant: Variant,
+    sender: ZtSender,
     buf: Vec<u8>,
 }
 
@@ -83,9 +60,9 @@ fn query_frame(group: u8, op: u8) -> Frame {
 }
 
 /// `getInfo` … in the order of each model's `sendInitCommands`.
-fn init_queries(variant: Variant) -> &'static [(u8, u8)] {
-    match variant {
-        Variant::I5 => &[
+fn init_queries(sender: ZtSender) -> &'static [(u8, u8)] {
+    match sender {
+        ZtSender::Zt229 => &[
             (0x01, 0x01),
             (0x06, 0x02),
             (0x02, 0x01),
@@ -100,7 +77,7 @@ fn init_queries(variant: Variant) -> &'static [(u8, u8)] {
             (0x06, 0x04),
             (0x0E, 0x03),
         ],
-        Variant::I3 => &[
+        ZtSender::Zt219 => &[
             (0x01, 0x01),
             (0x06, 0x02),
             (0x02, 0x01),
@@ -110,7 +87,7 @@ fn init_queries(variant: Variant) -> &'static [(u8, u8)] {
             (0x0A, 0x01),
             (0x0B, 0x01),
         ],
-        Variant::HeadFeel => &[
+        ZtSender::Zt231 => &[
             (0x01, 0x01),
             (0x06, 0x02),
             (0x02, 0x01),
@@ -147,11 +124,11 @@ impl ZtCodec {
         if !self.model.noise_modes.contains(&mode) {
             return Err(EncodeError::InvalidValue("noise mode not offered by model"));
         }
-        Ok(match (self.variant, mode) {
-            (Variant::I3, NoiseMode::Anc) => vec![1, 0, 0],
-            (Variant::I3, NoiseMode::Transparency) => vec![0, 1, 0],
-            (Variant::I3, NoiseMode::Normal) => vec![0, 0, 1],
-            (Variant::I3, _) => return Err(BAD),
+        Ok(match (self.sender, mode) {
+            (ZtSender::Zt219, NoiseMode::Anc) => vec![1, 0, 0],
+            (ZtSender::Zt219, NoiseMode::Transparency) => vec![0, 1, 0],
+            (ZtSender::Zt219, NoiseMode::Normal) => vec![0, 0, 1],
+            (ZtSender::Zt219, _) => return Err(BAD),
             (_, NoiseMode::Anc) => vec![1, 0, 0, 0],
             (_, NoiseMode::Normal) => vec![0, 1, 0, 0],
             (_, NoiseMode::Wind) => vec![0, 0, 1, 0],
@@ -172,8 +149,8 @@ impl ZtCodec {
         if !offered.contains(&level) {
             return Err(EncodeError::InvalidValue("level not offered by model"));
         }
-        Ok(match self.variant {
-            Variant::HeadFeel => index + 1,
+        Ok(match self.sender {
+            ZtSender::Zt231 => index + 1,
             _ => index,
         })
     }
@@ -186,7 +163,7 @@ impl ZtCodec {
         level: u8,
     ) -> Result<Vec<Frame>, EncodeError> {
         self.need(capability)?;
-        if self.variant == Variant::I3 {
+        if self.sender == ZtSender::Zt219 {
             return Err(EncodeError::NoEncoding("i3 has no ANC/transparency level command"));
         }
         let wire = self.level_wire(level, offered)?;
@@ -198,10 +175,10 @@ impl ZtCodec {
         if !offered {
             return Err(EncodeError::InvalidValue("audio mode not offered by model"));
         }
-        match (self.variant, value) {
+        match (self.sender, value) {
             (_, 0 | 1) => Ok(value),
-            (Variant::HeadFeel, 2) => Ok(2),
-            (Variant::HeadFeel, 8) => Ok(3),
+            (ZtSender::Zt231, 2) => Ok(2),
+            (ZtSender::Zt231, 8) => Ok(3),
             _ => Err(EncodeError::InvalidValue("audio mode has no ZT encoding")),
         }
     }
@@ -237,12 +214,12 @@ impl ZtCodec {
     }
 
     fn find_frame(&self, target: FindTarget) -> Frame {
-        let op = if self.variant == Variant::I5 { 0x82 } else { 0x02 };
+        let op = if self.sender == ZtSender::Zt229 { 0x82 } else { 0x02 };
         match target {
             FindTarget::Left | FindTarget::Both => frame(0x0E, op, &[0, 1]),
             FindTarget::Right => frame(0x0E, op, &[1, 1]),
-            FindTarget::Stop => match self.variant {
-                Variant::HeadFeel => frame(0x0E, 0x02, &[3, 0]),
+            FindTarget::Stop => match self.sender {
+                ZtSender::Zt231 => frame(0x0E, 0x02, &[3, 0]),
                 _ => frame(0x0E, 0x82, &[3, 0]),
             },
         }
@@ -263,7 +240,7 @@ impl ZtCodec {
             }
             Command::SetAncCycle(modes) => {
                 self.need(Capability::AncCycle)?;
-                if self.variant == Variant::I3 {
+                if self.sender == ZtSender::Zt219 {
                     return Err(EncodeError::NoEncoding("i3 has no ANC cycle list"));
                 }
                 Ok(vec![frame(0x06, 0x85, &self.cycle_payload(modes)?)])
@@ -277,7 +254,7 @@ impl ZtCodec {
             }
             Command::SetCustomEq(gains) => {
                 self.need(Capability::CustomEq)?;
-                if self.variant != Variant::HeadFeel {
+                if self.sender != ZtSender::Zt231 {
                     return Err(EncodeError::NoEncoding("only HeadFeel has a custom EQ"));
                 }
                 if gains.len() != 10 || gains.iter().any(|g| !(-6..=6).contains(g)) {
@@ -299,9 +276,9 @@ impl ZtCodec {
             }
             Command::SetMultipoint(on) => {
                 self.need(Capability::Multipoint)?;
-                Ok(vec![match self.variant {
-                    Variant::I3 | Variant::I5 => frame(0x08, 0x81, &[on_zero(*on)]),
-                    Variant::HeadFeel => frame(0x08, 0x82, &[u8::from(*on)]),
+                Ok(vec![match self.sender {
+                    ZtSender::Zt219 | ZtSender::Zt229 => frame(0x08, 0x81, &[on_zero(*on)]),
+                    ZtSender::Zt231 => frame(0x08, 0x82, &[u8::from(*on)]),
                 }])
             }
             Command::SetAudioMode(value) => {
@@ -322,14 +299,14 @@ impl ZtCodec {
             }
             Command::SetPromptVolume(level) => {
                 self.need(Capability::PromptVolume)?;
-                if self.variant == Variant::I3 {
+                if self.sender == ZtSender::Zt219 {
                     return Err(EncodeError::NoEncoding("i3 has no prompt volume command"));
                 }
                 if !(1..=5).contains(level) || !m.prompt_volume_levels.contains(level) {
                     return Err(EncodeError::InvalidValue("prompt volume not offered by model"));
                 }
-                Ok(vec![match self.variant {
-                    Variant::HeadFeel => frame(0x0E, 0x03, &[*level]),
+                Ok(vec![match self.sender {
+                    ZtSender::Zt231 => frame(0x0E, 0x03, &[*level]),
                     _ => frame(0x0E, 0x83, &[level - 1]),
                 }])
             }
@@ -339,14 +316,14 @@ impl ZtCodec {
             }
             Command::FindDevice(target) => {
                 self.need(Capability::FindDevice)?;
-                if self.variant == Variant::I3 {
+                if self.sender == ZtSender::Zt219 {
                     return Err(EncodeError::NoEncoding("i3 has no find command"));
                 }
                 Ok(vec![self.find_frame(*target)])
             }
             Command::SetGainLevel(level) => {
                 self.need(Capability::GainLevel)?;
-                if self.variant != Variant::HeadFeel {
+                if self.sender != ZtSender::Zt231 {
                     return Err(EncodeError::NoEncoding("only HeadFeel has a gain command"));
                 }
                 if *level > 2 {
@@ -360,7 +337,7 @@ impl ZtCodec {
             }
             Command::SetHideSearch(on) => {
                 self.need(Capability::HideSearch)?;
-                if self.variant != Variant::I3 {
+                if self.sender != ZtSender::Zt219 {
                     return Err(EncodeError::NoEncoding("only i3 has hide search"));
                 }
                 Ok(vec![frame(0x0B, 0x81, &[u8::from(*on)])])
@@ -391,7 +368,7 @@ impl ZtCodec {
     }
 
     fn query_one(&self, capability: Capability) -> Result<Frame, EncodeError> {
-        let hf = self.variant == Variant::HeadFeel;
+        let hf = self.sender == ZtSender::Zt231;
         let (group, op) = match capability {
             Capability::Battery => {
                 if hf {
@@ -433,7 +410,7 @@ impl ZtCodec {
                 }
             }
             Capability::GainLevel if hf => (0x02, 0x03),
-            Capability::HideSearch if self.variant == Variant::I3 => (0x0B, 0x01),
+            Capability::HideSearch if self.sender == ZtSender::Zt219 => (0x0B, 0x01),
             Capability::FindDevice => {
                 return Err(EncodeError::NoEncoding("find reports through 0e02 only, no query"));
             }
@@ -490,11 +467,11 @@ fn frame_len(buf: &[u8]) -> Option<usize> {
     None
 }
 
-fn decode_frame(variant: Variant, raw: &[u8]) -> Vec<Event> {
+fn decode_frame(sender: ZtSender, raw: &[u8]) -> Vec<Event> {
     if let Some(event) = header_only(raw) {
         return vec![event];
     }
-    match route(variant, raw[5], raw[6]) {
+    match route(sender, raw[5], raw[6]) {
         None => unknown_one(raw),
         Some((min_len, _)) if raw.len() < min_len => {
             vec![Event::Malformed {
@@ -502,7 +479,7 @@ fn decode_frame(variant: Variant, raw: &[u8]) -> Vec<Event> {
                 reason: "shorter than the fields this tag reads",
             }]
         }
-        Some((_, handler)) => handler(variant, raw),
+        Some((_, handler)) => handler(sender, raw),
     }
 }
 
@@ -512,7 +489,7 @@ fn percent(raw: u8) -> Option<u8> {
 
 /// `0101` (i3/i5): left byte 11, right byte 12, charging flags 13/14, case
 /// byte 15 (`FF` = no case data).
-fn battery_lrc(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn battery_lrc(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     let cell = |value: u8, charging: Option<bool>| BatteryCell {
         raw: value,
         percent: percent(value),
@@ -527,7 +504,7 @@ fn battery_lrc(_: Variant, raw: &[u8]) -> Vec<Event> {
 }
 
 /// `0103` (HeadFeel): one battery in payload byte 0, reported in the case slot.
-fn battery_single(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn battery_single(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     vec![Event::Battery {
         left: None,
         right: None,
@@ -541,13 +518,13 @@ fn battery_single(_: Variant, raw: &[u8]) -> Vec<Event> {
 }
 
 /// `0d01`: low nibbles of bytes 9..=11, rendered as concatenated decimals.
-fn firmware(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn firmware(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     let parts: Vec<u8> = raw[9..12].iter().map(|b| b & 0x0F).collect();
     let display = parts.iter().map(|p| p.to_string()).collect();
     vec![Event::Firmware { raw: parts, display }]
 }
 
-fn eq_preset(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn eq_preset(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     match raw[9] & 0x0F {
         n @ 0..=3 => vec![Event::EqPreset(n)],
         _ => unknown_one(raw),
@@ -555,7 +532,7 @@ fn eq_preset(_: Variant, raw: &[u8]) -> Vec<Event> {
 }
 
 /// `0202` (HeadFeel): ten sign-magnitude gain bytes at 9..=18.
-fn custom_eq(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn custom_eq(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     let gains = raw[9..19]
         .iter()
         .map(|b| if b & 0x80 != 0 { -((b & 0x7F) as i8) } else { (b & 0x7F) as i8 })
@@ -564,7 +541,7 @@ fn custom_eq(_: Variant, raw: &[u8]) -> Vec<Event> {
 }
 
 /// `0203` (HeadFeel): wire 1..=3 is UI 0..=2.
-fn gain_level(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn gain_level(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     match raw[9] {
         n @ 1..=3 => vec![Event::GainLevel(n - 1)],
         _ => unknown_one(raw),
@@ -574,7 +551,7 @@ fn gain_level(_: Variant, raw: &[u8]) -> Vec<Event> {
 /// `0401`: bytes 9..=16, low nibbles: left single/double/triple/long, then
 /// right. A nibble above 7 is not an action: the valid slots are reported and
 /// the whole record is kept as [`Event::Unknown`].
-fn touch_actions(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn touch_actions(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     const GESTURES: [Gesture; 4] =
         [Gesture::Single, Gesture::Double, Gesture::Triple, Gesture::Long];
     let mut slots = Vec::with_capacity(8);
@@ -597,7 +574,7 @@ fn touch_actions(_: Variant, raw: &[u8]) -> Vec<Event> {
 }
 
 /// `0602`: exact match of everything from byte 9 on (5-byte tails).
-fn noise_mode(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn noise_mode(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     let mode = match &raw[9..] {
         [1, 0, 0, 0, 0x20] => NoiseMode::Anc,
         [0, 1, 0, 0, 0x20] => NoiseMode::Normal,
@@ -618,15 +595,15 @@ fn on_when_zero(nibble: u8) -> Option<bool> {
     }
 }
 
-fn game_mode(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn game_mode(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     on_when_zero(raw[9] & 0x0F).map_or_else(|| unknown_one(raw), |on| vec![Event::GameMode(on)])
 }
 
-fn touch_enabled(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn touch_enabled(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     on_when_zero(raw[9] & 0x0F).map_or_else(|| unknown_one(raw), |on| vec![Event::TouchEnabled(on)])
 }
 
-fn ear_detection(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn ear_detection(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     on_when_zero(raw[9] & 0x0F).map_or_else(|| unknown_one(raw), |on| vec![Event::EarDetection(on)])
 }
 
@@ -640,18 +617,18 @@ fn ui_level(byte: u8) -> Option<u8> {
     }
 }
 
-fn transparency_level(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn transparency_level(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     ui_level(raw[9]).map_or_else(|| unknown_one(raw), |l| vec![Event::TransparencyLevel(l)])
 }
 
-fn anc_level(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn anc_level(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     ui_level(raw[9]).map_or_else(|| unknown_one(raw), |l| vec![Event::AncLevel(l)])
 }
 
 /// `0607` (HeadFeel): both levels. RoseLink 3.8.7 `ZTReceiver.process` reads
 /// ANC from byte 9 and transparency from byte 10 when the length field is 12,
 /// and the other way round otherwise.
-fn anc_trans_levels(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn anc_trans_levels(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     let (anc, trans) = if u16::from_le_bytes([raw[7], raw[8]]) == 12 {
         (raw[9], raw[10])
     } else {
@@ -664,7 +641,7 @@ fn anc_trans_levels(_: Variant, raw: &[u8]) -> Vec<Event> {
 }
 
 /// `0605`: low nibbles of bytes 9..=12 are normal/transparency/wind/ANC.
-fn anc_cycle(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn anc_cycle(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     let order = [NoiseMode::Normal, NoiseMode::Transparency, NoiseMode::Wind, NoiseMode::Anc];
     let mut modes = Vec::new();
     for (mode, byte) in order.into_iter().zip(&raw[9..13]) {
@@ -680,19 +657,19 @@ fn anc_cycle(_: Variant, raw: &[u8]) -> Vec<Event> {
 /// `0801`. i3/i5: `0` AAC/SBC + multipoint on, `1` LDAC + multipoint off.
 /// HeadFeel: audio mode only (multipoint arrives on `0802`); wire `03` is
 /// LDAC+LHDC, whose app value is 8.
-fn audio_mode(variant: Variant, raw: &[u8]) -> Vec<Event> {
+fn audio_mode(sender: ZtSender, raw: &[u8]) -> Vec<Event> {
     let nibble = raw[9] & 0x0F;
-    match (variant, nibble) {
-        (Variant::HeadFeel, 0..=2) => vec![Event::AudioMode(nibble)],
-        (Variant::HeadFeel, 3) => vec![Event::AudioMode(8)],
-        (Variant::HeadFeel, _) => unknown_one(raw),
+    match (sender, nibble) {
+        (ZtSender::Zt231, 0..=2) => vec![Event::AudioMode(nibble)],
+        (ZtSender::Zt231, 3) => vec![Event::AudioMode(8)],
+        (ZtSender::Zt231, _) => unknown_one(raw),
         (_, 0 | 1) => vec![Event::AudioMode(nibble), Event::Multipoint(nibble == 0)],
         _ => unknown_one(raw),
     }
 }
 
 /// `0802` (HeadFeel): `1` multipoint on, `0` off.
-fn multipoint(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn multipoint(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     match raw[9] & 0x0F {
         0 => vec![Event::Multipoint(false)],
         1 => vec![Event::Multipoint(true)],
@@ -703,7 +680,7 @@ fn multipoint(_: Variant, raw: &[u8]) -> Vec<Event> {
 /// `0b01` (i3): RoseLink shows the switch on for byte `00` (the setter sends
 /// `01` for on; the asymmetry is the app's). Values other than `00`/`01` are
 /// kept as unknown.
-fn hide_search(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn hide_search(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     match raw[9] {
         0 => vec![Event::HideSearch(true)],
         1 => vec![Event::HideSearch(false)],
@@ -715,7 +692,7 @@ fn hide_search(_: Variant, raw: &[u8]) -> Vec<Event> {
 /// byte 10. The left/right flags reproduce `findMeReceived`'s cross
 /// assignment, including the `00 00` override; they are RoseLink UI state, not
 /// proven hardware state.
-fn find_status(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn find_status(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     let (direction, status) = (raw[9], raw[10]);
     if direction > 2 || status > 1 {
         return unknown_one(raw);
@@ -730,7 +707,7 @@ fn find_status(_: Variant, raw: &[u8]) -> Vec<Event> {
 }
 
 /// `0e03` (i3/i5): low nibble `0..=4` plus one.
-fn prompt_volume(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn prompt_volume(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     match raw[9] & 0x0F {
         n @ 0..=4 => vec![Event::PromptVolume(n + 1)],
         _ => unknown_one(raw),
@@ -739,7 +716,7 @@ fn prompt_volume(_: Variant, raw: &[u8]) -> Vec<Event> {
 
 /// `0e06` (HeadFeel, `_handlePromptToneLevelHeadfree`): the low nibble of
 /// byte 9 when the length field is 11, else the whole byte; no plus one.
-fn prompt_volume_headfeel(_: Variant, raw: &[u8]) -> Vec<Event> {
+fn prompt_volume_headfeel(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     let level = if u16::from_le_bytes([raw[7], raw[8]]) == 11 { raw[9] & 0x0F } else { raw[9] };
     match level {
         n @ 1..=5 => vec![Event::PromptVolume(n)],
@@ -747,13 +724,13 @@ fn prompt_volume_headfeel(_: Variant, raw: &[u8]) -> Vec<Event> {
     }
 }
 
-type Handler = fn(Variant, &[u8]) -> Vec<Event>;
+type Handler = fn(ZtSender, &[u8]) -> Vec<Event>;
 
 /// Minimum notification length (RoseLink's field-safety guard) and handler for
 /// a command key on a model; `None` when the model does not interpret the key.
-fn route(variant: Variant, group: u8, op: u8) -> Option<(usize, Handler)> {
-    use Variant::{HeadFeel, I3, I5};
-    let hf = variant == HeadFeel;
+fn route(sender: ZtSender, group: u8, op: u8) -> Option<(usize, Handler)> {
+    use ZtSender::{Zt219, Zt229, Zt231};
+    let hf = sender == Zt231;
     Some(match (group, op) {
         (0x01, 0x01) if !hf => (16, battery_lrc),
         (0x01, 0x03) if hf => (10, battery_single),
@@ -771,9 +748,9 @@ fn route(variant: Variant, group: u8, op: u8) -> Option<(usize, Handler)> {
         (0x08, 0x01) => (10, audio_mode),
         (0x08, 0x02) if hf => (10, multipoint),
         (0x0A, 0x01) => (10, touch_enabled),
-        (0x0B, 0x01) if variant == I3 => (10, hide_search),
+        (0x0B, 0x01) if sender == Zt219 => (10, hide_search),
         (0x0C, 0x01) => (10, ear_detection),
-        (0x0E, 0x02) if matches!(variant, I3 | I5) => (11, find_status),
+        (0x0E, 0x02) if matches!(sender, Zt219 | Zt229) => (11, find_status),
         (0x0E, 0x03) if !hf => (10, prompt_volume),
         (0x0E, 0x06) if hf => (10, prompt_volume_headfeel),
         _ => return None,
@@ -796,7 +773,7 @@ impl Codec for ZtCodec {
     }
 
     fn init_sequence(&mut self) -> Vec<InitStep> {
-        init_queries(self.variant)
+        init_queries(self.sender)
             .iter()
             .map(|&(group, op)| InitStep { frame: query_frame(group, op), delay_ms: 0 })
             .collect()
@@ -848,7 +825,7 @@ impl Codec for ZtCodec {
                 }
             }
             if let Some(len) = frame_len(&self.buf) {
-                events.extend(decode_frame(self.variant, &self.buf[..len]));
+                events.extend(decode_frame(self.sender, &self.buf[..len]));
                 self.buf.drain(..len);
                 continue;
             }
@@ -907,197 +884,13 @@ impl Codec for ZtCodec {
 mod tests {
     use super::*;
     use crate::adv::{self, unhex};
-    use crate::{EarType, Family, OptionValue};
-
-    const fn ov(name: &'static str, value: u8) -> OptionValue {
-        OptionValue { name, value }
-    }
-
-    const EQ_POP_HIFI_ROCK: &[OptionValue] = &[ov("POP", 0), ov("HIFI", 1), ov("ROCK", 2)];
-    const EQ_HF: &[OptionValue] =
-        &[ov("POP", 0), ov("HIFI", 1), ov("ROCK", 2), ov("customCurve", 3)];
-    const EQ_WITH_LIGHT: &[OptionValue] =
-        &[ov("POP", 0), ov("HIFI", 1), ov("ROCK", 2), ov("LIGHT", 3)];
-    const AUDIO_2: &[OptionValue] = &[ov("aacSbc", 0), ov("ldac", 1)];
-    const AUDIO_HF: &[OptionValue] =
-        &[ov("aacSbc", 0), ov("ldac", 1), ov("lhdc", 2), ov("ldacLhdc", 8)];
-    const ACTIONS_8: &[OptionValue] = &[
-        ov("touch-up-volume", 0),
-        ov("touch-down-volume", 1),
-        ov("touch-pre-music", 2),
-        ov("touch-next-music", 3),
-        ov("touch-assistant", 4),
-        ov("touch-play-pause", 5),
-        ov("touch-none", 6),
-        ov("touch-anc-control", 7),
-    ];
-    const ACTIONS_6: &[OptionValue] = &[
-        ov("touch-up-volume", 0),
-        ov("touch-down-volume", 1),
-        ov("touch-pre-music", 2),
-        ov("touch-next-music", 3),
-        ov("touch-play-pause", 5),
-        ov("touch-none", 6),
-    ];
-    const fn ts(side: Side, gesture: Gesture) -> TouchSlot {
-        TouchSlot { side, gesture }
-    }
-    const SLOTS_I5: &[TouchSlot] = &[
-        ts(Side::Left, Gesture::Single),
-        ts(Side::Left, Gesture::Double),
-        ts(Side::Left, Gesture::Triple),
-        ts(Side::Left, Gesture::Long),
-        ts(Side::Right, Gesture::Single),
-        ts(Side::Right, Gesture::Double),
-        ts(Side::Right, Gesture::Triple),
-        ts(Side::Right, Gesture::Long),
-    ];
-    const SLOTS_I3: &[TouchSlot] = &[
-        ts(Side::Left, Gesture::Single),
-        ts(Side::Left, Gesture::Double),
-        ts(Side::Left, Gesture::Triple),
-        ts(Side::Right, Gesture::Single),
-        ts(Side::Right, Gesture::Double),
-        ts(Side::Right, Gesture::Triple),
-    ];
-    const SLOTS_HF: &[TouchSlot] = &[
-        ts(Side::Left, Gesture::Single),
-        ts(Side::Left, Gesture::Double),
-        ts(Side::Left, Gesture::Triple),
-        ts(Side::Right, Gesture::Double),
-        ts(Side::Right, Gesture::Triple),
-    ];
-    const ALL_MODES: &[NoiseMode] =
-        &[NoiseMode::Anc, NoiseMode::Wind, NoiseMode::Normal, NoiseMode::Transparency];
+    use crate::models::{EARFREE_I3 as I3, EARFREE_I5 as I5, HEADFREE as HF};
 
     use Capability as C;
 
-    static I5: ModelSpec = ModelSpec {
-        id: "EARFREE_I5",
-        branch: None,
-        display_name: "EarFeel-i5",
-        internal_name: "EARFREE-i5",
-        family: Family::Zt,
-        ear_type: EarType::Tws,
-        prefixes: &["525300010001"],
-        spp_allowed: false,
-        spp_uuid: None,
-        battery_slots: &[],
-        single_battery: false,
-        capabilities: &[
-            C::Battery,
-            C::Firmware,
-            C::NoiseMode,
-            C::AncLevel,
-            C::TransparencyLevel,
-            C::AncCycle,
-            C::EqPreset,
-            C::GameMode,
-            C::Multipoint,
-            C::AudioMode,
-            C::TouchEnabled,
-            C::TouchActions,
-            C::EarDetection,
-            C::PromptVolume,
-            C::FindDevice,
-        ],
-        noise_modes: ALL_MODES,
-        anc_levels: &[1, 3, 5],
-        transparency_levels: &[1, 3, 5],
-        prompt_volume_levels: &[1, 2, 3, 4, 5],
-        eq_presets: EQ_WITH_LIGHT,
-        audio_modes: AUDIO_2,
-        bass_boost_levels: &[],
-        touch_slots: SLOTS_I5,
-        touch_actions: ACTIONS_8,
-        thresholds: &[],
-        init_query_ids: &[],
-        seen_in: &["3.8.0", "3.8.6"],
-        audio_multipoint_coupled: false,
-    };
-
-    static I3: ModelSpec = ModelSpec {
-        id: "EARFREE_I3",
-        branch: None,
-        display_name: "EarFree-i3",
-        internal_name: "earfree-i3",
-        family: Family::Zt,
-        ear_type: EarType::Tws,
-        prefixes: &["f10203", "010203"],
-        spp_allowed: false,
-        spp_uuid: None,
-        battery_slots: &[],
-        single_battery: false,
-        capabilities: &[
-            C::Battery,
-            C::NoiseMode,
-            C::EqPreset,
-            C::GameMode,
-            C::Multipoint,
-            C::AudioMode,
-            C::TouchEnabled,
-            C::TouchActions,
-            C::HideSearch,
-        ],
-        noise_modes: &[NoiseMode::Anc, NoiseMode::Normal, NoiseMode::Transparency],
-        anc_levels: &[],
-        transparency_levels: &[],
-        prompt_volume_levels: &[],
-        eq_presets: EQ_POP_HIFI_ROCK,
-        audio_modes: AUDIO_2,
-        bass_boost_levels: &[],
-        touch_slots: SLOTS_I3,
-        touch_actions: ACTIONS_6,
-        thresholds: &[],
-        init_query_ids: &[],
-        seen_in: &["3.8.0", "3.8.6"],
-        audio_multipoint_coupled: false,
-    };
-
-    static HF: ModelSpec = ModelSpec {
-        id: "HEADFREE",
-        branch: None,
-        display_name: "HeadFeel",
-        internal_name: "headfree",
-        family: Family::Zt,
-        ear_type: EarType::Head,
-        prefixes: &["525300020002"],
-        spp_allowed: true,
-        spp_uuid: Some("0cf12d31-fac3-4553-bd80-d6832e7b3931"),
-        battery_slots: &[],
-        single_battery: true,
-        capabilities: &[
-            C::Battery,
-            C::Firmware,
-            C::NoiseMode,
-            C::AncLevel,
-            C::TransparencyLevel,
-            C::AncCycle,
-            C::EqPreset,
-            C::CustomEq,
-            C::GameMode,
-            C::Multipoint,
-            C::AudioMode,
-            C::TouchEnabled,
-            C::TouchActions,
-            C::PromptVolume,
-            C::FindDevice,
-            C::GainLevel,
-        ],
-        noise_modes: ALL_MODES,
-        anc_levels: &[1, 3, 5],
-        transparency_levels: &[1, 3, 5],
-        prompt_volume_levels: &[1, 2, 3, 4, 5],
-        eq_presets: EQ_HF,
-        audio_modes: AUDIO_HF,
-        bass_boost_levels: &[],
-        touch_slots: SLOTS_HF,
-        touch_actions: ACTIONS_8,
-        thresholds: &[],
-        init_query_ids: &[],
-        seen_in: &["3.8.0", "3.8.6"],
-        audio_multipoint_coupled: false,
-    };
+    fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
+        crate::codec_for(model)
+    }
 
     fn hex(s: &str) -> Vec<u8> {
         unhex(s).expect("hex")
@@ -1161,13 +954,6 @@ mod tests {
         assert_eq!(t.spp_uuid, None);
         assert_eq!(codec(&HF).transport().spp_uuid, Some("0cf12d31-fac3-4553-bd80-d6832e7b3931"));
         assert_eq!(codec(&I3).model().id, "EARFREE_I3");
-    }
-
-    #[test]
-    #[should_panic(expected = "unknown model id")]
-    fn unknown_model_id_is_a_registry_bug() {
-        static BAD: ModelSpec = ModelSpec { id: "NOPE", ..I5 };
-        let _ = codec(&BAD);
     }
 
     fn init_hex(model: &'static ModelSpec) -> Vec<String> {

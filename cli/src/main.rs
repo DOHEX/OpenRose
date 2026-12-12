@@ -110,7 +110,7 @@ struct Target {
     /// headphone found.
     #[arg(value_name = "ADDRESS|auto")]
     address: String,
-    /// Registry model for a device the scan cannot identify: `ID` or
+    /// Model for a device the scan cannot identify: `ID` or
     /// `ID:branch` (e.g. EARFREE_I5).
     #[arg(long)]
     model: Option<String>,
@@ -216,10 +216,10 @@ fn parse_model(spec: &str) -> Res<&'static ModelSpec> {
         None => (spec, None),
     };
     let id = id.to_ascii_uppercase();
-    if let Some(m) = rose_registry::by_key(&id, branch) {
+    if let Some(m) = rose_proto::models::by_key(&id, branch) {
         return Ok(m);
     }
-    match rose_registry::by_id(&id) {
+    match rose_proto::models::by_id(&id) {
         [] => Err(format!("unknown model {id}").into()),
         many => {
             let branches: Vec<_> = many.iter().filter_map(|m| m.branch).collect();

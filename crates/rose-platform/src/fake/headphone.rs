@@ -34,7 +34,7 @@
 use std::collections::BTreeMap;
 
 use rose_proto::families::sum8;
-use rose_proto::{Capability, Family, ModelSpec};
+use rose_proto::{Capability, Family, ModelSpec, ZtSender};
 
 /// Group and operation of a report, which is also those of its query.
 type Key = (u8, u8);
@@ -65,18 +65,11 @@ const PROMPT_VOLUME_HEADFEEL: Key = (0x0E, 0x06);
 /// (its length field says 14).
 const I5_EMPTY_NOISE: [u8; 10] = [0x09, 0xFF, 0x00, 0x00, 0x01, 0x06, 0x02, 0x0E, 0x00, 0x1F];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Variant {
-    I3,
-    I5,
-    HeadFeel,
-}
-
 /// A headphone's control endpoint: takes the frames the host writes, answers
 /// with the notifications the real model sends.
 pub(crate) struct SimHeadphone {
     model: &'static ModelSpec,
-    variant: Variant,
+    sender: ZtSender,
     /// Report payload per key, for the capabilities the model lists only.
     records: BTreeMap<Key, Vec<u8>>,
 }
@@ -86,21 +79,15 @@ impl SimHeadphone {
     /// noise mode, every value the model reports). `None` for a family the
     /// simulator does not speak yet.
     pub(crate) fn new(model: &'static ModelSpec) -> Option<Self> {
-        if model.family != Family::Zt {
+        let Family::Zt(sender) = model.family else {
             return None;
-        }
-        let variant = match model.id {
-            "EARFREE_I3" => Variant::I3,
-            "EARFREE_I5" => Variant::I5,
-            "HEADFREE" => Variant::HeadFeel,
-            _ => return None,
         };
         let records = model
             .capabilities
             .iter()
-            .filter_map(|&capability| initial_record(variant, capability))
+            .filter_map(|&capability| initial_record(sender, capability))
             .collect();
-        Some(Self { model, variant, records })
+        Some(Self { model, sender, records })
     }
 
     /// One complete frame the host wrote; returns the notifications the
@@ -128,7 +115,7 @@ impl SimHeadphone {
         if op & 0x80 != 0 {
             out.push(notification((group, op), &[]));
         }
-        if key == NOISE && self.variant == Variant::I5 {
+        if key == NOISE && self.sender == ZtSender::Zt229 {
             out.push(I5_EMPTY_NOISE.to_vec());
         }
         out.push(notification(key, &self.records[&key]));
@@ -138,7 +125,7 @@ impl SimHeadphone {
     /// Applies a setter and returns the key of the record it changed; `None`
     /// when the model does not take it.
     fn set(&mut self, group: u8, op: u8, payload: &[u8]) -> Option<Key> {
-        let headfeel = self.variant == Variant::HeadFeel;
+        let headfeel = self.sender == ZtSender::Zt231;
         let (key, value) = match (group, op, payload) {
             (0x06, 0x82, _) => (NOISE, self.noise_record(payload)?),
             (0x06, 0x87 | 0x84, &[wire]) if headfeel => {
@@ -180,9 +167,11 @@ impl SimHeadphone {
         {
             return None;
         }
-        match (self.variant, payload) {
-            (Variant::I3, &[anc, transparency, normal]) => Some(vec![anc, normal, 0, transparency]),
-            (Variant::I5 | Variant::HeadFeel, [_, _, _, _]) => Some(payload.to_vec()),
+        match (self.sender, payload) {
+            (ZtSender::Zt219, &[anc, transparency, normal]) => {
+                Some(vec![anc, normal, 0, transparency])
+            }
+            (ZtSender::Zt229 | ZtSender::Zt231, [_, _, _, _]) => Some(payload.to_vec()),
             _ => None,
         }
     }
@@ -190,9 +179,9 @@ impl SimHeadphone {
     /// Level setters are `00..=02` on i5 and `01..=03` on HeadFeel; reports are
     /// `00..=02` on both.
     fn level_index(&self, wire: u8) -> Option<u8> {
-        let index = match self.variant {
-            Variant::HeadFeel => wire.checked_sub(1)?,
-            Variant::I3 | Variant::I5 => wire,
+        let index = match self.sender {
+            ZtSender::Zt231 => wire.checked_sub(1)?,
+            ZtSender::Zt219 | ZtSender::Zt229 => wire,
         };
         (index <= 2).then_some(index)
     }
@@ -203,11 +192,11 @@ impl SimHeadphone {
         }
         let status = match *payload {
             [side @ 0..=1, 1] => [side, 1],
-            [3, 0] if self.variant != Variant::HeadFeel => [2, 0],
+            [3, 0] if self.sender != ZtSender::Zt231 => [2, 0],
             _ => return Vec::new(),
         };
         let mut out = vec![notification((0x0E, 0x82), &[])];
-        if self.variant != Variant::HeadFeel {
+        if self.sender != ZtSender::Zt231 {
             out.push(notification(FIND, &status));
         }
         out
@@ -217,8 +206,8 @@ impl SimHeadphone {
 /// The record a capability is reported in and its value at power-on. i5 values
 /// other than battery and noise mode are the ones read from a real unit.
 /// `None` for capabilities without a query.
-fn initial_record(variant: Variant, capability: Capability) -> Option<(Key, Vec<u8>)> {
-    let headfeel = variant == Variant::HeadFeel;
+fn initial_record(sender: ZtSender, capability: Capability) -> Option<(Key, Vec<u8>)> {
+    let headfeel = sender == ZtSender::Zt231;
     let (key, value): (Key, &[u8]) = match capability {
         Capability::Battery if headfeel => (BATTERY_SINGLE, &[80]),
         Capability::Battery => (BATTERY, &[0, 1, 80, 75, 0, 0, 60]),
@@ -236,10 +225,10 @@ fn initial_record(variant: Variant, capability: Capability) -> Option<(Key, Vec<
         Capability::Multipoint if headfeel => (MULTIPOINT, &[0]),
         Capability::Multipoint => (AUDIO, &[1]),
         Capability::TouchEnabled => (TOUCH_ENABLED, &[0]),
-        Capability::TouchActions => match variant {
-            Variant::I5 => (TOUCH_ACTIONS, &[6, 5, 2, 4, 6, 5, 3, 7]),
-            Variant::I3 => (TOUCH_ACTIONS, &[6, 5, 2, 6, 6, 5, 3, 6]),
-            Variant::HeadFeel => (TOUCH_ACTIONS, &[5, 3, 2, 6, 6, 7, 4, 6]),
+        Capability::TouchActions => match sender {
+            ZtSender::Zt229 => (TOUCH_ACTIONS, &[6, 5, 2, 4, 6, 5, 3, 7]),
+            ZtSender::Zt219 => (TOUCH_ACTIONS, &[6, 5, 2, 6, 6, 5, 3, 6]),
+            ZtSender::Zt231 => (TOUCH_ACTIONS, &[5, 3, 2, 6, 6, 7, 4, 6]),
         },
         Capability::EarDetection => (EAR_DETECTION, &[1]),
         Capability::PromptVolume if headfeel => (PROMPT_VOLUME_HEADFEEL, &[2]),
@@ -273,10 +262,10 @@ fn notification((group, op): Key, payload: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use rose_proto::models::{MODELS, by_id};
     use rose_proto::{
         BatteryCell, Codec, Command, Event, FindTarget, NoiseMode, TouchSlot, codec_for,
     };
-    use rose_registry::{MODELS, by_id};
 
     use super::*;
 
@@ -327,7 +316,7 @@ mod tests {
         for model in MODELS {
             assert_eq!(
                 SimHeadphone::new(model).is_some(),
-                model.family == Family::Zt,
+                matches!(model.family, Family::Zt(_)),
                 "{}",
                 model.id
             );

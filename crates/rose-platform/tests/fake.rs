@@ -13,7 +13,7 @@ const MAC: Mac = Mac([0xD1, 0x02, 0x03, 0x04, 0x14, 0x87]);
 
 fn world() -> FakeWorld {
     let world = FakeWorld::new();
-    let i5 = &rose_registry::by_id("EARFREE_I5")[0];
+    let i5 = &rose_proto::models::by_id("EARFREE_I5")[0];
     world.add(FakeHeadphone::new(i5, MAC));
     world
 }
@@ -68,8 +68,8 @@ async fn one_host_holds_the_audio_link_and_both_hear_of_moves() {
 #[tokio::test(start_paused = true)]
 async fn auto_falls_back_to_spp_and_explicit_spp_respects_model_support() {
     const HF_MAC: Mac = Mac([0xD1, 0x02, 0x03, 0x04, 0x14, 0x99]);
-    let i5 = &rose_registry::by_id("EARFREE_I5")[0];
-    let hf = &rose_registry::by_id("HEADFREE")[0];
+    let i5 = &rose_proto::models::by_id("EARFREE_I5")[0];
+    let hf = &rose_proto::models::by_id("HEADFREE")[0];
     let world = FakeWorld::new();
     world.add(FakeHeadphone::new(i5, MAC));
     world.add(FakeHeadphone::new(hf, HF_MAC).without_gatt());

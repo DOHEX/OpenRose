@@ -17,7 +17,7 @@ use crate::names::{
     SpatialContentName, SpatialModeName, TransportName,
 };
 
-/// The key of a model in TSX: its registry id, plus `#branch` for the per-prefix branches.
+/// The key of a model in TSX: its model id, plus `#branch` for the per-prefix branches.
 pub fn model_key(spec: &ModelSpec) -> String {
     match spec.branch {
         Some(branch) => format!("{}#{branch}", spec.id),
@@ -25,11 +25,11 @@ pub fn model_key(spec: &ModelSpec) -> String {
     }
 }
 
-/// The registry spec behind a [`model_key`].
+/// The model table spec behind a [`model_key`].
 pub fn model_by_key(key: &str) -> Option<&'static ModelSpec> {
     match key.split_once('#') {
-        Some((id, branch)) => rose_registry::by_key(id, Some(branch)),
-        None => rose_registry::by_key(key, None),
+        Some((id, branch)) => rose_proto::models::by_key(id, Some(branch)),
+        None => rose_proto::models::by_key(key, None),
     }
 }
 
@@ -73,10 +73,10 @@ pub struct ThresholdView {
     pub min_firmware: u32,
 }
 
-/// Everything the UI needs to know about a model, from the registry: what it offers and with which options.
+/// Everything the UI needs to know about a model, from the model table: what it offers and with which options.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct ModelView {
-    /// The model's key for `Rose.model`: the registry id, `id#branch` for a per-prefix branch.
+    /// The model's key for `Rose.model`: the model id, `id#branch` for a per-prefix branch.
     pub key: String,
     /// RoseLink's enum name (`EARFREE_I5`).
     pub id: String,
@@ -554,7 +554,7 @@ pub struct ScanDevice {
     pub rssi: Option<i32>,
     /// Advertising now, or known from the system's cache.
     pub seen_via: SeenVia,
-    /// The registry model, when the device identifies as one: pass it to `Rose.model`.
+    /// The model, when the device identifies as one: pass it to `Rose.model`.
     pub model_key: Option<String>,
 }
 
@@ -652,7 +652,7 @@ mod tests {
     use super::*;
 
     fn i5() -> &'static ModelSpec {
-        rose_registry::by_key("EARFREE_I5", None).unwrap()
+        rose_proto::models::by_key("EARFREE_I5", None).unwrap()
     }
 
     #[test]
@@ -669,7 +669,7 @@ mod tests {
 
     #[test]
     fn branch_models_have_keys_that_resolve() {
-        let branched = rose_registry::MODELS.iter().find(|m| m.branch.is_some()).unwrap();
+        let branched = rose_proto::models::MODELS.iter().find(|m| m.branch.is_some()).unwrap();
         let key = model_key(branched);
         assert!(key.contains('#'));
         assert_eq!(

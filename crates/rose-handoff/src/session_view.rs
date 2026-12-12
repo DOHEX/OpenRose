@@ -25,10 +25,10 @@ impl ModelKey {
         Self { id: model.id.into(), branch: model.branch.map(Into::into) }
     }
 
-    /// The model in this host's registry; `None` when this build does not
+    /// The model in this host's model table; `None` when this build does not
     /// know it.
     pub fn spec(&self) -> Option<&'static ModelSpec> {
-        rose_registry::by_key(&self.id, self.branch.as_deref())
+        rose_proto::models::by_key(&self.id, self.branch.as_deref())
     }
 }
 

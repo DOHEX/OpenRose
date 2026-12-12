@@ -33,7 +33,7 @@ pub(crate) fn apply_event(
         Event::Battery { left, right, case } => {
             let cell = |c: Option<_>| c.map(|value| Reported { value, at });
             let mut next = Battery { left: cell(*left), right: cell(*right), case: cell(*case) };
-            if model.family == Family::RsCommonV2
+            if matches!(model.family, Family::RsCommonV2(_))
                 && !model.single_battery
                 && next.case.is_some_and(|c| c.value.percent.is_none())
                 && let Some(old) = values.battery.as_ref().and_then(|b| b.value.case)
@@ -83,42 +83,10 @@ pub(crate) fn has_value(values: &Values, capability: Capability) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use rose_proto::models::{EARFEEL_I7, EARFREE_I5};
     use rose_proto::{BatteryCell, Gesture, Side, TouchSlot};
 
     use super::*;
-
-    /// A spec built by hand: these rules only read `family` and `single_battery`.
-    static BASE: ModelSpec = ModelSpec {
-        id: "TEST",
-        branch: None,
-        display_name: "t",
-        internal_name: "t",
-        family: Family::Zt,
-        ear_type: rose_proto::EarType::Tws,
-        prefixes: &[],
-        spp_allowed: false,
-        spp_uuid: None,
-        battery_slots: &[],
-        single_battery: false,
-        capabilities: &[],
-        noise_modes: &[],
-        anc_levels: &[],
-        transparency_levels: &[],
-        prompt_volume_levels: &[],
-        bass_boost_levels: &[],
-        eq_presets: &[],
-        audio_modes: &[],
-        touch_slots: &[],
-        touch_actions: &[],
-        thresholds: &[],
-        init_query_ids: &[],
-        seen_in: &[],
-        audio_multipoint_coupled: false,
-    };
-
-    fn model(family: Family) -> ModelSpec {
-        ModelSpec { family, ..BASE }
-    }
 
     fn cell(raw: u8, percent: Option<u8>) -> BatteryCell {
         BatteryCell { raw, percent, charging: None, in_case: None }
@@ -130,7 +98,7 @@ mod tests {
 
     #[test]
     fn touch_actions_merge_per_slot() {
-        let m = model(Family::Zt);
+        let m = EARFREE_I5;
         let mut v = Values::default();
         let at = Instant::now();
         let l1 = slot(Side::Left, Gesture::Single);
@@ -144,7 +112,7 @@ mod tests {
 
     #[test]
     fn find_status_updates_only_present_sides() {
-        let m = model(Family::Zt);
+        let m = EARFREE_I5;
         let mut v = Values::default();
         let at = Instant::now();
         apply_event(&m, &mut v, &Event::FindStatus { left: Some(true), right: Some(true) }, at);
@@ -161,7 +129,7 @@ mod tests {
 
     #[test]
     fn firmware_number_only_for_all_digit_display() {
-        let m = model(Family::Zt);
+        let m = EARFREE_I5;
         let at = Instant::now();
         for (display, number) in
             [("125", Some(125)), ("304", Some(304)), ("1.2.5", None), ("", None)]
@@ -185,7 +153,7 @@ mod tests {
             right: Some(cell(0x50, Some(79))),
             case: Some(cell(0x40, None)),
         };
-        let m = model(Family::RsCommonV2);
+        let m = EARFEEL_I7;
         let mut v = Values::default();
         apply_event(&m, &mut v, &fresh, t1);
         apply_event(&m, &mut v, &stale, t2);
@@ -196,7 +164,7 @@ mod tests {
         let case = b.value.case.unwrap();
         assert_eq!((case.value.percent, case.at), (Some(64), t1));
 
-        let m = model(Family::Zt);
+        let m = EARFREE_I5;
         let mut v = Values::default();
         apply_event(&m, &mut v, &fresh, t1);
         apply_event(&m, &mut v, &stale, t2);

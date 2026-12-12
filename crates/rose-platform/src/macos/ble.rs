@@ -20,8 +20,8 @@ use btleplug::api::{
 };
 use btleplug::platform::{Adapter, Manager, Peripheral};
 use futures_util::StreamExt;
+use rose_proto::models::MODELS;
 use rose_proto::{Transport, codec_for};
-use rose_registry::MODELS;
 use rose_session::Link;
 use tokio::sync::OnceCell;
 use tokio::time::{Instant, timeout, timeout_at};

@@ -5,7 +5,7 @@ import appLocales from '../../../app/locales/app.yml?raw';
 import type { Lang } from '../i18n/landing';
 
 export interface Model {
-  /** The registry id, e.g. EARFREE_I5. */
+  /** The model id, e.g. EARFREE_I5. */
   id: string;
   /** The name RoseLink shows, from the comment above the section. */
   name: string;

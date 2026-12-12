@@ -1,7 +1,7 @@
 //! Repository automation (`cargo xtask <command>`).
 //!
 //! ```text
-//! cargo xtask gen-registry   [--source <rose_reverse>]
+//! cargo xtask gen-models     [--source <rose_reverse>]
 //! cargo xtask android        [<nsh package flags>]
 //! cargo xtask check
 //! cargo xtask comments       [--update | --list]
@@ -34,9 +34,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Rewrite crates/rose-registry/src/generated.rs and fixtures/models.toml from the
+    /// Rewrite crates/rose-proto/src/models/generated.rs and fixtures/models.toml from the
     /// research repository.
-    GenRegistry(SourceArgs),
+    GenModels(SourceArgs),
     /// Build rose-host with Gradle, then package the Android APK with `nsh package`.
     Android {
         /// Extra flags forwarded verbatim to `nsh package --target android`.
@@ -89,7 +89,7 @@ fn run() -> Result<()> {
     let root =
         Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask sits in the repository");
     match cli.cmd {
-        Cmd::GenRegistry(args) => codegen::gen_registry(root, &resolve_source(root, args.source)),
+        Cmd::GenModels(args) => codegen::gen_models(root, &resolve_source(root, args.source)),
         Cmd::Android { nsh_args } => tasks::android(root, nsh_args),
         Cmd::Check => tasks::check(root),
         Cmd::Comments { update, list } => comments::run(
@@ -146,12 +146,11 @@ mod tests {
     }
 
     #[test]
-    fn gen_registry_accepts_equals_source_and_fallback() {
-        let cli =
-            Cli::try_parse_from(["cargo-xtask", "gen-registry", "--source=/tmp/rev"]).unwrap();
+    fn gen_models_accepts_equals_source_and_fallback() {
+        let cli = Cli::try_parse_from(["cargo-xtask", "gen-models", "--source=/tmp/rev"]).unwrap();
         match cli.cmd {
-            Cmd::GenRegistry(args) => assert_eq!(args.source, Some(PathBuf::from("/tmp/rev"))),
-            _ => panic!("expected GenRegistry subcommand"),
+            Cmd::GenModels(args) => assert_eq!(args.source, Some(PathBuf::from("/tmp/rev"))),
+            _ => panic!("expected GenModels subcommand"),
         }
         let fallback = resolve_source(Path::new("/work/OpenRose"), None);
         assert_eq!(fallback, PathBuf::from("/work/rose_reverse"));
@@ -169,7 +168,7 @@ mod tests {
         clap_complete::generate(Shell::Zsh, &mut cmd, "cargo-xtask", &mut out);
         let script = String::from_utf8(out).unwrap();
         assert!(script.contains("#compdef cargo-xtask"));
-        assert!(script.contains("gen-registry"));
+        assert!(script.contains("gen-models"));
         assert!(script.contains("completions"));
     }
 }

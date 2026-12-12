@@ -738,7 +738,7 @@ mod tests {
     /// A hub on a fake world with one i5: `'static`, like the app's own [`hub`].
     static FAKE_HUB: LazyLock<Hub> = LazyLock::new(|| {
         let world = rose_platform::FakeWorld::new();
-        let i5 = rose_registry::by_key("EARFREE_I5", None).unwrap();
+        let i5 = rose_proto::models::by_key("EARFREE_I5", None).unwrap();
         world.add(rose_platform::FakeHeadphone::new(i5, FAKE_I5));
         Hub::new(Platform::fake(&world))
     });
@@ -789,7 +789,7 @@ mod tests {
 
     #[test]
     fn model_key_is_used_for_link_only_snapshots() {
-        let spec = rose_registry::by_key("EARFREE_I5", None).unwrap();
+        let spec = rose_proto::models::by_key("EARFREE_I5", None).unwrap();
         let snapshot = Snapshot::link_only(1, LinkState::Connecting, Some("AA"), Some(spec), None);
         assert_eq!(snapshot.model_key.as_deref(), Some(crate::view::model_key(spec).as_str()));
         assert!(snapshot.phase.is_none());

@@ -65,7 +65,7 @@ export function followLog() {
   void (async () => applyLog(await Rose.log()))();
 }
 
-/** The model of the connected or connecting device, from the registry. */
+/** The model of the connected or connecting device, from the model table. */
 export const model = computed(() => modelFor(snapshot().modelKey));
 
 const sameJson = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);

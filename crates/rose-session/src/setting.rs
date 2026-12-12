@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn every_offered_capability_is_judged_by_one_setting() {
-        for model in rose_registry::MODELS {
+        for model in rose_proto::models::MODELS {
             for &capability in model.capabilities {
                 let primaries = Setting::ALL
                     .iter()

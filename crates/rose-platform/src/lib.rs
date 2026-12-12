@@ -94,7 +94,7 @@ pub struct Advert {
     /// Normalized manufacturer-data hex (see `rose_proto::adv`); empty when
     /// none was seen or cached.
     pub manufacturer_hex: String,
-    /// The registry model this device identifies as, if any.
+    /// The model this device identifies as, if any.
     pub model: Option<&'static ModelSpec>,
     pub source: Source,
 }
