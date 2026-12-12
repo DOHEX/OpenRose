@@ -21,7 +21,8 @@ use crate::link::{FrameWriter, Link, TransportError};
 use crate::state::{DeviceState, LogEntry, Phase, Values, WriteOutcome};
 use crate::{CommandError, Request, SessionHandle};
 
-use apply::{apply_event, capability_of, compare, has_readback, has_value, threshold_value};
+use crate::setting::{capability_of, compare, has_readback, threshold_value};
+use apply::{apply_event, has_value};
 
 /// V2 rule, applied to every family: missing capabilities are asked again
 /// this often, at most [`MAX_ROUNDS`] times.

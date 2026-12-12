@@ -13,6 +13,7 @@
 mod engine;
 pub mod link;
 mod mac;
+mod setting;
 pub mod state;
 
 use std::fmt;

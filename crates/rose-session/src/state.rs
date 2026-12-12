@@ -1,12 +1,9 @@
 //! The device state the session publishes. Every value comes from a decoded
 //! device report; writes never set a value directly.
 
-use std::collections::BTreeMap;
 use std::time::Instant;
 
-use rose_proto::{
-    BatteryCell, Capability, NoiseMode, PromptLanguage, SpatialContent, SpatialMode, TouchSlot,
-};
+use rose_proto::{BatteryCell, Capability, TouchSlot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -45,41 +42,7 @@ pub struct Firmware {
     pub number: Option<u32>,
 }
 
-/// Values as reported. `None` = not reported in this session yet.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Values {
-    pub battery: Option<Reported<Battery>>,
-    pub firmware: Option<Reported<Firmware>>,
-    pub noise_mode: Option<Reported<NoiseMode>>,
-    pub anc_level: Option<Reported<u8>>,
-    pub transparency_level: Option<Reported<u8>>,
-    pub anc_cycle: Option<Reported<Vec<NoiseMode>>>,
-    pub eq_preset: Option<Reported<u8>>,
-    pub custom_eq: Option<Reported<Vec<i8>>>,
-    pub bass_boost: Option<Reported<u8>>,
-    pub game_mode: Option<Reported<bool>>,
-    pub multipoint: Option<Reported<bool>>,
-    pub audio_mode: Option<Reported<u8>>,
-    pub touch_enabled: Option<Reported<bool>>,
-    /// Merged across reports: a partial report updates only its slots.
-    pub touch_actions: Option<Reported<BTreeMap<TouchSlotKey, u8>>>,
-    pub ear_detection: Option<Reported<bool>>,
-    pub prompt_volume: Option<Reported<u8>>,
-    pub prompt_language: Option<Reported<PromptLanguage>>,
-    pub find_left: Option<Reported<bool>>,
-    pub find_right: Option<Reported<bool>>,
-    pub gain_level: Option<Reported<u8>>,
-    pub hearing_protection: Option<Reported<u8>>,
-    pub hide_search: Option<Reported<bool>>,
-    pub spatial_audio: Option<Reported<bool>>,
-    pub spatial_mode: Option<Reported<SpatialMode>>,
-    pub spatial_content: Option<Reported<SpatialContent>>,
-    pub ear_adaptive: Option<Reported<bool>>,
-    pub tap_enabled: Option<Reported<bool>>,
-    pub tap_actions: Option<Reported<BTreeMap<TouchSlotKey, u8>>>,
-    pub independent_mic_active: Option<Reported<bool>>,
-    pub independent_mic_mode: Option<Reported<bool>>,
-}
+pub use crate::setting::Values;
 
 /// `TouchSlot` as an ordered map key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

@@ -76,7 +76,7 @@ fn cell(c: &Option<Reported<BatteryCell>>, snapshot: Instant) -> (Value, String)
     }
 }
 
-fn battery(b: &Battery, snapshot: Instant) -> (Value, String) {
+fn battery_row(b: &Battery, snapshot: Instant) -> (Value, String) {
     let (l, lt) = cell(&b.left, snapshot);
     let (r, rt) = cell(&b.right, snapshot);
     let (c, ct) = cell(&b.case, snapshot);
@@ -94,41 +94,73 @@ fn slots(m: &BTreeMap<TouchSlotKey, u8>) -> (Value, String) {
 
 /// Every reported value, in a fixed order; unreported capabilities are absent.
 pub fn rows(v: &Values) -> Vec<Row> {
+    let Values {
+        battery,
+        firmware,
+        find_left,
+        find_right,
+        noise_mode,
+        anc_level,
+        transparency_level,
+        eq_preset,
+        custom_eq,
+        bass_boost,
+        game_mode,
+        multipoint,
+        audio_mode,
+        touch_enabled,
+        ear_detection,
+        prompt_volume,
+        prompt_language,
+        gain_level,
+        hearing_protection,
+        hide_search,
+        spatial_audio,
+        spatial_mode,
+        spatial_content,
+        ear_adaptive,
+        tap_enabled,
+        independent_mic_active,
+        independent_mic_mode,
+        anc_cycle,
+        touch_actions,
+        tap_actions,
+    } = v;
     let mut o = Vec::new();
-    if let Some(b) = &v.battery {
-        let (json, text) = battery(&b.value, b.at);
+    if let Some(b) = battery {
+        let (json, text) = battery_row(&b.value, b.at);
         o.push(Row { name: "battery", json, text });
     }
-    put(&mut o, "firmware", &v.firmware, |f| {
+    put(&mut o, "firmware", firmware, |f| {
         (json!({ "display": f.display, "number": f.number }), f.display.clone())
     });
-    put(&mut o, "noise_mode", &v.noise_mode, name);
-    put(&mut o, "anc_level", &v.anc_level, level);
-    put(&mut o, "transparency_level", &v.transparency_level, level);
-    put(&mut o, "anc_cycle", &v.anc_cycle, |m| list(m));
-    put(&mut o, "eq_preset", &v.eq_preset, level);
-    put(&mut o, "custom_eq", &v.custom_eq, |b| list(b));
-    put(&mut o, "bass_boost", &v.bass_boost, level);
-    put(&mut o, "game_mode", &v.game_mode, flag);
-    put(&mut o, "multipoint", &v.multipoint, flag);
-    put(&mut o, "audio_mode", &v.audio_mode, level);
-    put(&mut o, "touch_enabled", &v.touch_enabled, flag);
-    put(&mut o, "touch_actions", &v.touch_actions, slots);
-    put(&mut o, "ear_detection", &v.ear_detection, flag);
-    put(&mut o, "prompt_volume", &v.prompt_volume, level);
-    put(&mut o, "prompt_language", &v.prompt_language, name);
-    put(&mut o, "find_left", &v.find_left, flag);
-    put(&mut o, "find_right", &v.find_right, flag);
-    put(&mut o, "gain_level", &v.gain_level, level);
-    put(&mut o, "hearing_protection", &v.hearing_protection, level);
-    put(&mut o, "hide_search", &v.hide_search, flag);
-    put(&mut o, "spatial_audio", &v.spatial_audio, flag);
-    put(&mut o, "spatial_mode", &v.spatial_mode, name);
-    put(&mut o, "spatial_content", &v.spatial_content, name);
-    put(&mut o, "ear_adaptive", &v.ear_adaptive, flag);
-    put(&mut o, "tap_enabled", &v.tap_enabled, flag);
-    put(&mut o, "tap_actions", &v.tap_actions, slots);
-    put(&mut o, "independent_mic_active", &v.independent_mic_active, flag);
-    put(&mut o, "independent_mic_mode", &v.independent_mic_mode, flag);
+    put(&mut o, "noise_mode", noise_mode, name);
+    put(&mut o, "anc_level", anc_level, level);
+    put(&mut o, "transparency_level", transparency_level, level);
+    put(&mut o, "anc_cycle", anc_cycle, |m| list(m));
+    put(&mut o, "eq_preset", eq_preset, level);
+    put(&mut o, "custom_eq", custom_eq, |b| list(b));
+    put(&mut o, "bass_boost", bass_boost, level);
+    put(&mut o, "game_mode", game_mode, flag);
+    put(&mut o, "multipoint", multipoint, flag);
+    put(&mut o, "audio_mode", audio_mode, level);
+    put(&mut o, "touch_enabled", touch_enabled, flag);
+    put(&mut o, "touch_actions", touch_actions, slots);
+    put(&mut o, "ear_detection", ear_detection, flag);
+    put(&mut o, "prompt_volume", prompt_volume, level);
+    put(&mut o, "prompt_language", prompt_language, name);
+    put(&mut o, "find_left", find_left, flag);
+    put(&mut o, "find_right", find_right, flag);
+    put(&mut o, "gain_level", gain_level, level);
+    put(&mut o, "hearing_protection", hearing_protection, level);
+    put(&mut o, "hide_search", hide_search, flag);
+    put(&mut o, "spatial_audio", spatial_audio, flag);
+    put(&mut o, "spatial_mode", spatial_mode, name);
+    put(&mut o, "spatial_content", spatial_content, name);
+    put(&mut o, "ear_adaptive", ear_adaptive, flag);
+    put(&mut o, "tap_enabled", tap_enabled, flag);
+    put(&mut o, "tap_actions", tap_actions, slots);
+    put(&mut o, "independent_mic_active", independent_mic_active, flag);
+    put(&mut o, "independent_mic_mode", independent_mic_mode, flag);
     o
 }
