@@ -20,11 +20,10 @@ use rose_session::{CommandError, DeviceState, LogEntry, Phase, SessionHandle, Wr
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
-use crate::command::{CommandArg, CommandKind, next_noise_mode};
-use crate::names::{LinkState, NoiseModeName, WriteResult};
+use crate::command::CommandArg;
+use crate::names::{LinkState, WriteResult};
 use crate::view::{
-    HandoffView, LogLine, LogView, ScanDevice, ScanView, Snapshot, model_by_key, scan_model_key,
-    seen_via,
+    HandoffView, LogLine, LogView, ScanDevice, ScanView, Snapshot, scan_model_key, seen_via,
 };
 
 /// How many log lines the UI keeps.
@@ -206,7 +205,7 @@ impl Hub {
     }
 
     /// Every snapshot from now on, for Rust observers (the Android host).
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    #[cfg(any(target_os = "android", test))]
     pub(crate) fn watch_snapshot(&self) -> watch::Receiver<Snapshot> {
         self.snapshot.subscribe()
     }
@@ -237,7 +236,7 @@ impl Hub {
     }
 
     /// The addresses whose connection notification is on; the platform host reports them.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    #[cfg(target_os = "android")]
     pub(crate) fn set_companions(&self, addresses: Vec<String>) {
         let mut inner = self.lock();
         inner.companions = Some(addresses);
@@ -245,7 +244,7 @@ impl Hub {
     }
 
     /// Whether the battery saver may freeze the app; the platform host reports it.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    #[cfg(target_os = "android")]
     pub(crate) fn set_battery_restricted(&self, restricted: bool) {
         let mut inner = self.lock();
         inner.battery_restricted = Some(restricted);
@@ -253,7 +252,7 @@ impl Hub {
     }
 
     /// Whether OpenRose's LSPosed module is enabled; the Android host reports it.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    #[cfg(target_os = "android")]
     pub(crate) fn set_lsposed(&self, enabled: bool) {
         let mut inner = self.lock();
         inner.lsposed = Some(enabled);
@@ -262,7 +261,7 @@ impl Hub {
 
     /// The system's focus notification protocol (HyperOS `notification_focus_protocol`: 2 focus
     /// notifications, 3 also the super island); the platform host reports it once.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    #[cfg(target_os = "android")]
     pub(crate) fn set_focus_protocol(&self, protocol: i32) {
         let mut inner = self.lock();
         inner.island = match protocol {
@@ -336,7 +335,7 @@ impl Hub {
 
     /// Connects to `address`, known to be `model`, and starts its session. Already
     /// connecting or connected to it, does nothing.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    #[cfg(target_os = "android")]
     pub(crate) async fn connect_model(
         &'static self,
         address: String,
@@ -471,29 +470,6 @@ impl Hub {
         WriteReport::from_outcome(session.send(command).await)
     }
 
-    /// Switches to the next noise mode ([`next_noise_mode`]): the Android notification's button.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    pub(crate) async fn cycle_noise(&self) -> WriteReport {
-        let snapshot = self.snapshot();
-        let modes: Vec<NoiseModeName> = snapshot
-            .model_key
-            .as_deref()
-            .and_then(model_by_key)
-            .map(|spec| spec.noise_modes.iter().map(|m| (*m).into()).collect())
-            .unwrap_or_default();
-        let current = snapshot.values.noise_mode;
-        let Some(mode) = next_noise_mode(current, snapshot.values.anc_cycle.as_deref(), &modes)
-        else {
-            return WriteReport::failed(WriteResult::Invalid, "no other noise mode to switch to");
-        };
-        self.send(CommandArg {
-            kind: Some(CommandKind::SetNoiseMode),
-            mode: Some(mode),
-            ..CommandArg::default()
-        })
-        .await
-    }
-
     /// Asks the device to report again every capability it reports on request.
     pub(crate) async fn refresh(&self) -> Result<(), String> {
         let Some(session) = self.lock().active.as_ref().map(|a| a.session.clone()) else {
@@ -618,12 +594,10 @@ struct Listeners {
 }
 
 thread_local! {
-    #[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
     static LISTENERS: RefCell<Listeners> = const {
         RefCell::new(Listeners { next: 0, state: Vec::new(), scan: Vec::new(), log: Vec::new() })
     };
     /// This engine thread runs a pump.
-    #[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
     static PUMPING: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -718,7 +692,8 @@ async fn watch_log(hub: &'static Hub, epoch: u64, mut log: broadcast::Receiver<L
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::names::DevicePhase;
+    use crate::command::CommandKind;
+    use crate::names::{DevicePhase, NoiseModeName};
     use std::sync::LazyLock;
 
     /// Waits up to 10 s for the snapshot to satisfy `done`.

@@ -474,7 +474,7 @@ pub(crate) async fn forget(id: String) -> Result<(), String> {
 /// The host's default network changed (Android reports it; iroh cannot see it there). Until
 /// told, the endpoint keeps the old network's sockets and DNS servers and reaches no member.
 /// A no-op before handoff runs.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg(target_os = "android")]
 pub(crate) fn network_changed() {
     let Some(h) = HANDOFF.get() else { return };
     hub().run(async move {

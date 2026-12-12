@@ -3,6 +3,7 @@
 use rose_proto::ModelSpec;
 use rose_proto::adv::manufacturer_hex;
 use rose_proto::models::{MODELS, identify};
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 use rose_session::Mac;
 
 /// Normalized manufacturer-data hex of an advertisement (see
@@ -44,7 +45,7 @@ fn normalize(s: &str) -> String {
 
 /// A paired Classic Bluetooth device known to the host (used on macOS to map
 /// CoreBluetooth peripheral UUIDs to Classic MAC addresses).
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg(any(target_os = "macos", test))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PairedClassic {
     pub mac: Mac,
@@ -58,7 +59,7 @@ pub(crate) struct PairedClassic {
 /// 2. Otherwise, when `model` is known, matches paired devices whose name
 ///    identifies as the same model (or matches the model's internal/display
 ///    name); again returns `None` when more than one candidate matches.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn match_classic_mac(
     name: Option<&str>,
     model: Option<&'static ModelSpec>,
@@ -95,7 +96,7 @@ pub(crate) fn match_classic_mac(
 /// Extracts a Bluetooth MAC address from a system audio/device identifier such
 /// as macOS CoreAudio UIDs (`"AA-BB-CC-DD-EE-FF:output"`) or Windows PnP /
 /// endpoint IDs (`"BTHENUM\\DEV_AABBCCDDEEFF..."`, `"Bluetooth#Bluetooth...-aa:bb:cc:dd:ee:ff"`).
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows", test)), allow(dead_code))]
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 pub(crate) fn extract_mac_from_id(id: &str) -> Option<Mac> {
     let bytes = id.as_bytes();
     if bytes.len() >= 17 {
@@ -127,7 +128,7 @@ pub(crate) fn extract_mac_from_id(id: &str) -> Option<Mac> {
     None
 }
 
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows", test)), allow(dead_code))]
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 fn first_12_hex_mac(s: &str) -> Option<Mac> {
     let bytes = s.as_bytes();
     if bytes.len() < 12 {
@@ -148,7 +149,7 @@ fn first_12_hex_mac(s: &str) -> Option<Mac> {
 }
 
 /// Converts a 48-bit Windows Bluetooth address (`u64`, big-endian octets) to a [`Mac`].
-#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+#[cfg(any(target_os = "windows", test))]
 pub(crate) fn mac_from_u64(addr: u64) -> Mac {
     Mac([
         ((addr >> 40) & 0xff) as u8,
@@ -161,7 +162,7 @@ pub(crate) fn mac_from_u64(addr: u64) -> Mac {
 }
 
 /// Converts a [`Mac`] to a 48-bit Windows Bluetooth address (`u64`).
-#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+#[cfg(any(target_os = "windows", test))]
 pub(crate) fn mac_to_u64(mac: Mac) -> u64 {
     let [b0, b1, b2, b3, b4, b5] = mac.0;
     ((u64::from(b0)) << 40)

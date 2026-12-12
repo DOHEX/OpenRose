@@ -193,6 +193,7 @@ impl CommandArg {
 /// of the modes in the headphones' touch cycle, when they reported one with two or more, else
 /// of all the model's modes; in the model's order either way (the cycle carries none). From
 /// an unknown or unlisted mode, the first. None with fewer than two modes to switch between.
+#[cfg(any(target_os = "android", test))]
 pub(crate) fn next_noise_mode(
     current: Option<NoiseModeName>,
     cycle: Option<&[NoiseModeName]>,

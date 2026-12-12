@@ -18,9 +18,9 @@ use jni::{JNIEnv, JavaVM};
 use nsh_core::prelude::PropEnum;
 use tokio::sync::oneshot;
 
-use crate::command::{CommandArg, CommandKind};
-use crate::hub::hub;
-use crate::names::NoiseModeName;
+use crate::command::{CommandArg, CommandKind, next_noise_mode};
+use crate::hub::{Hub, WriteReport, hub};
+use crate::names::{NoiseModeName, WriteResult};
 use crate::view::{CellView, HandoffView, ScopeApp, ScopeRestarted, Snapshot, model_by_key};
 
 struct Host {
@@ -251,7 +251,28 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeCycl
     _class: JClass,
 ) {
     let hub = hub();
-    hub.run(hub.cycle_noise());
+    hub.run(cycle_noise(hub));
+}
+
+/// Switches to the next noise mode ([`next_noise_mode`]).
+async fn cycle_noise(hub: &Hub) -> WriteReport {
+    let snapshot = hub.snapshot();
+    let modes: Vec<NoiseModeName> = snapshot
+        .model_key
+        .as_deref()
+        .and_then(model_by_key)
+        .map(|spec| spec.noise_modes.iter().map(|m| (*m).into()).collect())
+        .unwrap_or_default();
+    let current = snapshot.values.noise_mode;
+    let Some(mode) = next_noise_mode(current, snapshot.values.anc_cycle.as_deref(), &modes) else {
+        return WriteReport::failed(WriteResult::Invalid, "no other noise mode to switch to");
+    };
+    hub.send(CommandArg {
+        kind: Some(CommandKind::SetNoiseMode),
+        mode: Some(mode),
+        ..CommandArg::default()
+    })
+    .await
 }
 
 /// `RoseHost.nativeHandoffClaim()`: the standby notification's "Switch here" button.

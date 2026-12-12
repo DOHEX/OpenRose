@@ -16,7 +16,6 @@ macro_rules! mirror {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, PropEnum)]
         pub enum $name {
             $(
-                #[allow(missing_docs)]
                 $variant,
             )+
         }
@@ -82,13 +81,9 @@ mirror! {
 /// The control protocol family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, PropEnum)]
 pub enum FamilyName {
-    #[allow(missing_docs)]
     F8,
-    #[allow(missing_docs)]
     Zt,
-    #[allow(missing_docs)]
     RsCommon,
-    #[allow(missing_docs)]
     RsCommonV2,
 }
 
