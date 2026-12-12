@@ -1,5 +1,6 @@
 package io.github.dohex.openrose.android;
 
+import android.app.Application;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
@@ -9,6 +10,7 @@ import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothStatusCodes;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanRecord;
@@ -41,13 +43,13 @@ public final class RoseBle {
      */
     private static final int MTU = 512;
 
-    private static Context context;
+    private static Application context;
     private static ScanCallback scanCallback;
     private static final Map<Long, Connection> connections = new ConcurrentHashMap<>();
 
     private RoseBle() {}
 
-    static void attach(Context application) {
+    static void attach(Application application) {
         context = application;
     }
 
@@ -110,6 +112,8 @@ public final class RoseBle {
                     .build();
             scanner.startScan(null, settings, scanCallback);
             return null;
+        } catch (SecurityException e) {
+            return failure("scan permission", e);
         } catch (Throwable t) {
             return failure("start scan", t);
         }
@@ -121,6 +125,8 @@ public final class RoseBle {
             if (scanCallback != null && adapter != null && adapter.getBluetoothLeScanner() != null) {
                 adapter.getBluetoothLeScanner().stopScan(scanCallback);
             }
+        } catch (SecurityException e) {
+            Log.w(TAG, "stop scan permission", e);
         } catch (Throwable t) {
             Log.w(TAG, "stop scan", t);
         }
@@ -157,6 +163,9 @@ public final class RoseBle {
                 out.add(d.getAddress() + "\n" + (name == null ? "" : name));
             }
             return out.toArray(new String[0]);
+        } catch (SecurityException e) {
+            Log.w(TAG, "bonded devices permission", e);
+            return new String[0];
         } catch (Throwable t) {
             Log.w(TAG, "bonded devices", t);
             return new String[0];
@@ -182,6 +191,9 @@ public final class RoseBle {
                 return "connectGatt returned null";
             }
             return null;
+        } catch (SecurityException e) {
+            connections.remove(token);
+            return failure("connect permission", e);
         } catch (Throwable t) {
             connections.remove(token);
             return failure("connect", t);
@@ -240,6 +252,8 @@ public final class RoseBle {
                 try {
                     g.disconnect();
                     g.close();
+                } catch (SecurityException e) {
+                    Log.w(TAG, "close permission", e);
                 } catch (Throwable t) {
                     Log.w(TAG, "close", t);
                 }
@@ -250,7 +264,11 @@ public final class RoseBle {
         @Override
         public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
             if (state == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                if (!g.requestMtu(MTU)) discover(g);
+                try {
+                    if (!g.requestMtu(MTU)) discover(g);
+                } catch (SecurityException e) {
+                    fail("requestMtu permission: " + e.getMessage());
+                }
             } else if (state == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
                 fail("connection state " + state + ", status " + status);
             }
@@ -266,7 +284,11 @@ public final class RoseBle {
         private void discover(BluetoothGatt g) {
             if (discovering) return;
             discovering = true;
-            if (!g.discoverServices()) fail("discoverServices refused");
+            try {
+                if (!g.discoverServices()) fail("discoverServices refused");
+            } catch (SecurityException e) {
+                fail("discoverServices permission: " + e.getMessage());
+            }
         }
 
         @Override
@@ -289,8 +311,13 @@ public final class RoseBle {
                 return;
             }
             write = w;
-            if (!g.setCharacteristicNotification(n, true)) {
-                fail("setCharacteristicNotification refused");
+            try {
+                if (!g.setCharacteristicNotification(n, true)) {
+                    fail("setCharacteristicNotification refused");
+                    return;
+                }
+            } catch (SecurityException e) {
+                fail("setCharacteristicNotification permission: " + e.getMessage());
                 return;
             }
             BluetoothGattDescriptor cccd = n.getDescriptor(CCCD);
@@ -303,16 +330,22 @@ public final class RoseBle {
             byte[] value = indicate
                     ? BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
                     : BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE;
-            if (!writeDescriptor(g, cccd, value)) fail("CCCD write refused");
+            String error = writeDescriptor(g, cccd, value);
+            if (error != null) fail(error);
         }
 
         @SuppressWarnings("deprecation")
-        private static boolean writeDescriptor(BluetoothGatt g, BluetoothGattDescriptor d, byte[] value) {
-            if (Build.VERSION.SDK_INT >= 33) {
-                return g.writeDescriptor(d, value) == BluetoothGatt.GATT_SUCCESS;
+        private static String writeDescriptor(BluetoothGatt g, BluetoothGattDescriptor d, byte[] value) {
+            try {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    int code = g.writeDescriptor(d, value);
+                    return code == BluetoothStatusCodes.SUCCESS ? null : "CCCD write code " + code;
+                }
+                d.setValue(value);
+                return g.writeDescriptor(d) ? null : "CCCD write refused";
+            } catch (SecurityException e) {
+                return "CCCD write permission: " + e.getMessage();
             }
-            d.setValue(value);
-            return g.writeDescriptor(d);
         }
 
         @Override
@@ -335,7 +368,7 @@ public final class RoseBle {
             try {
                 if (Build.VERSION.SDK_INT >= 33) {
                     int code = g.writeCharacteristic(write, frame, type);
-                    return code == BluetoothGatt.GATT_SUCCESS ? null : "writeCharacteristic code " + code;
+                    return code == BluetoothStatusCodes.SUCCESS ? null : "writeCharacteristic code " + code;
                 }
                 write.setWriteType(type);
                 write.setValue(frame);

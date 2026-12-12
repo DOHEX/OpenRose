@@ -56,11 +56,14 @@ public final class RoseModule extends XposedModule {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public void onHotReloaded(XposedModuleInterface.HotReloadedParam param) {
         param.getOldHookHandles().forEach(XposedInterface.HookHandle::unhook);
         Object saved = param.getSavedInstanceState();
-        if (saved instanceof Map) kept = new ConcurrentHashMap<>((Map<String, Object>) saved);
+        if (saved instanceof Map) {
+            Map<String, Object> restored = new ConcurrentHashMap<>();
+            ((Map<?, ?>) saved).forEach((key, value) -> restored.put((String) key, value));
+            kept = restored;
+        }
         Object name = kept.get(PACKAGE);
         Object loader = kept.get(LOADER);
         if (!(name instanceof String) || !(loader instanceof ClassLoader)) return;

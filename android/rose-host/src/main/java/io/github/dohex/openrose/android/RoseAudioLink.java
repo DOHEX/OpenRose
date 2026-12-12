@@ -1,5 +1,6 @@
 package io.github.dohex.openrose.android;
 
+import android.app.Application;
 import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -11,6 +12,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -44,7 +46,7 @@ public final class RoseAudioLink {
 
     private static final long ANSWER_MS = 2000;
 
-    private static Context app;
+    private static Application app;
     /** Bound once; read from any thread. */
     private static volatile BluetoothProfile a2dp, headset;
 
@@ -56,7 +58,7 @@ public final class RoseAudioLink {
     }
 
     /** Binds the profile proxies; once, at process start. */
-    static void open(Context application) {
+    static void open(Application application) {
         app = application;
         BluetoothManager manager = app.getSystemService(BluetoothManager.class);
         BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
@@ -84,7 +86,7 @@ public final class RoseAudioLink {
                 BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                 if (device != null) onAudioChanged(device.getAddress());
             }
-        }, changes, null, null, Context.RECEIVER_EXPORTED);
+        }, changes, null, null, Build.VERSION.SDK_INT >= 33 ? Context.RECEIVER_EXPORTED : 0);
     }
 
     private static native void onAudioChanged(String address);

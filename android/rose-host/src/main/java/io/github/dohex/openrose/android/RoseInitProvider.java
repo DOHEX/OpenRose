@@ -1,5 +1,6 @@
 package io.github.dohex.openrose.android;
 
+import android.app.Application;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.database.Cursor;
@@ -12,9 +13,10 @@ import android.net.Uri;
 public final class RoseInitProvider extends ContentProvider {
     @Override
     public boolean onCreate() {
-        RoseBle.attach(getContext().getApplicationContext());
-        RoseNative.init(getContext().getApplicationContext());
-        RoseHost.start(getContext().getApplicationContext());
+        Application app = (Application) getContext().getApplicationContext();
+        RoseBle.attach(app);
+        RoseNative.init(app);
+        RoseHost.start(app);
         return true;
     }
 

@@ -19,12 +19,14 @@ android {
     }
     lint {
         baseline = file("lint-baseline.xml")
+        lintConfig = file("lint.xml")
     }
 }
 
 dependencies {
     compileOnly(project(":nsh-api"))
     compileOnly("io.github.libxposed:api:102.0.0")
+    compileOnly("androidx.annotation:annotation:1.11.0")
     implementation("io.github.libxposed:interface:102.0.0")
 }
 

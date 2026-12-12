@@ -32,6 +32,7 @@ import android.os.RemoteException;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
+import androidx.annotation.RequiresApi;
 import io.github.libxposed.service.IXposedService;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -98,7 +99,7 @@ public final class RoseHost {
 
     private static RoseHost instance;
 
-    private final Context app;
+    private final Application app;
     private final NotificationManager notifications;
     private final SharedPreferences models;
     private final SharedPreferences settings;
@@ -142,7 +143,7 @@ public final class RoseHost {
     private boolean handoffClaiming;
     private int lastHandoffSeq;
 
-    private RoseHost(Context app) {
+    private RoseHost(Application app) {
         this.app = app;
         notifications = app.getSystemService(NotificationManager.class);
         models = app.getSharedPreferences(MODELS, Context.MODE_PRIVATE);
@@ -152,11 +153,9 @@ public final class RoseHost {
         createChannel();
         notifications.deleteNotificationChannel("service");
         RoseAudioLink.open(app);
-        if (app instanceof Application) {
-            ((Application) app).registerActivityLifecycleCallbacks(new Front());
-        }
+        app.registerActivityLifecycleCallbacks(new Front());
         app.registerReceiver(new RoseWakeReceiver(), new IntentFilter(RoseWakeReceiver.ACTION_AUDIO_DROPPED),
-                RoseWakeReceiver.PERMISSION, null, Context.RECEIVER_EXPORTED);
+                RoseWakeReceiver.PERMISSION, null, Build.VERSION.SDK_INT >= 33 ? Context.RECEIVER_EXPORTED : 0);
         if (Build.VERSION.SDK_INT >= 34) {
             app.registerReceiver(new NoiseFromSystem(), new IntentFilter(RoseDisguise.ACTION_SET_NOISE),
                     null, null, Context.RECEIVER_EXPORTED);
@@ -164,7 +163,7 @@ public final class RoseHost {
     }
 
     /** Called once, by {@link RoseInitProvider}, after the native library is loaded. */
-    static void start(Context app) {
+    static void start(Application app) {
         if (instance != null) return;
         instance = new RoseHost(app);
         nativeStart(instance);
@@ -731,6 +730,7 @@ public final class RoseHost {
         return null;
     }
 
+    @RequiresApi(33)
     private void associate(CompanionDeviceManager cdm, String address, String name) {
         Activity activity = resumed;
         if (activity == null) {
@@ -769,6 +769,7 @@ public final class RoseHost {
         });
     }
 
+    @RequiresApi(33)
     @SuppressWarnings("deprecation")
     private static void startObserving(CompanionDeviceManager cdm, AssociationInfo info) {
         if (Build.VERSION.SDK_INT >= 36) {
@@ -779,6 +780,7 @@ public final class RoseHost {
         }
     }
 
+    @RequiresApi(33)
     @SuppressWarnings("deprecation")
     private static void stopObserving(CompanionDeviceManager cdm, AssociationInfo info) {
         if (Build.VERSION.SDK_INT >= 36) {
@@ -890,6 +892,7 @@ public final class RoseHost {
         nativeScanResult(code);
     }
 
+    @RequiresApi(33)
     private static boolean same(AssociationInfo info, String address) {
         MacAddress mac = info.getDeviceMacAddress();
         return mac != null && mac.toString().equalsIgnoreCase(address);
@@ -983,14 +986,13 @@ public final class RoseHost {
      * Writes the values in {@code put} that differ from the hooks' remote preferences of
      * {@code group}, the diff libxposed's {@code RemotePreferences} commits; true when it wrote any.
      */
-    @SuppressWarnings("unchecked")
     private boolean publish(String group, HashMap<String, Object> put) {
         if (xposed == null) return false;
         try {
             Bundle current = xposed.requestRemotePreferences(group);
             Object map = current == null ? null : current.getSerializable("map");
             if (map instanceof Map) {
-                Map<String, Object> now = (Map<String, Object>) map;
+                Map<?, ?> now = (Map<?, ?>) map;
                 put.entrySet().removeIf(e -> e.getValue().equals(now.get(e.getKey())));
             }
             if (put.isEmpty()) return false;
@@ -1011,6 +1013,7 @@ public final class RoseHost {
      * mode for the connected device. Only the hooked Xiaomi packages are heard (Android 14+
      * names the sender); a mode the model lacks is dropped by the hub.
      */
+    @RequiresApi(34)
     private final class NoiseFromSystem extends android.content.BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
