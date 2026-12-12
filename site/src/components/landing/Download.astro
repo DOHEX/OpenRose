@@ -1,7 +1,7 @@
 ---
 import Icon, { type IconName } from '../Icon.astro';
 import { prefix, strings, type Lang } from '../../i18n/landing';
-import { asset, formatSize, latestRelease, RELEASES_URL, type Asset } from '../../lib/release';
+import { asset, formatSize, latestPrerelease, latestRelease, RELEASES_URL, type Asset } from '../../lib/release';
 import { url } from '../../lib/url';
 
 interface Props {
@@ -10,6 +10,7 @@ interface Props {
 const { lang } = Astro.props;
 const t = strings[lang].download;
 const release = await latestRelease();
+const beta = await latestPrerelease();
 const app = (suffix: string) => asset(release, 'OpenRose-', suffix);
 const cli = (suffix: string) => asset(release, 'openrose-cli-', suffix);
 
@@ -156,6 +157,7 @@ const sums = release?.assets.find((a) => a.name === 'SHA256SUMS');
   <p class="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-ink-muted">
     <a class="hover:text-brand" href={url(`${prefix(lang)}docs/install/`)}>{t.guide} →</a>
     <a class="hover:text-brand" href={RELEASES_URL}>{t.all} →</a>
+    {beta && <a class="hover:text-brand" href={beta.url}>{t.beta(beta.version)} →</a>}
     {sums && <a class="hover:text-brand" href={sums.url}>{t.sums} →</a>}
     <span class="text-ink-faint">{t.ios}</span>
   </p>

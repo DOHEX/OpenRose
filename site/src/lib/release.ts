@@ -11,7 +11,6 @@ export interface Release {
   version: string;
   url: string;
   date: string;
-  prerelease: boolean;
   assets: Asset[];
 }
 
@@ -24,14 +23,18 @@ interface ApiRelease {
   assets: { name: string; browser_download_url: string; size: number }[];
 }
 
-let cached: Promise<Release | null> | undefined;
+interface Releases {
+  stable: Release | null;
+  /** A pre-release newer than `stable`, if any. */
+  beta: Release | null;
+}
 
-/**
- * The newest published release (pre-releases included), fetched once per build.
- * Null when there is none or GitHub cannot be reached: the page then links to Releases.
- */
-export function latestRelease(): Promise<Release | null> {
+let cached: Promise<Releases> | undefined;
+
+/** The published releases, newest first, fetched once per build; none when GitHub cannot be reached. */
+function releases(): Promise<Releases> {
   cached ??= (async () => {
+    const none = { stable: null, beta: null };
     const token = process.env.GITHUB_TOKEN;
     try {
       const res = await fetch(API, {
@@ -43,24 +46,41 @@ export function latestRelease(): Promise<Release | null> {
       });
       if (!res.ok) {
         console.warn(`[release] GitHub answered ${res.status}; linking to Releases instead`);
-        return null;
+        return none;
       }
-      const list = (await res.json()) as ApiRelease[];
-      const r = list.find((r) => !r.draft);
-      if (!r) return null;
+      const list = ((await res.json()) as ApiRelease[]).filter((r) => !r.draft);
+      const stable = list.findIndex((r) => !r.prerelease);
+      // The list runs newest first: a pre-release before the stable one is newer than it.
+      const beta = list.findIndex((r) => r.prerelease);
       return {
-        version: r.tag_name.replace(/^v/, ''),
-        url: r.html_url,
-        date: r.published_at ?? '',
-        prerelease: r.prerelease,
-        assets: r.assets.map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size })),
+        stable: stable < 0 ? null : toRelease(list[stable]),
+        beta: beta < 0 || (stable >= 0 && beta > stable) ? null : toRelease(list[beta]),
       };
     } catch (e) {
       console.warn(`[release] ${e}; linking to Releases instead`);
-      return null;
+      return none;
     }
   })();
   return cached;
+}
+
+function toRelease(r: ApiRelease): Release {
+  return {
+    version: r.tag_name.replace(/^v/, ''),
+    url: r.html_url,
+    date: r.published_at ?? '',
+    assets: r.assets.map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size })),
+  };
+}
+
+/** The newest stable release: what the page offers. Null when there is none: the page then links to Releases. */
+export async function latestRelease(): Promise<Release | null> {
+  return (await releases()).stable;
+}
+
+/** The newest pre-release when it is newer than the stable one, offered beside it as a beta. */
+export async function latestPrerelease(): Promise<Release | null> {
+  return (await releases()).beta;
 }
 
 /**
