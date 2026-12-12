@@ -1,12 +1,17 @@
 name: release
 
-# A tag `v<version>` (the version in app/nsh.json) builds every package and drafts a
-# GitHub pre-release with them; publish the draft by hand. Its notes come from
-# packaging/release-notes.sh: the CHANGELOG.md section `## [<version>] - YYYY-MM-DD`,
-# the commits since the previous tag (git-cliff, cliff.toml) and the download matrix.
-# A manual run (workflow_dispatch) builds the same packages as artifacts, one per file and
-# not zipped, and writes the notes to the run summary, signing the APKs with the debug key
-# without the secrets.
+# A tag `v<version>` (the version in app/nsh.json) builds every package and drafts a GitHub
+# release with them; publish the draft by hand. A version with a pre-release part
+# (`0.2.0-beta.1`) drafts a pre-release, which the website offers beside the newest stable one.
+# The notes come from packaging/release-notes.sh: the CHANGELOG.md section
+# `## [<version>] - YYYY-MM-DD`, the commits since the previous tag (since the previous stable
+# tag for a stable version: git-cliff, cliff.toml) and the download matrix.
+# A manual run (workflow_dispatch) builds the same packages as artifacts, one per file and not
+# zipped, versioned `<version>-dev.<run>.g<commit>`, and writes the notes to the run summary,
+# signing the APKs with the debug key without the secrets.
+#
+# Every package carries the build number `git rev-list --count HEAD` (CFBundleVersion, Android
+# versionCode), which grows along main without a bump; `cargo xtask android` counts the same.
 #
 # Secrets for the Android release key (required on tags):
 #   ANDROID_KEYSTORE_BASE64    the keystore file, base64-encoded
@@ -41,20 +46,43 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      nsh: ${{ steps.version.outputs.nsh }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The build number counts the commits.
+          fetch-depth: 0
       - id: version
         run: |
           version=$(jq -r .version app/nsh.json)
-          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$version" ]]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match app/nsh.json version $version"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+              echo "::error::tag $GITHUB_REF_NAME does not match app/nsh.json version $version"
+              exit 1
+            fi
+            if ! grep -Eq "^## \[${version//./\\.}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md; then
+              echo "::error::CHANGELOG.md has no '## [$version] - YYYY-MM-DD' section: date the [Unreleased] one before tagging"
+              exit 1
+            fi
+          else
+            version="$version-dev.$GITHUB_RUN_NUMBER.g${GITHUB_SHA::7}"
+          fi
+          prerelease=false
+          [[ "$version" == *-* ]] && prerelease=true
+          # .mise.toml pins the CLI to app/ext/openrose's nsh-core (`nsh package` refuses others).
+          nsh=$(sed -n 's|^"github:longbridge/nsh" = "\(.*\)"$|\1|p' .mise.toml)
+          if [[ -z "$nsh" ]]; then
+            echo "::error::.mise.toml pins no github:longbridge/nsh version"
             exit 1
           fi
-          if [[ "$GITHUB_REF" == refs/tags/* ]] && ! grep -Eq "^## \[${version//./\\.}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md; then
-            echo "::error::CHANGELOG.md has no '## [$version] - YYYY-MM-DD' section: date the [Unreleased] one before tagging"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$version"
+            echo "build=$(git rev-list --count HEAD)"
+            echo "prerelease=$prerelease"
+            echo "nsh=$nsh"
+          } >> "$GITHUB_OUTPUT"
 
   android:
     needs: version
@@ -78,7 +106,10 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ needs.version.outputs.nsh }}
+          components: android
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -105,6 +136,7 @@ jobs:
         env:
           NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           VERSION: ${{ needs.version.outputs.version }}
+          BUILD: ${{ needs.version.outputs.build }}
         run: |
           sign=()
           if [[ -n "${KEYSTORE:-}" ]]; then
@@ -114,7 +146,7 @@ jobs:
           for pair in arm64:arm64-v8a arm32:armeabi-v7a x86_64:x86_64 universal:arm64-v8a,armeabi-v7a,x86_64; do
             name=${pair%%:*}
             abi=${pair#*:}
-            cargo xtask android --abi "$abi" "${sign[@]}"
+            cargo xtask android --abi "$abi" --app-version "$VERSION" --build "$BUILD" "${sign[@]}"
             mv app/.nsh/out/OpenRose.apk "dist/OpenRose-$VERSION-android-$name.apk"
           done
       # One artifact per package, uploaded as is (not zipped), so a test download takes only the file it needs.
@@ -123,21 +155,29 @@ jobs:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-android-arm64.apk
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-android-arm32.apk
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-android-x86_64.apk
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-android-universal.apk
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
 
   macos:
     needs: version
@@ -159,16 +199,19 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ needs.version.outputs.nsh }}
       # Apple silicon, Intel, and one universal app of both; the universal build reuses the other two.
       # nsh writes only the .app: each goes out as a zip and as a drag-to-Applications disk image.
       - name: Package the app
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          BUILD: ${{ needs.version.outputs.build }}
         run: |
           mkdir -p dist
           for arch in arm64 x86_64 universal; do
-            (cd app && nsh package --target macos --arch "$arch")
+            (cd app && nsh package --target macos --arch "$arch" --app-version "$VERSION" --build "$BUILD")
             ditto -c -k --keepParent app/.nsh/out/OpenRose.app "dist/OpenRose-$VERSION-macos-$arch.zip"
             stage=$RUNNER_TEMP/dmg-$arch
             mkdir -p "$stage"
@@ -186,6 +229,7 @@ jobs:
       - name: Build the command line
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          OPENROSE_VERSION: ${{ needs.version.outputs.version }}
         run: |
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
             cargo build --release --locked -p openrose-cli --target "$target"
@@ -202,46 +246,64 @@ jobs:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-arm64.zip
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-x86_64.zip
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-universal.zip
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-arm64.dmg
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-x86_64.dmg
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-universal.dmg
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/openrose-cli-${{ needs.version.outputs.version }}-macos-arm64.tar.gz
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/openrose-cli-${{ needs.version.outputs.version }}-macos-x86_64.tar.gz
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/openrose-cli-${{ needs.version.outputs.version }}-macos-universal.tar.gz
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
 
   linux:
     needs: version
@@ -272,7 +334,9 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ needs.version.outputs.nsh }}
       - name: Build dependencies
         run: |
           sudo apt-get update
@@ -290,11 +354,12 @@ jobs:
       - name: Package the app
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          BUILD: ${{ needs.version.outputs.build }}
         run: |
           mkdir -p dist
           out=app/.nsh/out
           for format in appimage deb rpm; do
-            (cd app && nsh package --target linux --format "$format")
+            (cd app && nsh package --target linux --format "$format" --app-version "$VERSION" --build "$BUILD")
           done
           ls -la "$out"
           cp "$out/OpenRose.tar.gz" "dist/OpenRose-$VERSION-linux-${{ matrix.arch }}.tar.gz"
@@ -309,6 +374,7 @@ jobs:
       - name: Build the command line
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          OPENROSE_VERSION: ${{ needs.version.outputs.version }}
         run: |
           cargo build --release --locked -p openrose-cli
           tar -czf "dist/openrose-cli-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C target/release openrose
@@ -317,26 +383,36 @@ jobs:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.AppImage
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.deb
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.rpm
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/openrose-cli-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
 
   windows:
     needs: version
@@ -357,11 +433,18 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ needs.version.outputs.nsh }}
       - name: Package the app
         working-directory: app
-        run: nsh package --target windows
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          BUILD: ${{ needs.version.outputs.build }}
+        run: nsh package --target windows --app-version "$VERSION" --build "$BUILD"
       - name: Build the command line
+        env:
+          OPENROSE_VERSION: ${{ needs.version.outputs.version }}
         run: cargo build --release --locked -p openrose-cli
       - name: Collect
         env:
@@ -386,18 +469,24 @@ jobs:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-windows-x86_64-setup.exe
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ needs.version.outputs.version }}-windows-x86_64.zip
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           path: dist/openrose-cli-${{ needs.version.outputs.version }}-windows-x86_64.zip
           archive: false
           if-no-files-found: error
+          # A manual run is a test build; a tag run hands the files to the release job.
+          retention-days: 14
 
-  # On a tag, drafts the pre-release. On a manual run, only writes the notes it would
+  # On a tag, drafts the release. On a manual run, only writes the notes it would
   # use to the run's summary (the [Unreleased] section standing in for the version's).
   release:
     needs: [version, android, macos, linux, windows]
@@ -423,12 +512,22 @@ jobs:
       - name: Notes
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
-          # The commits since the previous tag (cliff.toml). The first release has no
-          # previous tag and lists none: its CHANGELOG section says what it holds.
+          # The commits since the previous tag (cliff.toml). A stable version sees only the
+          # stable tags (`--tag-pattern`, `git describe --exclude`), so its list holds every
+          # commit since the previous stable one, its betas' included. (`--ignore-tags` does
+          # not fold them in with `--current`.) The first release has no previous tag and
+          # lists none: its CHANGELOG section says what it holds.
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            if git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" >/dev/null 2>&1; then
-              git cliff --current --strip all > changes.md
+            stable=()
+            describe=()
+            if [[ "$PRERELEASE" == false ]]; then
+              stable=(--tag-pattern '^v[0-9]+\.[0-9]+\.[0-9]+$')
+              describe=(--exclude 'v*-*')
+            fi
+            if git describe --tags --abbrev=0 "${describe[@]}" "$GITHUB_REF_NAME^" >/dev/null 2>&1; then
+              git cliff --current "${stable[@]}" --strip all > changes.md
             else
               : > changes.md
             fi
@@ -439,7 +538,7 @@ jobs:
           packaging/release-notes.sh "$VERSION" dist changes.md > notes.md
           (cd dist && sha256sum * > SHA256SUMS)
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Draft the pre-release
+      - name: Draft the release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v3
         with:
@@ -447,5 +546,5 @@ jobs:
           body_path: notes.md
           files: dist/*
           draft: true
-          prerelease: true
+          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
           fail_on_unmatched_files: true

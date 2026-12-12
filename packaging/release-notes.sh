@@ -48,6 +48,14 @@ cell() {
 }
 
 v=$version
+# A pre-release (`0.2.0-beta.1`) says so first, and points to the stable one.
+if [[ "$version" == *-* ]]; then
+  cat <<EOF
+> [!NOTE]
+> 这是测试版，可能还有没发现的问题。遇到问题请用[设备问题模板](https://github.com/$repo/issues/new?template=device-problem.yml)反馈；想要稳定的版本，请下载[最新正式版](https://github.com/$repo/releases/latest)。
+
+EOF
+fi
 printf '%s\n' "$body"
 if [[ -n "$changes" && -s "$changes" ]]; then
   printf '\n### 变更\n\n'

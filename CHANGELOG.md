@@ -2,7 +2,9 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。每一节是对应 GitHub Release 说明里人写的部分；提交记录生成的"变更"和下载矩阵由 release workflow 补在后面（`packaging/release-notes.sh`）。
 
-还没发布的内容记在 `## [Unreleased]` 下。发版时把这个标题改成 `## [版本] - YYYY-MM-DD`，与 `app/nsh.json` 的版本一致，再打 tag；标题不对，release workflow 会失败。
+还没发布的内容记在 `## [Unreleased]` 下。发版时把这个标题改成 `## [版本] - YYYY-MM-DD`，与 `app/nsh.json` 的版本一致，再打 tag `v<版本>`；标题不对，release workflow 会失败。
+
+测试版的版本号带预发布后缀（`0.2.0-beta.1`），它的一节只写上一个版本之后的变化。发正式版时，把这个版本的各个测试版小节合并成一节 `## [0.2.0] - YYYY-MM-DD`，删掉测试版的标题，让从上一个正式版升级的用户在一处看到全部变化；测试版各自的说明留在它们的 GitHub Release 里。
 
 ## [Unreleased]
 

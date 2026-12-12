@@ -9,9 +9,14 @@ use crate::Result;
 
 /// Builds `rose-host` with Gradle, then packages the APK that takes its AARs
 /// (`app/nsh.json` `android.libraries`). `nsh_args` go to `nsh package`
-/// (`--abi arm64-v8a`, `--run`, `--keystore …`).
-pub fn android(root: &Path, nsh_args: Vec<String>) -> Result<()> {
+/// (`--abi arm64-v8a`, `--run`, `--keystore …`). Without `--build`, the build
+/// number (`versionCode`) is the commit count, as release.yml's, so a local APK
+/// installs over a released one.
+pub fn android(root: &Path, mut nsh_args: Vec<String>) -> Result<()> {
     let sdk = android_sdk()?;
+    if !nsh_args.iter().any(|a| a == "--build" || a.starts_with("--build=")) {
+        nsh_args.extend(["--build".into(), commit_count(root)?]);
+    }
     let gradlew = if cfg!(windows) { "android/gradlew.bat" } else { "android/gradlew" };
     let mut gradle = Command::new(root.join(gradlew));
     gradle.arg(":rose-host:assembleRelease").current_dir(root.join("android"));
@@ -21,6 +26,16 @@ pub fn android(root: &Path, nsh_args: Vec<String>) -> Result<()> {
         run(step.env("ANDROID_HOME", &sdk))?;
     }
     Ok(())
+}
+
+/// `git rev-list --count HEAD`: the build number of every package.
+fn commit_count(root: &Path) -> Result<String> {
+    let out =
+        Command::new("git").args(["rev-list", "--count", "HEAD"]).current_dir(root).output()?;
+    if !out.status.success() {
+        bail!("git rev-list --count HEAD failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(String::from_utf8(out.stdout)?.trim().to_owned())
 }
 
 /// Checks formatting, then lints and tests the workspace, the app's nshm on

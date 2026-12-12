@@ -34,8 +34,12 @@ jobs:
             .
             app/ext/openrose
             app/ext/openrose -> ../../target
-      # .mise.toml: the nsh CLI that matches nsh-core.
-      - uses: jdx/mise-action@v5
+      # .mise.toml pins the nsh CLI that matches nsh-core.
+      - id: nsh
+        run: echo "version=$(sed -n 's|^"github:longbridge/nsh" = "\(.*\)"$|\1|p' .mise.toml)" >> "$GITHUB_OUTPUT"
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ steps.nsh.outputs.version }}
       - run: cargo xtask check
 
   # deny.toml: licenses, RustSec advisories and sources, for both Cargo workspaces.

@@ -25,7 +25,7 @@ use tokio::time::timeout;
 type Res<T> = Result<T, Box<dyn Error>>;
 
 #[derive(Parser)]
-#[command(name = "openrose", version, about = "Control ROSE headphones from the command line")]
+#[command(name = "openrose", version = env!("OPENROSE_VERSION"), about = "Control ROSE headphones from the command line")]
 struct Cli {
     /// Machine-readable JSON on stdout.
     #[arg(long, global = true)]
