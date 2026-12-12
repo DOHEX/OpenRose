@@ -1,7 +1,17 @@
 import { batch, computed, signal, type Accessor } from "nsh";
-import type { Cap, HandoffInvite, LogView, PeerView, ScanView, Snapshot, ValuesView, WriteReport } from "openrose";
+import type {
+  Cap,
+  HandoffInvite,
+  LogView,
+  PeerView,
+  ScanView,
+  Snapshot,
+  ValuesView,
+  WriteReport,
+  WriteResult,
+} from "openrose";
 import { Rose } from "./native";
-import { capabilityOf, toArg, type Command } from "./commands";
+import { toArg, type Command } from "./commands";
 import { modelFor } from "./model";
 
 /** What a failed call says: an `Error`'s message, else the thrown value as text. */
@@ -94,11 +104,14 @@ export const progress = computed<Progress>(() => {
   }
 });
 
+/** A write outcome the UI shows: every one but `written`, which is the whole outcome of a command the device never reports. */
+export type ShownReport = WriteReport & { result: Exclude<WriteResult, "written"> };
+
 /** A write as the UI follows it: in flight, then the session's outcome. */
 export interface WriteEntry {
   seq: number;
   phase: "inflight" | "done";
-  report?: WriteReport;
+  report?: ShownReport;
 }
 
 const writes = signal<Partial<Record<Cap, WriteEntry>>>({});
@@ -132,7 +145,7 @@ export function clearWrite(cap: Cap) {
 
 /** Sends a command; resolves when the session has the outcome. The control keeps showing the *reported* value. */
 export async function write(command: Command): Promise<WriteReport> {
-  const cap = capabilityOf(command);
+  const cap = Rose.capabilityOf(toArg(command));
   const seq = ++writeSeq;
   setWrite(cap, { seq, phase: "inflight" });
   let report: WriteReport;
@@ -142,7 +155,8 @@ export async function write(command: Command): Promise<WriteReport> {
     report = { result: "invalid", message: String(error) };
   }
   if (writes()[cap]?.seq === seq) {
-    setWrite(cap, { seq, phase: "done", report });
+    if (report.result === "written") clearWrite(cap);
+    else setWrite(cap, { seq, phase: "done", report: { ...report, result: report.result } });
     if (report.result === "confirmed") {
       setTimeout(() => {
         if (writes()[cap]?.seq === seq) clearWrite(cap);
@@ -153,10 +167,10 @@ export async function write(command: Command): Promise<WriteReport> {
   return report;
 }
 
-/** Asks the device to report capabilities again. */
-export async function refresh(capabilities: Cap[]) {
+/** Asks the device to report again every capability it reports on request. */
+export async function refresh() {
   try {
-    await Rose.refresh(capabilities);
+    await Rose.refresh();
   } finally {
     await resync();
   }

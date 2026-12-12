@@ -1,5 +1,4 @@
 import type {
-  Cap,
   CommandArg,
   FindTargetName,
   GestureName,
@@ -45,41 +44,6 @@ export type Command =
   | { kind: "findDevice"; target: FindTargetName }
   | { kind: "setSpatialMode"; spatialMode: SpatialModeName }
   | { kind: "setSpatialContent"; spatialContent: SpatialContentName };
-
-const capabilities: Record<Command["kind"], Cap> = {
-  setNoiseMode: "noiseMode",
-  setAncLevel: "ancLevel",
-  setTransparencyLevel: "transparencyLevel",
-  setAncCycle: "ancCycle",
-  setEqPreset: "eqPreset",
-  setCustomEq: "customEq",
-  setBassBoost: "bassBoost",
-  setGameMode: "gameMode",
-  setMultipoint: "multipoint",
-  setAudioMode: "audioMode",
-  setTouchEnabled: "touchEnabled",
-  setTouchAction: "touchActions",
-  setEarDetection: "earDetection",
-  setPromptVolume: "promptVolume",
-  setPromptLanguage: "promptLanguage",
-  findDevice: "findDevice",
-  setGainLevel: "gainLevel",
-  setHearingProtection: "hearingProtection",
-  setHideSearch: "hideSearch",
-  setSpatialAudio: "spatialAudio",
-  setSpatialMode: "spatialAudio",
-  setSpatialContent: "spatialAudio",
-  setEarAdaptive: "earAdaptive",
-  setTapEnabled: "tapControl",
-  setTapAction: "tapControl",
-  setIndependentMicActive: "independentMic",
-  setIndependentMicMode: "independentMic",
-};
-
-/** The capability a command changes: the unit of pending state, write outcomes and problem reports. */
-export function capabilityOf(command: Command): Cap {
-  return capabilities[command.kind];
-}
 
 /** The command as the nshm takes it. */
 export function toArg(command: Command): CommandArg {

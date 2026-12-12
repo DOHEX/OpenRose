@@ -39,48 +39,39 @@ export interface Scene {
 
 const ADDRESS = "D1:02:03:04:14:87";
 
-/** The capability a command writes and the value the device reports once it took it. */
-const effects: Record<CommandKind, { cap: Cap; apply: (v: ValuesView, c: CommandArg) => ValuesView }> = {
-  setNoiseMode: { cap: "noiseMode", apply: (v, c) => ({ ...v, noiseMode: c.mode }) },
-  setAncLevel: { cap: "ancLevel", apply: (v, c) => ({ ...v, ancLevel: c.value }) },
-  setTransparencyLevel: { cap: "transparencyLevel", apply: (v, c) => ({ ...v, transparencyLevel: c.value }) },
-  setAncCycle: { cap: "ancCycle", apply: (v, c) => ({ ...v, ancCycle: c.modes }) },
-  setEqPreset: { cap: "eqPreset", apply: (v, c) => ({ ...v, eqPreset: c.value }) },
-  setCustomEq: { cap: "customEq", apply: (v, c) => ({ ...v, customEq: c.gains }) },
-  setBassBoost: { cap: "bassBoost", apply: (v, c) => ({ ...v, bassBoost: c.value }) },
-  setGameMode: { cap: "gameMode", apply: (v, c) => ({ ...v, gameMode: c.enabled }) },
-  setMultipoint: { cap: "multipoint", apply: (v, c) => ({ ...v, multipoint: c.enabled }) },
-  setAudioMode: { cap: "audioMode", apply: (v, c) => ({ ...v, audioMode: c.value }) },
-  setTouchEnabled: { cap: "touchEnabled", apply: (v, c) => ({ ...v, touchEnabled: c.enabled }) },
-  setTouchAction: {
-    cap: "touchActions",
-    apply: (v, c) => ({ ...v, touchActions: rebind(v.touchActions, c) }),
-  },
-  setEarDetection: { cap: "earDetection", apply: (v, c) => ({ ...v, earDetection: c.enabled }) },
-  setPromptVolume: { cap: "promptVolume", apply: (v, c) => ({ ...v, promptVolume: c.value }) },
-  setPromptLanguage: { cap: "promptLanguage", apply: (v, c) => ({ ...v, promptLanguage: c.language }) },
-  findDevice: {
-    cap: "findDevice",
-    apply: (v, c) => ({
-      ...v,
-      findLeft: c.target === "left" || c.target === "both",
-      findRight: c.target === "right" || c.target === "both",
-    }),
-  },
-  setGainLevel: { cap: "gainLevel", apply: (v, c) => ({ ...v, gainLevel: c.value }) },
-  setHearingProtection: { cap: "hearingProtection", apply: (v, c) => ({ ...v, hearingProtection: c.value }) },
-  setHideSearch: { cap: "hideSearch", apply: (v, c) => ({ ...v, hideSearch: c.enabled }) },
-  setSpatialAudio: { cap: "spatialAudio", apply: (v, c) => ({ ...v, spatialAudio: c.enabled }) },
-  setSpatialMode: { cap: "spatialAudio", apply: (v, c) => ({ ...v, spatialMode: c.spatialMode }) },
-  setSpatialContent: { cap: "spatialAudio", apply: (v, c) => ({ ...v, spatialContent: c.spatialContent }) },
-  setEarAdaptive: { cap: "earAdaptive", apply: (v, c) => ({ ...v, earAdaptive: c.enabled }) },
-  setTapEnabled: { cap: "tapControl", apply: (v, c) => ({ ...v, tapEnabled: c.enabled }) },
-  setTapAction: { cap: "tapControl", apply: (v, c) => ({ ...v, tapActions: rebind(v.tapActions, c) }) },
-  setIndependentMicActive: {
-    cap: "independentMic",
-    apply: (v, c) => ({ ...v, independentMicActive: c.enabled }),
-  },
-  setIndependentMicMode: { cap: "independentMic", apply: (v, c) => ({ ...v, independentMicMode: c.enabled }) },
+/** The value the device reports once a command took. */
+const effects: Record<CommandKind, (v: ValuesView, c: CommandArg) => ValuesView> = {
+  setNoiseMode: (v, c) => ({ ...v, noiseMode: c.mode }),
+  setAncLevel: (v, c) => ({ ...v, ancLevel: c.value }),
+  setTransparencyLevel: (v, c) => ({ ...v, transparencyLevel: c.value }),
+  setAncCycle: (v, c) => ({ ...v, ancCycle: c.modes }),
+  setEqPreset: (v, c) => ({ ...v, eqPreset: c.value }),
+  setCustomEq: (v, c) => ({ ...v, customEq: c.gains }),
+  setBassBoost: (v, c) => ({ ...v, bassBoost: c.value }),
+  setGameMode: (v, c) => ({ ...v, gameMode: c.enabled }),
+  setMultipoint: (v, c) => ({ ...v, multipoint: c.enabled }),
+  setAudioMode: (v, c) => ({ ...v, audioMode: c.value }),
+  setTouchEnabled: (v, c) => ({ ...v, touchEnabled: c.enabled }),
+  setTouchAction: (v, c) => ({ ...v, touchActions: rebind(v.touchActions, c) }),
+  setEarDetection: (v, c) => ({ ...v, earDetection: c.enabled }),
+  setPromptVolume: (v, c) => ({ ...v, promptVolume: c.value }),
+  setPromptLanguage: (v, c) => ({ ...v, promptLanguage: c.language }),
+  findDevice: (v, c) => ({
+    ...v,
+    findLeft: c.target === "left" || c.target === "both",
+    findRight: c.target === "right" || c.target === "both",
+  }),
+  setGainLevel: (v, c) => ({ ...v, gainLevel: c.value }),
+  setHearingProtection: (v, c) => ({ ...v, hearingProtection: c.value }),
+  setHideSearch: (v, c) => ({ ...v, hideSearch: c.enabled }),
+  setSpatialAudio: (v, c) => ({ ...v, spatialAudio: c.enabled }),
+  setSpatialMode: (v, c) => ({ ...v, spatialMode: c.spatialMode }),
+  setSpatialContent: (v, c) => ({ ...v, spatialContent: c.spatialContent }),
+  setEarAdaptive: (v, c) => ({ ...v, earAdaptive: c.enabled }),
+  setTapEnabled: (v, c) => ({ ...v, tapEnabled: c.enabled }),
+  setTapAction: (v, c) => ({ ...v, tapActions: rebind(v.tapActions, c) }),
+  setIndependentMicActive: (v, c) => ({ ...v, independentMicActive: c.enabled }),
+  setIndependentMicMode: (v, c) => ({ ...v, independentMicMode: c.enabled }),
 };
 
 function rebind(slots: ValuesView["touchActions"], c: CommandArg): ValuesView["touchActions"] {
@@ -239,6 +230,7 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     apiVersion: () => real.apiVersion(),
     model: (key: string) => real.model(key),
     models: () => real.models(),
+    capabilityOf: (command: CommandArg) => real.capabilityOf(command),
     snapshot: () => snapshot,
     scanResults: () => scan,
     log: () => log,
@@ -328,14 +320,15 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       setSnapshot(snapshotOf("loaded"));
     },
     send: async (command: CommandArg): Promise<WriteReport> => {
-      const effect = effects[command.kind ?? "setNoiseMode"];
+      const apply = effects[command.kind ?? "setNoiseMode"];
+      const cap = real.capabilityOf(command);
       const mine = epoch;
       addLog("tx", "08ee0000000a0b01");
-      setSnapshot({ ...snapshot, pending: [effect.cap] });
+      setSnapshot({ ...snapshot, pending: [cap] });
       await sleep(800);
       if (epoch !== mine) return { result: "closed" };
-      const result = scene.outcome;
-      let values = result === "confirmed" ? effect.apply(snapshot.values, command) : snapshot.values;
+      const result: WriteResult = cap === "findDevice" && scene.outcome !== "transport" ? "written" : scene.outcome;
+      let values = result === "confirmed" || result === "written" ? apply(snapshot.values, command) : snapshot.values;
       const custom = real.model(scene.modelKey)?.eqPresets.find((o) => o.name === "customCurve");
       if (result === "confirmed" && command.kind === "setCustomEq" && custom) {
         values = { ...values, eqPreset: custom.value };

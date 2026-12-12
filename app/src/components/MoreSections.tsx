@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Bell, Ear, Hand, Headphones, Languages, PanelsTopLeft, RefreshCw, Search, SlidersHorizontal, Volume2 } from "nsh-icon-lucide";
-import type { Cap, ModelView, NoiseModeName, SideName, SlotAction, ValuesView } from "openrose";
+import type { Cap, FindTargetName, ModelView, NoiseModeName, SideName, SlotAction, ValuesView } from "openrose";
 import {
   Badge,
   Button,
@@ -530,6 +530,7 @@ export function LevelsSection() {
 /** Find device: ring an earbud or stop; asks first because the tone is loud. */
 export function FindSection() {
   const m = () => model();
+  const has = (target: FindTargetName) => m()?.findTargets.includes(target) === true;
   const left = reported("findLeft");
   const right = reported("findRight");
   const ring = async (target: "left" | "right" | "both") => {
@@ -563,24 +564,32 @@ export function FindSection() {
             }
           >
             <View class="flex-row flex-wrap gap-2">
-              <Button variant="outline" size="sm" disabled={!canWrite()} testID="find-left" onPress={() => void ring("left")}>
-                {t("find.left")}
-              </Button>
-              <Button variant="outline" size="sm" disabled={!canWrite()} testID="find-right" onPress={() => void ring("right")}>
-                {t("find.right")}
-              </Button>
-              <Button variant="outline" size="sm" disabled={!canWrite()} testID="find-both" onPress={() => void ring("both")}>
-                {t("find.both")}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!canWrite()}
-                testID="find-stop"
-                onPress={() => void write({ kind: "findDevice", target: "stop" })}
-              >
-                {t("find.stop")}
-              </Button>
+              <If when={has("left")}>
+                <Button variant="outline" size="sm" disabled={!canWrite()} testID="find-left" onPress={() => void ring("left")}>
+                  {t("find.left")}
+                </Button>
+              </If>
+              <If when={has("right")}>
+                <Button variant="outline" size="sm" disabled={!canWrite()} testID="find-right" onPress={() => void ring("right")}>
+                  {t("find.right")}
+                </Button>
+              </If>
+              <If when={has("both")}>
+                <Button variant="outline" size="sm" disabled={!canWrite()} testID="find-both" onPress={() => void ring("both")}>
+                  {t("find.both")}
+                </Button>
+              </If>
+              <If when={has("stop")}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!canWrite()}
+                  testID="find-stop"
+                  onPress={() => void write({ kind: "findDevice", target: "stop" })}
+                >
+                  {t("find.stop")}
+                </Button>
+              </If>
             </View>
           </Setting>
         </CardContent>

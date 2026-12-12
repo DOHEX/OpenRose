@@ -172,6 +172,8 @@ pub enum WriteResult {
     Mismatch,
     /// Written, but no report for the capability arrived.
     Unconfirmed,
+    /// Written; the device never reports what this command sets (find device), so writing it is the whole outcome.
+    Written,
     /// The command was refused before anything was written: the model has no such control or the value is out of range.
     Invalid,
     /// The model needs newer firmware (`minFirmware`); `currentFirmware` is absent until it is read.

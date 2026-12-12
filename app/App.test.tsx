@@ -65,7 +65,7 @@ test("the phase indicator follows connecting, connected and loaded", async () =>
   world.update({ phase: "loaded", values: i5Values });
   await app.press("id:refresh-button");
   await app.waitFor("text:加载完成");
-  expect(world.calls.refresh.length).toBe(2);
+  expect(world.calls.refresh).toBe(2);
 });
 
 test("home for the i5 is driven by its capabilities", async () => {
@@ -403,7 +403,7 @@ test("the bass boost preset goes out as bass boost at its current level", async 
   await held.done;
 });
 
-test("find device asks before ringing", async () => {
+test("find device asks before ringing, then shows what the device reports instead of a write outcome", async () => {
   const { app, world } = await connected();
   await app.press("id:more-find");
   await app.waitFor("id:find");
@@ -411,10 +411,25 @@ test("find device asks before ringing", async () => {
   const held = await pressHolding(app, world, "id:find-left");
   expect(held.write.command).toEqual({ kind: "findDevice", target: "left" });
   expect(app.dialogs()[0]?.title).toBe("让耳机响铃？");
-  held.write.resolve({ result: "unconfirmed" });
+  world.update({ values: { ...i5Values, findLeft: true } });
+  held.write.resolve({ result: "written" });
   await held.done;
-  await app.waitFor("id:write-findDevice-unconfirmed");
+  await app.waitFor("id:ringing");
+  expect(app.shows("id:write-findDevice-pending")).toBe(false);
+  expect(app.shows("id:write-findDevice-written")).toBe(false);
   expect(app.shows("id:report-findDevice")).toBe(false);
+});
+
+test("find device offers only the targets the model has", async () => {
+  const world = createWorld();
+  world.connectTo = { ...world.connectTo, modelKey: "CAMBRIAN_S" };
+  const { app } = await connected(world);
+  await app.press("id:more-find");
+  await app.waitFor("id:find");
+  expect(app.shows("id:find-both")).toBe(true);
+  expect(app.shows("id:find-stop")).toBe(true);
+  expect(app.shows("id:find-left")).toBe(false);
+  expect(app.shows("id:find-right")).toBe(false);
 });
 
 test("diagnostics: a problem report with the session's log, and the raw log with undecoded records", async () => {
@@ -500,7 +515,7 @@ test("on Android the device home reads again on a pull, and the header has no re
   expect(app.shows("id:refresh-button")).toBe(false);
   expect(app.shows("id:device-menu-button")).toBe(false);
   await app.drag("id:home", { y: 300 });
-  await app.waitUntil(() => world.calls.refresh.length === 1);
+  await app.waitUntil(() => world.calls.refresh === 1);
 });
 
 test("with the module enabled, the device menu opens HyperOS integration, where 关闭 can stand for wind per device", async () => {

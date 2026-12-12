@@ -2,14 +2,14 @@ import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { CircleCheck, CircleX, TriangleAlert, X } from "nsh-icon-lucide";
-import type { Cap, WriteReport, WriteResult } from "openrose";
+import type { Cap } from "openrose";
 import { Button, IconButton, Spinner } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
 import { chooseProblemPrompt, offersReport, problemPromptOn, report, settleReport } from "../report";
-import { clearWrite, isPending, writeOf } from "../rose/store";
+import { clearWrite, isPending, writeOf, type ShownReport } from "../rose/store";
 import { motion } from "../ui";
 
-const results: Record<WriteResult, { icon: string; tone: string }> = {
+const results: Record<ShownReport["result"], { icon: string; tone: string }> = {
   confirmed: { icon: CircleCheck, tone: "text-success" },
   mismatch: { icon: CircleX, tone: "text-destructive" },
   unconfirmed: { icon: TriangleAlert, tone: "text-warning" },
@@ -20,7 +20,7 @@ const results: Record<WriteResult, { icon: string; tone: string }> = {
 };
 
 /** What a write outcome says. "Confirmed" is only said when the device reported the value; nothing says "done" for a write alone. */
-function outcomeText(report: WriteReport): string {
+function outcomeText(report: ShownReport): string {
   switch (report.result) {
     case "firmware":
       return t("write.firmware", { min: report.minFirmware ?? "?", current: report.currentFirmware ?? t("write.firmwareUnknown") });
@@ -36,7 +36,7 @@ function outcomeText(report: WriteReport): string {
  * The offer under a write that did not take: send this session's log to the issue form, or stop offering. Once per
  * model and capability (`report.ts`).
  */
-function ReportOffer(props: { cap: Cap; report: WriteReport }) {
+function ReportOffer(props: { cap: Cap; report: ShownReport }) {
   const sent = signal<"opened" | "copied" | null>(null);
   const enter = createMotion({ enter: motion.enter.rise });
   return (
@@ -68,7 +68,7 @@ function ReportOffer(props: { cap: Cap; report: WriteReport }) {
   );
 }
 
-function Done(props: { cap: Cap; report: WriteReport }) {
+function Done(props: { cap: Cap; report: ShownReport }) {
   const look = () => results[props.report.result];
   const enter = createMotion({ enter: motion.enter.rise });
   const offered = offersReport(props.cap, props.report.result);
@@ -105,7 +105,8 @@ function Done(props: { cap: Cap; report: WriteReport }) {
 
 /**
  * The write state of one capability under its control: pending while the command is on its way, then the
- * session's outcome (confirmed, mismatch, unconfirmed) or why nothing was written.
+ * session's outcome (confirmed, mismatch, unconfirmed) or why nothing was written. A command the device never reports
+ * shows nothing once written.
  */
 export function WriteStatus(props: { cap: Cap }) {
   const entry = () => writeOf(props.cap);
@@ -119,7 +120,7 @@ export function WriteStatus(props: { cap: Cap }) {
     <If when={entry()} else={isPending(props.cap) ? pending() : undefined}>
       {(e) => (
         <If when={e().phase === "done" && e().report} else={pending()}>
-          {(report) => <Done cap={props.cap} report={report() as WriteReport} />}
+          {(report) => <Done cap={props.cap} report={report() as ShownReport} />}
         </If>
       )}
     </If>

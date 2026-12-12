@@ -15,8 +15,6 @@ export const ISSUES_URL = "https://github.com/DOHEX/OpenRose/issues";
 const FORM = `${ISSUES_URL}/new?template=device-problem.yml`;
 /** Characters of raw log the form gets; the whole link has to stay within what browsers and GitHub take. */
 const LOG_BUDGET = 3000;
-/** What a write to these never gets back from the device, so `unconfirmed` is their normal end. */
-const NO_READBACK: readonly Cap[] = ["findDevice", "timeSync"];
 
 /** Whether a write that did not take offers to report it. On by default. */
 export const problemPromptOn = persisted("problemPrompt", onOff, true);
@@ -37,7 +35,7 @@ const keyOf = (cap: Cap) => `${state().modelKey ?? "?"}:${cap}`;
 
 /** Whether a write outcome offers a report: it did not take, the offer is on, and this pair has not had it. */
 export function offersReport(cap: Cap, result: WriteResult): boolean {
-  const failed = result === "mismatch" || (result === "unconfirmed" && !NO_READBACK.includes(cap));
+  const failed = result === "mismatch" || result === "unconfirmed";
   return failed && problemPromptOn() && !!model() && !handled().includes(keyOf(cap));
 }
 

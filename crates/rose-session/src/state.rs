@@ -79,8 +79,11 @@ pub enum WriteOutcome {
     /// The device reported a different value afterwards.
     Mismatch,
     /// Written, but no report for the capability arrived, even after the
-    /// session re-queried it (or the family has no read-back).
+    /// session re-queried it.
     Unconfirmed,
+    /// Written; the device never reports what this command sets (find
+    /// device, time sync), so writing it is the whole outcome.
+    Written,
 }
 
 /// One entry of the raw protocol log (diagnostics page, bug reports).

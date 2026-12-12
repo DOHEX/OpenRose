@@ -63,12 +63,13 @@ On macOS the hidden-style title bar is 44pt: the 14pt traffic lights are centere
   - Store start-up: Rust answers at once. A test stand-in answers with a promise: the store starts empty, `follow`'s `resync` applies the answer and `synced` turns true then. There is no top-level `await`: the development bundle (hot updates) cannot hold one.
 - **Honesty about writes.** A write is pending, then one of: confirmed (the device reported the value), mismatch (it
   reported another), unconfirmed (no report), or refused (invalid, firmware, transport, closed). Nothing says "done"
-  for a write alone. Every capability the model offers is live: there are no verification levels or experimental badges.
-- **Reporting what did not take.** A mismatch, or an unconfirmed write to a capability with a read-back (not find device,
-  not time sync), shows under its outcome, once per model and capability, a line asking to report it with 报告 and
-  不再提示. 报告 opens the GitHub `device-problem` form with the model, firmware, platform, app version and the newest
-  raw log lines in its fields (the clipboard takes the link where no browser opens it); closing the outcome declines
-  the offer for that capability; 不再提示 turns the 反馈 switch off (`src/report.ts`).
+  for a write alone; a command the device never reports (find device) ends `written` and shows no outcome. Every
+  capability the model offers is live: there are no verification levels or experimental badges.
+- **Reporting what did not take.** A mismatch or an unconfirmed write shows under its outcome, once per model and
+  capability, a line asking to report it with 报告 and 不再提示. 报告 opens the GitHub `device-problem` form with the
+  model, firmware, platform, app version and the newest raw log lines in its fields (the clipboard takes the link where
+  no browser opens it); closing the outcome declines the offer for that capability; 不再提示 turns the 反馈 switch off
+  (`src/report.ts`).
 
 ## Foundations
 

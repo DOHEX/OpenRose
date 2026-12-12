@@ -340,11 +340,11 @@ async fn the_requery_answer_can_confirm_a_silent_write() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn commands_without_read_back_resolve_unconfirmed_after_the_write() {
+async fn commands_without_read_back_resolve_written_after_the_write() {
     let rig = loaded_i5().await;
     let t0 = Instant::now();
     let outcome = rig.handle.send(Command::FindDevice(rose_proto::FindTarget::Stop)).await;
-    assert_eq!(outcome, Ok(WriteOutcome::Unconfirmed));
+    assert_eq!(outcome, Ok(WriteOutcome::Written));
     assert!(Instant::now() - t0 < ms(100));
     assert_eq!(rig.frames().len(), 14);
 }
@@ -455,16 +455,14 @@ async fn close_ends_the_session_and_fails_queued_requests() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn refresh_resolves_when_written_and_rejects_unqueryable() {
+async fn refresh_queries_every_readable_capability_and_resolves_when_written() {
     let rig = loaded_i5().await;
-    rig.handle.refresh(vec![Capability::NoiseMode, Capability::Battery]).await.unwrap();
-    let want = codec_for(rig.model).query(&[Capability::NoiseMode, Capability::Battery]).unwrap();
-    let frames = rig.frames();
-    assert_eq!(&frames[13..], want.as_slice());
-    assert_eq!(
-        rig.handle.refresh(vec![Capability::BassBoost]).await,
-        Err(CommandError::NotOffered(Capability::BassBoost))
-    );
+    rig.handle.refresh().await.unwrap();
+    let mut codec = codec_for(rig.model);
+    let readable: Vec<Capability> =
+        rig.model.capabilities.iter().copied().filter(|&c| codec.query(&[c]).is_ok()).collect();
+    let want = codec.query(&readable).unwrap();
+    assert_eq!(&rig.frames()[13..], want.as_slice());
 }
 
 #[tokio::test(start_paused = true)]

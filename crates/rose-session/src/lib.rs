@@ -23,7 +23,7 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 pub use link::{FrameWriter, Link, TransportError, WriteFuture};
 pub use mac::{Mac, ParseMacError};
-pub use setting::admit;
+pub use setting::{admit, capability_of};
 pub use state::{
     Battery, DeviceState, Firmware, LogEntry, Phase, Reported, TouchSlotKey, Values, WriteOutcome,
 };
@@ -66,7 +66,7 @@ impl std::error::Error for CommandError {}
 
 pub(crate) enum Request {
     Send(Command, oneshot::Sender<Result<WriteOutcome, CommandError>>),
-    Refresh(Vec<Capability>, oneshot::Sender<Result<(), CommandError>>),
+    Refresh(oneshot::Sender<Result<(), CommandError>>),
     Close,
 }
 
@@ -97,13 +97,11 @@ impl SessionHandle {
         rx.await.map_err(|_| CommandError::Closed)?
     }
 
-    /// Queues read queries; resolves when they are written (not answered).
-    pub async fn refresh(&self, capabilities: Vec<Capability>) -> Result<(), CommandError> {
+    /// Asks the device to report again every capability it reports on
+    /// request; resolves when the queries are written (not answered).
+    pub async fn refresh(&self) -> Result<(), CommandError> {
         let (tx, rx) = oneshot::channel();
-        self.requests
-            .send(Request::Refresh(capabilities, tx))
-            .await
-            .map_err(|_| CommandError::Closed)?;
+        self.requests.send(Request::Refresh(tx)).await.map_err(|_| CommandError::Closed)?;
         rx.await.map_err(|_| CommandError::Closed)?
     }
 

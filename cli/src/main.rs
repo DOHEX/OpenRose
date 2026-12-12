@@ -501,6 +501,7 @@ async fn set_on(up: &Up, t: &Target, what: &SetCmd, show_log: bool, json: bool) 
         Ok(WriteOutcome::Confirmed) => ("confirmed", ExitCode::SUCCESS),
         Ok(WriteOutcome::Mismatch) => ("mismatch", ExitCode::from(2)),
         Ok(WriteOutcome::Unconfirmed) => ("unconfirmed", ExitCode::from(3)),
+        Ok(WriteOutcome::Written) => ("written", ExitCode::SUCCESS),
         Err(_) => ("error", ExitCode::FAILURE),
     };
     let error = match &outcome {

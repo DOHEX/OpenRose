@@ -12,9 +12,9 @@ use rose_proto::{BatteryCell, ModelSpec, OptionValue};
 use rose_session::{Battery, DeviceState, Firmware, LogEntry, TouchSlotKey, Values};
 
 use crate::names::{
-    BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, GestureName, HandoffFailure,
-    HandoffKind, LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia, SideName,
-    SpatialContentName, SpatialModeName, TransportName,
+    BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, FindTargetName, GestureName,
+    HandoffFailure, HandoffKind, LinkState, LogKind, NoiseModeName, PromptLanguageName, SeenVia,
+    SideName, SpatialContentName, SpatialModeName, TransportName,
 };
 
 /// The key of a model in TSX: its model id, plus `#branch` for the per-prefix branches.
@@ -117,6 +117,8 @@ pub struct ModelView {
     pub touch_slots: Vec<SlotView>,
     /// The actions a slot can be bound to.
     pub touch_actions: Vec<OptionView>,
+    /// What find device can ring or stop: per earbud, both, stop.
+    pub find_targets: Vec<FindTargetName>,
     /// The firmware gates.
     pub thresholds: Vec<ThresholdView>,
 }
@@ -157,6 +159,7 @@ impl ModelView {
                 .map(|s| SlotView { side: s.side.into(), gesture: s.gesture.into() })
                 .collect(),
             touch_actions: options(spec.touch_actions),
+            find_targets: spec.find_targets.iter().map(|t| (*t).into()).collect(),
             thresholds: spec
                 .thresholds
                 .iter()

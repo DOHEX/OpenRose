@@ -54,7 +54,7 @@ pub struct Rose;
 impl Rose {
     /// The version of this module's API; it grows when members are added.
     pub fn api_version() -> u32 {
-        10
+        11
     }
 
     /// What the model table says about a model: capabilities and options.
@@ -66,6 +66,12 @@ impl Rose {
     /// Every registered model, in table order: for tools that show each model's screens.
     pub fn models() -> Vec<ModelView> {
         rose_proto::models::MODELS.iter().map(ModelView::of).collect()
+    }
+
+    /// The capability `command` changes: the unit of pending state, write outcomes and
+    /// problem reports. Rejects a command that lacks a field its kind needs.
+    pub fn capability_of(command: CommandArg) -> Result<Cap, String> {
+        command.to_command().map(|c| rose_session::capability_of(&c).into())
     }
 
     /// The connection and the device's reported state right now.
@@ -146,8 +152,9 @@ impl Rose {
     }
 
     /// Sends one command and resolves with how it ended: the device's report confirmed it,
-    /// contradicted it, or never answered; or why nothing was written. While it runs, `state`
-    /// lists the capability in `pending`.
+    /// contradicted it, or never answered; written, for a command the device never reports
+    /// (find device); or why nothing was written. While it runs, `state` lists the capability
+    /// in `pending`.
     pub async fn send(command: CommandArg) -> WriteReport {
         let hub = hub::hub();
         hub.run(hub.send(command)).await.unwrap_or_else(|e| {
@@ -155,13 +162,11 @@ impl Rose {
         })
     }
 
-    /// Asks the device to report `capabilities` again. Resolves when the queries are written,
-    /// not when the device answered; the answers arrive through `state`.
-    pub async fn refresh(capabilities: Vec<Cap>) -> Result<(), String> {
+    /// Asks the device to report again every capability it reports on request. Resolves when
+    /// the queries are written, not when the device answered; the answers arrive through `state`.
+    pub async fn refresh() -> Result<(), String> {
         let hub = hub::hub();
-        hub.run(hub.refresh(capabilities))
-            .await
-            .unwrap_or_else(|e| Err(format!("refresh task: {e}")))
+        hub.run(hub.refresh()).await.unwrap_or_else(|e| Err(format!("refresh task: {e}")))
     }
 
     /// Turns the connection notification of the current device on or off. On Android

@@ -1,5 +1,4 @@
 import type {
-  Cap,
   CommandArg,
   HandoffInvite,
   LogLine,
@@ -79,7 +78,7 @@ export interface World {
     scan: number;
     connect: string[];
     disconnect: number;
-    refresh: Cap[][];
+    refresh: number;
     send: CommandArg[];
     companion: boolean[];
     batterySettings: number;
@@ -128,7 +127,7 @@ export function createWorld(): World {
       scan: 0,
       connect: [],
       disconnect: 0,
-      refresh: [],
+      refresh: 0,
       send: [],
       companion: [],
       batterySettings: 0,
@@ -218,8 +217,8 @@ export function stubs(world: World) {
         world.calls.disconnect++;
         world.update({ link: "idle", address: null, modelKey: null, phase: null, values: {}, pending: [], error: null });
       },
-      "Rose.refresh": async (caps: Cap[]) => {
-        world.calls.refresh.push(caps);
+      "Rose.refresh": async () => {
+        world.calls.refresh++;
       },
       "Rose.setCompanion": async (on: boolean) => {
         world.calls.companion.push(on);

@@ -197,8 +197,9 @@ macro_rules! settings {
             }
         }
 
-        /// The capability a command changes.
-        pub(crate) fn capability_of(command: &Command) -> Capability {
+        /// The capability a command changes: the unit of pending state, write
+        /// outcomes and problem reports.
+        pub fn capability_of(command: &Command) -> Capability {
             match command {
                 $( Command::$value_command(_) => Capability::$value_capability, )*
                 $( Command::$set_command(_) => Capability::$set_capability, )*
@@ -208,7 +209,7 @@ macro_rules! settings {
         }
 
         /// Whether the device ever reports what this command sets: a Setting's
-        /// command does; the others resolve `Unconfirmed` once written.
+        /// command does; the others resolve `Written` once written.
         pub(crate) fn has_readback(command: &Command) -> bool {
             !matches!(command, $( Command::$other_command(_) )|*)
         }

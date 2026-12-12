@@ -199,7 +199,7 @@ impl Engine {
                 },
                 request = self.requests.recv() => match request {
                     Some(Request::Send(command, reply)) => self.on_send(command, reply),
-                    Some(Request::Refresh(capabilities, reply)) => self.on_refresh(&capabilities, reply),
+                    Some(Request::Refresh(reply)) => self.on_refresh(reply),
                     Some(Request::Close) | None => break,
                 },
                 () = sleep_until_opt(deadline) => self.on_timer(),
@@ -269,9 +269,7 @@ impl Engine {
                     },
                     request = self.requests.recv() => match request {
                         Some(Request::Send(command, reply)) => self.on_send(command, reply),
-                        Some(Request::Refresh(capabilities, reply)) => {
-                            self.on_refresh(&capabilities, reply);
-                        }
+                        Some(Request::Refresh(reply)) => self.on_refresh(reply),
                         Some(Request::Close) | None => return Flow::End,
                     },
                 }
@@ -297,7 +295,7 @@ impl Engine {
                         self.pending[i].stage =
                             Stage::Written { deadline: now + CONFIRM_WAIT, requeried: false };
                     } else {
-                        self.finish(i, Ok(WriteOutcome::Unconfirmed));
+                        self.finish(i, Ok(WriteOutcome::Written));
                     }
                 }
             }
@@ -504,12 +502,8 @@ impl Engine {
         self.enqueue_frames(frames, |last| Tag::Command { id, last });
     }
 
-    fn on_refresh(&mut self, capabilities: &[Capability], reply: RefreshReply) {
-        if let Some(&missing) = capabilities.iter().find(|&&c| !self.model.has(c)) {
-            let _ = reply.send(Err(CommandError::NotOffered(missing)));
-            return;
-        }
-        match self.codec.query(capabilities) {
+    fn on_refresh(&mut self, reply: RefreshReply) {
+        match self.codec.query(&self.readable) {
             Err(e) => {
                 let _ = reply.send(Err(CommandError::Encode(e)));
             }
@@ -597,7 +591,7 @@ impl Engine {
                 Request::Send(_, reply) => {
                     let _ = reply.send(Err(CommandError::Closed));
                 }
-                Request::Refresh(_, reply) => {
+                Request::Refresh(reply) => {
                     let _ = reply.send(Err(CommandError::Closed));
                 }
                 Request::Close => {}

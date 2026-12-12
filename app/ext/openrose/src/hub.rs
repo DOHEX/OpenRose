@@ -21,7 +21,7 @@ use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
 use crate::command::{CommandArg, CommandKind, next_noise_mode};
-use crate::names::{Cap, LinkState, NoiseModeName, WriteResult};
+use crate::names::{LinkState, NoiseModeName, WriteResult};
 use crate::view::{
     HandoffView, LogLine, LogView, ScanDevice, ScanView, Snapshot, model_by_key, scan_model_key,
     seen_via,
@@ -109,6 +109,7 @@ impl WriteReport {
             Ok(WriteOutcome::Confirmed) => Self::of(WriteResult::Confirmed),
             Ok(WriteOutcome::Mismatch) => Self::of(WriteResult::Mismatch),
             Ok(WriteOutcome::Unconfirmed) => Self::of(WriteResult::Unconfirmed),
+            Ok(WriteOutcome::Written) => Self::of(WriteResult::Written),
             Err(
                 e @ (CommandError::NotOffered(_)
                 | CommandError::NotAnOption(_)
@@ -493,15 +494,12 @@ impl Hub {
         .await
     }
 
-    /// Queues read queries for `capabilities`.
-    pub(crate) async fn refresh(&self, capabilities: Vec<Cap>) -> Result<(), String> {
+    /// Asks the device to report again every capability it reports on request.
+    pub(crate) async fn refresh(&self) -> Result<(), String> {
         let Some(session) = self.lock().active.as_ref().map(|a| a.session.clone()) else {
             return Err("no device connected".to_owned());
         };
-        session
-            .refresh(capabilities.into_iter().map(Into::into).collect())
-            .await
-            .map_err(|e| e.to_string())
+        session.refresh().await.map_err(|e| e.to_string())
     }
 
     fn on_state(&self, epoch: u64, state: DeviceState) {
@@ -780,6 +778,7 @@ mod tests {
         assert_eq!(report(Ok(WriteOutcome::Confirmed)), WriteResult::Confirmed);
         assert_eq!(report(Ok(WriteOutcome::Mismatch)), WriteResult::Mismatch);
         assert_eq!(report(Ok(WriteOutcome::Unconfirmed)), WriteResult::Unconfirmed);
+        assert_eq!(report(Ok(WriteOutcome::Written)), WriteResult::Written);
         assert_eq!(report(Err(CommandError::Closed)), WriteResult::Closed);
         let firmware = WriteReport::from_outcome(Err(CommandError::Firmware {
             min_firmware: 304,

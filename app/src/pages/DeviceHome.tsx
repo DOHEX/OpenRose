@@ -31,12 +31,12 @@ import { DeviceMoreCard } from "./MoreSettings";
 /** A read-back of every capability in flight, from the pull or the desktop button. */
 const rereading = signal(false);
 
-/** Asks the device to report every capability again, except those it never reports back. */
+/** Asks the device to report again every capability it reports on request. */
 async function reread() {
   if (rereading()) return;
   rereading.set(true);
   try {
-    await refresh((model()?.capabilities ?? []).filter((c) => c !== "findDevice" && c !== "timeSync"));
+    await refresh();
   } finally {
     rereading.set(false);
   }
