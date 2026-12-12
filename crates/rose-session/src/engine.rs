@@ -21,7 +21,7 @@ use crate::link::{FrameWriter, Link, TransportError};
 use crate::state::{DeviceState, LogEntry, Phase, Values, WriteOutcome};
 use crate::{CommandError, Request, SessionHandle};
 
-use crate::setting::{capability_of, compare, has_readback, threshold_value};
+use crate::setting::{admit, capability_of, compare, has_readback, threshold_value};
 use apply::{apply_event, has_value};
 
 /// V2 rule, applied to every family: missing capabilities are asked again
@@ -473,7 +473,7 @@ impl Engine {
     }
 
     fn on_send(&mut self, command: Command, reply: CommandReply) {
-        if let Err(e) = self.firmware_gate(&command) {
+        if let Err(e) = admit(self.model, &command).and_then(|()| self.firmware_gate(&command)) {
             let _ = reply.send(Err(e));
             return;
         }
@@ -505,6 +505,10 @@ impl Engine {
     }
 
     fn on_refresh(&mut self, capabilities: &[Capability], reply: RefreshReply) {
+        if let Some(&missing) = capabilities.iter().find(|&&c| !self.model.has(c)) {
+            let _ = reply.send(Err(CommandError::NotOffered(missing)));
+            return;
+        }
         match self.codec.query(capabilities) {
             Err(e) => {
                 let _ = reply.send(Err(CommandError::Encode(e)));
@@ -607,19 +611,15 @@ fn verdict(p: &Pending) -> WriteOutcome {
 }
 
 /// Capabilities the session waits for before calling the state loaded: the
-/// model's, plus battery and firmware (every family reads them), minus those
-/// that never report on request (find, time sync) and those the codec has no
-/// query for. Judged on a throwaway codec so no sequence number is spent.
+/// model's, minus those that never report on request (find, time sync) and
+/// those the codec has no query for. Judged on a throwaway codec so no
+/// sequence number is spent.
 fn readable_capabilities(model: &'static ModelSpec) -> Vec<Capability> {
     let mut probe = codec_for(model);
-    let mut candidates = vec![Capability::Battery, Capability::Firmware];
-    for &c in model.capabilities {
-        if !candidates.contains(&c) {
-            candidates.push(c);
-        }
-    }
-    candidates
-        .into_iter()
+    model
+        .capabilities
+        .iter()
+        .copied()
         .filter(|c| !matches!(c, Capability::FindDevice | Capability::TimeSync))
         .filter(|&c| probe.query(&[c]).is_ok())
         .collect()

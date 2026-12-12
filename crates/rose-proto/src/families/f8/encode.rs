@@ -2,8 +2,8 @@
 
 use super::{F8Handler, tag};
 use crate::{
-    Capability, Command, EncodeError, FindTarget, Frame, Gesture, ModelSpec, NoiseMode,
-    PromptLanguage, Side, TouchSlot,
+    Capability, Command, EncodeError, FindTarget, Frame, Gesture, NoiseMode, PromptLanguage, Side,
+    TouchSlot,
 };
 
 const HDR: u8 = 0x00;
@@ -42,18 +42,7 @@ pub(super) fn query_frame(query_tag: u8) -> Frame {
     frame(hdr, CMD_QUERY, &[query_tag])
 }
 
-fn offered(model: &ModelSpec, capability: Capability) -> Result<(), EncodeError> {
-    if model.has(capability) { Ok(()) } else { Err(EncodeError::NotOffered(capability)) }
-}
-
-/// F8 has no wire format for this capability: refuse it, distinguishing
-/// "model never offered it" from "protocol cannot express it".
-fn unsupported(
-    model: &ModelSpec,
-    capability: Capability,
-    what: &'static str,
-) -> Result<Vec<Frame>, EncodeError> {
-    offered(model, capability)?;
+fn no_encoding(what: &'static str) -> Result<Vec<Frame>, EncodeError> {
     Err(EncodeError::NoEncoding(what))
 }
 
@@ -74,17 +63,7 @@ fn level_wire(ui: u8) -> Result<u8, EncodeError> {
     }
 }
 
-fn level_command(
-    model: &ModelSpec,
-    capability: Capability,
-    allowed: &[u8],
-    cmd: u8,
-    ui: u8,
-) -> Result<Vec<Frame>, EncodeError> {
-    offered(model, capability)?;
-    if !allowed.contains(&ui) {
-        return Err(EncodeError::InvalidValue("level"));
-    }
+fn level_command(cmd: u8, ui: u8) -> Result<Vec<Frame>, EncodeError> {
     Ok(command(cmd, &[level_wire(ui)?]))
 }
 
@@ -138,81 +117,39 @@ fn noise_wire(handler: F8Handler, mode: NoiseMode) -> Option<u8> {
     }
 }
 
-pub(super) fn encode(
-    model: &'static ModelSpec,
-    handler: F8Handler,
-    cmd: &Command,
-) -> Result<Vec<Frame>, EncodeError> {
+pub(super) fn encode(handler: F8Handler, cmd: &Command) -> Result<Vec<Frame>, EncodeError> {
     match cmd {
         Command::SetNoiseMode(mode) => {
-            offered(model, Capability::NoiseMode)?;
-            if !model.noise_modes.contains(mode) {
-                return Err(EncodeError::InvalidValue("noise mode"));
-            }
             let wire = noise_wire(handler, *mode).ok_or(EncodeError::NoEncoding("noise mode"))?;
             Ok(command(CMD_NOISE_MODE, &[wire]))
         }
-        Command::SetAncLevel(ui) => {
-            level_command(model, Capability::AncLevel, model.anc_levels, CMD_ANC_LEVEL, *ui)
-        }
-        Command::SetTransparencyLevel(ui) => level_command(
-            model,
-            Capability::TransparencyLevel,
-            model.transparency_levels,
-            CMD_TRANSPARENCY_LEVEL,
-            *ui,
-        ),
+        Command::SetAncLevel(ui) => level_command(CMD_ANC_LEVEL, *ui),
+        Command::SetTransparencyLevel(ui) => level_command(CMD_TRANSPARENCY_LEVEL, *ui),
         Command::SetEqPreset(app) => {
-            offered(model, Capability::EqPreset)?;
-            if !model.eq_presets.iter().any(|o| o.value == *app) {
-                return Err(EncodeError::InvalidValue("EQ preset"));
-            }
             let wire = eq_wire(*app).ok_or(EncodeError::NoEncoding("EQ preset"))?;
             Ok(command(CMD_EQ, &[0x00, wire]))
         }
-        Command::SetGameMode(on) => {
-            offered(model, Capability::GameMode)?;
-            Ok(command(CMD_GAME_MODE, &[flag(*on)]))
-        }
-        Command::SetMultipoint(on) => {
-            offered(model, Capability::Multipoint)?;
-            Ok(command(CMD_AUDIO_MODE, &[if *on { 0x00 } else { 0x02 }]))
-        }
+        Command::SetGameMode(on) => Ok(command(CMD_GAME_MODE, &[flag(*on)])),
+        Command::SetMultipoint(on) => Ok(command(CMD_AUDIO_MODE, &[if *on { 0x00 } else { 0x02 }])),
         Command::SetAudioMode(app) => {
-            offered(model, Capability::AudioMode)?;
-            if !model.audio_modes.iter().any(|o| o.value == *app) {
-                return Err(EncodeError::InvalidValue("audio mode"));
-            }
             let wire = audio_wire(*app).ok_or(EncodeError::NoEncoding("audio mode"))?;
             Ok(command(CMD_AUDIO_MODE, &[wire]))
         }
-        Command::SetTouchEnabled(on) => {
-            offered(model, Capability::TouchEnabled)?;
-            Ok(command(CMD_TOUCH_SWITCH, &[flag(*on)]))
-        }
+        Command::SetTouchEnabled(on) => Ok(command(CMD_TOUCH_SWITCH, &[flag(*on)])),
         Command::SetTouchAction { slot, action } => {
-            offered(model, Capability::TouchActions)?;
-            if !model.touch_slots.contains(slot) {
-                return Err(EncodeError::InvalidValue("touch slot"));
-            }
-            if *action > 9 || !model.touch_actions.iter().any(|o| o.value == *action) {
+            if *action > 9 {
                 return Err(EncodeError::InvalidValue("touch action"));
             }
             Ok(command(CMD_TOUCH_ACTION, &[touch_slot_code(*slot), 0x01, *action]))
         }
-        Command::SetEarDetection(on) => {
-            offered(model, Capability::EarDetection)?;
-            Ok(command(CMD_EAR_DETECTION, &[flag(*on)]))
-        }
+        Command::SetEarDetection(on) => Ok(command(CMD_EAR_DETECTION, &[flag(*on)])),
         Command::SetPromptVolume(level) => {
-            offered(model, Capability::PromptVolume)?;
-            if *level > 9 || !model.prompt_volume_levels.contains(level) {
+            if *level > 9 {
                 return Err(EncodeError::InvalidValue("prompt volume"));
             }
             Ok(command(CMD_PROMPT_VOLUME, &[*level]))
         }
         Command::SetPromptLanguage(language) => {
-            offered(model, Capability::PromptLanguage)?;
             let wire = match language {
                 PromptLanguage::Chinese => 0x00,
                 PromptLanguage::English => 0x01,
@@ -220,7 +157,6 @@ pub(super) fn encode(
             Ok(command(CMD_EAR_LANGUAGE, &[wire]))
         }
         Command::FindDevice(target) => {
-            offered(model, Capability::FindDevice)?;
             let wire = match target {
                 FindTarget::Stop => 0x00,
                 FindTarget::Left => 0x01,
@@ -229,31 +165,21 @@ pub(super) fn encode(
             };
             Ok(command(CMD_FIND, &[wire]))
         }
-        Command::SetAncCycle(_) => unsupported(model, Capability::AncCycle, "ANC cycle"),
-        Command::SetCustomEq(_) => unsupported(model, Capability::CustomEq, "custom EQ"),
-        Command::SetBassBoost(_) => unsupported(model, Capability::BassBoost, "bass boost"),
-        Command::SetGainLevel(_) => unsupported(model, Capability::GainLevel, "gain level"),
-        Command::SetHearingProtection(_) => {
-            unsupported(model, Capability::HearingProtection, "hearing protection")
-        }
-        Command::SetHideSearch(_) => unsupported(model, Capability::HideSearch, "hide search"),
-        Command::SetSpatialAudio(_) => {
-            unsupported(model, Capability::SpatialAudio, "spatial audio")
-        }
-        Command::SetSpatialMode(_) => unsupported(model, Capability::SpatialAudio, "spatial mode"),
-        Command::SetSpatialContent(_) => {
-            unsupported(model, Capability::SpatialAudio, "spatial content")
-        }
-        Command::SetEarAdaptive(_) => unsupported(model, Capability::EarAdaptive, "ear adaptive"),
-        Command::SetTapEnabled(_) => unsupported(model, Capability::TapControl, "tap control"),
-        Command::SetTapAction { .. } => unsupported(model, Capability::TapControl, "tap action"),
-        Command::SetIndependentMicActive(_) => {
-            unsupported(model, Capability::IndependentMic, "independent mic")
-        }
-        Command::SetIndependentMicMode(_) => {
-            unsupported(model, Capability::IndependentMic, "independent mic mode")
-        }
-        Command::SyncTime(_) => unsupported(model, Capability::TimeSync, "time sync"),
+        Command::SetAncCycle(_) => no_encoding("ANC cycle"),
+        Command::SetCustomEq(_) => no_encoding("custom EQ"),
+        Command::SetBassBoost(_) => no_encoding("bass boost"),
+        Command::SetGainLevel(_) => no_encoding("gain level"),
+        Command::SetHearingProtection(_) => no_encoding("hearing protection"),
+        Command::SetHideSearch(_) => no_encoding("hide search"),
+        Command::SetSpatialAudio(_) => no_encoding("spatial audio"),
+        Command::SetSpatialMode(_) => no_encoding("spatial mode"),
+        Command::SetSpatialContent(_) => no_encoding("spatial content"),
+        Command::SetEarAdaptive(_) => no_encoding("ear adaptive"),
+        Command::SetTapEnabled(_) => no_encoding("tap control"),
+        Command::SetTapAction { .. } => no_encoding("tap action"),
+        Command::SetIndependentMicActive(_) => no_encoding("independent mic"),
+        Command::SetIndependentMicMode(_) => no_encoding("independent mic mode"),
+        Command::SyncTime(_) => no_encoding("time sync"),
     }
 }
 
@@ -281,13 +207,9 @@ fn query_tag(capability: Capability) -> Result<u8, EncodeError> {
     })
 }
 
-pub(super) fn query(
-    model: &'static ModelSpec,
-    capabilities: &[Capability],
-) -> Result<Vec<Frame>, EncodeError> {
+pub(super) fn query(capabilities: &[Capability]) -> Result<Vec<Frame>, EncodeError> {
     let mut tags: Vec<u8> = Vec::with_capacity(capabilities.len());
     for &capability in capabilities {
-        offered(model, capability)?;
         let t = query_tag(capability)?;
         if !tags.contains(&t) {
             tags.push(t);

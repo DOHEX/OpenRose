@@ -23,12 +23,17 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 pub use link::{FrameWriter, Link, TransportError, WriteFuture};
 pub use mac::{Mac, ParseMacError};
+pub use setting::admit;
 pub use state::{
     Battery, DeviceState, Firmware, LogEntry, Phase, Reported, TouchSlotKey, Values, WriteOutcome,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandError {
+    /// The model's configuration does not expose this capability.
+    NotOffered(Capability),
+    /// The written value is not one the model lists for this capability.
+    NotAnOption(Capability),
     Encode(EncodeError),
     /// The model needs firmware `min_firmware` or newer for this; `current`
     /// is `None` while the firmware version has not been reported.
@@ -44,6 +49,8 @@ pub enum CommandError {
 impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NotOffered(c) => write!(f, "model does not offer {c:?}"),
+            Self::NotAnOption(c) => write!(f, "value is not one the model offers for {c:?}"),
             Self::Encode(e) => e.fmt(f),
             Self::Firmware { min_firmware, current } => match current {
                 Some(c) => write!(f, "needs firmware {min_firmware}, device has {c}"),
@@ -80,9 +87,10 @@ impl SessionHandle {
         self.state.clone()
     }
 
-    /// Encodes, gates on capability and firmware threshold, queues the
-    /// frames, and resolves once the outcome is known (bounded wait: write
-    /// complete + up to ~2 s for a report, one re-query included).
+    /// Admits the command (capability offered, value from the model's
+    /// lists), gates on firmware threshold, encodes, queues the frames, and
+    /// resolves once the outcome is known (bounded wait: write complete + up
+    /// to ~2 s for a report, one re-query included).
     pub async fn send(&self, command: Command) -> Result<WriteOutcome, CommandError> {
         let (tx, rx) = oneshot::channel();
         self.requests.send(Request::Send(command, tx)).await.map_err(|_| CommandError::Closed)?;

@@ -42,8 +42,8 @@ fn every_offered_queryable_capability_is_queryable_or_explicitly_unencodable() {
 }
 
 /// Every option the table offers for a model must be accepted by its codec
-/// (`NoEncoding` is allowed and reported; `InvalidValue`/`NotOffered` mean the
-/// table and the codec disagree).
+/// (`NoEncoding` is allowed and reported; `InvalidValue` means the table and
+/// the codec disagree).
 #[test]
 fn table_options_are_accepted_by_codecs() {
     use rose_proto::Command;

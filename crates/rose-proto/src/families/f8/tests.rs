@@ -19,25 +19,6 @@ fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
     crate::codec_for(model)
 }
 
-/// An EXPLORER spec that (wrongly) offers capabilities F8 has no wire format for.
-static EXPLORER_EXTRAS: ModelSpec = ModelSpec {
-    capabilities: &[
-        C::AncCycle,
-        C::CustomEq,
-        C::BassBoost,
-        C::GainLevel,
-        C::HearingProtection,
-        C::HideSearch,
-        C::SpatialAudio,
-        C::EarAdaptive,
-        C::TapControl,
-        C::IndependentMic,
-        C::TimeSync,
-        C::FindDevice,
-    ],
-    ..EXPLORER
-};
-
 fn enc(model: &'static ModelSpec, command: Command) -> Vec<u8> {
     let mut frames = codec(model).encode(&command).unwrap_or_else(|e| panic!("{command:?}: {e}"));
     assert_eq!(frames.len(), 1, "{command:?}");
@@ -254,24 +235,13 @@ fn anc_and_transparency_levels_map_ui_1_3_5_to_wire_2_1_0() {
 }
 
 #[test]
-fn levels_outside_the_model_list_are_invalid() {
-    for bad in [0u8, 2, 4, 6, 10] {
-        assert_eq!(
-            enc_err(&EXPLORER, Command::SetAncLevel(bad)),
-            EncodeError::InvalidValue("level")
-        );
-        assert_eq!(
-            enc_err(&EXPLORER, Command::SetTransparencyLevel(bad)),
-            EncodeError::InvalidValue("level")
-        );
-    }
-}
-
-#[test]
-fn level_values_the_ui_list_allows_but_1_3_5_pass_through_like_the_sender() {
-    static WIDE: ModelSpec = ModelSpec { anc_levels: &[2, 4, 10], ..EXPLORER };
-    assert_eq!(enc(&WIDE, Command::SetAncLevel(4)), vec![0x00, 0x30, 0x01, 0x00, 0x01, 0x04]);
-    assert_eq!(enc_err(&WIDE, Command::SetAncLevel(10)), EncodeError::InvalidValue("level"));
+fn levels_other_than_1_3_5_pass_through_up_to_9() {
+    assert_eq!(enc(&EXPLORER, Command::SetAncLevel(4)), vec![0x00, 0x30, 0x01, 0x00, 0x01, 0x04]);
+    assert_eq!(enc_err(&EXPLORER, Command::SetAncLevel(10)), EncodeError::InvalidValue("level"));
+    assert_eq!(
+        enc_err(&EXPLORER, Command::SetTransparencyLevel(10)),
+        EncodeError::InvalidValue("level")
+    );
 }
 
 #[test]
@@ -282,7 +252,7 @@ fn prompt_volume_is_one_decimal_digit() {
             vec![0x00, 0x32, 0x01, 0x00, 0x01, level]
         );
     }
-    for bad in [0u8, 6, 10, 255] {
+    for bad in [10u8, 255] {
         assert_eq!(
             enc_err(&EXPLORER, Command::SetPromptVolume(bad)),
             EncodeError::InvalidValue("prompt volume")
@@ -311,38 +281,16 @@ fn touch_binding_template_for_every_slot() {
 }
 
 #[test]
-fn touch_binding_respects_the_model_gesture_and_action_lists() {
-    for model in [&AGATE, &AGATE_X, &CERAMICS] {
+fn touch_actions_above_9_do_not_fit_the_template() {
+    for bad in [10u8, 255] {
         assert_eq!(
             enc_err(
-                model,
-                Command::SetTouchAction { slot: slot(Side::Left, Gesture::Triple), action: 2 }
-            ),
-            EncodeError::InvalidValue("touch slot"),
-            "{}",
-            model.id
-        );
-    }
-    assert_eq!(
-        enc_err(
-            &AGATE_X,
-            Command::SetTouchAction { slot: slot(Side::Left, Gesture::Single), action: 9 }
-        ),
-        EncodeError::InvalidValue("touch action")
-    );
-    for bad in [1u8, 8, 10, 255] {
-        assert_eq!(
-            enc_err(
-                &AGATE,
+                &EXPLORER,
                 Command::SetTouchAction { slot: slot(Side::Right, Gesture::Long), action: bad }
             ),
             EncodeError::InvalidValue("touch action")
         );
     }
-    assert_eq!(
-        enc(&AGATE, Command::SetTouchAction { slot: slot(Side::Right, Gesture::Long), action: 9 }),
-        vec![0x00, 0x22, 0x01, 0x00, 0x03, 0x08, 0x01, 0x09]
-    );
 }
 
 #[test]
@@ -367,66 +315,28 @@ fn eq_dispatch_follows_the_app_value_not_the_label() {
         enc(&CERAMICS, Command::SetEqPreset(2)),
         vec![0x00, 0x20, 0x01, 0x00, 0x02, 0x00, 0x02]
     );
-    for model in [&AGATE, &AGATE_X] {
-        assert_eq!(enc_err(model, Command::SetEqPreset(2)), EncodeError::InvalidValue("EQ preset"));
-    }
     for bad in [3u8, 5, 6, 0xA0] {
         assert_eq!(
             enc_err(&CERAMICS, Command::SetEqPreset(bad)),
-            EncodeError::InvalidValue("EQ preset")
+            EncodeError::NoEncoding("EQ preset")
         );
     }
 }
 
 #[test]
-fn capabilities_the_model_lacks_are_not_offered() {
-    assert_eq!(
-        enc_err(&AGATE, Command::SetNoiseMode(NoiseMode::Anc)),
-        EncodeError::NotOffered(C::NoiseMode)
-    );
-    assert_eq!(
-        enc_err(&AGATE, Command::SetTouchEnabled(true)),
-        EncodeError::NotOffered(C::TouchEnabled)
-    );
-    assert_eq!(enc_err(&AGATE_X, Command::SetGameMode(true)), EncodeError::NotOffered(C::GameMode));
-    assert_eq!(enc_err(&CERAMICS_X, Command::SetAncLevel(1)), EncodeError::NotOffered(C::AncLevel));
-    assert_eq!(
-        enc_err(&CERAMICS_X, Command::SetTransparencyLevel(1)),
-        EncodeError::NotOffered(C::TransparencyLevel)
-    );
-    assert_eq!(
-        enc_err(&CERAMICS_X, Command::FindDevice(FindTarget::Left)),
-        EncodeError::NotOffered(C::FindDevice)
-    );
-    assert_eq!(
-        enc_err(&CERAMICS, Command::SetMultipoint(true)),
-        EncodeError::NotOffered(C::Multipoint)
-    );
-    assert_eq!(enc_err(&CERAMICS, Command::SetAudioMode(0)), EncodeError::NotOffered(C::AudioMode));
-}
-
-#[test]
-fn noise_modes_outside_the_model_list_are_invalid() {
-    assert_eq!(
-        enc_err(&EXPLORER, Command::SetNoiseMode(NoiseMode::Wind)),
-        EncodeError::InvalidValue("noise mode")
-    );
+fn values_without_an_f8_wire_byte_are_no_encoding() {
     assert_eq!(
         enc_err(&CERAMICS_X, Command::SetNoiseMode(NoiseMode::AutoAnc)),
-        EncodeError::InvalidValue("noise mode")
+        EncodeError::NoEncoding("noise mode")
     );
     assert_eq!(
         enc_err(&CERAMICS_X, Command::SetAudioMode(2)),
-        EncodeError::InvalidValue("audio mode")
+        EncodeError::NoEncoding("audio mode")
     );
 }
 
 #[test]
 fn commands_f8_cannot_express_are_refused() {
-    assert_eq!(
-        enc_err(&EXPLORER, Command::SetAncCycle(vec![NoiseMode::Anc])),
-        EncodeError::NotOffered(C::AncCycle)
-    );
     let slot0 = slot(Side::Left, Gesture::Single);
     let cases: [(Command, &str); 15] = [
         (Command::SetAncCycle(vec![NoiseMode::Anc]), "ANC cycle"),
@@ -456,27 +366,23 @@ fn commands_f8_cannot_express_are_refused() {
         ),
     ];
     for (command, what) in cases {
-        assert_eq!(enc_err(&EXPLORER_EXTRAS, command), EncodeError::NoEncoding(what));
+        assert_eq!(enc_err(&EXPLORER, command), EncodeError::NoEncoding(what));
     }
 }
 
 #[test]
-fn query_is_atomic_deduplicated_and_gated() {
+fn query_is_atomic_and_deduplicated() {
     assert_eq!(
         codec(&CERAMICS_X).query(&[C::Battery, C::Multipoint, C::AudioMode, C::Battery]).unwrap(),
         vec![vec![0x00, 0x27, 0x01, 0x00, 0x01, 0x01], vec![0x00, 0x27, 0x01, 0x00, 0x01, 0x0B]]
     );
     assert_eq!(
-        codec(&AGATE).query(&[C::Battery, C::AncLevel]),
-        Err(EncodeError::NotOffered(C::AncLevel))
+        codec(&AGATE).query(&[C::Battery, C::AncCycle]),
+        Err(EncodeError::NoEncoding("capability has no F8 query"))
     );
     assert_eq!(
         codec(&EXPLORER).query(&[C::FindDevice]),
         Err(EncodeError::NoEncoding("find device has no status query"))
-    );
-    assert_eq!(
-        codec(&EXPLORER_EXTRAS).query(&[C::AncCycle]),
-        Err(EncodeError::NoEncoding("capability has no F8 query"))
     );
     assert_eq!(codec(&EXPLORER).query(&[]).unwrap(), Vec::<Vec<u8>>::new());
 }

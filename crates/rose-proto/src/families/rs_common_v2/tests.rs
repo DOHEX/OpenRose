@@ -181,43 +181,20 @@ fn errors_do_not_consume_sequence() {
     let mut c = codec(&I7);
     for bad in [
         Command::SetGainLevel(3),
-        Command::SetAncLevel(2),
+        Command::SetAncLevel(6),
+        Command::SetTransparencyLevel(0),
         Command::SetPromptVolume(6),
         Command::SetHearingProtection(7),
-        Command::SetNoiseMode(NoiseMode::DeepAnc),
-        Command::SetEqPreset(7),
-        Command::SetAudioMode(4),
-        Command::SetTouchAction {
-            slot: TouchSlot { side: Side::Left, gesture: Gesture::Single },
-            action: 9,
-        },
+        Command::SetBassBoost(0),
+        Command::SetCustomEq(vec![0; 9]),
+        Command::SetAncCycle(vec![NoiseMode::AutoAnc]),
     ] {
         assert!(
             matches!(c.encode(&bad), Err(EncodeError::InvalidValue(_))),
             "{bad:?} should be InvalidValue"
         );
     }
-    for absent in [
-        Command::SetPromptLanguage(PromptLanguage::English),
-        Command::SetBassBoost(1),
-        Command::SetHideSearch(true),
-    ] {
-        assert!(
-            matches!(c.encode(&absent), Err(EncodeError::NotOffered(_))),
-            "{absent:?} should be NotOffered"
-        );
-    }
     assert_eq!(c.encode(&Command::SetGameMode(true)).unwrap()[0][1], 0);
-}
-
-#[test]
-fn not_offered_reports_the_capability() {
-    let mut c = codec(&SWIFT2);
-    assert_eq!(
-        c.encode(&Command::SetNoiseMode(NoiseMode::Anc)),
-        Err(EncodeError::NotOffered(C::NoiseMode))
-    );
-    assert_eq!(c.encode(&Command::SetGainLevel(1)), Err(EncodeError::NotOffered(C::GainLevel)));
 }
 
 #[test]
@@ -245,10 +222,6 @@ fn eq_value_mapping_per_model() {
     assert_eq!(first(c.encode(&Command::SetEqPreset(2)))[4], 0x02);
     let mut c = codec(&FIRST_ANGEL);
     assert_eq!(first(c.encode(&Command::SetEqPreset(160))), hex("ff00022aa0cbaa"));
-    assert!(matches!(
-        codec(&FIRST_ANGEL).encode(&Command::SetEqPreset(2)),
-        Err(EncodeError::InvalidValue(_))
-    ));
 }
 
 #[test]
@@ -256,7 +229,6 @@ fn bass_boost_levels_are_one_based_ui_segments() {
     let mut c = codec(&OPENFEEL_MK2);
     assert_eq!(first(c.encode(&Command::SetBassBoost(1))), hex("ff00032a050031aa"));
     assert_eq!(first(c.encode(&Command::SetBassBoost(3)))[5], 0x02);
-    assert!(matches!(c.encode(&Command::SetBassBoost(4)), Err(EncodeError::InvalidValue(_))));
     assert!(matches!(c.encode(&Command::SetBassBoost(0)), Err(EncodeError::InvalidValue(_))));
     assert!(matches!(c.encode(&Command::SetEqPreset(5)), Err(EncodeError::NoEncoding(_))));
 }
@@ -266,17 +238,13 @@ fn bass_boost_sample_frame_from_family_doc() {
     let mut c = codec(&BUDSFEEL_MK2);
     assert_eq!(first(c.encode(&Command::SetBassBoost(3))), hex("ff00032a050233aa"));
     assert_eq!(first(c.encode(&Command::SetBassBoost(5)))[5], 4);
-    assert!(c.encode(&Command::SetBassBoost(6)).is_err());
 }
 
 #[test]
-fn find_per_side_is_rejected_on_single_unit_models() {
+fn single_unit_models_find_the_whole_device_only() {
+    assert_eq!(SWIFT2.find_targets, [FindTarget::Both, FindTarget::Stop]);
     let mut c = codec(&SWIFT2);
     assert_eq!(first(c.encode(&Command::FindDevice(FindTarget::Both))), hex("ff00022f0333aa"));
-    assert!(matches!(
-        c.encode(&Command::FindDevice(FindTarget::Left)),
-        Err(EncodeError::InvalidValue(_))
-    ));
     assert_eq!(first(c.encode(&Command::FindDevice(FindTarget::Stop)))[1], 1);
 }
 
@@ -353,12 +321,11 @@ fn query_body_and_checksum() {
 }
 
 #[test]
-fn query_maps_extended_capabilities_and_rejects_unqueryable() {
+fn query_maps_extended_capabilities_and_rejects_an_empty_list() {
     let mut c = codec(&ASTROX);
     let f = c.query(&[C::SpatialAudio, C::TapControl, C::EarAdaptive]).unwrap();
     assert_eq!(&f[0][3..3 + 1 + 6], &hex("fa 33 38 3d 3b 3c 3a")[..]);
     let mut c = codec(&I7);
-    assert_eq!(c.query(&[C::SpatialAudio]), Err(EncodeError::NotOffered(C::SpatialAudio)));
     assert!(c.query(&[]).is_err());
     assert_eq!(c.encode(&Command::SetGameMode(true)).unwrap()[0][1], 0);
 }
@@ -817,7 +784,7 @@ fn astrox_spatial_ear_adaptive_and_tap_frames() {
 }
 
 #[test]
-fn tap_accepts_only_double_and_triple_and_model_actions() {
+fn tap_accepts_only_double_and_triple() {
     let mut c = codec(&ASTROX);
     for gesture in [Gesture::Single, Gesture::Long] {
         assert!(matches!(
@@ -825,26 +792,17 @@ fn tap_accepts_only_double_and_triple_and_model_actions() {
             Err(EncodeError::InvalidValue(_))
         ));
     }
-    assert!(matches!(
-        c.encode(&Command::SetTapAction { slot: slot(Side::Left, Gesture::Double), action: 8 }),
-        Err(EncodeError::InvalidValue(_))
-    ));
     assert_eq!(c.encode(&Command::SetTapEnabled(true)).unwrap()[0][1], 0);
-    assert_eq!(
-        codec(&I7).encode(&Command::SetTapEnabled(true)),
-        Err(EncodeError::NotOffered(C::TapControl))
-    );
 }
 
 #[test]
-fn time_sync_matches_documented_body_and_is_gated() {
+fn time_sync_matches_documented_body_and_validates_the_date() {
     use crate::LocalTime;
     let t = LocalTime { year: 2026, month: 11, day: 20, hour: 9, minute: 5, second: 8 };
     assert_eq!(
         first(codec(&ASTROX).encode(&Command::SyncTime(t))),
         hex("ff000835141a0b140905089faa")
     );
-    assert_eq!(codec(&I7).encode(&Command::SyncTime(t)), Err(EncodeError::NotOffered(C::TimeSync)));
     for bad in [
         LocalTime { month: 13, ..t },
         LocalTime { month: 0, ..t },
@@ -861,7 +819,7 @@ fn time_sync_matches_documented_body_and_is_gated() {
 }
 
 #[test]
-fn independent_mic_frames_and_bass_levels_from_spec() {
+fn independent_mic_and_bass_boost_frames() {
     let mut c = codec(&SPEAKFEEL2);
     assert_eq!(first(c.encode(&Command::SetIndependentMicActive(true))), hex("ff00034900014caa"));
     assert_eq!(
@@ -870,27 +828,6 @@ fn independent_mic_frames_and_bass_levels_from_spec() {
     );
     assert_eq!(first(c.encode(&Command::SetIndependentMicActive(false)))[5], 0);
     assert_eq!(first(c.encode(&Command::SetBassBoost(2)))[5], 1);
-    assert!(matches!(c.encode(&Command::SetBassBoost(3)), Err(EncodeError::InvalidValue(_))));
-    assert_eq!(
-        codec(&I7).encode(&Command::SetBassBoost(1)),
-        Err(EncodeError::NotOffered(C::BassBoost))
-    );
-}
-
-static ONE_SLOT: ModelSpec =
-    ModelSpec { id: "ONE_SLOT", touch_slots: &[slot(Side::Left, Gesture::Single)], ..I7 };
-
-#[test]
-fn touch_slots_are_validated_against_the_model() {
-    let mut c = codec(&ONE_SLOT);
-    assert!(
-        c.encode(&Command::SetTouchAction { slot: slot(Side::Left, Gesture::Single), action: 1 })
-            .is_ok()
-    );
-    assert!(matches!(
-        c.encode(&Command::SetTouchAction { slot: slot(Side::Right, Gesture::Single), action: 1 }),
-        Err(EncodeError::InvalidValue(_))
-    ));
 }
 
 #[test]

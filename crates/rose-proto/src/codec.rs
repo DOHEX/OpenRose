@@ -29,18 +29,15 @@ pub struct InitStep {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EncodeError {
-    /// The model's configuration does not expose this capability.
-    NotOffered(Capability),
     /// The family has no known wire encoding for this request.
     NoEncoding(&'static str),
-    /// The value is outside what the model offers.
+    /// The family's wire format cannot carry this value.
     InvalidValue(&'static str),
 }
 
 impl fmt::Display for EncodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotOffered(c) => write!(f, "model does not offer {c:?}"),
             Self::NoEncoding(what) => write!(f, "no known encoding for {what}"),
             Self::InvalidValue(what) => write!(f, "invalid value for {what}"),
         }
@@ -59,8 +56,10 @@ pub trait Codec: Send {
     /// The handshake RoseLink sends after subscribing to notifications.
     fn init_sequence(&mut self) -> Vec<InitStep>;
 
-    /// Frames that change state. Fails without side effects (sequence numbers
-    /// are not consumed on error).
+    /// Frames that change state, for any value the family's wire format can
+    /// carry: the model's capability and option lists are the caller's to
+    /// check. Fails without side effects (sequence numbers are not consumed
+    /// on error).
     fn encode(&mut self, command: &Command) -> Result<Vec<Frame>, EncodeError>;
 
     /// Frames that make the device report the given capabilities again.

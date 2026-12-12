@@ -109,7 +109,11 @@ impl WriteReport {
             Ok(WriteOutcome::Confirmed) => Self::of(WriteResult::Confirmed),
             Ok(WriteOutcome::Mismatch) => Self::of(WriteResult::Mismatch),
             Ok(WriteOutcome::Unconfirmed) => Self::of(WriteResult::Unconfirmed),
-            Err(CommandError::Encode(e)) => Self::failed(WriteResult::Invalid, e.to_string()),
+            Err(
+                e @ (CommandError::NotOffered(_)
+                | CommandError::NotAnOption(_)
+                | CommandError::Encode(_)),
+            ) => Self::failed(WriteResult::Invalid, e.to_string()),
             Err(CommandError::Firmware { min_firmware, current }) => Self {
                 min_firmware: Some(min_firmware),
                 current_firmware: current,

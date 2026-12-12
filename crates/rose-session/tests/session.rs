@@ -7,9 +7,7 @@ use std::time::Duration;
 use rose_proto::adv::{hex, unhex};
 use rose_proto::families::sum8;
 use rose_proto::models::by_id;
-use rose_proto::{
-    Capability, Command, EncodeError, Gesture, ModelSpec, NoiseMode, Side, TouchSlot, codec_for,
-};
+use rose_proto::{Capability, Command, Gesture, ModelSpec, NoiseMode, Side, TouchSlot, codec_for};
 use rose_session::{
     CommandError, FrameWriter, Link, LogEntry, Phase, SessionHandle, TouchSlotKey, TransportError,
     WriteFuture, WriteOutcome, start,
@@ -352,10 +350,12 @@ async fn commands_without_read_back_resolve_unconfirmed_after_the_write() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn not_offered_is_rejected_without_a_frame() {
+async fn unoffered_capabilities_and_values_are_rejected_without_a_frame() {
     let rig = loaded_i5().await;
     let outcome = rig.handle.send(Command::SetBassBoost(1)).await;
-    assert_eq!(outcome, Err(CommandError::Encode(EncodeError::NotOffered(Capability::BassBoost))));
+    assert_eq!(outcome, Err(CommandError::NotOffered(Capability::BassBoost)));
+    let outcome = rig.handle.send(Command::SetPromptVolume(0)).await;
+    assert_eq!(outcome, Err(CommandError::NotAnOption(Capability::PromptVolume)));
     assert_eq!(rig.frames().len(), 13);
 }
 
@@ -463,7 +463,7 @@ async fn refresh_resolves_when_written_and_rejects_unqueryable() {
     assert_eq!(&frames[13..], want.as_slice());
     assert_eq!(
         rig.handle.refresh(vec![Capability::BassBoost]).await,
-        Err(CommandError::Encode(EncodeError::NotOffered(Capability::BassBoost)))
+        Err(CommandError::NotOffered(Capability::BassBoost))
     );
 }
 

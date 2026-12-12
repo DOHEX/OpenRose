@@ -1,24 +1,58 @@
 //! The table of [`Setting`]s: for each value the user can write and the
 //! device reports back, its field in [`Values`], the command that writes it,
-//! the event that reports it and the capability it belongs to. The session's
-//! rules for folding reports, confirming writes and gating firmware come from
-//! this one table, so a Setting is added by adding its row.
+//! the event that reports it, the capability it belongs to and the
+//! `ModelSpec` list its value must come from. The session's rules for
+//! admitting writes, folding reports, confirming writes and gating firmware
+//! come from this one table, so a Setting is added by adding its row.
 //!
 //! A row's section says how its reports fold and compare: `values` replace
 //! the field and compare with `==`, `sets` replace it and compare as sets,
-//! `slots` merge per touch slot and compare the commanded slot only. Marks:
-//! `primary` is the Setting that tells whether its capability has been
-//! reported; `gated` Settings compare their value with value-level firmware
-//! thresholds.
+//! `slots` merge per touch slot and compare the commanded slot only. `in
+//! list` names the `ModelSpec` list the written value must be in (every
+//! element of a set; the action of a slot, and with `at list` the slot too).
+//! Marks: `primary` is the Setting that tells whether its
+//! capability has been reported; `gated` Settings compare their value with
+//! value-level firmware thresholds.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
 
 use rose_proto::{
-    Capability, Command, Event, NoiseMode, PromptLanguage, SpatialContent, SpatialMode, TouchSlot,
+    Capability, Command, Event, ModelSpec, NoiseMode, OptionValue, PromptLanguage, SpatialContent,
+    SpatialMode, TouchSlot,
 };
 
+use crate::CommandError;
 use crate::state::{Battery, Firmware, Reported, TouchSlotKey};
+
+/// Whether a `ModelSpec` list holds a written value: the value itself, or an
+/// option with that app value.
+trait Offers<T> {
+    fn offers(&self, value: &T) -> bool;
+}
+
+impl<T: PartialEq> Offers<T> for [T] {
+    fn offers(&self, value: &T) -> bool {
+        self.contains(value)
+    }
+}
+
+impl Offers<u8> for [OptionValue] {
+    fn offers(&self, value: &u8) -> bool {
+        self.iter().any(|o| o.value == *value)
+    }
+}
+
+/// Whether `model`'s list (if the row names one) holds `value`.
+macro_rules! offered {
+    ($model:ident, $value:expr, []) => {{
+        let _ = $value;
+        true
+    }};
+    ($model:ident, $value:expr, [$list:ident]) => {
+        $model.$list.offers($value)
+    };
+}
 
 fn same_set<T: PartialEq>(a: &[T], b: &[T]) -> bool {
     a.iter().all(|x| b.contains(x)) && b.iter().all(|x| a.contains(x))
@@ -63,6 +97,18 @@ macro_rules! gate {
     };
 }
 
+/// Whether `model` takes `command`: it offers the command's capability, and
+/// the written value comes from the model's list where the table names one.
+/// The session checks this before encoding; tests that drive a codec
+/// directly use it to pick the commands a model takes.
+pub fn admit(model: &ModelSpec, command: &Command) -> Result<(), CommandError> {
+    let capability = capability_of(command);
+    if !model.has(capability) {
+        return Err(CommandError::NotOffered(capability));
+    }
+    if offered_value(model, command) { Ok(()) } else { Err(CommandError::NotAnOption(capability)) }
+}
+
 macro_rules! settings {
     (
         $(#[$values_meta:meta])*
@@ -70,7 +116,7 @@ macro_rules! settings {
             $( $read:ident: $read_ty:ty, )*
         }
         commands without a setting {
-            $( $other_command:pat => $other_capability:ident, )*
+            $( $other_command:ident => $other_capability:ident $(in $other_list:ident)?, )*
         }
         events without a setting {
             $( $other_event:pat, )*
@@ -79,21 +125,24 @@ macro_rules! settings {
             $(
                 $(#[$value_meta:meta])*
                 $value:ident: $value_ty:ty = $value_command:ident / $value_event:ident,
-                $value_capability:ident [$($value_mark:ident)*] ($value_same:expr, $value_other:expr);
+                $value_capability:ident [$($value_mark:ident)*] $(in $value_list:ident)?
+                ($value_same:expr, $value_other:expr);
             )*
         }
         sets {
             $(
                 $(#[$set_meta:meta])*
                 $set:ident: $set_ty:ty = $set_command:ident / $set_event:ident,
-                $set_capability:ident [$($set_mark:ident)*] ($set_same:expr, $set_other:expr);
+                $set_capability:ident [$($set_mark:ident)*] $(in $set_list:ident)?
+                ($set_same:expr, $set_other:expr);
             )*
         }
         slots {
             $(
                 $(#[$slots_meta:meta])*
                 $slots:ident = $slots_command:ident / $slots_event:ident,
-                $slots_capability:ident [$($slots_mark:ident)*];
+                $slots_capability:ident [$($slots_mark:ident)*]
+                in $slots_action_list:ident $(at $slots_slot_list:ident)?;
             )*
         }
     ) => {
@@ -154,14 +203,34 @@ macro_rules! settings {
                 $( Command::$value_command(_) => Capability::$value_capability, )*
                 $( Command::$set_command(_) => Capability::$set_capability, )*
                 $( Command::$slots_command { .. } => Capability::$slots_capability, )*
-                $( $other_command => Capability::$other_capability, )*
+                $( Command::$other_command(_) => Capability::$other_capability, )*
             }
         }
 
         /// Whether the device ever reports what this command sets: a Setting's
         /// command does; the others resolve `Unconfirmed` once written.
         pub(crate) fn has_readback(command: &Command) -> bool {
-            !matches!(command, $( $other_command )|*)
+            !matches!(command, $( Command::$other_command(_) )|*)
+        }
+
+        /// Whether the written value comes from the model's list, for rows
+        /// that name one.
+        fn offered_value(model: &ModelSpec, command: &Command) -> bool {
+            match command {
+                $( Command::$value_command(value) => offered!(model, value, [$($value_list)?]), )*
+                $(
+                    Command::$set_command(values) => {
+                        values.iter().all(|value| offered!(model, value, [$($set_list)?]))
+                    }
+                )*
+                $(
+                    Command::$slots_command { slot, action } => {
+                        offered!(model, action, [$slots_action_list])
+                            && offered!(model, slot, [$($slots_slot_list)?])
+                    }
+                )*
+                $( Command::$other_command(value) => offered!(model, value, [$($other_list)?]), )*
+            }
         }
 
         /// The numeric option value a value-level firmware threshold compares with.
@@ -257,8 +326,8 @@ settings! {
         find_right: bool,
     }
     commands without a setting {
-        Command::FindDevice(_) => FindDevice,
-        Command::SyncTime(_) => TimeSync,
+        FindDevice => FindDevice in find_targets,
+        SyncTime => TimeSync,
     }
     events without a setting {
         Event::Battery { .. },
@@ -269,18 +338,21 @@ settings! {
         Event::Malformed { .. },
     }
     values {
-        noise_mode: NoiseMode = SetNoiseMode / NoiseMode, NoiseMode [primary] (NoiseMode::Anc, NoiseMode::Wind);
-        anc_level: u8 = SetAncLevel / AncLevel, AncLevel [primary gated] (1, 2);
-        transparency_level: u8 = SetTransparencyLevel / TransparencyLevel, TransparencyLevel [primary gated] (1, 2);
-        eq_preset: u8 = SetEqPreset / EqPreset, EqPreset [primary gated] (1, 2);
+        noise_mode: NoiseMode = SetNoiseMode / NoiseMode, NoiseMode [primary] in noise_modes
+            (NoiseMode::Anc, NoiseMode::Wind);
+        anc_level: u8 = SetAncLevel / AncLevel, AncLevel [primary gated] in anc_levels (1, 2);
+        transparency_level: u8 = SetTransparencyLevel / TransparencyLevel, TransparencyLevel [primary gated]
+            in transparency_levels (1, 2);
+        eq_preset: u8 = SetEqPreset / EqPreset, EqPreset [primary gated] in eq_presets (1, 2);
         custom_eq: Vec<i8> = SetCustomEq / CustomEq, CustomEq [primary] (vec![1, -2], vec![-2, 1]);
-        bass_boost: u8 = SetBassBoost / BassBoost, BassBoost [primary gated] (1, 2);
+        bass_boost: u8 = SetBassBoost / BassBoost, BassBoost [primary gated] in bass_boost_levels (1, 2);
         game_mode: bool = SetGameMode / GameMode, GameMode [primary] (true, false);
         multipoint: bool = SetMultipoint / Multipoint, Multipoint [primary] (true, false);
-        audio_mode: u8 = SetAudioMode / AudioMode, AudioMode [primary gated] (1, 2);
+        audio_mode: u8 = SetAudioMode / AudioMode, AudioMode [primary gated] in audio_modes (1, 2);
         touch_enabled: bool = SetTouchEnabled / TouchEnabled, TouchEnabled [primary] (true, false);
         ear_detection: bool = SetEarDetection / EarDetection, EarDetection [primary] (true, false);
-        prompt_volume: u8 = SetPromptVolume / PromptVolume, PromptVolume [primary gated] (1, 2);
+        prompt_volume: u8 = SetPromptVolume / PromptVolume, PromptVolume [primary gated]
+            in prompt_volume_levels (1, 2);
         prompt_language: PromptLanguage = SetPromptLanguage / PromptLanguage, PromptLanguage [primary]
             (PromptLanguage::Chinese, PromptLanguage::English);
         gain_level: u8 = SetGainLevel / GainLevel, GainLevel [primary gated] (1, 2);
@@ -297,13 +369,14 @@ settings! {
         independent_mic_mode: bool = SetIndependentMicMode / IndependentMicMode, IndependentMic [] (true, false);
     }
     sets {
-        anc_cycle: Vec<NoiseMode> = SetAncCycle / AncCycle, AncCycle [primary]
+        anc_cycle: Vec<NoiseMode> = SetAncCycle / AncCycle, AncCycle [primary] in noise_modes
             (vec![NoiseMode::Anc, NoiseMode::Normal], vec![NoiseMode::Anc]);
     }
     slots {
         /// Merged across reports: a partial report updates only its slots.
-        touch_actions = SetTouchAction / TouchActions, TouchActions [primary];
-        tap_actions = SetTapAction / TapActions, TapControl [];
+        touch_actions = SetTouchAction / TouchActions, TouchActions [primary]
+            in touch_actions at touch_slots;
+        tap_actions = SetTapAction / TapActions, TapControl [] in touch_actions;
     }
 }
 
@@ -367,6 +440,88 @@ mod tests {
                     model.id
                 );
             }
+        }
+    }
+
+    #[test]
+    fn admit_refuses_every_setting_the_model_does_not_offer() {
+        for model in rose_proto::models::MODELS {
+            for (setting, command, _, _) in samples() {
+                let capability = setting.capability();
+                if !model.has(capability) {
+                    assert_eq!(
+                        admit(model, &command),
+                        Err(CommandError::NotOffered(capability)),
+                        "{} {setting:?}",
+                        model.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn admit_takes_only_values_from_the_models_lists() {
+        use CommandError::{NotAnOption, NotOffered};
+        use rose_proto::models::{
+            ASTROX, BUDSFREE, CAMBRIAN, CAMBRIAN_S, EARFREE_I5, OPENFREE_0B0A0A0B,
+            OPENFREE_0B0A0A0C, SPORTFREE,
+        };
+        use rose_proto::{FindTarget, Gesture, Side};
+        let at = |side, gesture| TouchSlot { side, gesture };
+        let cases = [
+            (&EARFREE_I5, Command::SetGameMode(true), Ok(())),
+            (&EARFREE_I5, Command::SetBassBoost(1), Err(NotOffered(Capability::BassBoost))),
+            (&EARFREE_I5, Command::SetNoiseMode(NoiseMode::Wind), Ok(())),
+            (
+                &EARFREE_I5,
+                Command::SetNoiseMode(NoiseMode::DeepAnc),
+                Err(NotAnOption(Capability::NoiseMode)),
+            ),
+            (
+                &EARFREE_I5,
+                Command::SetAncCycle(vec![NoiseMode::Anc, NoiseMode::AutoAnc]),
+                Err(NotAnOption(Capability::AncCycle)),
+            ),
+            (&EARFREE_I5, Command::SetPromptVolume(5), Ok(())),
+            (&EARFREE_I5, Command::SetPromptVolume(0), Err(NotAnOption(Capability::PromptVolume))),
+            (&CAMBRIAN, Command::SetTransparencyLevel(2), Ok(())),
+            (
+                &CAMBRIAN,
+                Command::SetTransparencyLevel(4),
+                Err(NotAnOption(Capability::TransparencyLevel)),
+            ),
+            (&CAMBRIAN_S, Command::FindDevice(FindTarget::Both), Ok(())),
+            (
+                &CAMBRIAN_S,
+                Command::FindDevice(FindTarget::Left),
+                Err(NotAnOption(Capability::FindDevice)),
+            ),
+            (&OPENFREE_0B0A0A0C, Command::SetAudioMode(2), Ok(())),
+            (&OPENFREE_0B0A0A0B, Command::SetAudioMode(2), Err(NotAnOption(Capability::AudioMode))),
+            (
+                &BUDSFREE,
+                Command::SetTouchAction { slot: at(Side::Left, Gesture::Single), action: 5 },
+                Ok(()),
+            ),
+            (
+                &BUDSFREE,
+                Command::SetTouchAction { slot: at(Side::Left, Gesture::Single), action: 4 },
+                Err(NotAnOption(Capability::TouchActions)),
+            ),
+            (
+                &SPORTFREE,
+                Command::SetTouchAction { slot: at(Side::Left, Gesture::Long), action: 1 },
+                Err(NotAnOption(Capability::TouchActions)),
+            ),
+            (
+                &ASTROX,
+                Command::SetTapAction { slot: at(Side::Left, Gesture::Double), action: 8 },
+                Err(NotAnOption(Capability::TapControl)),
+            ),
+        ];
+        for (model, command, verdict) in cases {
+            assert_eq!(admit(model, &command), verdict, "{} {command:?}", model.id);
         }
     }
 }

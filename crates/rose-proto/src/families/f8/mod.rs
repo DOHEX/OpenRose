@@ -133,11 +133,11 @@ impl Codec for F8Codec {
     }
 
     fn encode(&mut self, command: &Command) -> Result<Vec<Frame>, EncodeError> {
-        encode::encode(self.model, self.handler, command)
+        encode::encode(self.handler, command)
     }
 
     fn query(&mut self, capabilities: &[Capability]) -> Result<Vec<Frame>, EncodeError> {
-        encode::query(self.model, capabilities)
+        encode::query(capabilities)
     }
 
     fn feed(&mut self, chunk: &[u8]) -> Vec<Event> {

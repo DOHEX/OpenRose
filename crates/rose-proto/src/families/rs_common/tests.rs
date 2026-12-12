@@ -25,25 +25,6 @@ const fn opt(name: &'static str, value: u8) -> OptionValue {
     OptionValue { name, value }
 }
 
-const fn slot(side: Side, gesture: Gesture) -> TouchSlot {
-    TouchSlot { side, gesture }
-}
-
-const LEFT_ONLY_SLOTS: &[TouchSlot] = &[
-    slot(Side::Left, Gesture::Single),
-    slot(Side::Left, Gesture::Double),
-    slot(Side::Left, Gesture::Triple),
-];
-const SLOTS_WITH_LONG: &[TouchSlot] = &[
-    slot(Side::Left, Gesture::Single),
-    slot(Side::Left, Gesture::Double),
-    slot(Side::Left, Gesture::Triple),
-    slot(Side::Left, Gesture::Long),
-    slot(Side::Right, Gesture::Single),
-    slot(Side::Right, Gesture::Double),
-    slot(Side::Right, Gesture::Triple),
-    slot(Side::Right, Gesture::Long),
-];
 const SPP_UUID: &str = "0cf12d31-fac3-4553-bd80-d6832e7b3931";
 
 /// RoseLink's unregistered generic `RS_COMMON` configuration: the widest
@@ -174,10 +155,6 @@ fn openlink_gain_level() {
         Err(EncodeError::InvalidValue("gain level (0..=2)"))
     );
     assert_eq!(
-        enc(&OPENFUN, Command::SetGainLevel(1)),
-        Err(EncodeError::NotOffered(Capability::GainLevel))
-    );
-    assert_eq!(
         codec(&OPENLINK).query(&[Capability::GainLevel]).unwrap(),
         vec![bytes("FF 00 02 FA 45 AA")]
     );
@@ -234,12 +211,8 @@ fn audio_mode_and_multipoint_share_the_2b_query() {
 }
 
 #[test]
-fn query_rejects_what_the_model_does_not_offer_or_cannot_read_back() {
+fn find_device_has_no_query() {
     let mut c = codec(&SWIFT);
-    assert_eq!(
-        c.query(&[Capability::Battery, Capability::NoiseMode]),
-        Err(EncodeError::NotOffered(Capability::NoiseMode))
-    );
     assert!(matches!(c.query(&[Capability::FindDevice]), Err(EncodeError::NoEncoding(_))));
     assert_eq!(c.query(&[]).unwrap(), Vec::<Vec<u8>>::new());
 }
@@ -258,32 +231,12 @@ fn noise_modes_match_the_catalog() {
 }
 
 #[test]
-fn noise_mode_must_be_in_the_model_list_and_in_the_family() {
-    assert_eq!(
-        enc(&BUDSFREE, Command::SetNoiseMode(NoiseMode::Wind)),
-        Err(EncodeError::InvalidValue("noise mode not offered by model"))
-    );
-    assert!(matches!(
-        enc(&GENERIC, Command::SetNoiseMode(NoiseMode::AutoAnc)),
-        Err(EncodeError::InvalidValue(_))
-    ));
-    assert_eq!(
-        enc(&SWIFT, Command::SetNoiseMode(NoiseMode::Anc)),
-        Err(EncodeError::NotOffered(Capability::NoiseMode))
-    );
-}
-
-#[test]
 fn eq_app_values_map_to_the_swapped_wire_bytes() {
     assert_eq!(ok(&BUDSFREE, Command::SetEqPreset(0)), bytes("FF 00 02 2A 01 AA"));
     assert_eq!(ok(&BUDSFREE, Command::SetEqPreset(1)), bytes("FF 00 02 2A 00 AA"));
     assert_eq!(ok(&BUDSFREE, Command::SetEqPreset(2)), bytes("FF 00 02 2A 02 AA"));
     assert_eq!(ok(&OPENFEEL_D, Command::SetEqPreset(0)), bytes("FF 00 02 2A 01 AA"));
     assert_eq!(ok(&OPENFEEL_D, Command::SetEqPreset(1)), bytes("FF 00 02 2A 00 AA"));
-    assert_eq!(
-        enc(&OPENFEEL_D, Command::SetEqPreset(2)),
-        Err(EncodeError::InvalidValue("EQ preset not offered by model"))
-    );
 }
 
 #[test]
@@ -295,21 +248,9 @@ fn game_mode_is_0e_and_touch_switch_is_07() {
 }
 
 #[test]
-fn touch_switch_is_not_offered_on_swift() {
-    assert_eq!(
-        enc(&SWIFT, Command::SetTouchEnabled(false)),
-        Err(EncodeError::NotOffered(Capability::TouchEnabled))
-    );
-}
-
-#[test]
 fn multipoint_off_is_the_aac_sbc_frame() {
     assert_eq!(ok(&OPENFUN, Command::SetMultipoint(true)), bytes("FF 00 02 2B 04 AA"));
     assert_eq!(ok(&OPENFUN, Command::SetMultipoint(false)), bytes("FF 00 02 2B 00 AA"));
-    assert_eq!(
-        enc(&BUDSFREE, Command::SetMultipoint(true)),
-        Err(EncodeError::NotOffered(Capability::Multipoint))
-    );
 }
 
 #[test]
@@ -319,24 +260,6 @@ fn audio_modes_map_app_values_to_wire_bytes() {
     assert_eq!(ok(&OPENFEEL_D, Command::SetAudioMode(2)), bytes("FF 00 02 2B 02 AA"));
     assert_eq!(ok(&OPENFEEL_D, Command::SetAudioMode(3)), bytes("FF 00 02 2B 03 AA"));
     assert_eq!(ok(&OPENFEEL_D, Command::SetAudioMode(7)), bytes("FF 00 02 2B 04 AA"));
-}
-
-#[test]
-fn openfeel_branches_offer_different_audio_modes() {
-    assert!(enc(&OPENFEEL_B, Command::SetAudioMode(1)).is_ok());
-    assert_eq!(
-        enc(&OPENFEEL_B, Command::SetAudioMode(2)),
-        Err(EncodeError::InvalidValue("audio mode not offered by model"))
-    );
-    assert!(enc(&OPENFEEL_C, Command::SetAudioMode(2)).is_ok());
-    assert_eq!(
-        enc(&OPENFEEL_C, Command::SetAudioMode(1)),
-        Err(EncodeError::InvalidValue("audio mode not offered by model"))
-    );
-    assert_eq!(
-        enc(&CAMBRIAN, Command::SetAudioMode(7)),
-        Err(EncodeError::InvalidValue("audio mode not offered by model"))
-    );
 }
 
 #[test]
@@ -350,33 +273,22 @@ fn touch_actions_use_the_slot_catalog() {
 }
 
 #[test]
-fn touch_long_press_uses_slot_04_and_14_when_a_model_offers_it() {
-    let with_long = &SPORTFREE_WITH_LONG;
-    assert_eq!(ok(with_long, touch(right(Gesture::Long), 1)), bytes("FF 00 03 01 14 01 AA"));
-    assert_eq!(ok(with_long, touch(left(Gesture::Long), 1)), bytes("FF 00 03 01 04 01 AA"));
-    assert_eq!(
-        enc(&SPORTFREE, touch(left(Gesture::Long), 1)),
-        Err(EncodeError::InvalidValue("touch slot not offered by model"))
-    );
+fn touch_long_press_uses_slot_04_and_14() {
+    assert_eq!(ok(&SPORTFREE, touch(right(Gesture::Long), 1)), bytes("FF 00 03 01 14 01 AA"));
+    assert_eq!(ok(&SPORTFREE, touch(left(Gesture::Long), 1)), bytes("FF 00 03 01 04 01 AA"));
 }
 
 #[test]
-fn touch_actions_are_checked_against_the_model_list() {
+fn touch_actions_carry_the_app_value() {
     assert_eq!(ok(&BUDSFREE, touch(left(Gesture::Single), 5)), bytes("FF 00 03 01 01 05 AA"));
     assert_eq!(ok(&BUDSFREE, touch(left(Gesture::Single), 6)), bytes("FF 00 03 01 01 06 AA"));
-    assert_eq!(
-        enc(&BUDSFREE, touch(left(Gesture::Single), 4)),
-        Err(EncodeError::InvalidValue("touch action not offered by model"))
-    );
-    assert!(enc(&OPENFEEL_B, touch(left(Gesture::Single), 0)).is_err());
     assert!(enc(&OPENFEEL_D, touch(left(Gesture::Single), 0)).is_ok());
 }
 
 #[test]
 fn two_digit_touch_actions_are_rejected_instead_of_breaking_the_frame() {
-    let wide = &SPORTFREE_WIDE_ACTION;
     assert_eq!(
-        enc(wide, touch(left(Gesture::Single), 10)),
+        enc(&SPORTFREE, touch(left(Gesture::Single), 10)),
         Err(EncodeError::InvalidValue("touch action needs more than one digit"))
     );
 }
@@ -391,7 +303,7 @@ fn levels_are_sent_as_the_ui_value() {
 }
 
 #[test]
-fn levels_outside_the_model_list_are_invalid() {
+fn levels_outside_1_to_5_are_invalid() {
     assert!(matches!(
         enc(&CAMBRIAN, Command::SetPromptVolume(0)),
         Err(EncodeError::InvalidValue(_))
@@ -400,14 +312,6 @@ fn levels_outside_the_model_list_are_invalid() {
         enc(&CAMBRIAN, Command::SetPromptVolume(6)),
         Err(EncodeError::InvalidValue(_))
     ));
-    assert!(matches!(
-        enc(&CAMBRIAN, Command::SetTransparencyLevel(4)),
-        Err(EncodeError::InvalidValue(_))
-    ));
-    assert_eq!(
-        enc(&CAMBRIAN, Command::SetAncLevel(1)),
-        Err(EncodeError::NotOffered(Capability::AncLevel))
-    );
 }
 
 #[test]
@@ -416,17 +320,6 @@ fn find_device_targets() {
     assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Right)), bytes("FF 00 02 2F 02 AA"));
     assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Both)), bytes("FF 00 02 2F 03 AA"));
     assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Stop)), bytes("FF 00 02 2F 04 AA"));
-}
-
-#[test]
-fn cambrian_s_finds_the_whole_device_only() {
-    assert_eq!(ok(&CAMBRIAN_S, Command::FindDevice(FindTarget::Both)), bytes("FF 00 02 2F 03 AA"));
-    assert_eq!(ok(&CAMBRIAN_S, Command::FindDevice(FindTarget::Stop)), bytes("FF 00 02 2F 04 AA"));
-    assert!(matches!(
-        enc(&CAMBRIAN_S, Command::FindDevice(FindTarget::Left)),
-        Err(EncodeError::InvalidValue(_))
-    ));
-    assert!(enc(&CAMBRIAN, Command::FindDevice(FindTarget::Left)).is_ok());
 }
 
 #[test]
@@ -441,10 +334,6 @@ fn ear_detection_and_language() {
         ok(&GENERIC, Command::SetPromptLanguage(PromptLanguage::English)),
         bytes("FF 00 02 2F 01 AA")
     );
-    assert_eq!(
-        enc(&CAMBRIAN, Command::SetEarDetection(true)),
-        Err(EncodeError::NotOffered(Capability::EarDetection))
-    );
 }
 
 #[test]
@@ -453,10 +342,6 @@ fn offered_but_unencodable_capabilities_report_no_encoding() {
         enc(&GENERIC, Command::SetAncCycle(vec![NoiseMode::Anc])),
         Err(EncodeError::NoEncoding(_))
     ));
-    assert_eq!(
-        enc(&BUDSFREE, Command::SetCustomEq(vec![0; 10])),
-        Err(EncodeError::NotOffered(Capability::CustomEq))
-    );
 }
 
 #[test]
@@ -833,62 +718,34 @@ fn reset_keeps_the_codec_usable() {
 
 static GENERIC_WITH_SPP_UUID: ModelSpec = ModelSpec { spp_uuid: Some(SPP_UUID), ..GENERIC };
 
-static SPORTFREE_WITH_LONG: ModelSpec = ModelSpec { touch_slots: SLOTS_WITH_LONG, ..SPORTFREE };
-
-static SPORTFREE_WIDE_ACTION: ModelSpec =
-    ModelSpec { touch_actions: &[opt("ten", 10)], ..SPORTFREE };
-
 #[test]
 fn spatial_audio_switch() {
-    assert_eq!(ok(&SPORTFREE_SPATIAL, Command::SetSpatialAudio(true)), bytes("FF 00 02 33 01 AA"));
-    assert_eq!(ok(&SPORTFREE_SPATIAL, Command::SetSpatialAudio(false)), bytes("FF 00 02 33 00 AA"));
-    assert_eq!(
-        enc(&OPENFUN, Command::SetSpatialAudio(true)),
-        Err(EncodeError::NotOffered(Capability::SpatialAudio))
-    );
+    assert_eq!(ok(&SPORTFREE, Command::SetSpatialAudio(true)), bytes("FF 00 02 33 01 AA"));
+    assert_eq!(ok(&SPORTFREE, Command::SetSpatialAudio(false)), bytes("FF 00 02 33 00 AA"));
     assert!(matches!(
-        enc(&SPORTFREE_SPATIAL, Command::SetSpatialMode(crate::SpatialMode::Fixed)),
+        enc(&SPORTFREE, Command::SetSpatialMode(crate::SpatialMode::Fixed)),
         Err(EncodeError::NoEncoding(_))
     ));
     assert_eq!(
-        codec(&SPORTFREE_SPATIAL).query(&[Capability::SpatialAudio]).unwrap(),
+        codec(&SPORTFREE).query(&[Capability::SpatialAudio]).unwrap(),
         vec![bytes("FF 00 02 FA 33 AA")]
     );
-    assert_eq!(feed(&SPORTFREE_SPATIAL, "FF 00 02 33 01 AA"), vec![Event::SpatialAudio(true)]);
-    assert_eq!(feed(&SPORTFREE_SPATIAL, "FF 00 02 33 00 AA"), vec![Event::SpatialAudio(false)]);
+    assert_eq!(feed(&SPORTFREE, "FF 00 02 33 01 AA"), vec![Event::SpatialAudio(true)]);
+    assert_eq!(feed(&SPORTFREE, "FF 00 02 33 00 AA"), vec![Event::SpatialAudio(false)]);
 }
 
 #[test]
 fn contract_commands_without_an_rs_common_encoding() {
-    assert_eq!(
-        enc(&OPENFUN, Command::SetEarAdaptive(true)),
-        Err(EncodeError::NotOffered(Capability::EarAdaptive))
-    );
-    assert_eq!(
-        enc(&OPENFUN, Command::SetTapEnabled(true)),
-        Err(EncodeError::NotOffered(Capability::TapControl))
-    );
-    assert_eq!(
-        enc(&OPENFUN, Command::SetIndependentMicActive(true)),
-        Err(EncodeError::NotOffered(Capability::IndependentMic))
-    );
     let time = crate::LocalTime { year: 2026, month: 11, day: 30, hour: 1, minute: 2, second: 3 };
-    assert_eq!(
-        enc(&OPENFUN, Command::SyncTime(time)),
-        Err(EncodeError::NotOffered(Capability::TimeSync))
-    );
+    for command in [
+        Command::SetEarAdaptive(true),
+        Command::SetTapEnabled(true),
+        Command::SetIndependentMicActive(true),
+        Command::SyncTime(time),
+    ] {
+        assert!(
+            matches!(enc(&OPENFUN, command.clone()), Err(EncodeError::NoEncoding(_))),
+            "{command:?}"
+        );
+    }
 }
-
-#[test]
-fn touch_slots_are_validated_per_key_group() {
-    assert!(enc(&SPORTFREE_LEFT_ONLY, touch(left(Gesture::Single), 1)).is_ok());
-    assert_eq!(
-        enc(&SPORTFREE_LEFT_ONLY, touch(right(Gesture::Single), 1)),
-        Err(EncodeError::InvalidValue("touch slot not offered by model"))
-    );
-}
-
-static SPORTFREE_SPATIAL: ModelSpec =
-    ModelSpec { capabilities: &[Capability::Battery, Capability::SpatialAudio], ..SPORTFREE };
-
-static SPORTFREE_LEFT_ONLY: ModelSpec = ModelSpec { touch_slots: LEFT_ONLY_SLOTS, ..SPORTFREE };

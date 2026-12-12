@@ -115,15 +115,8 @@ fn on_zero(on: bool) -> u8 {
 }
 
 impl ZtCodec {
-    fn need(&self, capability: Capability) -> Result<(), EncodeError> {
-        if self.model.has(capability) { Ok(()) } else { Err(EncodeError::NotOffered(capability)) }
-    }
-
     fn noise_payload(&self, mode: NoiseMode) -> Result<Vec<u8>, EncodeError> {
         const BAD: EncodeError = EncodeError::InvalidValue("noise mode has no ZT encoding");
-        if !self.model.noise_modes.contains(&mode) {
-            return Err(EncodeError::InvalidValue("noise mode not offered by model"));
-        }
         Ok(match (self.sender, mode) {
             (ZtSender::Zt219, NoiseMode::Anc) => vec![1, 0, 0],
             (ZtSender::Zt219, NoiseMode::Transparency) => vec![0, 1, 0],
@@ -139,42 +132,27 @@ impl ZtCodec {
 
     /// UI level 1/3/5 to wire: i5 `00/01/02`; HeadFeel (base `ZtSender`)
     /// `01/02/03`.
-    fn level_wire(&self, level: u8, offered: &[u8]) -> Result<u8, EncodeError> {
+    fn level_wire(&self, level: u8) -> Result<u8, EncodeError> {
         let index = match level {
             1 => 0,
             3 => 1,
             5 => 2,
             _ => return Err(EncodeError::InvalidValue("level must be 1, 3 or 5")),
         };
-        if !offered.contains(&level) {
-            return Err(EncodeError::InvalidValue("level not offered by model"));
-        }
         Ok(match self.sender {
             ZtSender::Zt231 => index + 1,
             _ => index,
         })
     }
 
-    fn set_level(
-        &self,
-        capability: Capability,
-        offered: &[u8],
-        op: u8,
-        level: u8,
-    ) -> Result<Vec<Frame>, EncodeError> {
-        self.need(capability)?;
+    fn set_level(&self, op: u8, level: u8) -> Result<Vec<Frame>, EncodeError> {
         if self.sender == ZtSender::Zt219 {
             return Err(EncodeError::NoEncoding("i3 has no ANC/transparency level command"));
         }
-        let wire = self.level_wire(level, offered)?;
-        Ok(vec![frame(0x06, op, &[wire])])
+        Ok(vec![frame(0x06, op, &[self.level_wire(level)?])])
     }
 
     fn audio_wire(&self, value: u8) -> Result<u8, EncodeError> {
-        let offered = self.model.audio_modes.iter().any(|o| o.value == value);
-        if !offered {
-            return Err(EncodeError::InvalidValue("audio mode not offered by model"));
-        }
         match (self.sender, value) {
             (_, 0 | 1) => Ok(value),
             (ZtSender::Zt231, 2) => Ok(2),
@@ -183,12 +161,9 @@ impl ZtCodec {
         }
     }
 
-    fn touch_payload(&self, slot: TouchSlot, action: u8) -> Result<[u8; 3], EncodeError> {
-        if !self.model.touch_slots.contains(&slot) {
-            return Err(EncodeError::InvalidValue("touch slot not offered by model"));
-        }
-        if action > 7 || !self.model.touch_actions.iter().any(|o| o.value == action) {
-            return Err(EncodeError::InvalidValue("touch action not offered by model"));
+    fn touch_payload(slot: TouchSlot, action: u8) -> Result<[u8; 3], EncodeError> {
+        if action > 7 {
+            return Err(EncodeError::InvalidValue("touch action has no ZT encoding"));
         }
         let side = match slot.side {
             Side::Left => 0,
@@ -203,12 +178,10 @@ impl ZtCodec {
         Ok([side, gesture, action])
     }
 
-    fn cycle_payload(&self, modes: &[NoiseMode]) -> Result<[u8; 4], EncodeError> {
+    fn cycle_payload(modes: &[NoiseMode]) -> Result<[u8; 4], EncodeError> {
         let order = [NoiseMode::Normal, NoiseMode::Transparency, NoiseMode::Wind, NoiseMode::Anc];
-        for mode in modes {
-            if !order.contains(mode) || !self.model.noise_modes.contains(mode) {
-                return Err(EncodeError::InvalidValue("cycle mode not offered by model"));
-            }
+        if modes.iter().any(|mode| !order.contains(mode)) {
+            return Err(EncodeError::InvalidValue("cycle mode has no ZT encoding"));
         }
         Ok(order.map(|m| u8::from(modes.contains(&m))))
     }
@@ -226,34 +199,23 @@ impl ZtCodec {
     }
 
     fn encode_command(&self, command: &Command) -> Result<Vec<Frame>, EncodeError> {
-        let m = self.model;
         match command {
-            Command::SetNoiseMode(mode) => {
-                self.need(Capability::NoiseMode)?;
-                Ok(vec![frame(0x06, 0x82, &self.noise_payload(*mode)?)])
-            }
-            Command::SetAncLevel(level) => {
-                self.set_level(Capability::AncLevel, m.anc_levels, 0x87, *level)
-            }
-            Command::SetTransparencyLevel(level) => {
-                self.set_level(Capability::TransparencyLevel, m.transparency_levels, 0x84, *level)
-            }
+            Command::SetNoiseMode(mode) => Ok(vec![frame(0x06, 0x82, &self.noise_payload(*mode)?)]),
+            Command::SetAncLevel(level) => self.set_level(0x87, *level),
+            Command::SetTransparencyLevel(level) => self.set_level(0x84, *level),
             Command::SetAncCycle(modes) => {
-                self.need(Capability::AncCycle)?;
                 if self.sender == ZtSender::Zt219 {
                     return Err(EncodeError::NoEncoding("i3 has no ANC cycle list"));
                 }
-                Ok(vec![frame(0x06, 0x85, &self.cycle_payload(modes)?)])
+                Ok(vec![frame(0x06, 0x85, &Self::cycle_payload(modes)?)])
             }
             Command::SetEqPreset(value) => {
-                self.need(Capability::EqPreset)?;
-                if *value > 3 || !m.eq_presets.iter().any(|o| o.value == *value) {
-                    return Err(EncodeError::InvalidValue("EQ preset not offered by model"));
+                if *value > 3 {
+                    return Err(EncodeError::InvalidValue("EQ preset has no ZT encoding"));
                 }
                 Ok(vec![frame(0x02, 0x81, &[*value])])
             }
             Command::SetCustomEq(gains) => {
-                self.need(Capability::CustomEq)?;
                 if self.sender != ZtSender::Zt231 {
                     return Err(EncodeError::NoEncoding("only HeadFeel has a custom EQ"));
                 }
@@ -267,43 +229,27 @@ impl ZtCodec {
                 Ok(vec![frame(0x02, 0x81, &[3]), frame(0x02, 0x82, &data)])
             }
             Command::SetBassBoost(_) => {
-                self.need(Capability::BassBoost)?;
                 Err(EncodeError::NoEncoding("ZT has no bass boost command"))
             }
-            Command::SetGameMode(on) => {
-                self.need(Capability::GameMode)?;
-                Ok(vec![frame(0x06, 0x83, &[on_zero(*on)])])
-            }
-            Command::SetMultipoint(on) => {
-                self.need(Capability::Multipoint)?;
-                Ok(vec![match self.sender {
-                    ZtSender::Zt219 | ZtSender::Zt229 => frame(0x08, 0x81, &[on_zero(*on)]),
-                    ZtSender::Zt231 => frame(0x08, 0x82, &[u8::from(*on)]),
-                }])
-            }
+            Command::SetGameMode(on) => Ok(vec![frame(0x06, 0x83, &[on_zero(*on)])]),
+            Command::SetMultipoint(on) => Ok(vec![match self.sender {
+                ZtSender::Zt219 | ZtSender::Zt229 => frame(0x08, 0x81, &[on_zero(*on)]),
+                ZtSender::Zt231 => frame(0x08, 0x82, &[u8::from(*on)]),
+            }]),
             Command::SetAudioMode(value) => {
-                self.need(Capability::AudioMode)?;
                 Ok(vec![frame(0x08, 0x81, &[self.audio_wire(*value)?])])
             }
-            Command::SetTouchEnabled(on) => {
-                self.need(Capability::TouchEnabled)?;
-                Ok(vec![frame(0x0A, 0x81, &[on_zero(*on)])])
-            }
+            Command::SetTouchEnabled(on) => Ok(vec![frame(0x0A, 0x81, &[on_zero(*on)])]),
             Command::SetTouchAction { slot, action } => {
-                self.need(Capability::TouchActions)?;
-                Ok(vec![frame(0x04, 0x81, &self.touch_payload(*slot, *action)?)])
+                Ok(vec![frame(0x04, 0x81, &Self::touch_payload(*slot, *action)?)])
             }
-            Command::SetEarDetection(on) => {
-                self.need(Capability::EarDetection)?;
-                Ok(vec![frame(0x0C, 0x81, &[on_zero(*on)])])
-            }
+            Command::SetEarDetection(on) => Ok(vec![frame(0x0C, 0x81, &[on_zero(*on)])]),
             Command::SetPromptVolume(level) => {
-                self.need(Capability::PromptVolume)?;
                 if self.sender == ZtSender::Zt219 {
                     return Err(EncodeError::NoEncoding("i3 has no prompt volume command"));
                 }
-                if !(1..=5).contains(level) || !m.prompt_volume_levels.contains(level) {
-                    return Err(EncodeError::InvalidValue("prompt volume not offered by model"));
+                if !(1..=5).contains(level) {
+                    return Err(EncodeError::InvalidValue("prompt volume has no ZT encoding"));
                 }
                 Ok(vec![match self.sender {
                     ZtSender::Zt231 => frame(0x0E, 0x03, &[*level]),
@@ -311,18 +257,15 @@ impl ZtCodec {
                 }])
             }
             Command::SetPromptLanguage(_) => {
-                self.need(Capability::PromptLanguage)?;
                 Err(EncodeError::NoEncoding("ZT prompt language is only switched through OTA"))
             }
             Command::FindDevice(target) => {
-                self.need(Capability::FindDevice)?;
                 if self.sender == ZtSender::Zt219 {
                     return Err(EncodeError::NoEncoding("i3 has no find command"));
                 }
                 Ok(vec![self.find_frame(*target)])
             }
             Command::SetGainLevel(level) => {
-                self.need(Capability::GainLevel)?;
                 if self.sender != ZtSender::Zt231 {
                     return Err(EncodeError::NoEncoding("only HeadFeel has a gain command"));
                 }
@@ -332,11 +275,9 @@ impl ZtCodec {
                 Ok(vec![frame(0x02, 0x83, &[level + 1])])
             }
             Command::SetHearingProtection(_) => {
-                self.need(Capability::HearingProtection)?;
                 Err(EncodeError::NoEncoding("ZT has no hearing protection command"))
             }
             Command::SetHideSearch(on) => {
-                self.need(Capability::HideSearch)?;
                 if self.sender != ZtSender::Zt219 {
                     return Err(EncodeError::NoEncoding("only i3 has hide search"));
                 }
@@ -345,25 +286,18 @@ impl ZtCodec {
             Command::SetSpatialAudio(_)
             | Command::SetSpatialMode(_)
             | Command::SetSpatialContent(_) => {
-                self.need(Capability::SpatialAudio)?;
                 Err(EncodeError::NoEncoding("ZT has no spatial audio command"))
             }
             Command::SetEarAdaptive(_) => {
-                self.need(Capability::EarAdaptive)?;
                 Err(EncodeError::NoEncoding("ZT has no ear adaptive command"))
             }
             Command::SetTapEnabled(_) | Command::SetTapAction { .. } => {
-                self.need(Capability::TapControl)?;
                 Err(EncodeError::NoEncoding("ZT has no tap control command"))
             }
             Command::SetIndependentMicActive(_) | Command::SetIndependentMicMode(_) => {
-                self.need(Capability::IndependentMic)?;
                 Err(EncodeError::NoEncoding("ZT has no independent mic command"))
             }
-            Command::SyncTime(_) => {
-                self.need(Capability::TimeSync)?;
-                Err(EncodeError::NoEncoding("ZT has no time sync command"))
-            }
+            Command::SyncTime(_) => Err(EncodeError::NoEncoding("ZT has no time sync command")),
         }
     }
 
@@ -786,9 +720,6 @@ impl Codec for ZtCodec {
     fn query(&mut self, capabilities: &[Capability]) -> Result<Vec<Frame>, EncodeError> {
         let mut frames: Vec<Frame> = Vec::with_capacity(capabilities.len());
         for &capability in capabilities {
-            if !self.model.has(capability) {
-                return Err(EncodeError::NotOffered(capability));
-            }
             let frame = self.query_one(capability)?;
             if !frames.contains(&frame) {
                 frames.push(frame);
@@ -1057,14 +988,8 @@ mod tests {
     }
 
     #[test]
-    fn query_errors() {
-        let mut i5 = codec(&I5);
-        assert_eq!(i5.query(&[C::GainLevel]), Err(EncodeError::NotOffered(C::GainLevel)));
-        assert!(matches!(i5.query(&[C::FindDevice]), Err(EncodeError::NoEncoding(_))));
-        assert_eq!(
-            i5.query(&[C::Battery, C::HideSearch]),
-            Err(EncodeError::NotOffered(C::HideSearch))
-        );
+    fn find_device_has_no_query() {
+        assert!(matches!(codec(&I5).query(&[C::FindDevice]), Err(EncodeError::NoEncoding(_))));
     }
 
     #[test]
@@ -1158,10 +1083,6 @@ mod tests {
             one(&mut c, Command::SetNoiseMode(NoiseMode::Normal)),
             "08ee00000006820d000000018c"
         );
-        assert_eq!(
-            c.encode(&Command::SetNoiseMode(NoiseMode::Wind)),
-            Err(EncodeError::InvalidValue("noise mode not offered by model"))
-        );
         assert_eq!(one(&mut c, Command::SetMultipoint(true)), "08ee00000008810b00008a");
         assert_eq!(one(&mut c, Command::SetMultipoint(false)), "08ee00000008810b00018b");
         assert_eq!(one(&mut c, Command::SetHideSearch(true)), "08ee0000000b810b00018e");
@@ -1173,21 +1094,6 @@ mod tests {
             ),
             "08ee00000004810d000102038e"
         );
-        assert_eq!(
-            c.encode(&Command::SetTouchAction { slot: slot(Side::Left, Gesture::Long), action: 0 }),
-            Err(EncodeError::InvalidValue("touch slot not offered by model"))
-        );
-        assert_eq!(
-            c.encode(&Command::SetTouchAction {
-                slot: slot(Side::Left, Gesture::Single),
-                action: 4
-            }),
-            Err(EncodeError::InvalidValue("touch action not offered by model"))
-        );
-        assert_eq!(
-            c.encode(&Command::SetEqPreset(3)),
-            Err(EncodeError::InvalidValue("EQ preset not offered by model"))
-        );
     }
 
     #[test]
@@ -1197,10 +1103,6 @@ mod tests {
         assert_eq!(one(&mut c, Command::SetMultipoint(false)), "08ee00000008820b00008b");
         assert_eq!(one(&mut c, Command::SetAudioMode(2)), "08ee00000008810b00028c");
         assert_eq!(one(&mut c, Command::SetAudioMode(8)), "08ee00000008810b00038d");
-        assert_eq!(
-            c.encode(&Command::SetAudioMode(3)),
-            Err(EncodeError::InvalidValue("audio mode not offered by model"))
-        );
         assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Stop)), "08ee0000000e020c00030015");
         assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Left)), "08ee0000000e020c00000113");
         assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Right)), "08ee0000000e020c00010114");
@@ -1216,14 +1118,6 @@ mod tests {
         assert_eq!(
             c.encode(&Command::SetGainLevel(3)),
             Err(EncodeError::InvalidValue("gain level must be 0..=2"))
-        );
-        assert_eq!(
-            c.encode(&Command::SetEarDetection(true)),
-            Err(EncodeError::NotOffered(C::EarDetection))
-        );
-        assert_eq!(
-            c.encode(&Command::SetHideSearch(true)),
-            Err(EncodeError::NotOffered(C::HideSearch))
         );
     }
 
@@ -1245,14 +1139,10 @@ mod tests {
             c.encode(&Command::SetCustomEq(vec![7, 0, 0, 0, 0, 0, 0, 0, 0, 0])),
             Err(EncodeError::InvalidValue("custom EQ needs 10 gains in -6..=6"))
         );
-        assert_eq!(
-            codec(&I5).encode(&Command::SetCustomEq(vec![0; 10])),
-            Err(EncodeError::NotOffered(C::CustomEq))
-        );
     }
 
     #[test]
-    fn invalid_and_unoffered_values_are_rejected() {
+    fn levels_outside_1_3_5_are_invalid() {
         let mut c = codec(&I5);
         assert_eq!(
             c.encode(&Command::SetAncLevel(2)),
@@ -1262,72 +1152,13 @@ mod tests {
             c.encode(&Command::SetAncLevel(0)),
             Err(EncodeError::InvalidValue("level must be 1, 3 or 5"))
         );
-        assert_eq!(
-            c.encode(&Command::SetPromptVolume(0)),
-            Err(EncodeError::InvalidValue("prompt volume not offered by model"))
-        );
-        assert_eq!(
-            c.encode(&Command::SetPromptVolume(6)),
-            Err(EncodeError::InvalidValue("prompt volume not offered by model"))
-        );
-        assert_eq!(
-            c.encode(&Command::SetEqPreset(4)),
-            Err(EncodeError::InvalidValue("EQ preset not offered by model"))
-        );
-        assert_eq!(
-            c.encode(&Command::SetAudioMode(2)),
-            Err(EncodeError::InvalidValue("audio mode not offered by model"))
-        );
-        assert_eq!(
-            c.encode(&Command::SetNoiseMode(NoiseMode::DeepAnc)),
-            Err(EncodeError::InvalidValue("noise mode not offered by model"))
-        );
-        assert_eq!(
-            c.encode(&Command::SetTouchAction {
-                slot: slot(Side::Left, Gesture::Single),
-                action: 8
-            }),
-            Err(EncodeError::InvalidValue("touch action not offered by model"))
-        );
-        assert_eq!(
-            c.encode(&Command::SetAncCycle(vec![NoiseMode::AutoAnc])),
-            Err(EncodeError::InvalidValue("cycle mode not offered by model"))
-        );
-        assert_eq!(c.encode(&Command::SetGainLevel(1)), Err(EncodeError::NotOffered(C::GainLevel)));
-        assert_eq!(
-            c.encode(&Command::SetHideSearch(true)),
-            Err(EncodeError::NotOffered(C::HideSearch))
-        );
-        assert_eq!(c.encode(&Command::SetBassBoost(1)), Err(EncodeError::NotOffered(C::BassBoost)));
-        let mut i3 = codec(&I3);
-        assert_eq!(
-            i3.encode(&Command::FindDevice(FindTarget::Left)),
-            Err(EncodeError::NotOffered(C::FindDevice))
-        );
-        assert_eq!(
-            i3.encode(&Command::SetEarDetection(true)),
-            Err(EncodeError::NotOffered(C::EarDetection))
-        );
-        assert_eq!(
-            i3.encode(&Command::SetPromptVolume(1)),
-            Err(EncodeError::NotOffered(C::PromptVolume))
-        );
     }
 
     #[test]
     fn commands_without_a_zt_wire_format_are_no_encoding() {
-        static WIDE: ModelSpec = ModelSpec {
-            capabilities: &[
-                C::BassBoost,
-                C::PromptLanguage,
-                C::HearingProtection,
-                C::GainLevel,
-                C::HideSearch,
-                C::CustomEq,
-            ],
-            ..I5
-        };
-        let mut c = codec(&WIDE);
+        let mut c = codec(&I5);
+        let time =
+            crate::LocalTime { year: 2026, month: 11, day: 30, hour: 1, minute: 2, second: 3 };
         for cmd in [
             Command::SetBassBoost(1),
             Command::SetPromptLanguage(crate::PromptLanguage::English),
@@ -1335,6 +1166,15 @@ mod tests {
             Command::SetGainLevel(1),
             Command::SetHideSearch(true),
             Command::SetCustomEq(vec![0; 10]),
+            Command::SetSpatialAudio(true),
+            Command::SetSpatialMode(crate::SpatialMode::Fixed),
+            Command::SetSpatialContent(crate::SpatialContent::Music),
+            Command::SetEarAdaptive(true),
+            Command::SetTapEnabled(true),
+            Command::SetTapAction { slot: slot(Side::Left, Gesture::Single), action: 0 },
+            Command::SetIndependentMicActive(true),
+            Command::SetIndependentMicMode(true),
+            Command::SyncTime(time),
         ] {
             assert!(matches!(c.encode(&cmd), Err(EncodeError::NoEncoding(_))), "{cmd:?}");
         }
@@ -1760,7 +1600,7 @@ mod tests {
     }
 
     #[test]
-    fn touch_actions_are_validated_against_the_models_slots() {
+    fn headfeel_touch_actions_carry_slot_and_action_bytes() {
         let mut hf = codec(&HF);
         assert_eq!(
             one(
@@ -1768,20 +1608,6 @@ mod tests {
                 Command::SetTouchAction { slot: slot(Side::Left, Gesture::Single), action: 7 }
             ),
             "08ee00000004810d000000078f"
-        );
-        assert_eq!(
-            hf.encode(&Command::SetTouchAction {
-                slot: slot(Side::Right, Gesture::Single),
-                action: 0
-            }),
-            Err(EncodeError::InvalidValue("touch slot not offered by model"))
-        );
-        assert_eq!(
-            hf.encode(&Command::SetTouchAction {
-                slot: slot(Side::Left, Gesture::Long),
-                action: 0
-            }),
-            Err(EncodeError::InvalidValue("touch slot not offered by model"))
         );
         let frame = hf
             .encode(&Command::SetTouchAction {
@@ -1793,48 +1619,5 @@ mod tests {
         let raw = rx(0x04, 0x01, &[6, 5, 2, 0, 6, 5, 3, 0]);
         let [Event::TouchActions(slots)] = &hf.feed(&raw)[..] else { panic!() };
         assert_eq!(slots.len(), 8);
-    }
-
-    #[test]
-    fn commands_outside_zt_are_not_offered_or_not_encodable() {
-        let mut c = codec(&I5);
-        let time =
-            crate::LocalTime { year: 2026, month: 11, day: 30, hour: 1, minute: 2, second: 3 };
-        for (cmd, cap) in [
-            (Command::SetSpatialAudio(true), C::SpatialAudio),
-            (Command::SetSpatialMode(crate::SpatialMode::Fixed), C::SpatialAudio),
-            (Command::SetSpatialContent(crate::SpatialContent::Music), C::SpatialAudio),
-            (Command::SetEarAdaptive(true), C::EarAdaptive),
-            (Command::SetTapEnabled(true), C::TapControl),
-            (
-                Command::SetTapAction { slot: slot(Side::Left, Gesture::Single), action: 0 },
-                C::TapControl,
-            ),
-            (Command::SetIndependentMicActive(true), C::IndependentMic),
-            (Command::SetIndependentMicMode(true), C::IndependentMic),
-            (Command::SyncTime(time), C::TimeSync),
-        ] {
-            assert_eq!(c.encode(&cmd), Err(EncodeError::NotOffered(cap)), "{cmd:?}");
-        }
-        static WIDE: ModelSpec = ModelSpec {
-            capabilities: &[
-                C::SpatialAudio,
-                C::EarAdaptive,
-                C::TapControl,
-                C::IndependentMic,
-                C::TimeSync,
-            ],
-            ..I5
-        };
-        let mut wide = codec(&WIDE);
-        for cmd in [
-            Command::SetSpatialAudio(true),
-            Command::SetEarAdaptive(true),
-            Command::SetTapEnabled(true),
-            Command::SetIndependentMicActive(true),
-            Command::SyncTime(time),
-        ] {
-            assert!(matches!(wide.encode(&cmd), Err(EncodeError::NoEncoding(_))), "{cmd:?}");
-        }
     }
 }

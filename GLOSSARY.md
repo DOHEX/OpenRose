@@ -27,3 +27,7 @@ _Avoid_: option, field, property
 **Reported value**:
 The last value the device reported for a **Setting**, or for read-only state such as battery or firmware. A write never sets it.
 _Avoid_: current value, state
+
+**Write outcome**:
+How a write to a **Setting** ended, judged by the **Reported value** that follows: confirmed, mismatch or unconfirmed. A command that writes no **Setting**, such as finding the device, ends written.
+_Avoid_: write result, write status

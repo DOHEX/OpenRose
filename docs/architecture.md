@@ -795,7 +795,7 @@ SportFeel 实机写入（issue #18，2026-12-09，固件 `0 1 2`，Android）：
 
 `cargo test --workspace` 全部通过（共 240 项，新增 rose-session 6 + 19、rose-platform 5）；NSH 应用 `nsh check`、`nsh build`（无警告）、`nsh test`（20/20）通过。
 
-- `rose-session`：单任务持有编解码器和链路；FIFO 发送，写完成后等 `write_gap_ms`；握手、缺字段每 1800 ms 补查（最多 4 轮）；写入后 1 s 内等回包，没有就补查一次再等 1 s，结果为 一致 / 不一致 / 未确认；设置命令不自动重发；固件门槛在编码前检查。测试使用模拟链路和暂停时钟，i5 的实机回包可以走到 `Loaded`。
+- `rose-session`：单任务持有编解码器和链路；FIFO 发送，写完成后等 `write_gap_ms`；握手、缺字段每 1800 ms 补查（最多 4 轮）；写入后 1 s 内等回包，没有就补查一次再等 1 s，结果为 一致 / 不一致 / 未确认；设置命令不自动重发；编码前依次检查机型是否提供该能力、写入值是否在机型的选项列表内（`admit`，由 `setting.rs` 的 Setting 表驱动）、固件门槛，编解码器只判断线格式能否表达该值。测试使用模拟链路和暂停时钟，i5 的实机回包可以走到 `Loaded`。
 - `rose-platform`（Linux，btleplug）：`scan`、`connect`；移植了 BlueZ 的几个问题处理（重复 Connect 直到控制服务出现、首次写入 `NotConnected` 后重绑一次、断开两次）。
 - `openrose` 命令行：`scan`、`read`、`set`，支持 `--json`、`--log`。
 - NSH 桌面应用 `app/` + `app/ext/openrose/`：设备列表、设备主页、更多设置、诊断四个页面，界面按 `ModelSpec` 能力生成；写入显示等待中，再显示会话给出的结果。

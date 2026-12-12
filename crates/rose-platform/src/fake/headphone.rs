@@ -451,6 +451,7 @@ mod tests {
             [FindTarget::Left, FindTarget::Right, FindTarget::Both, FindTarget::Stop]
                 .map(Command::FindDevice),
         );
+        commands.retain(|command| rose_session::admit(model, command).is_ok());
         commands
     }
 
