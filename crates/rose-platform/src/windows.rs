@@ -58,13 +58,9 @@ fn control_of(p: &Peripheral, _: &PeripheralProperties) -> String {
     p.id().to_string()
 }
 
-// ---------------------------------------------------------------- scan
-
 pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
     let adapter = adapter().await?;
     let mut adverts = btle::scan(&adapter, duration, control_of).await?;
-    // Only this scan's advertisements: the adapter also keeps devices from
-    // earlier scans and connects, which the paired list covers.
     adverts.retain(|a| a.source == Source::Advertisement);
     for (mac, name) in paired::devices().await {
         let address = mac.to_string();
@@ -88,8 +84,6 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
     btle::sort(&mut adverts);
     Ok(adverts)
 }
-
-// ---------------------------------------------------------------- connect
 
 pub(crate) async fn connect(
     device: &DeviceId,
@@ -193,7 +187,6 @@ async fn connect_gatt(mac: Mac, transport: &Transport) -> Result<(Link, GattHand
     let uuids = Uuids::parse(transport)?;
     let adapter = adapter().await?;
     let events = adapter.events().await.map_err(|e| bt("events", e))?;
-    // Reaches a paired device that is not advertising, too.
     let peripheral = adapter
         .add_peripheral(&BDAddr::from(mac.0).into())
         .await

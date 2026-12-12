@@ -143,7 +143,6 @@ static I7: ModelSpec = ModelSpec {
         ("eq_custom_ROCK_i7", 2),
         ("eq_custom_LIGHT_i7", 3),
         ("eq_custom_EAP_i7", 6),
-        // Added by the registry for custom EQ: selects the custom curve.
         ("customCurve", 4)
     ],
     audio_modes: options![("aacSbc", 0), ("ldac", 1), ("lhdc", 2), ("lc3", 3)],
@@ -305,12 +304,9 @@ fn dd_frame(ltvs: &[u8], whole_prefix: bool) -> Vec<u8> {
     frame
 }
 
-// ---------------------------------------------------------------- TX
-
 #[test]
 fn documented_seq0_frames_for_i7() {
     use Command::*;
-    // docs/families/rs-common-v2.md "设置命令" table, seq = 00.
     let cases: Vec<(Command, &str)> = vec![
         (SetNoiseMode(NoiseMode::Anc), "ff 00 02 09 01 0b aa"),
         (SetNoiseMode(NoiseMode::Normal), "ff 00 02 09 02 0c aa"),
@@ -318,7 +314,6 @@ fn documented_seq0_frames_for_i7() {
         (SetNoiseMode(NoiseMode::Wind), "ff 00 02 09 04 0e aa"),
         (SetNoiseMode(NoiseMode::AutoAnc), "ff 00 02 09 05 0f aa"),
         (SetNoiseMode(NoiseMode::DynamicAnc), "ff 00 02 09 07 11 aa"),
-        // 00 = on for touch and ear detection, 01 = on for game and multipoint.
         (SetEarDetection(true), "ff 00 02 08 00 09 aa"),
         (SetEarDetection(false), "ff 00 02 08 01 0a aa"),
         (SetTouchEnabled(true), "ff 00 02 07 00 08 aa"),
@@ -331,13 +326,11 @@ fn documented_seq0_frames_for_i7() {
         (SetAudioMode(1), "ff 00 02 2b 01 2d aa"),
         (SetAudioMode(2), "ff 00 02 2b 02 2e aa"),
         (SetAudioMode(3), "ff 00 02 2b 03 2f aa"),
-        // App values POP=0 / HIFI=1 are swapped on the wire.
         (SetEqPreset(0), "ff 00 02 2a 01 2c aa"),
         (SetEqPreset(1), "ff 00 02 2a 00 2b aa"),
         (SetEqPreset(2), "ff 00 02 2a 02 2d aa"),
         (SetEqPreset(3), "ff 00 02 2a 03 2e aa"),
         (SetEqPreset(6), "ff 00 02 2a 06 31 aa"),
-        // The custom curve slot, as the first write of `setEqCustom`.
         (SetEqPreset(4), "ff 00 02 2a 04 2f aa"),
         (FindDevice(FindTarget::Left), "ff 00 02 2f 01 31 aa"),
         (FindDevice(FindTarget::Right), "ff 00 02 2f 02 32 aa"),
@@ -361,7 +354,6 @@ fn dynamic_frames_match_python_vectors() {
         (SetGainLevel(2), "ff0002450248aa"),
         (SetHearingProtection(6), "ff000246064daa"),
         (SetTouchAction { slot: right_long, action: 8 }, "ff00030114081faa"),
-        // ANC cycle wire order is ANC, wind, normal, transparency.
         (
             SetAncCycle(vec![NoiseMode::Transparency, NoiseMode::Anc, NoiseMode::Normal]),
             "ff000536010001013daa",
@@ -392,11 +384,7 @@ fn touch_slots_cover_all_eight_ids() {
 fn custom_eq_selects_custom_then_sends_sign_magnitude_curve() {
     let mut c = codec(&I7);
     let frames = c.encode(&Command::SetCustomEq(vec![-6, -3, -1, 0, 1, 2, 3, 4, 5, 6])).unwrap();
-    // Document example for the 3E body at seq 00 is
-    // ff 00 0b 3e 86 83 81 00 01 02 03 04 05 06 e7 aa; here it is the second
-    // write, so seq 01 and checksum e8.
     assert_eq!(frames, vec![hex("ff00022a042faa"), hex("ff010b3e86838100010203040506e8aa")]);
-    // Both writes consumed a sequence number.
     assert_eq!(c.encode(&Command::SetGameMode(true)).unwrap()[0][1], 2);
 }
 
@@ -489,7 +477,6 @@ fn not_offered_reports_the_capability() {
 #[test]
 fn language_frames_match_documented_bytes() {
     let mut c = codec(&JASMINE);
-    // ff 00 02 31 00 32 aa / ff 00 02 31 01 33 aa, with seq 0 then 1.
     assert_eq!(
         first(c.encode(&Command::SetPromptLanguage(PromptLanguage::Chinese))),
         hex("ff00023100 32aa")
@@ -502,20 +489,16 @@ fn language_frames_match_documented_bytes() {
 
 #[test]
 fn eq_value_mapping_per_model() {
-    // MOKA 3.8.6: POP/HIFI/ROCK = 0/1/2.
     let mut c = codec(&MOKA);
     assert_eq!(first(c.encode(&Command::SetEqPreset(0)))[4], 0x01);
     assert_eq!(first(c.encode(&Command::SetEqPreset(1)))[4], 0x00);
     assert_eq!(first(c.encode(&Command::SetEqPreset(2)))[4], 0x02);
-    // ASTROX BASS/BALANCE/BASS+ = 0/1/2 → 01/00/02 (astro-x-protocol.md).
     let mut c = codec(&ASTROX);
     assert_eq!(first(c.encode(&Command::SetEqPreset(0)))[4], 0x01);
     assert_eq!(first(c.encode(&Command::SetEqPreset(1)))[4], 0x00);
     assert_eq!(first(c.encode(&Command::SetEqPreset(2)))[4], 0x02);
-    // FIRST ANGEL game EQ 160 → 2A A0 (setEqGame1).
     let mut c = codec(&FIRST_ANGEL);
     assert_eq!(first(c.encode(&Command::SetEqPreset(160))), hex("ff00022aa0cbaa"));
-    // Preset not in the model's list.
     assert!(matches!(
         codec(&FIRST_ANGEL).encode(&Command::SetEqPreset(2)),
         Err(EncodeError::InvalidValue(_))
@@ -524,19 +507,16 @@ fn eq_value_mapping_per_model() {
 
 #[test]
 fn bass_boost_levels_are_one_based_ui_segments() {
-    // OpenFeel MK2: three segments → 2A 05 00/01/02 (openfeel-mk2-protocol.md).
     let mut c = codec(&OPENFEEL_MK2);
     assert_eq!(first(c.encode(&Command::SetBassBoost(1))), hex("ff00032a050031aa"));
     assert_eq!(first(c.encode(&Command::SetBassBoost(3)))[5], 0x02);
     assert!(matches!(c.encode(&Command::SetBassBoost(4)), Err(EncodeError::InvalidValue(_))));
     assert!(matches!(c.encode(&Command::SetBassBoost(0)), Err(EncodeError::InvalidValue(_))));
-    // The preset itself needs a level: no standalone encoding.
     assert!(matches!(c.encode(&Command::SetEqPreset(5)), Err(EncodeError::NoEncoding(_))));
 }
 
 #[test]
 fn bass_boost_sample_frame_from_family_doc() {
-    // `2a 05 value` with value 2 at seq 0 (value byte per Sender 0..=4).
     let mut c = codec(&BUDSFEEL_MK2);
     assert_eq!(first(c.encode(&Command::SetBassBoost(3))), hex("ff00032a050233aa"));
     assert_eq!(first(c.encode(&Command::SetBassBoost(5)))[5], 4);
@@ -554,22 +534,16 @@ fn find_per_side_is_rejected_on_single_unit_models() {
     assert_eq!(first(c.encode(&Command::FindDevice(FindTarget::Stop)))[1], 1);
 }
 
-// ---------------------------------------------------------------- init / query
-
 #[test]
 fn init_frames_follow_per_model_id_lists() {
-    // docs/3.8.6-model-delta.md ID lists, packed at seq 0.
     let cases: [(&'static ModelSpec, &str); 8] = [
         (&I7, "ff0012fa0d0c092c2d2a45460e322b01072f082e3649aa"),
         (&CERAMICS_MK2, "ff0010fa0d0c092c2d2a0e322b2f0107312e36e5aa"),
         (&ASTROX, "ff0013fa0d0c383d2a45460e322b01073b3c2f082e3ad8aa"),
         (&MOKA, "ff0008fa0d0c2a0e322b2eddaa"),
         (&SWIFT2, "ff0009fa0d0c0e3201072f2ec0aa"),
-        // sportfeel-8912f-protocol.md
         (&SPORTFEEL_8912F, "ff000bfa0d0c2a0e322b2f01072e17aa"),
-        // budsfeel-ae-neo-protocol.md
         (&BUDSFEEL_AE_NEO, "ff000cfa0d0c2a45460e3201072f2e78aa"),
-        // earfeel-ie-neo-protocol.md
         (&EARFEEL_IE_NEO, "ff000efa0d0c092a45460e3201072f2e36b9aa"),
     ];
     for (model, expected) in cases {
@@ -585,7 +559,6 @@ fn init_frames_follow_per_model_id_lists() {
 fn model_without_id_list_uses_the_3_8_0_get_info() {
     let mut c = codec(&MAGICIAN);
     let init = c.init_sequence();
-    // docs/families/rs-common-v2.md "初始化与查询".
     assert_eq!(
         init[0].frame,
         hex(
@@ -603,8 +576,6 @@ fn init_consumes_a_sequence_number() {
 
 #[test]
 fn rs1_resends_get_info_after_500_ms() {
-    // RoseLink 3.8.7 `Rs1DeviceConfig.sendInitCommands`: getInfo, then the same
-    // getInfo after 500 ms, each with its own sequence number.
     let mut c = codec(&RS1);
     let init = c.init_sequence();
     assert_eq!(init.len(), 2);
@@ -618,11 +589,8 @@ fn rs1_resends_get_info_after_500_ms() {
 #[test]
 fn query_builds_one_deduplicated_fa_frame() {
     let mut c = codec(&I7);
-    // getEq (fa 2a) equivalent.
     assert_eq!(c.query(&[C::EqPreset]).unwrap(), vec![hex("ff 00 02 fa 2a 25 aa")]);
-    // Order kept, duplicates dropped; Battery/Firmware are always allowed.
     let frames = c.query(&[C::Battery, C::EqPreset, C::Firmware, C::EqPreset]).unwrap();
-    // seq 1, body `fa 0c 2a 0d` (order kept, duplicate dropped).
     assert_eq!(frames, vec![hex("ff 01 04 fa 0c 2a 0d 41 aa")]);
 }
 
@@ -632,7 +600,6 @@ fn query_body_and_checksum() {
     for _ in 0..7 {
         c.encode(&Command::SetGameMode(true)).unwrap();
     }
-    // seq 7, ids 2a 2b 2c: independently packed.
     assert_eq!(
         c.query(&[C::EqPreset, C::AudioMode, C::AncLevel]).unwrap(),
         vec![hex("ff0704fa2a2b2c85aa")]
@@ -647,7 +614,6 @@ fn query_maps_extended_capabilities_and_rejects_unqueryable() {
     let mut c = codec(&I7);
     assert_eq!(c.query(&[C::SpatialAudio]), Err(EncodeError::NotOffered(C::SpatialAudio)));
     assert!(c.query(&[]).is_err());
-    // Nothing consumed by the failures.
     assert_eq!(c.encode(&Command::SetGameMode(true)).unwrap()[0][1], 0);
 }
 
@@ -661,11 +627,8 @@ fn transport_uses_family_defaults_and_model_spp_uuid() {
     assert_eq!(t.spp_uuid, Some("0cf12d31-fac3-4553-bd80-d6832e7b3931"));
 }
 
-// ---------------------------------------------------------------- RX framing
-
 #[test]
 fn both_checksum_variants_and_multiple_records() {
-    // DD HH [02 09 01] [02 0E 01] CS AA — test_i7_protocol.py.
     let mut c = codec(&I7);
     let expected = vec![Event::NoiseMode(NoiseMode::Anc), Event::GameMode(true)];
     assert_eq!(c.feed(&hex("dd00020901020e01faaa")), expected, "whole-frame sum");
@@ -676,9 +639,7 @@ fn both_checksum_variants_and_multiple_records() {
 fn bad_checksum_frame_is_held_then_reported_malformed() {
     let mut c = codec(&I7);
     let bad = hex("dd00020901020e0100aa");
-    // Nothing valid yet; the bytes could still be a fragment.
     assert_eq!(c.feed(&bad), vec![]);
-    // Once a valid frame follows, the rejected bytes are reported, not dropped.
     assert_eq!(
         c.feed(&hex("dd00020901020e01faaa")),
         vec![
@@ -691,7 +652,6 @@ fn bad_checksum_frame_is_held_then_reported_malformed() {
 
 #[test]
 fn fragmented_notification_with_embedded_aa_and_dd() {
-    // test_i7_protocol.py: unknown record whose V contains AA and DD.
     let data = hex("dd000599aadd010003aa");
     let mut c = codec(&I7);
     assert_eq!(c.feed(&data[..5]), vec![]);
@@ -717,8 +677,8 @@ fn byte_by_byte_delivery_matches_single_chunk() {
 fn concatenated_frames_in_one_notification_and_trailing_partial() {
     let mut c = codec(&I7);
     let mut chunk = hex("dd000599aadd010003aa");
-    chunk.extend(hex("dd00020901e9aa")); // test_i7_protocol.py: dd 00 02 09 01 e9 aa
-    chunk.extend(hex("dd00020e")); // start of a third frame
+    chunk.extend(hex("dd00020901e9aa"));
+    chunk.extend(hex("dd00020e"));
     let events = c.feed(&chunk);
     assert_eq!(
         events,
@@ -727,13 +687,11 @@ fn concatenated_frames_in_one_notification_and_trailing_partial() {
             Event::NoiseMode(NoiseMode::Anc),
         ]
     );
-    // The third frame completes in the next notification.
     assert_eq!(c.feed(&hex("01 11 aa")), vec![Event::GameMode(true)]);
 }
 
 #[test]
 fn leading_garbage_is_reported_and_stream_resynchronizes() {
-    // test_i7_protocol.py: `dd009988` + valid frame.
     let mut c = codec(&I7);
     let mut chunk = hex("dd009988");
     chunk.extend(hex("dd000599aadd010003aa"));
@@ -747,7 +705,6 @@ fn leading_garbage_is_reported_and_stream_resynchronizes() {
             Event::Unknown { key: vec![0x99], raw: hex("0599aadd0100") },
         ]
     );
-    // Bytes before any DD.
     assert_eq!(
         c.feed(&hex("0102")),
         vec![Event::Malformed { raw: hex("0102"), reason: "no DD frame start" }]
@@ -756,7 +713,6 @@ fn leading_garbage_is_reported_and_stream_resynchronizes() {
 
 #[test]
 fn ff_prefixed_frame_is_not_a_response() {
-    // test_i7_protocol.py: ff00020901e9aa is rejected.
     let mut c = codec(&I7);
     let raw = hex("ff00020901e9aa");
     assert_eq!(c.feed(&raw), vec![Event::Malformed { raw, reason: "no DD frame start" }]);
@@ -764,13 +720,9 @@ fn ff_prefixed_frame_is_not_a_response() {
 
 #[test]
 fn zero_length_record_absorbs_value_up_to_checksum() {
-    // `dd 00 00 2a 01 2b aa`: CS is the LTV-only sum (test_i7_protocol.py).
     let mut c = codec(&I7);
-    // Single-byte EQ 01 → app value 0 (POP).
     assert_eq!(c.feed(&hex("dd00002a012baa")), vec![Event::EqPreset(0)]);
-    // 04 is the custom curve, reported as is.
     assert_eq!(c.feed(&hex("dd00002a042eaa")), vec![Event::EqPreset(4)]);
-    // A wrong checksum is still rejected (stronger than RoseLink).
     assert_eq!(c.feed(&hex("dd00002a0100aa")), vec![]);
     assert!(matches!(
         c.feed(&hex("dd00020901020e01faaa"))[0],
@@ -783,7 +735,6 @@ fn reset_drops_partial_frame() {
     let mut c = codec(&I7);
     assert_eq!(c.feed(&hex("dd0002")), vec![]);
     c.reset();
-    // Without the reset these bytes would complete the stale prefix.
     let events = c.feed(&hex("0901faaa"));
     assert_eq!(
         events,
@@ -804,15 +755,12 @@ fn unterminated_garbage_is_bounded() {
     )));
 }
 
-// ---------------------------------------------------------------- RX fields
-
 fn one(model: &'static ModelSpec, ltvs: &str) -> Vec<Event> {
     codec(model).feed(&dd_frame(&hex(ltvs), true))
 }
 
 #[test]
 fn eq_single_and_double_byte_formats() {
-    // test_i7_protocol.py: single 00 → HIFI (1), double 00 00 → POP (0).
     assert_eq!(one(&I7, "02 2a 00"), vec![Event::EqPreset(1)]);
     assert_eq!(one(&I7, "02 2a 01"), vec![Event::EqPreset(0)]);
     assert_eq!(one(&I7, "02 2a 02"), vec![Event::EqPreset(2)]);
@@ -821,24 +769,19 @@ fn eq_single_and_double_byte_formats() {
         one(&I7, "03 2a 00 00"),
         vec![Event::EqPreset(0), Event::Unknown { key: vec![0x2a], raw: hex("032a0000") }]
     );
-    // FIRST ANGEL game EQ passes through unswapped: A0 = 160.
     assert_eq!(one(&FIRST_ANGEL, "02 2a a0"), vec![Event::EqPreset(160)]);
     assert!(matches!(one(&I7, "01 2a")[0], Event::Malformed { .. }));
 }
 
 #[test]
 fn eq_bass_boost_two_byte_format() {
-    // `2A 05 n`: level n (wire) → UI segment n+1.
     assert_eq!(one(&OPENFEEL_MK2, "03 2a 05 02"), vec![Event::EqPreset(5), Event::BassBoost(3)]);
-    // Models without EQ preset 5 only report the level.
     assert_eq!(one(&CORAL, "03 2a 05 00"), vec![Event::BassBoost(1)]);
 }
 
 #[test]
 fn custom_eq_is_sign_magnitude() {
-    // test_i7_protocol.py: 86 81 00 01 80 → -6 -1 0 1 0 (80 is negative zero).
     assert_eq!(one(&I7, "06 3e 86 81 00 01 80"), vec![Event::CustomEq(vec![-6, -1, 0, 1, 0])]);
-    // The doc example read back.
     assert_eq!(
         one(&I7, "0b 3e 86 83 81 00 01 02 03 04 05 06"),
         vec![Event::CustomEq(vec![-6, -3, -1, 0, 1, 2, 3, 4, 5, 6])]
@@ -847,7 +790,6 @@ fn custom_eq_is_sign_magnitude() {
 
 #[test]
 fn battery_flags_ff_and_case_validity() {
-    // e4 32 50: left 100 in case, right 50, case 80 — test_i7_protocol.py.
     let ev = one(&I7, "04 0c e4 32 50");
     assert_eq!(
         ev,
@@ -867,7 +809,6 @@ fn battery_flags_ff_and_case_validity() {
             case: Some(BatteryCell { raw: 0x50, percent: Some(80), charging: None, in_case: None }),
         }]
     );
-    // ff 32 50: left FF is invalid and no earbud is in the case → case not current.
     assert_eq!(
         one(&I7, "04 0c ff 32 50"),
         vec![Event::Battery {
@@ -881,14 +822,12 @@ fn battery_flags_ff_and_case_validity() {
             case: Some(BatteryCell { raw: 0x50, percent: None, charging: None, in_case: None }),
         }]
     );
-    // Values above 100 are unavailable.
     let Event::Battery { left, .. } = &one(&I7, "04 0c 65 00 00")[0] else { panic!() };
     assert_eq!(left.unwrap().percent, None);
 }
 
 #[test]
 fn battery_layout_follows_model_slots() {
-    // Single-unit models report through the case byte only.
     assert_eq!(
         one(&SWIFT2, "04 0c 00 00 55"),
         vec![Event::Battery {
@@ -897,18 +836,15 @@ fn battery_layout_follows_model_slots() {
             case: Some(BatteryCell { raw: 0x55, percent: Some(85), charging: None, in_case: None }),
         }]
     );
-    // Jasmine shows left/right only.
     let Event::Battery { left, right, case } = &one(&JASMINE, "04 0c 10 11 12")[0] else {
         panic!()
     };
     assert!(left.is_some() && right.is_some() && case.is_none());
-    // Short records are malformed.
     assert!(matches!(one(&I7, "03 0c 01 02")[0], Event::Malformed { .. }));
 }
 
 #[test]
 fn firmware_display_concatenates_decimal_digits() {
-    // test_i7_protocol.py: 01 05 02 → "152"; i7 thresholds compare "304".
     assert_eq!(
         one(&I7, "04 0d 01 05 02"),
         vec![Event::Firmware { raw: hex("010502"), display: "152".into() }]
@@ -917,12 +853,10 @@ fn firmware_display_concatenates_decimal_digits() {
         one(&I7, "04 0d 03 00 04"),
         vec![Event::Firmware { raw: hex("030004"), display: "304".into() }]
     );
-    // Each byte is read as its hex text in decimal: 0x12 → 12.
     assert_eq!(
         one(&I7, "04 0d 01 12 03"),
         vec![Event::Firmware { raw: hex("011203"), display: "1123".into() }]
     );
-    // 0x0A fails RoseLink's int.parse.
     assert!(matches!(one(&I7, "04 0d 01 0a 02")[0], Event::Malformed { .. }));
 }
 
@@ -936,15 +870,12 @@ fn polarity_of_switches() {
     assert_eq!(one(&I7, "02 0e 00"), vec![Event::GameMode(false)]);
     assert_eq!(one(&I7, "02 32 01"), vec![Event::Multipoint(true)]);
     assert_eq!(one(&I7, "02 32 00"), vec![Event::Multipoint(false)]);
-    // Out-of-range value: kept, not applied. Wrong length: malformed.
     assert_eq!(one(&I7, "02 07 02"), vec![Event::Unknown { key: vec![7], raw: hex("020702") }]);
     assert!(matches!(one(&I7, "03 07 00 00")[0], Event::Malformed { .. }));
 }
 
 #[test]
 fn spatial_audio_and_ear_adaptive_replies() {
-    // RoseLink 3.8.7 `RsCommonV2Receiver._handleSpatialAudio` / `Mode` /
-    // `MusicMode` / `_handleEarAdaptiveMode`: the same bytes the setters send.
     assert_eq!(one(&ASTROX, "02 33 01"), vec![Event::SpatialAudio(true)]);
     assert_eq!(one(&ASTROX, "02 33 00"), vec![Event::SpatialAudio(false)]);
     assert_eq!(one(&ASTROX, "02 3a 01"), vec![Event::EarAdaptive(true)]);
@@ -965,7 +896,6 @@ fn spatial_audio_and_ear_adaptive_replies() {
             vec![Event::SpatialContent(content)]
         );
     }
-    // RoseLink skips other values; they stay Unknown. Wrong length: malformed.
     assert_eq!(
         one(&ASTROX, "02 33 02"),
         vec![Event::Unknown { key: vec![0x33], raw: hex("023302") }]
@@ -999,7 +929,6 @@ fn noise_modes_levels_and_decimal_parse_quirk() {
     assert_eq!(one(&I7, "02 2d 05"), vec![Event::TransparencyLevel(5)]);
     assert_eq!(one(&I7, "02 2e 00"), vec![Event::PromptVolume(0)]);
     assert_eq!(one(&I7, "02 2b 03"), vec![Event::AudioMode(3)]);
-    // test_i7_protocol.py: 2B 0A fails RoseLink's decimal parse; we keep the record.
     assert_eq!(one(&I7, "02 2b 0a"), vec![Event::Unknown { key: vec![0x2b], raw: hex("022b0a") }]);
     assert_eq!(one(&I7, "02 31 00"), vec![Event::PromptLanguage(PromptLanguage::Chinese)]);
     assert_eq!(one(&I7, "02 31 01"), vec![Event::PromptLanguage(PromptLanguage::English)]);
@@ -1014,7 +943,6 @@ fn speakfree_audio_mode_override() {
         one(&SPEAKFREE, "02 2b 02"),
         vec![Event::Unknown { key: vec![0x2b], raw: hex("022b02") }]
     );
-    // Other models do not filter.
     assert_eq!(one(&I7, "02 2b 02"), vec![Event::AudioMode(2)]);
 }
 
@@ -1033,7 +961,6 @@ fn find_events_are_partial_updates() {
 
 #[test]
 fn anc_cycle_gain_and_hearing_protection() {
-    // Wire order ANC, wind, normal, transparency.
     assert_eq!(
         one(&I7, "05 36 01 00 01 01"),
         vec![Event::AncCycle(vec![NoiseMode::Anc, NoiseMode::Normal, NoiseMode::Transparency])]
@@ -1049,8 +976,6 @@ fn anc_cycle_gain_and_hearing_protection() {
 
 #[test]
 fn touch_pairs_are_collected_in_slot_order() {
-    // test_i7_protocol.py: 01 08 / 02 01 / 03 03 / 04 04 / 11 05 / 12 06 / 13 07 / 14 00
-    // (L = 1 + 16 = 0x11), shuffled to show order independence.
     let ev = one(&I7, "11 01  14 00  13 07  01 08  02 01  03 03  04 04  11 05  12 06");
     let l = |g| TouchSlot { side: Side::Left, gesture: g };
     let r = |g| TouchSlot { side: Side::Right, gesture: g };
@@ -1067,17 +992,13 @@ fn touch_pairs_are_collected_in_slot_order() {
             (r(Gesture::Long), 0),
         ])]
     );
-    // A repeated id: the later pair wins (python `keys` policy).
     let ev = one(&I7, "05 01 01 00 01 02");
     assert_eq!(ev, vec![Event::TouchActions(vec![(l(Gesture::Single), 2)])]);
-    // Unpaired bytes.
     assert!(matches!(one(&I7, "04 01 01 00 02")[0], Event::Malformed { .. }));
-    // Unknown action values are preserved, not mapped to "none".
     assert_eq!(
         one(&I7, "03 01 01 63"),
         vec![Event::TouchActions(vec![(l(Gesture::Single), 0x63)])]
     );
-    // An id outside the eight slots is kept as Unknown.
     assert_eq!(
         one(&I7, "05 01 01 01 21 05"),
         vec![
@@ -1089,8 +1010,6 @@ fn touch_pairs_are_collected_in_slot_order() {
 
 #[test]
 fn unlisted_tags_are_kept_as_unknown() {
-    // 34: MAC pair (no semantic event), 35: time sync, FE: ignored by RoseLink,
-    // 99: not a tag at all.
     for (ltv, tag) in [
         ("0d 34 01 02 03 04 05 06 11 12 13 14 15 16", 0x34u8),
         ("01 35", 0x35),
@@ -1118,8 +1037,6 @@ fn multi_record_frame_keeps_wire_order_and_continues_past_unknown() {
 
 #[test]
 fn truncated_ltv_chain_rejects_the_whole_frame() {
-    // L = 5 but only 2 value bytes before CS: the frame is invalid, nothing is
-    // half-applied.
     let mut c = codec(&I7);
     let bad = dd_frame(&hex("02 09 01 05 2c 03"), true);
     let events = c.feed(&bad);
@@ -1135,13 +1052,9 @@ static SPEAKFEEL2: ModelSpec = ModelSpec {
     ..BASE
 };
 
-// ------------------------------------------------- spatial / ear / tap / mic / time
-
 #[test]
 fn astrox_spatial_ear_adaptive_and_tap_frames() {
     use Command::*;
-    // Wire bytes from docs/models/astro-x-protocol.md and
-    // analysis/i7_sender_commands.json (33/38/3A/3B/3D); frames packed at seq 0.
     let right_triple = slot(Side::Right, Gesture::Triple);
     let left_double = slot(Side::Left, Gesture::Double);
     let cases: Vec<(Command, &str)> = vec![
@@ -1180,7 +1093,6 @@ fn tap_accepts_only_double_and_triple_and_model_actions() {
         Err(EncodeError::InvalidValue(_))
     ));
     assert_eq!(c.encode(&Command::SetTapEnabled(true)).unwrap()[0][1], 0);
-    // I7 has no tap control.
     assert_eq!(
         codec(&I7).encode(&Command::SetTapEnabled(true)),
         Err(EncodeError::NotOffered(C::TapControl))
@@ -1190,7 +1102,6 @@ fn tap_accepts_only_double_and_triple_and_model_actions() {
 #[test]
 fn time_sync_matches_documented_body_and_is_gated() {
     use crate::LocalTime;
-    // astro-x-protocol.md: 2026-11-20 09:05:08 → BODY 35 14 1a 0b 14 09 05 08.
     let t = LocalTime { year: 2026, month: 11, day: 20, hour: 9, minute: 5, second: 8 };
     assert_eq!(
         first(codec(&ASTROX).encode(&Command::SyncTime(t))),
@@ -1214,7 +1125,6 @@ fn time_sync_matches_documented_body_and_is_gated() {
 
 #[test]
 fn independent_mic_frames_and_bass_levels_from_spec() {
-    // analysis/i7_sender_commands.json: 49 00 01 / 49 01 01 at seq 0.
     let mut c = codec(&SPEAKFEEL2);
     assert_eq!(first(c.encode(&Command::SetIndependentMicActive(true))), hex("ff00034900014caa"));
     assert_eq!(
@@ -1222,10 +1132,8 @@ fn independent_mic_frames_and_bass_levels_from_spec() {
         hex("ff00034901014daa")
     );
     assert_eq!(first(c.encode(&Command::SetIndependentMicActive(false)))[5], 0);
-    // SpeakFeel 2 draws two bass segments (2A 05 00/01).
     assert_eq!(first(c.encode(&Command::SetBassBoost(2)))[5], 1);
     assert!(matches!(c.encode(&Command::SetBassBoost(3)), Err(EncodeError::InvalidValue(_))));
-    // A model without any bass levels does not offer the control.
     assert_eq!(
         codec(&I7).encode(&Command::SetBassBoost(1)),
         Err(EncodeError::NotOffered(C::BassBoost))
@@ -1258,7 +1166,6 @@ fn tap_enabled_and_tap_bindings_rx() {
     assert_eq!(one(&ASTROX, "02 3b 01"), vec![Event::TapEnabled(true)]);
     assert_eq!(one(&ASTROX, "02 3b 00"), vec![Event::TapEnabled(false)]);
     assert!(matches!(one(&ASTROX, "02 3b 02")[0], Event::Unknown { .. }));
-    // 02/03 left double/triple, 12/13 right; shuffled input comes out in slot order.
     assert_eq!(
         one(&ASTROX, "09 3c 13 04 02 01 12 03 03 02"),
         vec![Event::TapActions(vec![
@@ -1268,15 +1175,12 @@ fn tap_enabled_and_tap_bindings_rx() {
             (slot(Side::Right, Gesture::Triple), 4),
         ])]
     );
-    // Single-tap ids are not tap slots.
     assert!(matches!(one(&ASTROX, "03 3c 01 00")[0], Event::Unknown { .. }));
     assert!(matches!(one(&ASTROX, "04 3c 02 00 03")[0], Event::Malformed { .. }));
 }
 
 #[test]
 fn independent_mic_snapshot_rx() {
-    // analysis/v2-spatial-and-microphone.md: two bytes = (active, mode); mode is
-    // read back as off while not active.
     assert_eq!(
         one(&SPEAKFEEL2, "03 49 01 01"),
         vec![Event::IndependentMicActive(true), Event::IndependentMicMode(true)]
@@ -1289,7 +1193,6 @@ fn independent_mic_snapshot_rx() {
         one(&SPEAKFEEL2, "03 49 00 01"),
         vec![Event::IndependentMicActive(false), Event::IndependentMicMode(false)]
     );
-    // Four- and six-byte 49 records are extended firmware data.
     assert!(matches!(one(&SPEAKFEEL2, "05 49 01 02 03 04")[0], Event::Unknown { .. }));
     assert!(matches!(one(&SPEAKFEEL2, "04 49 01 02 03")[0], Event::Malformed { .. }));
     assert!(matches!(one(&SPEAKFEEL2, "03 49 02 01")[0], Event::Unknown { .. }));

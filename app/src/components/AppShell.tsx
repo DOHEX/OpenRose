@@ -361,7 +361,6 @@ function TabLayer(props: { tab: Tab; children?: JSX.Element }) {
       void animate(fade, 1, motion.default);
       return;
     }
-    // Under the incoming tab until it has faded in.
     const id = setTimeout(() => {
       if (!untracked(active)) present.set(false);
     }, reduceMotion() ? 0 : motion.default.duration);

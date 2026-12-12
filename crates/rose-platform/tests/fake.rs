@@ -77,21 +77,18 @@ async fn auto_falls_back_to_spp_and_explicit_spp_respects_model_support() {
     let platform = Platform::fake(&world);
     assert!(platform.capabilities().spp);
 
-    // i5 forbids SPP.
     let i5_dev = rose_platform::DeviceId::from_address(MAC.to_string());
     assert!(matches!(
         platform.open_with(&i5_dev, i5, ControlTransport::Spp).await,
         Err(Error::Transport(_))
     ));
 
-    // HeadFeel allows SPP; explicit Gatt fails when GATT is unavailable.
     let hf_dev = rose_platform::DeviceId::from_address(HF_MAC.to_string());
     assert!(matches!(
         platform.open_with(&hf_dev, hf, ControlTransport::Gatt).await,
         Err(Error::ServiceNotFound { .. })
     ));
 
-    // Auto falls back to SPP and loads a real session.
     let connected = platform.open_with(&hf_dev, hf, ControlTransport::Auto).await.unwrap();
     assert_eq!(connected.transport, ActiveTransport::Spp);
     let (session, _log) = rose_session::start(hf, connected.link);
@@ -102,7 +99,6 @@ async fn auto_falls_back_to_spp_and_explicit_spp_respects_model_support() {
     assert!(loaded, "SPP session finished handshake");
     connected.handle.disconnect().await;
 
-    // Explicit Spp succeeds directly.
     let explicit = platform.open_with(&hf_dev, hf, ControlTransport::Spp).await.unwrap();
     assert_eq!(explicit.transport, ActiveTransport::Spp);
     explicit.handle.disconnect().await;

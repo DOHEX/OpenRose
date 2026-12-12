@@ -207,8 +207,6 @@ impl Engine {
         self.shut_down();
     }
 
-    // ------------------------------------------------------------ writing
-
     fn enqueue_handshake(&mut self) {
         for step in self.codec.init_sequence() {
             self.queue.push_back(Job {
@@ -221,7 +219,6 @@ impl Engine {
         if self.handshake_left == 0 {
             self.next_round = Some(Instant::now() + REQUERY_INTERVAL);
         }
-        // Models that need the host clock get it right after the handshake.
         if self.model.has(Capability::TimeSync)
             && let Ok(frames) = self.codec.encode(&Command::SyncTime(clock::local_now()))
         {
@@ -351,8 +348,6 @@ impl Engine {
         }
     }
 
-    // ------------------------------------------------------------ reading
-
     fn on_chunk(&mut self, chunk: &[u8]) {
         let at = std_now();
         self.log(LogEntry::Rx { at, chunk: chunk.to_vec() });
@@ -364,7 +359,6 @@ impl Engine {
                     self.log(LogEntry::Undecoded { at, event });
                     continue;
                 }
-                // Write acknowledgements carry no state; the Rx entry has the bytes.
                 Event::Acknowledged { .. } => continue,
                 _ => {}
             }
@@ -417,8 +411,6 @@ impl Engine {
             true
         });
     }
-
-    // ------------------------------------------------------------- timers
 
     fn next_deadline(&self) -> Option<Instant> {
         let waits = self.pending.iter().filter_map(|p| match p.stage {
@@ -478,8 +470,6 @@ impl Engine {
             _ => self.finish(index, Ok(WriteOutcome::Unconfirmed)),
         }
     }
-
-    // ----------------------------------------------------------- requests
 
     fn on_send(&mut self, command: Command, reply: CommandReply) {
         if let Err(e) = self.firmware_gate(&command) {
@@ -579,7 +569,6 @@ impl Engine {
     }
 
     fn log(&self, entry: LogEntry) {
-        // No receivers is normal.
         let _ = self.log.send(entry);
     }
 

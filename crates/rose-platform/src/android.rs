@@ -70,7 +70,6 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseNative_init(
         Ok(java) => {
             let _ = JAVA.set(java);
         }
-        // The backend then reports itself as not initialised on every call.
         Err(_) => {
             let _ = env.exception_clear();
         }
@@ -112,8 +111,6 @@ fn call_checked(
 fn opt_string(env: &mut JNIEnv, s: &JString) -> jni::errors::Result<Option<String>> {
     if s.is_null() { Ok(None) } else { Ok(Some(env.get_string(s)?.into())) }
 }
-
-// ---------------------------------------------------------------- scan
 
 /// One advertising report, merged per address over the scan.
 struct Seen {
@@ -208,7 +205,6 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
     let deadline = Instant::now() + duration;
     while let Ok(Some(seen)) = timeout_at(deadline, rx.recv()).await {
         match live.get_mut(&seen.address) {
-            // A scan response can carry the name, the advert the manufacturer data.
             Some(known) => {
                 known.rssi = seen.rssi;
                 if seen.name.is_some() {
@@ -240,7 +236,6 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
             }
         })
         .collect();
-    // Paired devices that did not advertise, when their name identifies a model.
     for (address, name) in bonded().unwrap_or_default() {
         if out.iter().any(|a| a.device.control.eq_ignore_ascii_case(&address)) {
             continue;
@@ -259,8 +254,6 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
     out.sort_by_key(|a| (a.model.is_none(), std::cmp::Reverse(a.rssi.unwrap_or(i16::MIN))));
     Ok(out)
 }
-
-// ------------------------------------------------------------- connect
 
 type Reply = oneshot::Sender<std::result::Result<(), String>>;
 
@@ -331,7 +324,6 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseBle_onNotify(
         return;
     };
     if let Some(c) = conns().get(&token) {
-        // A full queue means the session stopped reading; it ends with the link anyway.
         let _ = c.notify.try_send(bytes);
     }
 }
@@ -409,7 +401,6 @@ async fn connect_once(address: &str, t: &Transport) -> Result<(Link, Handle)> {
 
     match timeout(CONNECT_TIMEOUT, ready_rx).await {
         Ok(Ok(Ok(()))) => Ok((Link { writer: Box::new(Writer { token }), notifications }, handle)),
-        // Java closed the connection when it failed.
         Ok(Ok(Err(e))) => Err(Error::Bluetooth(e)),
         Ok(Err(_)) => Err(Error::Bluetooth("connection closed before it was ready".into())),
         Err(_) => {
@@ -418,8 +409,6 @@ async fn connect_once(address: &str, t: &Transport) -> Result<(Link, Handle)> {
         }
     }
 }
-
-// -------------------------------------------------------------- writer
 
 struct Writer {
     token: jlong,
@@ -452,7 +441,6 @@ impl Writer {
         match timeout(WRITE_TIMEOUT, written).await {
             Ok(Ok(Ok(()))) => Ok(()),
             Ok(Ok(Err(e))) => Err(TransportError::Write(e)),
-            // The connection closed while the write was in flight.
             Ok(Err(_)) => Err(TransportError::Disconnected),
             Err(_) => Err(TransportError::Write("no write callback within 5 s".into())),
         }
@@ -464,8 +452,6 @@ impl FrameWriter for Writer {
         Box::pin(self.write_frame(frame))
     }
 }
-
-// -------------------------------------------------------------- handle
 
 pub(crate) struct Handle {
     token: jlong,
@@ -490,12 +476,6 @@ impl Handle {
         conns().remove(&self.token);
     }
 }
-
-// ---------------------------------------------------------------- audio link
-// The state comes from the profile proxies; connecting and disconnecting need
-// `BLUETOOTH_PRIVILEGED` and run in `com.android.bluetooth` through the LSPosed
-// module (`RoseAudioLink`, `xposed/BluetoothAudioLink`). The stack accepts a
-// request at once and changes the link later, so the state is polled.
 
 /// `RoseAudioLink.state` codes.
 const AUDIO_UNKNOWN: jint = -1;
@@ -568,7 +548,6 @@ pub(crate) async fn disconnect_audio(address: &str) -> Result<()> {
     request_audio(address, false).await?;
     wait_audio(address, |s| s == AUDIO_NONE, Duration::from_secs(5), "audio disconnect (5 s)")
         .await?;
-    // Let the HCI BR/EDR ACL disconnect finish on the earbud before the peer starts paging it.
     sleep(Duration::from_millis(250)).await;
     Ok(())
 }

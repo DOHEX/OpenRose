@@ -110,19 +110,14 @@ fn control_services() -> Vec<Uuid> {
     out
 }
 
-// ---------------------------------------------------------------- scan
-
 pub(super) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
     scan_with(&adapter().await?, duration).await
 }
 
 async fn scan_with(adapter: &Adapter, duration: Duration) -> Result<Vec<Advert>> {
     let mut found = btle::scan(adapter, duration, control_of).await?;
-    // Only this scan's advertisements: the adapter also keeps peripherals
-    // from earlier scans.
     found.retain(|a| a.source == Source::Advertisement);
 
-    // Headphones connected to this Mac (carrying its audio, say) do not advertise.
     let options =
         RetrievePeripheralsOptions { services: Some(control_services()), ..Default::default() };
     for p in adapter.retrieve_peripherals(options).await.unwrap_or_default() {
@@ -153,7 +148,6 @@ async fn scan_with(adapter: &Adapter, duration: Duration) -> Result<Vec<Advert>>
         a.device.audio = match_classic_mac(a.name.as_deref(), a.model, &paired);
         matched.extend(a.device.audio);
     }
-    // Paired ROSE Classic devices not seen over LE (not advertising, or SPP only).
     for p in paired {
         if matched.contains(&p.mac) {
             continue;
@@ -174,8 +168,6 @@ async fn scan_with(adapter: &Adapter, duration: Duration) -> Result<Vec<Advert>>
     btle::sort(&mut found);
     Ok(found)
 }
-
-// ---------------------------------------------------------------- connect
 
 /// A fresh handle for the peripheral `control` names, if it is a
 /// CoreBluetooth id (a Classic MAC is not).

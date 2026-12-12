@@ -97,9 +97,6 @@ fn decode_one(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Vec<Event> {
         return vec![malformed(raw, "no notification type byte")];
     }
     let event = dispatch(model, handler, raw);
-    // RoseLink `useAudioModeNotMulDeviceMode`: the multipoint switch shows
-    // `audioMode == audioModeIsMulDeviceValue`, which F8 configs leave at its
-    // default 7 (`DeviceMulDevicePanelItemWidgetModel._checkValueIsOn`).
     if model.audio_multipoint_coupled
         && let Event::AudioMode(app) = event
     {
@@ -121,8 +118,6 @@ fn unknown(raw: &[u8]) -> Event {
 }
 
 fn dispatch(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Event {
-    // Notification types whose `AgateReceiveHandler` callback is the shared
-    // thrower: RoseLink drops them, so they are not interpreted here.
     let agate_thrower = matches!(
         raw[5],
         tag::EAR_DETECTION
@@ -152,7 +147,6 @@ fn dispatch(model: &ModelSpec, handler: Handler, raw: &[u8]) -> Event {
             Some(&v) => Event::PromptVolume(v),
             None => too_short(raw),
         },
-        // CERAMICS-X / 7034 route the touch-switch callback to the thrower.
         tag::TOUCH_SWITCH if handler == Handler::CeramicsX => unknown(raw),
         tag::TOUCH_SWITCH => bool_byte7(raw, Event::TouchEnabled),
         _ => unknown(raw),

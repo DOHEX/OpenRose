@@ -45,7 +45,6 @@ pub fn identify(manufacturer_hex: &str) -> Option<&'static ModelSpec> {
 
 fn identify_in<'a>(models: &'a [ModelSpec], hex: &str) -> Option<&'a ModelSpec> {
     for len in PREFIX_LENGTHS {
-        // `get` is `None` when the input is shorter than `len`.
         let Some(head) = hex.get(..len) else { continue };
         let hit = models
             .iter()
@@ -100,11 +99,8 @@ mod tests {
         format!("{c:?}")
     }
 
-    // --- counts and identity -------------------------------------------------
-
     #[test]
     fn family_counts() {
-        // 51 RoseLink configurations; OpenFeel and OpenFun are split per prefix branch.
         let n = |f: Family| {
             MODELS.iter().filter(|m| m.family == f).map(|m| m.id).collect::<BTreeSet<_>>().len()
         };
@@ -120,7 +116,6 @@ mod tests {
     fn ids_unique_and_excluded_configs_absent() {
         let keys: BTreeSet<_> = MODELS.iter().map(|m| (m.id, m.branch)).collect();
         assert_eq!(keys.len(), MODELS.len(), "(id, branch) must be unique");
-        // Branches of one id are contiguous, as `by_id` relies on.
         let mut closed: BTreeSet<&str> = BTreeSet::new();
         for (i, m) in MODELS.iter().enumerate() {
             if i > 0 && MODELS[i - 1].id != m.id {
@@ -129,7 +124,6 @@ mod tests {
             }
         }
         for m in MODELS {
-            // `branch` is set exactly when the id has several specs, and is its sole prefix.
             let siblings = by_id(m.id);
             assert_eq!(m.branch.is_some(), siblings.len() > 1, "{}", m.id);
             if let Some(b) = m.branch {
@@ -149,8 +143,6 @@ mod tests {
 
     #[test]
     fn seen_in_matches_release_history() {
-        // docs/3.8.6-model-delta.md: six configs are new in 3.8.6, Magician is 3.8.0 only;
-        // RoseLink 3.8.7 adds EarFeel i7s and RS1 and keeps every 3.8.6 config.
         for id in [
             "CAMBRIAN_S",
             "OPENLINK",
@@ -170,8 +162,6 @@ mod tests {
             MODELS.iter().filter(|m| m.seen_in.len() == 3).map(|m| m.id).collect::<BTreeSet<_>>();
         assert_eq!(all.len(), 42, "42 configs are registered by all three versions");
     }
-
-    // --- prefixes ------------------------------------------------------------
 
     #[test]
     fn prefixes_are_unique_normalized_and_sized() {
@@ -194,8 +184,6 @@ mod tests {
 
     #[test]
     fn no_prefix_shadows_another_models_longer_prefix() {
-        // Longest-first matching only works if a shorter prefix never hides a
-        // model whose longer prefix extends it.
         for a in MODELS {
             for pa in a.prefixes {
                 for b in MODELS {
@@ -218,7 +206,6 @@ mod tests {
     fn every_prefix_identifies_its_own_model() {
         for m in MODELS {
             for p in m.prefixes {
-                // Padding bytes must not matter, upper case must work too.
                 let padded = format!("{p}00ff1234abcd");
                 let hit = identify(&padded).unwrap_or_else(|| panic!("{p} not identified"));
                 assert!(
@@ -237,14 +224,11 @@ mod tests {
 
     #[test]
     fn i5_advertisement_identifies_earfree_i5() {
-        // docs/families/zt.md: company id 0x5352, payload 00 01 00 01 …
         let hex = manufacturer_hex(&[(0x5352, &[0x00, 0x01, 0x00, 0x01, 0x12, 0x34])]);
         assert_eq!(hex, "5253000100011234");
         assert_eq!(identify(&hex).map(|m| m.id), Some("EARFREE_I5"));
         assert_eq!(identify("525300010001").map(|m| m.id), Some("EARFREE_I5"));
-        // One nibble short of the 12-char prefix: no 8/6-char prefix is registered.
         assert!(identify("52530001000").is_none());
-        // HeadFeel shares the company id but not the payload prefix.
         assert_eq!(identify("525300020002aa").map(|m| m.id), Some("HEADFREE"));
         assert!(identify("525300030003aa").is_none());
     }
@@ -258,12 +242,10 @@ mod tests {
 
     #[test]
     fn openfeel_three_branches_and_neighbours() {
-        // docs/models/openfree-protocol.md: 0b0a0a0b / 0b0a0a0c / 0b0a0a0d.
         for p in ["0b0a0a0b", "0b0a0a0c", "0b0a0a0d"] {
             let hit = identify(&format!("{p}0102")).unwrap();
             assert_eq!((hit.id, hit.branch), ("OPENFREE", Some(p)), "{p}");
         }
-        // Neighbouring 8-char prefixes belong to other models.
         assert_eq!(
             identify("0b0a0a0e00").map(|m| (m.id, m.branch)),
             Some(("OPENFUN", Some("0b0a0a0e")))
@@ -279,7 +261,6 @@ mod tests {
 
     #[test]
     fn generic_debug_configs_never_match() {
-        // RS-Common (0a0b0a0b) and RS-Common-v2 (0a0b0a0c) are excluded; KY01 owns 0a0b0a0d.
         assert!(identify("0a0b0a0b0000").is_none());
         assert!(identify("0a0b0a0c0000").is_none());
         assert_eq!(identify("0a0b0a0d0000").map(|m| m.id), Some("KY01"));
@@ -288,8 +269,6 @@ mod tests {
 
     #[test]
     fn longest_prefix_wins_over_shorter_ones() {
-        // Real data has no overlapping prefixes, so exercise the rule with
-        // synthetic specs.
         fn spec(id: &'static str, prefixes: &'static [&'static str]) -> ModelSpec {
             ModelSpec {
                 id,
@@ -332,8 +311,6 @@ mod tests {
         assert_eq!(id("aabb"), None);
         assert_eq!(id("AABBCCDDEEFF"), Some("LONG"));
     }
-
-    // --- internal consistency of every generated entry ------------------------
 
     #[test]
     fn option_values_are_unique_per_list() {
@@ -438,12 +415,9 @@ mod tests {
             if m.family == Family::RsCommonV2 {
                 assert!(m.init_query_ids.contains(&0x0d), "{id}: handshake queries firmware (0D)");
                 if matches!(id, "MAGICIAN" | "HYACINTH") {
-                    // RoseLink's default `getInfo` (Magician is 3.8.0 only; Hyacinth
-                    // overrides `queryInfoByFeatures` to false): 29 ids, ascending.
                     assert_eq!(m.init_query_ids.len(), 29, "{id}");
                     assert!(m.init_query_ids.is_sorted(), "{id}");
                 } else {
-                    // Per-model lists start with the firmware query.
                     assert_eq!(m.init_query_ids.first(), Some(&0x0d), "{id}");
                 }
                 let uniq: BTreeSet<_> = m.init_query_ids.iter().collect();
@@ -454,8 +428,6 @@ mod tests {
             assert!(m.spp_uuid.is_some() || !m.spp_allowed, "{id}: SPP allowed without UUID");
         }
     }
-
-    // --- spot checks against the research documents ----------------------------
 
     #[test]
     fn i5_matches_the_documented_configuration() {
@@ -469,10 +441,8 @@ mod tests {
         );
         assert_eq!((m.anc_levels, m.transparency_levels), (&[1u8, 3, 5][..], &[1u8, 3, 5][..]));
         assert_eq!(m.prompt_volume_levels, [1, 2, 3, 4, 5]);
-        // docs/models/earfeel-i5-protocol.md: POP/HIFI/ROCK/LIGHT = 0..3, AAC/SBC=0 LDAC=1.
         assert_eq!(values(m.eq_presets), [0, 1, 2, 3]);
         assert_eq!(values(m.audio_modes), [0, 1]);
-        // docs/families/zt.md 音频、多点和寻机: `useAudioModeNotMulDeviceMode=true`.
         assert!(m.audio_multipoint_coupled);
         let mut want = Vec::new();
         for side in [Side::Left, Side::Right] {
@@ -481,7 +451,6 @@ mod tests {
             }
         }
         assert_eq!(slots(m), want, "i5: 4 gestures on both earbuds");
-        // ZT action codes (docs/families/zt.md): none=6, vol-=1, vol+=0, play=5, prev=2, next=3, anc=7, assistant=4.
         let mut acts = values(m.touch_actions);
         acts.sort_unstable();
         assert_eq!(acts, [0, 1, 2, 3, 4, 5, 6, 7]);
@@ -550,7 +519,6 @@ mod tests {
                 (Capability::EqPreset, 130)
             ]
         );
-        // docs/models/headfeel-protocol.md: power key single/double/triple, ANC key double/triple.
         assert_eq!(
             slots(m),
             [
@@ -572,8 +540,6 @@ mod tests {
         assert!(model("CAMBRIAN").single_battery && model("SWIFT").single_battery);
         assert!(!model("OPENLINK").single_battery);
         assert_eq!(model("OPENLINK").battery_slots, [BatterySlot::Left, BatterySlot::Right]);
-        // OpenFeel: one spec per prefix branch (LDAC on b/d, LHDC on c/d, "none" touch
-        // action only on d).
         let b = branch("OPENFREE", "0b0a0a0b");
         let c = branch("OPENFREE", "0b0a0a0c");
         let d = branch("OPENFREE", "0b0a0a0d");
@@ -588,7 +554,6 @@ mod tests {
             assert_eq!(o.touch_slots.len(), 6, "3 gestures on 2 sides");
             assert!(o.has(Capability::TouchEnabled));
         }
-        // OpenFun: the touch master switch exists only on 0b0a0a10.
         assert!(!branch("OPENFUN", "0b0a0a0e").has(Capability::TouchEnabled));
         assert!(branch("OPENFUN", "0b0a0a10").has(Capability::TouchEnabled));
         for p in ["0b0a0a0e", "0b0a0a10"] {
@@ -623,10 +588,8 @@ mod tests {
 
     #[test]
     fn touch_slots_for_key_group_models() {
-        // Swift 2 "function −/+" and Cambrian "volume −/+" are plain left/right groups.
         assert_eq!(model("SWIFT2").touch_slots.len(), 8);
         assert_eq!(model("CAMBRIAN").touch_slots.len(), 6);
-        // F8 AGATE: single/double/long on both sides.
         let agate = model("AGATE");
         assert_eq!(agate.touch_slots.len(), 6);
         assert!(agate.touch_slots.iter().all(|s| s.gesture != Gesture::Triple));
@@ -658,15 +621,12 @@ mod tests {
             assert_eq!(model(id).anc_levels, [1, 3, 5], "{id}");
             assert_eq!(model(id).transparency_levels, [1, 5], "{id}: two transparency levels");
         }
-        // 3.8.6 dropped the thresholds on these branches.
         assert!(model("CERAMICS_U_HSC_2710").thresholds.is_empty());
         assert!(model("CERAMICS_MK2_5736").thresholds.is_empty());
         assert!(model("CERAMICS_MK2_5736").has(Capability::CustomEq));
-        // Custom EQ (154) also gates picking the custom preset slot.
         assert_eq!(model("CERAMICS_MK2").thresholds.len(), 3);
         assert_eq!(model("FIRST_ANGEL").thresholds[0].min_firmware, 510);
         assert_eq!(model("ASTROX").thresholds.len(), 2);
-        // MK2 5736 has no charge slot (docs/analysis/v2_capabilities.md).
         assert_eq!(
             model("CERAMICS_MK2_5736").battery_slots,
             [BatterySlot::Left, BatterySlot::Right]
@@ -678,7 +638,6 @@ mod tests {
         for id in ["JASMINE", "SWIFT2", "BUDSFEEL_MK2", "HYACINTH", "MOKA", "MAGICIAN"] {
             assert_eq!(model(id).prompt_volume_levels, [1, 2, 3, 4, 5], "{id}");
         }
-        // EarFeel iE2's prompt widget sets supportClose from RoseLink 3.8.7 on.
         for id in ["OPENFEEL_MK2", "SPORTFEEL_8912F", "BUDSFEEL_AE_NEO", "EARFEEL_IE2"] {
             assert_eq!(model(id).prompt_volume_levels, [0, 1, 2, 3, 4, 5], "{id}");
         }
@@ -695,11 +654,9 @@ mod tests {
                 && i7.noise_modes.contains(&NoiseMode::DynamicAnc)
         );
         assert!(model("FURINA").noise_modes.contains(&NoiseMode::DeepAnc));
-        // SPEAKFEEL has a touch panel but its handshake omits 07 (no master switch).
         let s = model("SPEAKFEEL2");
         assert!(s.has(Capability::TouchActions) && !s.has(Capability::TouchEnabled));
         assert!(model("EARFEEL_IE2").has(Capability::TouchEnabled));
-        // MK2 builds its audio list in code; the registry resolves it.
         assert_eq!(values(model("CERAMICS_MK2").audio_modes), [0, 1]);
         assert!(model("CERAMICS_MK2_5736").audio_modes.is_empty());
         assert_eq!(values(model("FIRST_ANGEL").eq_presets), [160, 1, 0, 4]);
@@ -711,11 +668,8 @@ mod tests {
         assert_eq!(mag.prefixes, ["0b0e0a0d"]);
     }
 
-    // --- fixtures/models.toml ----------------------------------------------------
-
     #[test]
     fn model_catalog_matches_the_registry() {
-        // `cargo xtask gen-registry` writes it with generated.rs; the website reads it.
         let table: toml::Table = include_str!("../../../fixtures/models.toml")
             .parse()
             .expect("fixtures/models.toml parses");
@@ -723,7 +677,6 @@ mod tests {
         let listed: BTreeSet<_> = table.keys().map(String::as_str).collect();
         assert_eq!(listed, known, "fixtures/models.toml sections differ from the registry");
         for m in MODELS {
-            // Branches of one id share a section: the union of their capabilities.
             let expected: BTreeSet<String> =
                 by_id(m.id).iter().flat_map(|b| b.capabilities.iter().map(cap_name)).collect();
             let actual: BTreeSet<String> = table[m.id]["capabilities"]

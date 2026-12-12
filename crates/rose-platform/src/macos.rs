@@ -92,8 +92,6 @@ pub(crate) async fn audio_connected(address: &str) -> Result<bool> {
     let mac: Mac = address
         .parse()
         .map_err(|e| Error::Bluetooth(format!("invalid Bluetooth address {address}: {e}")))?;
-    // CoreAudio lists a Bluetooth audio device only when A2DP or HFP is active,
-    // so a pure SPP RFCOMM channel is never mistaken for holding the audio link.
     tokio::task::spawn_blocking(move || audio::has_bluetooth_audio_device(mac))
         .await
         .map_err(|e| Error::Bluetooth(format!("audio check task: {e}")))

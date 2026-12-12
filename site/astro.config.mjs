@@ -14,7 +14,6 @@ export default defineConfig({
       description: 'ROSE / ROSESELSA 耳机的开源跨平台客户端',
       logo: { src: './src/assets/logo.svg' },
       favicon: '/favicon.svg',
-      // src/pages/404.astro serves one bilingual 404 for every locale.
       disable404Route: true,
       defaultLocale: 'root',
       locales: {
@@ -47,7 +46,6 @@ export default defineConfig({
   ],
   vite: {
     plugins: [tailwindcss()],
-    // The site reads fixtures/validation.toml, app/locales and CHANGELOG.md from the repository.
     server: { fs: { allow: ['..'] } },
   },
 });

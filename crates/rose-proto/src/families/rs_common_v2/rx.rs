@@ -68,8 +68,6 @@ impl Reassembler {
                 self.buf.drain(..len);
                 continue;
             }
-            // The leading DD does not start a valid frame. If a later one does,
-            // what precedes it is a lost or corrupt frame.
             let later = (1..self.buf.len())
                 .filter(|&p| self.buf[p] == HEAD)
                 .find(|&p| frame_at(&self.buf[p..]).is_some());
@@ -177,17 +175,14 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
     let v = &rec[2..];
     let unknown = || Event::Unknown { key: vec![t], raw: rec.to_vec() };
     let malformed = |reason| Event::Malformed { raw: rec.to_vec(), reason };
-    // A field whose V must be exactly one byte.
     let single = || (v.len() == 1).then(|| v[0]);
 
     match t {
-        // Touch key bindings: (slot id, action) pairs.
         0x01 => {
             if v.is_empty() || !v.len().is_multiple_of(2) {
                 out.push(malformed("touch bindings are not (id, action) pairs"));
                 return;
             }
-            // Later pairs override earlier ones, as RoseLink's map does.
             let mut actions: Vec<(u8, u8)> = Vec::new();
             for &[id, action] in v.as_chunks::<2>().0 {
                 match actions.iter_mut().find(|(seen, _)| *seen == id) {
@@ -207,7 +202,6 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 out.push(Event::TouchActions(known.into_iter().map(|(s, _, a)| (s, a)).collect()));
             }
         }
-        // 00 = on.
         0x07 | 0x08 => match single() {
             None => out.push(malformed("expected 1 byte")),
             Some(b @ (0 | 1)) => {
@@ -244,7 +238,6 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 None => out.push(malformed("firmware byte is not decimal-digit hex")),
             }
         }
-        // 01 = on.
         0x0e | 0x32 => match single() {
             None => out.push(malformed("expected 1 byte")),
             Some(b @ (0 | 1)) => {
@@ -264,7 +257,6 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 return;
             };
             out.push(match t {
-                // SpeakFeel [speakfree]: RoseLink accepts only 0, 1, 4, 5, 6.
                 0x2b if model.id == "SPEAKFREE" && !matches!(n, 0 | 1 | 4 | 5 | 6) => unknown(),
                 0x2b => Event::AudioMode(n),
                 0x2c => Event::AncLevel(n),
@@ -277,8 +269,6 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 },
             });
         }
-        // Find: partial updates. 1/2 start left/right, 3 both, 4 stop both,
-        // 5/6 stop left/right.
         0x2f => {
             let Some(b) = single() else {
                 out.push(malformed("expected 1 byte"));
@@ -298,7 +288,6 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
             };
             out.push(Event::FindStatus { left, right });
         }
-        // ANC cycle: ANC, wind, normal, transparency.
         0x36 => {
             if v.len() < 4 {
                 out.push(malformed("ANC cycle needs 4 flags"));
@@ -331,13 +320,11 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
             }
             Some(_) => out.push(unknown()),
         },
-        // 3B tap switch: 00 off, 01 on.
         0x3b => match single() {
             None => out.push(malformed("expected 1 byte")),
             Some(b @ (0 | 1)) => out.push(Event::TapEnabled(b == 1)),
             Some(_) => out.push(unknown()),
         },
-        // 3C tap bindings: (slot, action) pairs; slots 02/03 left, 12/13 right.
         0x3c => {
             if v.is_empty() || !v.len().is_multiple_of(2) {
                 out.push(malformed("tap bindings are not (id, action) pairs"));
@@ -364,9 +351,6 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 out.push(Event::TapActions(known));
             }
         }
-        // 49: two bytes are the full (activated, mode) snapshot; RoseLink reports
-        // the mode as off while not activated. Four or six bytes are extended
-        // firmware data.
         0x49 => match *v {
             [active @ (0 | 1), mode @ (0 | 1)] => {
                 out.push(Event::IndependentMicActive(active == 1));
@@ -375,11 +359,6 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
             [_, _] | [_, _, _, _] | [_, _, _, _, _, _] => out.push(unknown()),
             _ => out.push(malformed("independent mic expects 2, 4 or 6 bytes")),
         },
-        // RoseLink 3.8.7 `RsCommonV2Receiver`: `_handleSpatialAudio` (33) and
-        // `_handleEarAdaptiveMode` (3A) take 00/01 with 01 = on;
-        // `_handleSpatialAudioMode` (38) 00 off, 01 head tracking, 02 fixed;
-        // `_handleSpatialAudioMusicMode` (3D) 00 TV, 01 music, 02 movie, 03 game.
-        // Other values are logged and skipped, as the TX bytes mirror.
         0x33 | 0x3a => match single() {
             None => out.push(malformed("expected 1 byte")),
             Some(b @ (0 | 1)) => {
@@ -403,7 +382,6 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
             Some(3) => out.push(Event::SpatialContent(SpatialContent::Game)),
             Some(_) => out.push(unknown()),
         },
-        // 34 MAC pair, 35 time sync, FE and the SDK tags.
         _ => out.push(unknown()),
     }
 }
@@ -411,7 +389,6 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
 /// `0C`: left, right, case. Slots the model does not display are omitted.
 fn battery(model: &ModelSpec, left: u8, right: u8, case: u8) -> Event {
     let shown = |slot| model.battery_slots.is_empty() || model.battery_slots.contains(&slot);
-    // Percent is the low 7 bits; FF and values above 100 are "unavailable".
     let percent = |raw: u8| {
         let p = raw & 0x7f;
         (raw != 0xff && p <= 100).then_some(p)
@@ -422,13 +399,8 @@ fn battery(model: &ModelSpec, left: u8, right: u8, case: u8) -> Event {
         charging: None,
         in_case,
     };
-    // Bit 7 of an earbud byte is "in case" (FF is the invalid marker). The case
-    // byte's bit 7 has no known meaning.
     let earbud_in_case = |raw: u8| (raw != 0xff).then_some(raw & 0x80 != 0);
 
-    // Bit 7 of the earbud bytes is "in case". A case reading counts as current
-    // only if it is 1..=100 and at least one in-case earbud has a real reading;
-    // otherwise RoseLink shows its cached value, and so does the session.
     let case_percent = if model.single_battery {
         percent(case)
     } else {

@@ -163,7 +163,6 @@ static SWIFT: ModelSpec = ModelSpec {
     ear_type: EarType::Head,
     battery_slots: &[BatterySlot::Case],
     single_battery: true,
-    // The touch switch is hidden in RoseLink's SWIFT configuration.
     capabilities: &[
         Capability::Battery,
         Capability::GameMode,
@@ -314,14 +313,10 @@ fn touch(slot: TouchSlot, action: u8) -> Command {
     Command::SetTouchAction { slot, action }
 }
 
-// ---------------------------------------------------------------- init / query
-
 const GET_INFO: &str = "FF 00 0F FA 01 07 08 09 0C 0D 0E 12 2A 2B 2C 2D 2E 33 AA";
 
 #[test]
 fn shared_init_is_a_single_get_info() {
-    // rs-common.md: SWIFT, OpenFun, SportFeel and RS-Common share the closure
-    // that only calls getInfo.
     for model in [&SWIFT, &OPENFUN, &SPORTFREE, &GENERIC] {
         let init = codec(model).init_sequence();
         assert_eq!(init.len(), 1, "{}", model.id);
@@ -335,7 +330,6 @@ fn budsfree_init_adds_the_hard_coded_ss_05_frame() {
     let init = codec(&BUDSFREE).init_sequence();
     assert_eq!(init.len(), 2);
     assert_eq!(init[0].frame, bytes(GET_INFO));
-    // budsfree-i-protocol.md: BODY FA 2A 09 0C 0E 07 01 2B (8 bytes), SS = 05.
     assert_eq!(init[1].frame, bytes("FF 05 08 FA 2A 09 0C 0E 07 01 2B AA"));
     assert_eq!(init[1].frame[2] as usize, init[1].frame.len() - 4);
     assert_eq!(init[1].delay_ms, 0);
@@ -366,7 +360,6 @@ fn openfeel_init_adds_the_audio_query_in_every_branch() {
 
 #[test]
 fn openlink_init_adds_the_gain_query() {
-    // RoseLink 3.8.7 `OpenlinkDeviceConfig.sendInitCommands`.
     let init = codec(&OPENLINK).init_sequence();
     assert_eq!(init.len(), 2);
     assert_eq!(init[0].frame, bytes(GET_INFO));
@@ -415,7 +408,6 @@ fn transport_uses_the_default_fe_f1_f2_endpoints() {
 
 #[test]
 fn spp_uuid_is_hidden_when_the_model_forbids_spp() {
-    // RS-Common carries the UUID although sppSupport="false".
     assert_eq!(codec(&GENERIC_WITH_SPP_UUID).transport().spp_uuid, None);
     assert_eq!(codec(&BUDSFREE).transport().spp_uuid, None);
 }
@@ -427,7 +419,6 @@ fn query_batches_ids_into_one_frame() {
         c.query(&[Capability::Battery, Capability::Firmware]).unwrap(),
         vec![bytes("FF 00 03 FA 0C 0D AA")]
     );
-    // Order is preserved, duplicates are dropped.
     assert_eq!(
         c.query(&[Capability::EqPreset, Capability::NoiseMode, Capability::EqPreset]).unwrap(),
         vec![bytes("FF 00 03 FA 2A 09 AA")]
@@ -455,11 +446,8 @@ fn query_rejects_what_the_model_does_not_offer_or_cannot_read_back() {
     assert_eq!(c.query(&[]).unwrap(), Vec::<Vec<u8>>::new());
 }
 
-// -------------------------------------------------------------------- setters
-
 #[test]
 fn noise_modes_match_the_catalog() {
-    // RoseLink 3.8.7 setNoiseModeAnc/Normal/Trans/Wind.
     let table = [
         (NoiseMode::Normal, "FF 00 02 09 02 AA"),
         (NoiseMode::Anc, "FF 00 02 09 01 AA"),
@@ -473,7 +461,6 @@ fn noise_modes_match_the_catalog() {
 
 #[test]
 fn noise_mode_must_be_in_the_model_list_and_in_the_family() {
-    // BudsFree has no wind mode.
     assert_eq!(
         enc(&BUDSFREE, Command::SetNoiseMode(NoiseMode::Wind)),
         Err(EncodeError::InvalidValue("noise mode not offered by model"))
@@ -490,11 +477,9 @@ fn noise_mode_must_be_in_the_model_list_and_in_the_family() {
 
 #[test]
 fn eq_app_values_map_to_the_swapped_wire_bytes() {
-    // POP = 2A 01, HIFI = 2A 00, ROCK = 2A 02 (setEqPop / setEqHifi / setEqRock).
     assert_eq!(ok(&BUDSFREE, Command::SetEqPreset(0)), bytes("FF 00 02 2A 01 AA"));
     assert_eq!(ok(&BUDSFREE, Command::SetEqPreset(1)), bytes("FF 00 02 2A 00 AA"));
     assert_eq!(ok(&BUDSFREE, Command::SetEqPreset(2)), bytes("FF 00 02 2A 02 AA"));
-    // OpenFeel: BASS(0) calls setEqPop, BALANCE(1) calls setEqHifi.
     assert_eq!(ok(&OPENFEEL_D, Command::SetEqPreset(0)), bytes("FF 00 02 2A 01 AA"));
     assert_eq!(ok(&OPENFEEL_D, Command::SetEqPreset(1)), bytes("FF 00 02 2A 00 AA"));
     assert_eq!(
@@ -505,7 +490,6 @@ fn eq_app_values_map_to_the_swapped_wire_bytes() {
 
 #[test]
 fn game_mode_is_0e_and_touch_switch_is_07() {
-    // Issue #18: SportFeel took `0E 02` as game mode off.
     assert_eq!(ok(&CAMBRIAN, Command::SetGameMode(true)), bytes("FF 00 02 0E 01 AA"));
     assert_eq!(ok(&CAMBRIAN, Command::SetGameMode(false)), bytes("FF 00 02 0E 00 AA"));
     assert_eq!(ok(&CAMBRIAN, Command::SetTouchEnabled(true)), bytes("FF 00 02 07 00 AA"));
@@ -534,7 +518,6 @@ fn multipoint_off_is_the_aac_sbc_frame() {
 fn audio_modes_map_app_values_to_wire_bytes() {
     assert_eq!(ok(&CAMBRIAN, Command::SetAudioMode(0)), bytes("FF 00 02 2B 00 AA"));
     assert_eq!(ok(&CAMBRIAN, Command::SetAudioMode(1)), bytes("FF 00 02 2B 01 AA"));
-    // OpenFeel 0b0a0a0d: aacSbc, ldac, lhdc, lc3, mulDevice(7).
     assert_eq!(ok(&OPENFEEL_D, Command::SetAudioMode(2)), bytes("FF 00 02 2B 02 AA"));
     assert_eq!(ok(&OPENFEEL_D, Command::SetAudioMode(3)), bytes("FF 00 02 2B 03 AA"));
     assert_eq!(ok(&OPENFEEL_D, Command::SetAudioMode(7)), bytes("FF 00 02 2B 04 AA"));
@@ -542,7 +525,6 @@ fn audio_modes_map_app_values_to_wire_bytes() {
 
 #[test]
 fn openfeel_branches_offer_different_audio_modes() {
-    // 0b0a0a0b has LDAC but not LHDC; 0b0a0a0c is the other way round.
     assert!(enc(&OPENFEEL_B, Command::SetAudioMode(1)).is_ok());
     assert_eq!(
         enc(&OPENFEEL_B, Command::SetAudioMode(2)),
@@ -561,7 +543,6 @@ fn openfeel_branches_offer_different_audio_modes() {
 
 #[test]
 fn touch_actions_use_the_slot_catalog() {
-    // Catalog example `ff 00 03 01 01 01 aa`.
     assert_eq!(ok(&SPORTFREE, touch(left(Gesture::Single), 1)), bytes("FF 00 03 01 01 01 AA"));
     assert_eq!(ok(&SPORTFREE, touch(left(Gesture::Double), 2)), bytes("FF 00 03 01 02 02 AA"));
     assert_eq!(ok(&SPORTFREE, touch(left(Gesture::Triple), 3)), bytes("FF 00 03 01 03 03 AA"));
@@ -572,7 +553,6 @@ fn touch_actions_use_the_slot_catalog() {
 
 #[test]
 fn touch_long_press_uses_slot_04_and_14_when_a_model_offers_it() {
-    // Catalog example `ff 00 03 01 14 01 aa`; no current model lists Long.
     let with_long = &SPORTFREE_WITH_LONG;
     assert_eq!(ok(with_long, touch(right(Gesture::Long), 1)), bytes("FF 00 03 01 14 01 AA"));
     assert_eq!(ok(with_long, touch(left(Gesture::Long), 1)), bytes("FF 00 03 01 04 01 AA"));
@@ -584,14 +564,12 @@ fn touch_long_press_uses_slot_04_and_14_when_a_model_offers_it() {
 
 #[test]
 fn touch_actions_are_checked_against_the_model_list() {
-    // BudsFree: volume up/down are 5/6 on the wire, 4 does not exist.
     assert_eq!(ok(&BUDSFREE, touch(left(Gesture::Single), 5)), bytes("FF 00 03 01 01 05 AA"));
     assert_eq!(ok(&BUDSFREE, touch(left(Gesture::Single), 6)), bytes("FF 00 03 01 01 06 AA"));
     assert_eq!(
         enc(&BUDSFREE, touch(left(Gesture::Single), 4)),
         Err(EncodeError::InvalidValue("touch action not offered by model"))
     );
-    // OpenFeel 0b0a0a0b has no "none" entry; 0b0a0a0d does.
     assert!(enc(&OPENFEEL_B, touch(left(Gesture::Single), 0)).is_err());
     assert!(enc(&OPENFEEL_D, touch(left(Gesture::Single), 0)).is_ok());
 }
@@ -624,12 +602,10 @@ fn levels_outside_the_model_list_are_invalid() {
         enc(&CAMBRIAN, Command::SetPromptVolume(6)),
         Err(EncodeError::InvalidValue(_))
     ));
-    // Cambrian's transparency control has three levels.
     assert!(matches!(
         enc(&CAMBRIAN, Command::SetTransparencyLevel(4)),
         Err(EncodeError::InvalidValue(_))
     ));
-    // Cambrian exposes no ANC level.
     assert_eq!(
         enc(&CAMBRIAN, Command::SetAncLevel(1)),
         Err(EncodeError::NotOffered(Capability::AncLevel))
@@ -638,7 +614,6 @@ fn levels_outside_the_model_list_are_invalid() {
 
 #[test]
 fn find_device_targets() {
-    // 2F 01 left, 02 right, 03 both, 04 off.
     assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Left)), bytes("FF 00 02 2F 01 AA"));
     assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Right)), bytes("FF 00 02 2F 02 AA"));
     assert_eq!(ok(&SWIFT, Command::FindDevice(FindTarget::Both)), bytes("FF 00 02 2F 03 AA"));
@@ -653,7 +628,6 @@ fn cambrian_s_finds_the_whole_device_only() {
         enc(&CAMBRIAN_S, Command::FindDevice(FindTarget::Left)),
         Err(EncodeError::InvalidValue(_))
     ));
-    // Plain Cambrian lists left/right too.
     assert!(enc(&CAMBRIAN, Command::FindDevice(FindTarget::Left)).is_ok());
 }
 
@@ -677,7 +651,6 @@ fn ear_detection_and_language() {
 
 #[test]
 fn offered_but_unencodable_capabilities_report_no_encoding() {
-    // The generic spec offers an ANC cycle, which RS Common does not have.
     assert!(matches!(
         enc(&GENERIC, Command::SetAncCycle(vec![NoiseMode::Anc])),
         Err(EncodeError::NoEncoding(_))
@@ -690,7 +663,6 @@ fn offered_but_unencodable_capabilities_report_no_encoding() {
 
 #[test]
 fn every_setter_frame_is_well_formed() {
-    // FF 00 LL BODY AA with LL = len(BODY), for a broad command sample.
     let commands = [
         Command::SetNoiseMode(NoiseMode::Anc),
         Command::SetAncLevel(2),
@@ -712,8 +684,6 @@ fn every_setter_frame_is_well_formed() {
     }
 }
 
-// ------------------------------------------------------------------------ RX
-
 /// Asserts RoseLink's character-offset view of a hex frame.
 fn roselink_view(frame: &str) -> String {
     hex(&bytes(frame))
@@ -721,7 +691,6 @@ fn roselink_view(frame: &str) -> String {
 
 #[test]
 fn battery_with_left_right_and_case() {
-    // BudsFree: left 0xE4 = flag + 100 %, right 0x32 = 50 %, case 0xFF = none.
     let rx = "FF 00 04 0C E4 32 FF AA";
     let s = roselink_view(rx);
     assert_eq!(&s[6..8], "0c");
@@ -789,13 +758,11 @@ fn battery_percentages_outside_1_to_100_are_unavailable() {
 fn firmware_is_three_low_nibbles() {
     let rx = "FF 00 04 0D 01 02 05 AA";
     let s = roselink_view(rx);
-    // input[9,14) = "10205": value[0,1) value[2,3) value[4,5).
     assert_eq!(&s[9..14], "10205");
     assert_eq!(
         feed(&OPENFUN, rx),
         vec![Event::Firmware { raw: vec![1, 2, 5], display: "1 2 5".to_string() }]
     );
-    // Hex digits are shown as numbers, like int.parse(radix: 16).
     assert_eq!(
         feed(&OPENFUN, "FF 00 04 0D 0A 0B 0C AA"),
         vec![Event::Firmware { raw: vec![0x0A, 0x0B, 0x0C], display: "10 11 12".to_string() }]
@@ -804,7 +771,6 @@ fn firmware_is_three_low_nibbles() {
 
 #[test]
 fn noise_mode_reports_use_1_to_4() {
-    // cambrian-protocol.md: 1 = ANC, 2 = off, 3 = transparency, 4 = wind.
     let table = [
         ("FF 00 02 09 01 AA", NoiseMode::Anc),
         ("FF 00 02 09 02 AA", NoiseMode::Normal),
@@ -814,7 +780,6 @@ fn noise_mode_reports_use_1_to_4() {
     for (rx, mode) in table {
         assert_eq!(feed(&CAMBRIAN, rx), vec![Event::NoiseMode(mode)], "{rx}");
     }
-    // 0 and 5 are no mode: kept as Unknown with the full frame.
     assert_eq!(
         feed(&CAMBRIAN, "FF 00 02 09 05 AA"),
         vec![Event::Unknown { key: vec![0x09], raw: bytes("FF 00 02 09 05 AA") }]
@@ -823,12 +788,10 @@ fn noise_mode_reports_use_1_to_4() {
 
 #[test]
 fn eq_reports_are_swapped_back_to_app_values() {
-    // rs-common.md: wire 0 → HIFI/BALANCE (1), wire 1 → POP/BASS (0), wire 2 → ROCK (2).
     assert_eq!(feed(&CAMBRIAN, "FF 00 02 2A 00 AA"), vec![Event::EqPreset(1)]);
     assert_eq!(feed(&CAMBRIAN, "FF 00 02 2A 01 AA"), vec![Event::EqPreset(0)]);
     assert_eq!(feed(&CAMBRIAN, "FF 00 02 2A 02 AA"), vec![Event::EqPreset(2)]);
     assert_eq!(feed(&OPENFEEL_D, "FF 00 02 2A 00 AA"), vec![Event::EqPreset(1)]);
-    // OpenFeel offers no ROCK, so a wire 2 report is kept raw.
     assert_eq!(
         feed(&OPENFEEL_D, "FF 00 02 2A 02 AA"),
         vec![Event::Unknown { key: vec![0x2A], raw: bytes("FF 00 02 2A 02 AA") }]
@@ -839,7 +802,6 @@ fn eq_reports_are_swapped_back_to_app_values() {
 fn eq_report_round_trips_with_the_setter() {
     for app in 0..=2u8 {
         let tx = ok(&CAMBRIAN, Command::SetEqPreset(app));
-        // The device echoes the wire value under the same tag.
         let rx = [0xFF, 0x00, 0x02, tx[3], tx[4], 0xAA];
         assert_eq!(codec(&CAMBRIAN).feed(&rx), vec![Event::EqPreset(app)]);
     }
@@ -847,7 +809,6 @@ fn eq_report_round_trips_with_the_setter() {
 
 #[test]
 fn switch_reports() {
-    // Game mode: '1' = on. Touch / ear detection: '0' = on (same polarity as 0E 00 / 10 00).
     assert_eq!(feed(&SWIFT, "FF 00 02 0E 01 AA"), vec![Event::GameMode(true)]);
     assert_eq!(feed(&SWIFT, "FF 00 02 0E 00 AA"), vec![Event::GameMode(false)]);
     assert_eq!(feed(&SWIFT, "FF 00 02 07 00 AA"), vec![Event::TouchEnabled(true)]);
@@ -861,14 +822,12 @@ fn level_reports() {
     assert_eq!(feed(&GENERIC, "FF 00 02 2C 03 AA"), vec![Event::AncLevel(3)]);
     assert_eq!(feed(&CAMBRIAN, "FF 00 02 2D 02 AA"), vec![Event::TransparencyLevel(2)]);
     assert_eq!(feed(&CAMBRIAN, "FF 00 02 2E 05 AA"), vec![Event::PromptVolume(5)]);
-    // 0 and hex letters are not levels.
     assert!(matches!(feed(&CAMBRIAN, "FF 00 02 2E 00 AA").as_slice(), [Event::Unknown { .. }]));
     assert!(matches!(feed(&CAMBRIAN, "FF 00 02 2E 0A AA").as_slice(), [Event::Unknown { .. }]));
 }
 
 #[test]
 fn audio_mode_reports_per_model() {
-    // Cambrian handler: 0 = AAC/SBC (multipoint off), 1 = LDAC (off), 4 = multipoint, 2/3 ignored.
     assert_eq!(
         feed(&CAMBRIAN, "FF 00 02 2B 00 AA"),
         vec![Event::AudioMode(0), Event::Multipoint(false)]
@@ -881,7 +840,6 @@ fn audio_mode_reports_per_model() {
     for rx in ["FF 00 02 2B 02 AA", "FF 00 02 2B 03 AA"] {
         assert_eq!(feed(&CAMBRIAN, rx), vec![Event::Unknown { key: vec![0x2B], raw: bytes(rx) }]);
     }
-    // OpenFeel handler: 4 → mulDevice (app 7).
     assert_eq!(
         feed(&OPENFEEL_D, "FF 00 02 2B 04 AA"),
         vec![Event::AudioMode(7), Event::Multipoint(true)]
@@ -894,9 +852,7 @@ fn audio_mode_reports_per_model() {
         feed(&OPENFEEL_B, "FF 00 02 2B 03 AA"),
         vec![Event::AudioMode(3), Event::Multipoint(false)]
     );
-    // 0b0a0a0c offers no LDAC: wire 1 stays raw.
     assert!(matches!(feed(&OPENFEEL_C, "FF 00 02 2B 01 AA").as_slice(), [Event::Unknown { .. }]));
-    // Multipoint-only models just report the switch.
     assert_eq!(feed(&OPENFUN, "FF 00 02 2B 04 AA"), vec![Event::Multipoint(true)]);
     assert_eq!(feed(&OPENFUN, "FF 00 02 2B 00 AA"), vec![Event::Multipoint(false)]);
 }
@@ -909,7 +865,6 @@ const KEY_FRAME: &str = "FF 00 11 01 01 01 02 03 03 05 00 00 00 00 11 02 12 04 1
 fn key_actions_are_read_from_roselink_character_offsets() {
     let s = roselink_view(KEY_FRAME);
     assert_eq!(&s[6..8], "01");
-    // The single characters RoseLink reads: 11, 15, 19, 31, 35, 39.
     let digits: Vec<char> =
         [11, 15, 19, 31, 35, 39].iter().map(|&i| s.as_bytes()[i] as char).collect();
     assert_eq!(digits, ['1', '3', '5', '2', '4', '0']);
@@ -928,7 +883,6 @@ fn key_actions_are_read_from_roselink_character_offsets() {
 
 #[test]
 fn short_key_records_report_what_they_cover() {
-    // Left group only.
     assert_eq!(
         feed(&SPORTFREE, "FF 00 07 01 01 01 02 03 03 05 AA"),
         vec![Event::TouchActions(vec![
@@ -937,7 +891,6 @@ fn short_key_records_report_what_they_cover() {
             (left(Gesture::Triple), 5),
         ])]
     );
-    // Not even the left group.
     assert!(matches!(
         feed(&SPORTFREE, "FF 00 04 01 01 01 02 AA").as_slice(),
         [Event::Malformed { .. }]
@@ -952,7 +905,6 @@ fn key_actions_that_are_not_decimal_digits_keep_the_record_raw() {
 
 #[test]
 fn tags_without_a_semantic_event_stay_unknown() {
-    // 12 (queried, never handled by RoseLink), 5E find (no status tag), and an unmapped tag.
     for rx in ["FF 00 02 12 04 AA", "FF 00 02 5E 03 AA", "FF 00 03 7F 01 02 AA"] {
         assert_eq!(
             feed(&SPORTFREE, rx),
@@ -990,12 +942,10 @@ fn stream_reassembly_handles_splits_coalescing_resync_and_reset() {
     let game_on = bytes("FF 00 02 0E 01 AA");
     let game_off = bytes("FF 00 02 0E 00 AA");
 
-    // Split across reads, including before the trailing AA.
     assert!(c.feed(&game_on[..2]).is_empty());
     assert!(c.feed(&game_on[2..5]).is_empty());
     assert_eq!(c.feed(&game_on[5..]), vec![Event::GameMode(true)]);
 
-    // Byte-by-byte stream of two back-to-back frames.
     let mut two = game_on.clone();
     two.extend_from_slice(&game_off);
     let mut got = Vec::new();
@@ -1004,19 +954,15 @@ fn stream_reassembly_handles_splits_coalescing_resync_and_reset() {
     }
     assert_eq!(got, vec![Event::GameMode(true), Event::GameMode(false)]);
 
-    // A frame without AA ends where the next complete frame begins.
     assert_eq!(
         c.feed(&bytes("FF 00 02 0E 01 FF 00 02 0E 00 AA")),
         vec![Event::GameMode(true), Event::GameMode(false)]
     );
 
-    // A length byte that misses the AA: read at RoseLink's offsets once the
-    // next frame arrives.
     let mut bad = bytes("FF 00 09 0E 01 AA");
     bad.extend_from_slice(&game_off);
     assert_eq!(c.feed(&bad), vec![Event::GameMode(true), Event::GameMode(false)]);
 
-    // reset() drops a buffered half-frame.
     assert!(c.feed(&game_on[..4]).is_empty());
     c.reset();
     assert_eq!(c.feed(&game_off), vec![Event::GameMode(false)]);
@@ -1024,7 +970,6 @@ fn stream_reassembly_handles_splits_coalescing_resync_and_reset() {
 
 #[test]
 fn undecodable_bytes_are_reported_not_dropped() {
-    // Junk before a frame.
     let events = feed(&SWIFT, "12 34 FF 00 02 0E 01 AA");
     assert_eq!(
         events,
@@ -1036,12 +981,10 @@ fn undecodable_bytes_are_reported_not_dropped() {
             Event::GameMode(true),
         ]
     );
-    // Empty body.
     assert_eq!(
         feed(&SWIFT, "FF 00 00 AA"),
         vec![Event::Malformed { raw: bytes("FF 00 00 AA"), reason: "frame with empty body" }]
     );
-    // Records that end before their payload.
     assert_eq!(
         feed(&SWIFT, "FF 00 03 0C 01 02 AA"),
         vec![Event::Malformed {
@@ -1055,8 +998,6 @@ fn undecodable_bytes_are_reported_not_dropped() {
 
 #[test]
 fn any_head_byte_is_accepted() {
-    // Issue #17: SportFeel replies `DD SS LL TAG VALUE.. AA`; RoseLink never
-    // reads byte 0.
     let events = feed(&SPORTFREE, "DD 7F 04 0C 50 64 00 AA DD 80 04 0D 00 01 02 AA DD 7C 01 FE AA");
     assert_eq!(
         events,
@@ -1101,14 +1042,12 @@ static SPORTFREE_WIDE_ACTION: ModelSpec =
 
 #[test]
 fn spatial_audio_switch() {
-    // setSpatialAudioSwitchOn/Off: 33 01 / 33 00.
     assert_eq!(ok(&SPORTFREE_SPATIAL, Command::SetSpatialAudio(true)), bytes("FF 00 02 33 01 AA"));
     assert_eq!(ok(&SPORTFREE_SPATIAL, Command::SetSpatialAudio(false)), bytes("FF 00 02 33 00 AA"));
     assert_eq!(
         enc(&OPENFUN, Command::SetSpatialAudio(true)),
         Err(EncodeError::NotOffered(Capability::SpatialAudio))
     );
-    // RS Common has the switch only.
     assert!(matches!(
         enc(&SPORTFREE_SPATIAL, Command::SetSpatialMode(crate::SpatialMode::Fixed)),
         Err(EncodeError::NoEncoding(_))
@@ -1117,7 +1056,6 @@ fn spatial_audio_switch() {
         codec(&SPORTFREE_SPATIAL).query(&[Capability::SpatialAudio]).unwrap(),
         vec![bytes("FF 00 02 FA 33 AA")]
     );
-    // Report: value == '1' is on.
     assert_eq!(feed(&SPORTFREE_SPATIAL, "FF 00 02 33 01 AA"), vec![Event::SpatialAudio(true)]);
     assert_eq!(feed(&SPORTFREE_SPATIAL, "FF 00 02 33 00 AA"), vec![Event::SpatialAudio(false)]);
 }
@@ -1145,7 +1083,6 @@ fn contract_commands_without_an_rs_common_encoding() {
 
 #[test]
 fn touch_slots_are_validated_per_key_group() {
-    // A model that binds only the left key group cannot bind the right one.
     assert!(enc(&SPORTFREE_LEFT_ONLY, touch(left(Gesture::Single), 1)).is_ok());
     assert_eq!(
         enc(&SPORTFREE_LEFT_ONLY, touch(right(Gesture::Single), 1)),

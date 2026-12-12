@@ -100,7 +100,6 @@ pub(super) fn watch_classic(
             signal(OBJECT_MANAGER, "InterfacesRemoved"),
         )
         .await;
-        // A transport watch that could not be set up leaves the others running.
         let (_added, added): (_, BoxStream<'_, Option<String>>) = match added {
             Ok((sub, s)) => (
                 Some(sub),
@@ -184,12 +183,6 @@ async fn connect_inner(bearer: Bearer, address: String) -> Result<Outcome, Strin
     if is_already_connected(&e) {
         return Ok(Outcome::Done(()));
     }
-    // BlueZ 5.88 leaks `bearer->connect` when `Device1.Disconnect` cancels
-    // an in-flight `Bearer.LE1.Connect` (`src/device.c:2082-2101`), causing
-    // later `Bearer.LE1.Connect` calls to fail with `InProgress` forever.
-    // When BR/EDR is already connected, `Device1.Connect` routes to LE
-    // without checking `bearer->connect` (`src/device.c:2901-2909`), and a
-    // successful LE connection clears `bearer->connect` in `btd_bearer_connected`.
     let stuck = matches!(bearer, Bearer::Le)
         && e.name() == Some("org.bluez.Error.InProgress")
         && proxy.get::<bool>(Bearer::BrEdr.interface(), "Connected").await.unwrap_or(false);
@@ -267,8 +260,6 @@ async fn disconnect_inner(bearer: Bearer, address: String) -> Result<Outcome, St
         Err(e) => return Err(format!("{iface}.Disconnect: {}", e.message().unwrap_or("failed"))),
     };
 
-    // Clear LE auto-connect only after the link is down and neither bearer is
-    // connected, so `Trusted` is never `false` while an ACL is tearing down.
     if disconnected && !any_connected(&conn, &path).await {
         clear_auto_connect(&conn, &path).await;
     }
@@ -299,7 +290,6 @@ async fn wait_resolved(address: &str) -> Result<(), String> {
     let conn = bus::SYSTEM.get()?;
     let (path, _) = device_path(&conn, address, Bearer::Le).await?;
     let deadline = Instant::now() + RESOLVE_TIMEOUT;
-    // Watch before reading the current value, so a change in between is not missed.
     let rule = MatchRule::new_signal(PROPERTIES, "PropertiesChanged")
         .with_sender(BLUEZ)
         .with_path(path.clone());

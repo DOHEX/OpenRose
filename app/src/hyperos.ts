@@ -1,8 +1,3 @@
-// HyperOS integration (Android, while the LSPosed module disguises the headphones as a Xiaomi headset;
-// docs/architecture.md 5.2): what Xiaomi's screens, the device center and the headset settings page, mean by their
-// noise modes on each device. Xiaomi has three (关闭 / 降噪 / 通透); on a model that also has wind, the user picks
-// what 关闭 is. The app owns the choice and hands the platform the devices whose 关闭 is wind, which it keeps for a
-// process a hook starts before the app's screen.
 import type { NoiseModeName } from "openrose";
 import { persisted, stringList } from "./persisted";
 import { offers } from "./rose/model";

@@ -68,8 +68,6 @@ struct ZtCodec {
     buf: Vec<u8>,
 }
 
-// ---------------------------------------------------------------- framing
-
 fn frame(group: u8, op: u8, payload: &[u8]) -> Frame {
     let total = 10 + payload.len();
     let mut f = Vec::with_capacity(total);
@@ -87,58 +85,52 @@ fn query_frame(group: u8, op: u8) -> Frame {
 /// `getInfo` … in the order of each model's `sendInitCommands`.
 fn init_queries(variant: Variant) -> &'static [(u8, u8)] {
     match variant {
-        // zt.md "初始化和读取" / earfeel-i5-protocol.md (13, live-verified).
         Variant::I5 => &[
-            (0x01, 0x01), // getInfo
-            (0x06, 0x02), // getAnc
-            (0x02, 0x01), // getEq
-            (0x06, 0x03), // getGameMode
-            (0x08, 0x01), // getAudioLdac
-            (0x0D, 0x01), // getVersion
-            (0x04, 0x01), // getKey
-            (0x0A, 0x01), // getTouch
-            (0x06, 0x05), // getAncList
-            (0x0C, 0x01), // getEarDetection
-            (0x06, 0x07), // getAncLevel
-            (0x06, 0x04), // getAncTransLevel
-            (0x0E, 0x03), // getDingLevel
+            (0x01, 0x01),
+            (0x06, 0x02),
+            (0x02, 0x01),
+            (0x06, 0x03),
+            (0x08, 0x01),
+            (0x0D, 0x01),
+            (0x04, 0x01),
+            (0x0A, 0x01),
+            (0x06, 0x05),
+            (0x0C, 0x01),
+            (0x06, 0x07),
+            (0x06, 0x04),
+            (0x0E, 0x03),
         ],
-        // earfree-i3-protocol.md (8).
         Variant::I3 => &[
-            (0x01, 0x01), // getInfo
-            (0x06, 0x02), // getAnc
-            (0x02, 0x01), // getEq
-            (0x06, 0x03), // getGameMode
-            (0x08, 0x01), // getAudioLdac
-            (0x04, 0x01), // getKey
-            (0x0A, 0x01), // getTouch
-            (0x0B, 0x01), // getHideSearch
+            (0x01, 0x01),
+            (0x06, 0x02),
+            (0x02, 0x01),
+            (0x06, 0x03),
+            (0x08, 0x01),
+            (0x04, 0x01),
+            (0x0A, 0x01),
+            (0x0B, 0x01),
         ],
-        // headfeel-protocol.md (17); level and prompt-volume queries per RoseLink
-        // 3.8.7 `Zt231Sender` (`getAncTransLevel` 06 07, `getDingLevel` 0E 06).
         Variant::HeadFeel => &[
-            (0x01, 0x01), // getInfo
-            (0x06, 0x02), // getAnc
-            (0x02, 0x01), // getEq
-            (0x02, 0x02), // getCustomEq
-            (0x02, 0x03), // getGainLevel
-            (0x06, 0x03), // getGameMode
-            (0x08, 0x01), // getAudioLdac
-            (0x0D, 0x01), // getVersion
-            (0x04, 0x01), // getKey
-            (0x0A, 0x01), // getTouch
-            (0x01, 0x03), // getBattery
-            (0x08, 0x01), // getLoseLoss (same frame as getAudioLdac)
-            (0x08, 0x02), // getConnectMul
-            (0x08, 0x03), // getMulDeviceNameList
-            (0x06, 0x07), // getAncTransLevel
-            (0x0E, 0x06), // getDingLevel
-            (0x06, 0x05), // getAncList
+            (0x01, 0x01),
+            (0x06, 0x02),
+            (0x02, 0x01),
+            (0x02, 0x02),
+            (0x02, 0x03),
+            (0x06, 0x03),
+            (0x08, 0x01),
+            (0x0D, 0x01),
+            (0x04, 0x01),
+            (0x0A, 0x01),
+            (0x01, 0x03),
+            (0x08, 0x01),
+            (0x08, 0x02),
+            (0x08, 0x03),
+            (0x06, 0x07),
+            (0x0E, 0x06),
+            (0x06, 0x05),
         ],
     }
 }
-
-// --------------------------------------------------------------- encoding
 
 /// ZT writes use `00` for "on" and `01` for "off" almost everywhere.
 fn on_zero(on: bool) -> u8 {
@@ -155,8 +147,6 @@ impl ZtCodec {
         if !self.model.noise_modes.contains(&mode) {
             return Err(EncodeError::InvalidValue("noise mode not offered by model"));
         }
-        // i3 (Zt219Sender) uses a 3-byte payload and its wind method is only an
-        // alias of normal, so wind is not encodable there.
         Ok(match (self.variant, mode) {
             (Variant::I3, NoiseMode::Anc) => vec![1, 0, 0],
             (Variant::I3, NoiseMode::Transparency) => vec![0, 1, 0],
@@ -210,8 +200,6 @@ impl ZtCodec {
         }
         match (self.variant, value) {
             (_, 0 | 1) => Ok(value),
-            // HeadFeel only: LHDC `02`; the app value of LDAC+LHDC is 8, the
-            // wire value of `setAudioLdacLhdc` is `03`.
             (Variant::HeadFeel, 2) => Ok(2),
             (Variant::HeadFeel, 8) => Ok(3),
             _ => Err(EncodeError::InvalidValue("audio mode has no ZT encoding")),
@@ -239,7 +227,6 @@ impl ZtCodec {
     }
 
     fn cycle_payload(&self, modes: &[NoiseMode]) -> Result<[u8; 4], EncodeError> {
-        // Wire order: normal, transparency, wind, ANC.
         let order = [NoiseMode::Normal, NoiseMode::Transparency, NoiseMode::Wind, NoiseMode::Anc];
         for mode in modes {
             if !order.contains(mode) || !self.model.noise_modes.contains(mode) {
@@ -250,11 +237,8 @@ impl ZtCodec {
     }
 
     fn find_frame(&self, target: FindTarget) -> Frame {
-        // RoseLink 3.8.7 `ZtSender.setFindDeviceLeft/Right` send `0E 82` on the
-        // i5 class only; HeadFeel (and i3) use `0E 02`, like HeadFeel's stop.
         let op = if self.variant == Variant::I5 { 0x82 } else { 0x02 };
         match target {
-            // setFindDeviceBoth calls setFindDeviceLeft in the app.
             FindTarget::Left | FindTarget::Both => frame(0x0E, op, &[0, 1]),
             FindTarget::Right => frame(0x0E, op, &[1, 1]),
             FindTarget::Stop => match self.variant {
@@ -299,9 +283,6 @@ impl ZtCodec {
                 if gains.len() != 10 || gains.iter().any(|g| !(-6..=6).contains(g)) {
                     return Err(EncodeError::InvalidValue("custom EQ needs 10 gains in -6..=6"));
                 }
-                // Negative gains: sign bit 0x80 | magnitude. RoseLink's custom
-                // EQ pages always send `setEqCustom` (`02 81 03`) before the
-                // data frame.
                 let data: Vec<u8> = gains
                     .iter()
                     .map(|g| if *g < 0 { 0x80 | g.unsigned_abs() } else { *g as u8 })
@@ -319,7 +300,6 @@ impl ZtCodec {
             Command::SetMultipoint(on) => {
                 self.need(Capability::Multipoint)?;
                 Ok(vec![match self.variant {
-                    // Coupled with the audio mode: on = AAC/SBC, off = LDAC.
                     Variant::I3 | Variant::I5 => frame(0x08, 0x81, &[on_zero(*on)]),
                     Variant::HeadFeel => frame(0x08, 0x82, &[u8::from(*on)]),
                 }])
@@ -349,7 +329,6 @@ impl ZtCodec {
                     return Err(EncodeError::InvalidValue("prompt volume not offered by model"));
                 }
                 Ok(vec![match self.variant {
-                    // i5: `0E 83`, UI - 1; HeadFeel: `0E 03`, UI as is.
                     Variant::HeadFeel => frame(0x0E, 0x03, &[*level]),
                     _ => frame(0x0E, 0x83, &[level - 1]),
                 }])
@@ -423,7 +402,6 @@ impl ZtCodec {
             }
             Capability::Firmware => (0x0D, 0x01),
             Capability::NoiseMode => (0x06, 0x02),
-            // HeadFeel's `getAncTransLevel` reports both levels in one `06 07`.
             Capability::AncLevel => (0x06, 0x07),
             Capability::TransparencyLevel => {
                 if hf {
@@ -436,7 +414,6 @@ impl ZtCodec {
             Capability::EqPreset => (0x02, 0x01),
             Capability::CustomEq if hf => (0x02, 0x02),
             Capability::GameMode => (0x06, 0x03),
-            // i3/i5: the parent `getConnectMul` is `getAudioLdac`.
             Capability::Multipoint => {
                 if hf {
                     (0x08, 0x02)
@@ -465,8 +442,6 @@ impl ZtCodec {
         Ok(query_frame(group, op))
     }
 }
-
-// --------------------------------------------------------------- decoding
 
 fn unknown(raw: &[u8]) -> Event {
     Event::Unknown { key: raw[5..7].to_vec(), raw: raw.to_vec() }
@@ -509,9 +484,6 @@ fn frame_len(buf: &[u8]) -> Option<usize> {
     {
         return Some(declared);
     }
-    // 10-byte empty report whose length field disagrees (e.g. i5 empty `06 02`
-    // with length 14): accept when the chunk ends at byte 10 or the next frame
-    // starts right after it.
     if sum8(&buf[..9]) == buf[9] && (buf.len() == 10 || buf[10..].starts_with(&RX_HEAD)) {
         return Some(10);
     }
@@ -801,9 +773,7 @@ fn route(variant: Variant, group: u8, op: u8) -> Option<(usize, Handler)> {
         (0x0A, 0x01) => (10, touch_enabled),
         (0x0B, 0x01) if variant == I3 => (10, hide_search),
         (0x0C, 0x01) => (10, ear_detection),
-        // HeadFeel's handler does not implement findMeReceived.
         (0x0E, 0x02) if matches!(variant, I3 | I5) => (11, find_status),
-        // HeadFeel skips `0e03` and reports on `0e06`.
         (0x0E, 0x03) if !hf => (10, prompt_volume),
         (0x0E, 0x06) if hf => (10, prompt_volume_headfeel),
         _ => return None,
@@ -843,7 +813,6 @@ impl Codec for ZtCodec {
                 return Err(EncodeError::NotOffered(capability));
             }
             let frame = self.query_one(capability)?;
-            // Audio mode and multipoint share one query on i3/i5.
             if !frames.contains(&frame) {
                 frames.push(frame);
             }
@@ -883,7 +852,6 @@ impl Codec for ZtCodec {
                 self.buf.drain(..len);
                 continue;
             }
-            // If a later 09 FF starts a valid frame, what precedes it is lost/corrupt.
             let later = (2..self.buf.len())
                 .filter(|&p| self.buf[p..].starts_with(&RX_HEAD))
                 .find(|&p| frame_len(&self.buf[p..]).is_some());
@@ -941,14 +909,11 @@ mod tests {
     use crate::adv::{self, unhex};
     use crate::{EarType, Family, OptionValue};
 
-    // ------------------------------------------------------------ fixtures
-
     const fn ov(name: &'static str, value: u8) -> OptionValue {
         OptionValue { name, value }
     }
 
     const EQ_POP_HIFI_ROCK: &[OptionValue] = &[ov("POP", 0), ov("HIFI", 1), ov("ROCK", 2)];
-    // HeadFeel: the registry adds the custom curve as preset 3.
     const EQ_HF: &[OptionValue] =
         &[ov("POP", 0), ov("HIFI", 1), ov("ROCK", 2), ov("customCurve", 3)];
     const EQ_WITH_LIGHT: &[OptionValue] =
@@ -995,8 +960,6 @@ mod tests {
         ts(Side::Right, Gesture::Double),
         ts(Side::Right, Gesture::Triple),
     ];
-    // HeadFeel: power key (left) single/double/triple, ANC key (right)
-    // double/triple.
     const SLOTS_HF: &[TouchSlot] = &[
         ts(Side::Left, Gesture::Single),
         ts(Side::Left, Gesture::Double),
@@ -1188,8 +1151,6 @@ mod tests {
         TouchSlot { side, gesture }
     }
 
-    // ---------------------------------------------------------- transport
-
     #[test]
     fn transport_is_the_family_default_and_spp_comes_from_the_model() {
         let t = codec(&I5).transport();
@@ -1209,8 +1170,6 @@ mod tests {
         let _ = codec(&BAD);
     }
 
-    // ------------------------------------------------------- init / query
-
     fn init_hex(model: &'static ModelSpec) -> Vec<String> {
         let steps = codec(model).init_sequence();
         assert!(steps.iter().all(|s| s.delay_ms == 0));
@@ -1219,7 +1178,6 @@ mod tests {
 
     #[test]
     fn i5_init_sequence_matches_the_live_capture_tx_lines() {
-        // TX lines of analysis/i5_live_read_2026-10-18.jsonl, in order.
         assert_eq!(
             init_hex(&I5),
             [
@@ -1242,7 +1200,6 @@ mod tests {
 
     #[test]
     fn i3_init_sequence_matches_the_doc_table() {
-        // earfree-i3-protocol.md "初始化" (8 queries).
         assert_eq!(
             init_hex(&I3),
             [
@@ -1260,8 +1217,6 @@ mod tests {
 
     #[test]
     fn headfeel_init_sequence_matches_the_doc_table() {
-        // headfeel-protocol.md "初始化" (17 queries; getLoseLoss repeats 0801),
-        // with RoseLink 3.8.7's `06 07` level and `0E 06` prompt-volume queries.
         assert_eq!(
             init_hex(&HF),
             [
@@ -1293,7 +1248,6 @@ mod tests {
     #[test]
     fn query_picks_the_model_specific_frame_and_dedups() {
         let mut i5 = codec(&I5);
-        // Multipoint and audio mode share getAudioLdac on i5.
         assert_eq!(
             hexes(i5.query(&[C::Multipoint, C::AudioMode]).unwrap()),
             ["08ee00000008010a0009"]
@@ -1321,19 +1275,15 @@ mod tests {
         let mut i5 = codec(&I5);
         assert_eq!(i5.query(&[C::GainLevel]), Err(EncodeError::NotOffered(C::GainLevel)));
         assert!(matches!(i5.query(&[C::FindDevice]), Err(EncodeError::NoEncoding(_))));
-        // One bad capability fails the whole call.
         assert_eq!(
             i5.query(&[C::Battery, C::HideSearch]),
             Err(EncodeError::NotOffered(C::HideSearch))
         );
     }
 
-    // ------------------------------------------------------------ encode
-
     #[test]
     fn i5_encode_matches_doc_and_python_vectors() {
         let mut c = codec(&I5);
-        // zt.md "合成 TX 示例" and tests/test_i5_protocol.py.
         assert_eq!(
             one(&mut c, Command::SetNoiseMode(NoiseMode::Anc)),
             "08ee00000006820e00010000008d"
@@ -1363,7 +1313,6 @@ mod tests {
         assert_eq!(one(&mut c, Command::SetPromptVolume(5)), "08ee0000000e830b000496");
         assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Left)), "08ee0000000e820c00000193");
         assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Right)), "08ee0000000e820c00010194");
-        // setFindDeviceBoth is setFindDeviceLeft.
         assert_eq!(
             one(&mut c, Command::FindDevice(FindTarget::Both)),
             one(&mut c, Command::FindDevice(FindTarget::Left))
@@ -1372,8 +1321,6 @@ mod tests {
 
     #[test]
     fn i5_remaining_setters() {
-        // Expected frames generated with the reference `frame()` of
-        // examples/i5_protocol.py.
         let mut c = codec(&I5);
         assert_eq!(
             one(&mut c, Command::SetNoiseMode(NoiseMode::Normal)),
@@ -1425,7 +1372,6 @@ mod tests {
             one(&mut c, Command::SetNoiseMode(NoiseMode::Normal)),
             "08ee00000006820d000000018c"
         );
-        // Wind is only an alias of normal in the app: not encodable.
         assert_eq!(
             c.encode(&Command::SetNoiseMode(NoiseMode::Wind)),
             Err(EncodeError::InvalidValue("noise mode not offered by model"))
@@ -1441,7 +1387,6 @@ mod tests {
             ),
             "08ee00000004810d000102038e"
         );
-        // i3 has no long press and no voice assistant / ANC cycle action.
         assert_eq!(
             c.encode(&Command::SetTouchAction { slot: slot(Side::Left, Gesture::Long), action: 0 }),
             Err(EncodeError::InvalidValue("touch slot not offered by model"))
@@ -1462,37 +1407,30 @@ mod tests {
     #[test]
     fn headfeel_quirks() {
         let mut c = codec(&HF);
-        // Independent multipoint `08 82`, 01 = on.
         assert_eq!(one(&mut c, Command::SetMultipoint(true)), "08ee00000008820b00018c");
         assert_eq!(one(&mut c, Command::SetMultipoint(false)), "08ee00000008820b00008b");
-        // Audio: LHDC 02, app value 8 (LDAC+LHDC) is wire 03.
         assert_eq!(one(&mut c, Command::SetAudioMode(2)), "08ee00000008810b00028c");
         assert_eq!(one(&mut c, Command::SetAudioMode(8)), "08ee00000008810b00038d");
         assert_eq!(
             c.encode(&Command::SetAudioMode(3)),
             Err(EncodeError::InvalidValue("audio mode not offered by model"))
         );
-        // Find uses `0E 02` for start and stop (only the i5 class sends `0E 82`).
         assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Stop)), "08ee0000000e020c00030015");
         assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Left)), "08ee0000000e020c00000113");
         assert_eq!(one(&mut c, Command::FindDevice(FindTarget::Right)), "08ee0000000e020c00010114");
-        // Prompt volume: `0E 03`, UI value as is.
         assert_eq!(one(&mut c, Command::SetPromptVolume(5)), "08ee0000000e030b000517");
         assert_eq!(one(&mut c, Command::SetPromptVolume(1)), "08ee0000000e030b000113");
-        // ANC / transparency level: base class sends 01/02/03.
         assert_eq!(one(&mut c, Command::SetAncLevel(5)), "08ee00000006870b000391");
         assert_eq!(one(&mut c, Command::SetAncLevel(3)), "08ee00000006870b000290");
         assert_eq!(one(&mut c, Command::SetAncLevel(1)), "08ee00000006870b00018f");
         assert_eq!(one(&mut c, Command::SetTransparencyLevel(1)), "08ee00000006840b00018c");
         assert_eq!(one(&mut c, Command::SetTransparencyLevel(5)), "08ee00000006840b00038e");
-        // Gain UI 0..=2 -> wire 01..=03.
         assert_eq!(one(&mut c, Command::SetGainLevel(0)), "08ee00000002830b000187");
         assert_eq!(one(&mut c, Command::SetGainLevel(2)), "08ee00000002830b000389");
         assert_eq!(
             c.encode(&Command::SetGainLevel(3)),
             Err(EncodeError::InvalidValue("gain level must be 0..=2"))
         );
-        // HeadFeel offers no ear-detection or hide search.
         assert_eq!(
             c.encode(&Command::SetEarDetection(true)),
             Err(EncodeError::NotOffered(C::EarDetection))
@@ -1510,10 +1448,8 @@ mod tests {
             c.encode(&Command::SetCustomEq(vec![0, -1, 2, -6, -3, 5, 6, 0, 1, -1])).unwrap();
         assert_eq!(frames.len(), 2);
         assert_eq!(hexes(vec![frames[0].clone()]), ["08ee00000002810b000387"]);
-        // Picking the custom preset on its own is that same first frame.
         assert_eq!(hexes(c.encode(&Command::SetEqPreset(3)).unwrap()), ["08ee00000002810b000387"]);
         assert_eq!(frames[1].len(), 20);
-        // Sign-magnitude gains: negative = 0x80 | |g|.
         assert_eq!(hexes(vec![frames[1].clone()]), ["08ee0000000282140000810286830506000181a7"]);
         assert_eq!(
             c.encode(&Command::SetCustomEq(vec![0; 9])),
@@ -1571,14 +1507,12 @@ mod tests {
             c.encode(&Command::SetAncCycle(vec![NoiseMode::AutoAnc])),
             Err(EncodeError::InvalidValue("cycle mode not offered by model"))
         );
-        // Capabilities i5 lacks.
         assert_eq!(c.encode(&Command::SetGainLevel(1)), Err(EncodeError::NotOffered(C::GainLevel)));
         assert_eq!(
             c.encode(&Command::SetHideSearch(true)),
             Err(EncodeError::NotOffered(C::HideSearch))
         );
         assert_eq!(c.encode(&Command::SetBassBoost(1)), Err(EncodeError::NotOffered(C::BassBoost)));
-        // i3: no find, no ear detection, no prompt volume.
         let mut i3 = codec(&I3);
         assert_eq!(
             i3.encode(&Command::FindDevice(FindTarget::Left)),
@@ -1596,7 +1530,6 @@ mod tests {
 
     #[test]
     fn commands_without_a_zt_wire_format_are_no_encoding() {
-        // Even when a (hypothetical) model lists the capability.
         static WIDE: ModelSpec = ModelSpec {
             capabilities: &[
                 C::BassBoost,
@@ -1621,12 +1554,8 @@ mod tests {
         }
     }
 
-    // ------------------------------------------------------------ decode
-
     #[test]
     fn decodes_every_live_i5_notification_to_the_recorded_values() {
-        // RX lines of analysis/i5_live_read_2026-10-18.jsonl with the parsed
-        // fields recorded there.
         let mut c = codec(&I5);
         let battery = Event::Battery {
             left: cell(100, Some(false)),
@@ -1679,20 +1608,17 @@ mod tests {
     #[test]
     fn rx_rejects_bad_checksum_and_invalid_length() {
         let mut c = codec(&I5);
-        // Live game-mode notification with a corrupted checksum.
         let mut bad_sum = hex("09ff00000106030b00011e");
         *bad_sum.last_mut().unwrap() ^= 0xFF;
         assert_eq!(
             c.feed(&bad_sum),
             [Event::Malformed { raw: bad_sum, reason: "bad ZT frame checksum" }]
         );
-        // Impossible length (< 10) with non-matching header checksum.
         let bad_len = hex("09ff0000010603050000");
         assert_eq!(
             c.feed(&bad_len),
             [Event::Malformed { raw: bad_len, reason: "invalid ZT frame length" }]
         );
-        // Trailing junk after a valid frame is reported, not silently dropped.
         let mut with_junk = hex("09ff00000106030b00011e");
         with_junk.extend_from_slice(&[0xAA, 0xBB]);
         assert_eq!(
@@ -1707,8 +1633,6 @@ mod tests {
     #[test]
     fn battery_slots_and_charging_flags() {
         let mut c = codec(&I5);
-        // Python test vector: left 100 charging, right 50, case 80.
-        // Battery payload: left 100 charging, right 50, case 80.
         let raw = rx(0x01, 0x01, &[0xAA, 0xBB, 0x64, 0x32, 0x01, 0x00, 0x50]);
         assert_eq!(
             c.feed(&raw),
@@ -1718,7 +1642,6 @@ mod tests {
                 case: cell(80, None)
             }]
         );
-        // FF case: no case data, not 0 %.
         let ff = rx(0x01, 0x01, &[0xAA, 0xBB, 0x64, 0x32, 0x01, 0x00, 0xFF]);
         assert_eq!(
             c.feed(&ff),
@@ -1728,7 +1651,6 @@ mod tests {
                 case: None
             }]
         );
-        // 0 and out-of-range readings keep the wire byte but have no percent.
         let odd = rx(0x01, 0x01, &[0xAA, 0xBB, 0, 101, 0x01, 0x02, 0x50]);
         let Event::Battery { left, right, .. } = feed1(&mut c, &odd) else { panic!() };
         assert_eq!(
@@ -1739,7 +1661,6 @@ mod tests {
             right,
             Some(BatteryCell { raw: 101, percent: None, charging: Some(true), in_case: None })
         );
-        // i3 shares the three-slot layout.
         assert_eq!(
             codec(&I3).feed(&raw),
             [Event::Battery {
@@ -1757,7 +1678,6 @@ mod tests {
             c.feed(&rx(0x01, 0x03, &[0x55, 0, 0, 0, 0, 0, 0, 0])),
             [Event::Battery { left: None, right: None, case: cell(0x55, None) }]
         );
-        // 0103 is not interpreted on i5, 0101 not on HeadFeel: both are kept raw.
         let hf_0101 = rx(0x01, 0x01, &[0, 0, 1, 0x64, 0x62, 0, 0, 0xFF]);
         assert_eq!(c.feed(&hf_0101), [Event::Unknown { key: vec![1, 1], raw: hf_0101.clone() }]);
         let i5_0103 = rx(0x01, 0x03, &[0x55, 0, 0, 0, 0, 0, 0, 0]);
@@ -1769,7 +1689,6 @@ mod tests {
 
     #[test]
     fn firmware_display_concatenates_low_nibbles_as_decimals() {
-        // zt.md: `9A 0B 0C` -> [10, 11, 12] -> "101112"; byte 12 is ignored.
         let mut c = codec(&I5);
         assert_eq!(
             c.feed(&rx(0x0D, 0x01, &[0x9A, 0x0B, 0x0C, 0xFF])),
@@ -1791,20 +1710,16 @@ mod tests {
             let raw = rx_bare(0x06, 0x02, tail);
             assert_eq!(c.feed(&raw), [Event::NoiseMode(mode)]);
         }
-        // Extra byte or mixed/zero flags with valid checksums: kept as unknown,
-        // never downgraded to "normal".
         for payload in [&[1u8, 0, 0, 0, 0x20][..], &[1, 1, 0, 0], &[0, 0, 0, 0]] {
             let raw = rx(0x06, 0x02, payload);
             assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![6, 2], raw }]);
         }
-        // Shorter than the 5-byte tail (valid 13-byte frame).
         let short = rx(0x06, 0x02, &[1, 0, 0]);
         assert!(matches!(c.feed(&short)[..], [Event::Malformed { .. }]));
     }
 
     #[test]
     fn find_status_follows_the_i5_cross_assignment_table() {
-        // zt.md "固件版本与寻机" table (left finding, right finding).
         let mut c = codec(&I5);
         let table = [
             ([0u8, 1u8], (true, false)),
@@ -1821,12 +1736,10 @@ mod tests {
                 "{payload:?}"
             );
         }
-        // Direction 3 (stop) and state > 1 are not handled by the app.
         for payload in [[3u8, 0u8], [3, 1], [0, 2], [4, 1]] {
             let raw = rx(0x0E, 0x02, &payload);
             assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![0x0E, 0x02], raw }]);
         }
-        // HeadFeel's handler does not implement 0e02.
         let raw = rx(0x0E, 0x02, &[0, 1]);
         assert_eq!(codec(&HF).feed(&raw), [Event::Unknown { key: vec![0x0E, 0x02], raw }]);
     }
@@ -1839,8 +1752,6 @@ mod tests {
         }
         let raw = rx(0x0E, 0x03, &[5]);
         assert_eq!(i5.feed(&raw), [Event::Unknown { key: vec![0x0E, 3], raw }]);
-        // HeadFeel reports on `0E 06`: low nibble of an 11-byte frame, else the
-        // whole byte; `0E 03` is skipped like in RoseLink.
         let mut hf = codec(&HF);
         for level in 1..=5u8 {
             assert_eq!(hf.feed(&rx(0x0E, 0x06, &[0xA0 | level])), [Event::PromptVolume(level)]);
@@ -1854,7 +1765,6 @@ mod tests {
 
     #[test]
     fn nibble_tags_ignore_the_high_nibble_but_level_tags_do_not() {
-        // tests/test_i5_protocol.py uses A0 as a high-nibble sentinel.
         let mut c = codec(&I5);
         assert_eq!(c.feed(&rx(0x06, 0x03, &[0xA0])), [Event::GameMode(true)]);
         assert_eq!(c.feed(&rx(0x0A, 0x01, &[0xA1])), [Event::TouchEnabled(false)]);
@@ -1864,11 +1774,9 @@ mod tests {
             c.feed(&rx(0x08, 0x01, &[0xA0])),
             [Event::AudioMode(0), Event::Multipoint(true)]
         );
-        // 0604/0607 read the full byte.
         let raw = rx(0x06, 0x07, &[0xA0]);
         assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![6, 7], raw }]);
         assert_eq!(c.feed(&rx(0x06, 0x04, &[1])), [Event::TransparencyLevel(3)]);
-        // Unknown enumerations are kept, not turned into "off".
         let raw = rx(0x06, 0x03, &[2]);
         assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![6, 3], raw }]);
         let raw = rx(0x02, 0x01, &[4]);
@@ -1885,7 +1793,6 @@ mod tests {
         assert_eq!(slots.len(), 7);
         assert_eq!(slots[6], (slot(Side::Right, Gesture::Triple), 6));
         assert_eq!(events[1], Event::Unknown { key: vec![4, 1], raw });
-        // High nibbles are ignored.
         assert_eq!(
             c.feed(&rx(0x04, 0x01, &[0x10, 0x21, 0x32, 0x43, 0x54, 0x65, 0x76, 0x07])),
             [Event::TouchActions(vec![
@@ -1903,7 +1810,6 @@ mod tests {
 
     #[test]
     fn anc_cycle_flags_use_wire_order_normal_trans_wind_anc() {
-        // Python test: flags 0,0,1,0,1,0,0 -> normal=True, wind=True.
         let mut c = codec(&I5);
         assert_eq!(
             c.feed(&rx(0x06, 0x05, &[0x01, 0x00, 0x01, 0x00])),
@@ -1917,7 +1823,6 @@ mod tests {
     #[test]
     fn headfeel_audio_multipoint_gain_and_custom_eq() {
         let mut c = codec(&HF);
-        // 0801 carries the audio mode only; multipoint is 0802.
         assert_eq!(c.feed(&rx(0x08, 0x01, &[0])), [Event::AudioMode(0)]);
         assert_eq!(c.feed(&rx(0x08, 0x01, &[1])), [Event::AudioMode(1)]);
         assert_eq!(c.feed(&rx(0x08, 0x01, &[2])), [Event::AudioMode(2)]);
@@ -1926,21 +1831,16 @@ mod tests {
         assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![8, 1], raw }]);
         assert_eq!(c.feed(&rx(0x08, 0x02, &[1])), [Event::Multipoint(true)]);
         assert_eq!(c.feed(&rx(0x08, 0x02, &[0])), [Event::Multipoint(false)]);
-        // 0802 on i5 is not part of its protocol: kept raw.
         let raw = rx(0x08, 0x02, &[1]);
         assert_eq!(codec(&I5).feed(&raw), [Event::Unknown { key: vec![8, 2], raw }]);
-        // Gain: wire 1..=3 is UI 0..=2.
         assert_eq!(c.feed(&rx(0x02, 0x03, &[1])), [Event::GainLevel(0)]);
         assert_eq!(c.feed(&rx(0x02, 0x03, &[3])), [Event::GainLevel(2)]);
         let raw = rx(0x02, 0x03, &[0]);
         assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![2, 3], raw }]);
-        // Custom EQ data, sign-magnitude (inverse of the TX test vector).
         let eq = rx(0x02, 0x02, &[0, 0x81, 2, 0x86, 0x83, 5, 6, 0, 1, 0x81]);
         assert_eq!(eq.len(), 20);
         assert_eq!(c.feed(&eq), [Event::CustomEq(vec![0, -1, 2, -6, -3, 5, 6, 0, 1, -1])]);
-        // Custom EQ is not interpreted on i5.
         assert!(matches!(codec(&I5).feed(&eq)[..], [Event::Unknown { .. }]));
-        // Too short for ten gains (valid 19-byte frame).
         assert!(matches!(c.feed(&rx(0x02, 0x02, &[0; 9]))[..], [Event::Malformed { .. }]));
     }
 
@@ -1959,7 +1859,6 @@ mod tests {
     fn headfeel_shares_the_common_tags() {
         let mut c = codec(&HF);
         assert_eq!(c.feed(&rx(0x06, 0x04, &[2])), [Event::TransparencyLevel(5)]);
-        // `06 07` carries both levels: ANC first in a 12-byte frame, swapped otherwise.
         assert_eq!(
             c.feed(&rx(0x06, 0x07, &[0, 2])),
             [Event::AncLevel(1), Event::TransparencyLevel(5)]
@@ -1973,7 +1872,6 @@ mod tests {
             [Event::NoiseMode(NoiseMode::Transparency)]
         );
         assert_eq!(c.feed(&rx(0x02, 0x01, &[2])), [Event::EqPreset(2)]);
-        // 0803 (multipoint name list) is dropped by the app; here it is kept raw.
         let raw = rx(0x08, 0x03, &[1, 2, 3]);
         assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![8, 3], raw }]);
     }
@@ -1983,15 +1881,12 @@ mod tests {
         let mut c = codec(&I5);
         let raw = rx(0xFF, 0xFF, &[0x01]);
         assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![0xFF, 0xFF], raw }]);
-        // Shared-receiver branches with no known model use.
         for key in [(0x0C, 0x00), (0x0E, 0x06), (0x0B, 0x00)] {
             let raw = rx(key.0, key.1, &[0, 0, 0]);
             assert_eq!(c.feed(&raw), [Event::Unknown { key: vec![key.0, key.1], raw }]);
         }
-        // Non-ZT bytes are reported as malformed.
         assert!(matches!(c.feed(&[0x08])[..], [Event::Malformed { .. }]));
         assert!(c.feed(&[]).is_empty());
-        // Complete frame shorter than the fields its tag reads.
         let short_batt = rx(0x01, 0x01, &[0x00, 0x01, 0x64, 0x62, 0x00]);
         assert_eq!(
             c.feed(&short_batt),
@@ -2006,7 +1901,6 @@ mod tests {
     #[test]
     fn setter_acknowledgements_and_empty_reports_from_a_live_i5() {
         let mut c = codec(&I5);
-        // After `02 81 02` (EQ ROCK) and `06 83 00` (game on).
         assert_eq!(
             c.feed(&hex("09ff00000102810a0096")),
             [Event::Acknowledged { key: vec![0x02, 0x81] }]
@@ -2015,15 +1909,12 @@ mod tests {
             c.feed(&hex("09ff00000106830a009c")),
             [Event::Acknowledged { key: vec![0x06, 0x83] }]
         );
-        // Empty `06 02` sent next to the full noise report: well formed, not truncated.
         let empty = hex("09ff00000106020e001f");
         assert_eq!(c.feed(&empty), [Event::Unknown { key: vec![0x06, 0x02], raw: empty.clone() }]);
-        // The full report that came with it still decodes.
         assert_eq!(
             c.feed(&hex("09ff00000106020e000100000020")),
             [Event::NoiseMode(NoiseMode::Anc)]
         );
-        // A 10-byte chunk with a bad sum is not taken for an acknowledgement.
         assert!(!matches!(c.feed(&hex("09ff00000102810a0097"))[..], [Event::Acknowledged { .. }]));
     }
 
@@ -2035,12 +1926,10 @@ mod tests {
         let empty_noise = hex("09ff00000106020e001f");
         let full_noise = hex("09ff00000106020e000100000020");
 
-        // Split across reads, including splitting the 09 FF header.
         assert!(c.feed(&game[..1]).is_empty());
         assert!(c.feed(&game[1..8]).is_empty());
         assert_eq!(c.feed(&game[8..]), [Event::GameMode(false)]);
 
-        // Byte-by-byte stream of two back-to-back frames.
         let mut combined = game.clone();
         combined.extend_from_slice(&eq);
         let mut got = Vec::new();
@@ -2049,7 +1938,6 @@ mod tests {
         }
         assert_eq!(got, [Event::GameMode(false), Event::EqPreset(1)]);
 
-        // Coalesced i5 empty 06 02 quirk immediately followed by full 06 02.
         let mut pair = empty_noise.clone();
         pair.extend_from_slice(&full_noise);
         assert_eq!(
@@ -2060,7 +1948,6 @@ mod tests {
             ]
         );
 
-        // Truncated frame followed by a valid frame resynchronizes.
         let mut resync = game[..6].to_vec();
         resync.extend_from_slice(&eq);
         assert_eq!(
@@ -2074,12 +1961,10 @@ mod tests {
             ]
         );
 
-        // reset() drops any buffered half-frame.
         assert!(c.feed(&game[..5]).is_empty());
         c.reset();
         assert_eq!(c.feed(&eq), [Event::EqPreset(1)]);
 
-        // Over-limit declared length is rejected immediately without unbounded buffering.
         let mut big = vec![0x09, 0xFF, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x10];
         big.resize(MAX_BUFFER + 1, 0x00);
         assert!(matches!(
@@ -2090,7 +1975,6 @@ mod tests {
 
     #[test]
     fn touch_actions_are_validated_against_the_models_slots() {
-        // HeadFeel: power key (left) has single, the ANC key (right) does not.
         let mut hf = codec(&HF);
         assert_eq!(
             one(
@@ -2113,7 +1997,6 @@ mod tests {
             }),
             Err(EncodeError::InvalidValue("touch slot not offered by model"))
         );
-        // Right double is the ANC key's first gesture: side byte 01, gesture 01.
         let frame = hf
             .encode(&Command::SetTouchAction {
                 slot: slot(Side::Right, Gesture::Double),
@@ -2121,7 +2004,6 @@ mod tests {
             })
             .unwrap();
         assert_eq!(&frame[0][9..12], &[1, 1, 7]);
-        // RX still reports every slot on the wire, offered or not.
         let raw = rx(0x04, 0x01, &[6, 5, 2, 0, 6, 5, 3, 0]);
         let [Event::TouchActions(slots)] = &hf.feed(&raw)[..] else { panic!() };
         assert_eq!(slots.len(), 8);
@@ -2148,7 +2030,6 @@ mod tests {
         ] {
             assert_eq!(c.encode(&cmd), Err(EncodeError::NotOffered(cap)), "{cmd:?}");
         }
-        // A model that lists them still has no ZT encoding.
         static WIDE: ModelSpec = ModelSpec {
             capabilities: &[
                 C::SpatialAudio,

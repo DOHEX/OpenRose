@@ -46,9 +46,6 @@ pub fn gen_registry(root: &Path, source: &Path) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Sources
-
 struct Source {
     j387: Value,
     j386: Value,
@@ -74,9 +71,6 @@ impl Source {
         Ok(Source { j387, j386, j380, v2caps, hashes })
     }
 }
-
-// ---------------------------------------------------------------------------
-// Model
 
 #[derive(Clone, PartialEq, Eq)]
 struct Opt {
@@ -122,9 +116,6 @@ struct Model {
     branch: Option<String>,
     bass_boost_levels: Vec<u8>,
 }
-
-// ---------------------------------------------------------------------------
-// JSON helpers
 
 fn str_of<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
     v.get(key).and_then(Value::as_str).ok_or_else(|| format!("missing string `{key}`").into())
@@ -238,11 +229,6 @@ fn parse_gesture(s: &str) -> Result<Gesture> {
 fn opt(name: &str, value: u8) -> Opt {
     Opt { name: name.to_owned(), value }
 }
-
-// ---------------------------------------------------------------------------
-// Per-model data. The registry's `controls` carries what RoseLink passes to each
-// control widget (rose_reverse `analysis/roselink/registry.py`); the few lists
-// RoseLink builds at run time are filled here, each naming its source.
 
 /// Audio modes RoseLink picks per advertised prefix at run time, so the registry
 /// cannot read them. OPENFREE (`docs/models/openfree-protocol.md` "设置命令" audio
@@ -442,9 +428,6 @@ fn branch_variants(base: Model, ol: &Value) -> Result<Vec<Model>> {
     })
 }
 
-// ---------------------------------------------------------------------------
-// Widget table (docs/families/*.md "控件与命令")
-
 /// Maps one widget class to capabilities (None = structural / out of scope:
 /// option panel, display bar handled separately, OTA, Starburst, "more" entry,
 /// personalization, Windows APO, group panel).
@@ -489,9 +472,6 @@ fn widget_noise_mode(widget: &str) -> Option<NoiseMode> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Building
-
 fn build_models(src: &Source) -> Result<Vec<Model>> {
     let v2: BTreeMap<&str, &Value> = src
         .v2caps
@@ -513,8 +493,6 @@ fn build_models(src: &Source) -> Result<Vec<Model>> {
 
     let mut out = Vec::new();
     for m in src.j387["models"].as_array().ok_or("3.8.7 json: models missing")? {
-        // Excludes UNKNOWN, RS_COMMON, RS_COMMON_V2 (kind generic), AURAMIC
-        // (microphone) and RZ_200GT (usb_audio).
         if opt_str(m, "kind") != Some("earphone") {
             continue;
         }
@@ -579,8 +557,6 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
     let has = |w: &str| widgets.contains(&w);
     let ol = &m["option_lists"];
     let c = &m["controls"];
-    // A control RoseLink only shows from some firmware on would need a threshold
-    // the registry cannot express per panel.
     for (w, since) in c["gated_widgets"].as_object().into_iter().flatten() {
         if !widget_caps(w).is_empty() {
             bail!("{id}: {w} only shows from firmware {since}; add a threshold");
@@ -597,14 +573,10 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         bail!("{id}: no battery display widget");
     }
     caps.insert(Capability::Battery);
-    // Every family queries firmware at init (F8 `getVersion`, ZT `0d01`, RS
-    // Common / V2 `0D` in `getInfo`) except ZT i3: "没有 getVersion"
-    // (docs/models/earfree-i3-protocol.md "初始化").
     if id != "EARFREE_I3" {
         caps.insert(Capability::Firmware);
     }
 
-    // Battery slots.
     let battery = list_strings(ol, "BatteryType");
     if battery.is_empty() {
         bail!("{id}: no battery slot data");
@@ -612,8 +584,6 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
     let battery_slots: Vec<BatterySlot> =
         battery.iter().map(|b| parse_battery(b)).collect::<Result<_>>()?;
 
-    // Noise modes. The ANC-only bar is a plain switch (setNoiseModeAnc /
-    // setNoiseModeNormal, docs/families/rs-common-v2.md "控件与命令") with no list.
     let mut noise_names = list_strings(ol, "NoiseType");
     if noise_names.is_empty() && has("RDeviceComponentOnlyNoiseBarWidgetModel") {
         noise_names = vec!["anc".to_owned(), "normal".to_owned()];
@@ -647,7 +617,6 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         caps.insert(Capability::TransparencyLevel);
     }
 
-    // EQ.
     let eq_presets = if caps.contains(&Capability::EqPreset) {
         list_options(ol, "DeviceEQTypeModel")?
     } else {
@@ -669,7 +638,6 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         None
     };
 
-    // Audio modes.
     let audio_modes = if caps.contains(&Capability::AudioMode) {
         let mut a = list_options(ol, "DeviceAudioType")?;
         if a.is_empty() {
@@ -680,7 +648,6 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         vec![]
     };
 
-    // Touch.
     let (touch_slots, touch_actions) = if caps.contains(&Capability::TouchActions) {
         let gestures: Vec<Gesture> = list_strings(ol, "TouchIndex")
             .iter()
@@ -703,10 +670,6 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
     } else {
         (vec![], vec![])
     };
-    // The touch page's master switch exists only where RoseLink's `touchInfo`
-    // builds `RTouchInfoModel` with `showSwitch` true (registry
-    // `touch_show_switch`); OpenFun decides per prefix at run time (null, see
-    // `branch_variants`). V2 handshakes drop the `07` query along with it.
     if caps.contains(&Capability::TouchEnabled) {
         match &m["touch_show_switch"] {
             Value::Bool(true) => {}
@@ -742,21 +705,16 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
     } else {
         vec![]
     };
-    // A bass-plus bar, or OpenFeel MK2's "loudness boost" EQ preset with its own
-    // level count (`bassLoudnessBoostValue`).
     let bass =
         c["bass_boost_levels"].as_u64().or_else(|| c["eq"]["bass_loudness_boost_levels"].as_u64());
     let bass_boost_levels: Vec<u8> = (1..=to_u8(bass.unwrap_or(0), "bass levels")?).collect();
     if !bass_boost_levels.is_empty() {
         caps.insert(Capability::BassBoost);
     }
-    // The device expects host time after `getInfo` (docs/3.8.6-model-delta.md:
-    // "Astro X 的初始化会在 getInfo 后发送时间").
     if id == "ASTROX" {
         caps.insert(Capability::TimeSync);
     }
     let mut thresholds = thresholds(&id, c, ol)?;
-    // Selecting the custom slot is the custom EQ: it opens at the same firmware.
     if let Some(slot) = custom_slot {
         let gate: Vec<u32> = thresholds
             .iter()
@@ -818,7 +776,6 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
     let id = "MAGICIAN";
     let e = v2.ok_or("v2_capabilities.json: magician entry missing")?;
     let mut caps = BTreeSet::from([Capability::Battery, Capability::Firmware]);
-    // `v2_capabilities.json` capability key -> registry capability.
     let table: [(&str, Capability); 15] = [
         ("low_latency", Capability::GameMode),
         ("multipoint", Capability::Multipoint),
@@ -928,9 +885,6 @@ fn check(m: &Model) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Rendering generated.rs
-
 fn render_registry(models: &[Model], hashes: &[(&str, String)]) -> String {
     let mut o = String::new();
     o.push_str("// @generated by `cargo run -p xtask -- gen-registry`; do not edit.\n");
@@ -987,7 +941,6 @@ fn field(o: &mut String, name: &str, items: Vec<String>) {
     }
     writeln!(o, "{IND}{name}: &[").unwrap();
     if items.iter().all(|i| i.len() <= 40) {
-        // Short items (query ids, touch slots): pack greedily.
         let mut line = String::new();
         for i in &items {
             if !line.is_empty() && IND.len() + 4 + line.len() + 1 + i.len() + 1 > WIDTH {
@@ -1065,9 +1018,6 @@ fn render_model(o: &mut String, m: &Model) {
     field(o, "seen_in", m.seen_in.iter().map(|s| lit(s)).collect());
     o.push_str("    },\n");
 }
-
-// ---------------------------------------------------------------------------
-// fixtures/models.toml
 
 /// The website's model catalog: one section per id, in registry order, listing
 /// its capabilities; branches of one id share a section (union of capabilities).

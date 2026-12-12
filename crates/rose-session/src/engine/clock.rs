@@ -7,7 +7,6 @@ use rose_proto::LocalTime;
 pub(crate) fn local_now() -> LocalTime {
     let now = Local::now();
     LocalTime {
-        // Codecs reject years outside their wire range; a clock past 65535 is not a concern.
         year: now.year() as u16,
         month: now.month() as u8,
         day: now.day() as u8,

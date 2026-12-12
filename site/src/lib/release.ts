@@ -50,7 +50,6 @@ function releases(): Promise<Releases> {
       }
       const list = ((await res.json()) as ApiRelease[]).filter((r) => !r.draft);
       const stable = list.findIndex((r) => !r.prerelease);
-      // The list runs newest first: a pre-release before the stable one is newer than it.
       const beta = list.findIndex((r) => r.prerelease);
       return {
         stable: stable < 0 ? null : toRelease(list[stable]),

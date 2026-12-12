@@ -56,7 +56,6 @@ impl ComGuard {
         // SAFETY: standard COM thread initialization.
         let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let should_uninit = hr.is_ok();
-        // `RPC_E_CHANGED_MODE` means COM is already initialized on this thread (e.g. STA).
         debug_assert!(hr.is_ok() || hr == RPC_E_CHANGED_MODE);
         Self { should_uninit }
     }
@@ -105,7 +104,6 @@ fn hardware_bt_device(
     enumerator: &IMMDeviceEnumerator,
     endpoint: &IMMDevice,
 ) -> Option<(IMMDevice, Mac)> {
-    // First check the endpoint's own instance ID just in case it already embeds the MAC.
     if let Some(id) = device_instance_id(endpoint)
         && let Some(mac) = extract_mac_from_id(&id)
     {
@@ -295,8 +293,6 @@ pub(super) async fn disconnect_audio(mac: Mac) -> Result<()> {
     .map_err(|e| Error::Bluetooth(format!("disconnect_audio task: {e}")))?
 }
 
-// ---------------------------------------------------------------- notifications
-
 #[implement(IMMNotificationClient)]
 struct EndpointWatcher {
     tx: broadcast::Sender<AudioChange>,
@@ -381,7 +377,6 @@ pub(super) fn watch_audio_changes(tx: broadcast::Sender<AudioChange>) -> Result<
                 return;
             }
             let _ = ready_tx.send(Ok(()));
-            // Keep the COM apartment and notification registration alive for the process.
             loop {
                 std::thread::park();
             }

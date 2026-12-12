@@ -61,9 +61,6 @@ public final class RoseBle {
         return what + ": " + t;
     }
 
-    // ------------------------------------------------------------ audio link
-    // Handoff's Classic audio link, through RoseAudioLink: this class is the one Rust holds.
-
     /** {@link RoseAudioLink#state}: 2 media, 1 call only, 0 none, -1 unknown. */
     static int audioLinkState(String address) {
         return RoseAudioLink.state(address);
@@ -82,8 +79,6 @@ public final class RoseBle {
     static int pausePlayback() {
         return RoseAudioLink.pause() ? 1 : 0;
     }
-
-    // ------------------------------------------------------------------ scan
 
     /** Starts a low-latency scan with no filter; each result goes to {@link #onScan}. */
     static synchronized String startScan() {
@@ -167,8 +162,6 @@ public final class RoseBle {
             return new String[0];
         }
     }
-
-    // --------------------------------------------------------------- connect
 
     /**
      * Connects over LE, finds the control characteristics and enables notifications;
@@ -257,7 +250,6 @@ public final class RoseBle {
         @Override
         public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
             if (state == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                // Service discovery follows in onMtuChanged, whatever MTU the headset grants.
                 if (!g.requestMtu(MTU)) discover(g);
             } else if (state == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
                 fail("connection state " + state + ", status " + status);
@@ -303,7 +295,6 @@ public final class RoseBle {
             }
             BluetoothGattDescriptor cccd = n.getDescriptor(CCCD);
             if (cccd == null) {
-                // No CCCD: notifications flow without a subscription write.
                 ready = true;
                 onReady(token, null);
                 return;
@@ -341,8 +332,6 @@ public final class RoseBle {
             int type = (write.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
                     ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                     : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
-            // BLUETOOTH_CONNECT is requested before connect. If it was revoked, return the
-            // reason instead of throwing out of the GATT callback.
             try {
                 if (Build.VERSION.SDK_INT >= 33) {
                     int code = g.writeCharacteristic(write, frame, type);
@@ -361,21 +350,17 @@ public final class RoseBle {
             onWritten(token, status == BluetoothGatt.GATT_SUCCESS ? null : "write status " + status);
         }
 
-        // Android 13+ calls this one with the value.
         @Override
         public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value) {
             if (notifyUuid.equals(c.getUuid())) onNotify(token, value);
         }
 
-        // Before Android 13 only this one is called.
         @SuppressWarnings("deprecation")
         @Override
         public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
             if (Build.VERSION.SDK_INT < 33 && notifyUuid.equals(c.getUuid())) onNotify(token, c.getValue());
         }
     }
-
-    // ------------------------------------------------- callbacks into Rust
 
     private static native void onScan(String address, String name, int rssi, int[] ids, byte[][] data);
 

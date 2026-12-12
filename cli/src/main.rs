@@ -210,8 +210,6 @@ impl SetCmd {
     }
 }
 
-// ------------------------------------------------------------ resolution
-
 fn parse_model(spec: &str) -> Res<&'static ModelSpec> {
     let (id, branch) = match spec.split_once(':') {
         Some((id, b)) => (id, Some(b)),
@@ -267,8 +265,6 @@ async fn resolve(t: &Target) -> Res<(DeviceId, &'static ModelSpec)> {
         },
     }
 }
-
-// --------------------------------------------------------------- session
 
 struct Up {
     address: String,
@@ -330,8 +326,6 @@ impl Up {
         self.logs.lock().unwrap().clone()
     }
 }
-
-// ---------------------------------------------------------------- output
 
 fn log_line(t0: Instant, e: &LogEntry) -> (f64, &'static str, String) {
     let t = |at: Instant| at.saturating_duration_since(t0).as_secs_f64();
@@ -467,8 +461,6 @@ fn print_read(up: &Up, phase: Phase, timed_out: bool, show_log: bool, json: bool
     }
 }
 
-// ------------------------------------------------------------------- run
-
 async fn cmd_read(t: &Target, show_log: bool, json: bool) -> Res<ExitCode> {
     let up = bring_up(t).await?;
     let result = tokio::select! {
@@ -494,8 +486,6 @@ async fn cmd_set(t: &Target, what: &SetCmd, show_log: bool, json: bool) -> Res<E
 }
 
 async fn set_on(up: &Up, t: &Target, what: &SetCmd, show_log: bool, json: bool) -> Res<ExitCode> {
-    // The session needs the firmware version to gate commands, so let the
-    // initial state load first.
     let phase = up.wait_loaded(t.timeout).await;
     if phase == Phase::Closed {
         return Err("link closed before the state loaded".into());
@@ -613,7 +603,6 @@ async fn cmd_audio(action: AudioCmd, address: Mac, json: bool) -> Res<ExitCode> 
     Ok(ExitCode::SUCCESS)
 }
 
-// A current-thread runtime is deliberate: see `bring_up`.
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();

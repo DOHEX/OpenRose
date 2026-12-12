@@ -108,8 +108,6 @@ enum Cmd {
 
 type SppOpened = (u64, u16, mpsc::Receiver<Vec<u8>>);
 
-// ---------------------------------------------------------------- delegates
-
 struct RfcommIvars {
     rx_tx: Mutex<Option<mpsc::Sender<Vec<u8>>>>,
     closed: Arc<AtomicBool>,
@@ -496,8 +494,6 @@ unsafe fn write_spp_channel(
     }
     Ok(())
 }
-
-// ---------------------------------------------------------------- public async API
 
 pub(super) async fn paired_devices() -> Vec<PairedClassic> {
     let Ok(w) = worker() else {

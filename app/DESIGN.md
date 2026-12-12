@@ -13,6 +13,8 @@ The NSH app for ROSE / ROSESELSA headphones (`docs/architecture.md` §3.3, §4).
 
 Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
 
+On macOS the hidden-style title bar is 44pt: the 14pt traffic lights are centered in it, 15pt from the left (`controlsOffset { x: 15, y: 15 }` replaces NSH's centering).
+
 ## Product
 
 - **Primary task:** see the state of the headphones and change a setting with confidence about what happened.
@@ -22,6 +24,7 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
   - **诊断:** while a device session is active, 概览 (the link, and 报告问题, which opens the GitHub issue form filled from the session) and the raw TX/RX log; otherwise an empty state leading back to `设备`.
   - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底 and, from API 31 where Android draws `backdropFilter`, a 底栏模糊 switch (on by default); all in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), on Android, while the LSPosed module is enabled (`state().lsposed`), a 重启作用域 icon button in the header (`ScopeRestartButton`, see below), feedback (`FeedbackControl`: whether a setting that did not take offers a report, on by default, in `src/report.ts`, kept in `Storage`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
   - On Android also the 快捷面板, a `Sheet` the connection notification opens (`host.params.panel`: its own activity, the same session, no navigation chrome). From Android 12, where the system's cross-window blur is on, the activity blurs what is behind its window (`host.params.blur`); the panel then lays the theme's scrim at half strength and its card fill at 0.72 (the tab bar's glass floor) over the blur. No setting: without the blur it keeps the opaque card and full scrim. The header row carries the device name, the phase badge and a `secondary` `sm` 全部设置 button (opens the full app; read aloud as 打开完整设置), as 扫描设备 sits in the device list's header; the panel runs to the screen's bottom edge, its body scrolling under the gesture bar with the safe area as the body's last padding.
+  - The panel's activity hosts the same bundle with `host.params.panel`: the root is the panel alone, on a transparent window, and it shows once the store holds Rust's state (at once with Rust).
   - On the desktops, a click on the tray icon opens the same 快捷面板 content (`QuickPanelContent`) in a `popup` window beside the icon (`src/pages/TrayPanel.tsx`): below macOS's menu bar, above Windows' taskbar, placed by the window manager on Linux. Escape or losing the focus closes it, as does a second click on the icon; 全部设置 closes it and brings up the main window. The tray's menu stays on the secondary click. The window is transparent and the panel wears the popup surface (overlay edge, popup corner). What shows through is the panel view's, following its round corners (a window `backdrop` would fill the square window): Liquid Glass (`glassEffect: "regular"`) on macOS 26 and later, as its menu bar popups are; the popover material behind the window on earlier macOS; on Windows 11 the system blur under the popover color at the glass floor (0.72); elsewhere the opaque overlay fill.
 - **Everything is driven by the model**, never by a model id: a control exists when `ModelView.capabilities` has it,
   its options are `ModelView`'s lists. The audio-mode / multipoint coupling notice follows
@@ -50,12 +53,14 @@ Window: 820 × 640 default, 340 × 480 minimum. Nothing scrolls horizontally.
   - **添加设备 page:** this device's code as a QR code (`Canvas`, drawn from `Rose.handoffInvite`'s matrix) with
     `复制` and `刷新`, and a single-line `InputGroup` for another device's code (`粘贴`, `配对`, plus a trailing
     `ScanQrCode` button on Android). When the other device pairs with the shown code, the page says so in place.
+  - The QR code is drawn with dark modules on a light quiet zone in both appearances: scanners need that contrast.
   - Failures name what happened (`handoff.last.failure`), never the English details, which stay in the log.
 - **State has one owner.** The session lives in Rust. The UI mirrors it (`rose/store.ts`) and owns only the write in
   flight per capability. A control shows the value the device *reported*, never the value just written. One
   exception: a dragged control (the custom EQ bands) stays where it was let go while its write is in flight, marked
   pending, so the release does not snap back; when the write ends it shows the reported value again, which is the
   new one only if the device took it.
+  - Store start-up: Rust answers at once. A test stand-in answers with a promise: the store starts empty, `follow`'s `resync` applies the answer and `synced` turns true then. There is no top-level `await`: the development bundle (hot updates) cannot hold one.
 - **Honesty about writes.** A write is pending, then one of: confirmed (the device reported the value), mismatch (it
   reported another), unconfirmed (no report), or refused (invalid, firmware, transport, closed). Nothing says "done"
   for a write alone. Every capability the model offers is live: there are no verification levels or experimental badges.
@@ -81,6 +86,8 @@ Pages and feature components import standard shadcn-named UI primitives directly
 (`MenuTrigger`, `MenuContent`, `MenuItem`, `MenuCheckboxItem`, `MenuLabel`), `Alert` (`AlertTitle`, `AlertDescription`),
 `Item` (`ItemMedia`, `ItemContent`, `ItemTitle`, `ItemDescription`, `ItemActions`: every row of icon, title, description and trailing control, `size="sm"` with `style={cardRow}` (`src/ui/row.ts`: the item's own padding and least height are in its `style`, which a class does not override) inside a card, whose spacing and separators stay the card's; a pressable row keeps its `Pressable` with a `selectable={false}` item inside), `Dialog` (`DialogContent`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose`; every `DialogContent` passes `android={{ statusBarTranslucent: true }}`, since `shadcn-nsh`'s leaves NSH's modal below the status bar, whose strip then stays undimmed while Android's own dialogs dim it), `Checkbox`, `Badge`, `Progress`, `Separator`, `Skeleton`, `Spinner`, `Pressable`, `Empty` (`EmptyHeader`, `EmptyMedia`, `EmptyTitle`,
 `EmptyDescription`, `EmptyContent`), `InputGroup` (`InputGroupInput`, `InputGroupAddon`, `InputGroupButton`), `ResizablePanelGroup` (`ResizablePanel`), and `Sheet` (`SheetContent`). Icons come from `nsh-icon` (`<Icon>`) and `nsh-icon-lucide`, tinted through theme text classes (`text-muted-foreground`, `text-primary`, etc.).
+
+Two layout facts of the primitives: `shadcn-nsh`'s default `Checkbox` stacks its label under the box (no row style of its own), so a row with a checkbox beside its label passes `class="flex-row items-center gap-3"`. An NSH tab list is as wide as its tabs unless told otherwise: `w-full` lets each `flex: 1` tab take its share.
 
 `src/ui/` keeps only OpenRose-specific helpers that complement `shadcn-nsh`:
 - `AppBar`: window title bar (`TitleBar` + `IconButton` + safe-area insets + 0.5px hairline).
@@ -108,6 +115,10 @@ registry), so the sandbox never touches Bluetooth or the app's handoff state.
 Development only: `App.tsx` never imports `sandbox/`, and its labels are not translated. Its connected snapshots count
 the LSPosed module as enabled, so the HyperOS integration page shows for the models it applies to.
 
+Install order: `Sandbox.tsx` imports `sandbox/install` first. Imports run in order and the app's store reads `Rose` (`src/rose/native.ts`) when it loads, so the stand-in must be installed before any app module. The model list in the palette is grouped by family, then form factor, in the registry's order within a group, because a `Command` group's items must be adjacent; registry ids that share one RoseLink name (`CERAMICS-X`) show their id, and branches their prefix. The stand-in does what the device does: writing a custom EQ curve first selects the custom preset slot.
+
+Live screens: `nsh test .live/screens.test.tsx --target linux`, from `app/`, connects to the i5 near the machine (read-only: handshake and refresh, no setters) and saves a screenshot of every screen in light and dark under `.live/shots/`. It lives in a hidden directory so the plain headless `nsh test` (no hardware) does not pick it up.
+
 ## Motion inventory
 
 ### Navigation & Adaptive Shell
@@ -128,6 +139,7 @@ the LSPosed module as enabled, so the HyperOS integration page shows for the mod
 | Color mode picked | `Tabs` sliding selection, `base`; the whole app switches appearance at once (`setColorScheme`, the theme's `themeSwitch` where the theme draws one) | Instant |
 | Tab bar style picked (Android) | `Tabs` sliding selection; the bar is rebuilt in the other look in place, no transition | Same |
 | 底栏模糊 toggled (Android 12+) | `shadcn-nsh` `Switch`; the bar's fill and blur swap in place, no transition | Same |
+| Below Android 12 (API 31) | Nothing can blur behind a view: no 底栏模糊 switch, and the bar stays opaque. The headless test runtime reports API level 0 | Same |
 
 ### 语言 card: language select
 

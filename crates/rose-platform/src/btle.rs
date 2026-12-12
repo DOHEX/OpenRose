@@ -52,8 +52,6 @@ pub(crate) async fn adapter() -> Result<Adapter> {
         .ok_or(Error::NoAdapter)
 }
 
-// ---------------------------------------------------------------- scan
-
 /// The `DeviceId.control` string of a peripheral.
 pub(crate) type ControlOf = fn(&Peripheral, &PeripheralProperties) -> String;
 
@@ -68,8 +66,6 @@ pub(crate) async fn scan(
     let mut events = adapter.events().await.map_err(|e| bt("events", e))?;
     adapter.start_scan(ScanFilter::default()).await.map_err(|e| bt("start_scan", e))?;
 
-    // Devices the adapter reported activity for during the window are "live";
-    // everything else in the object list is the system cache.
     let mut live: HashSet<PeripheralId> = HashSet::new();
     let deadline = Instant::now() + duration;
     while let Ok(Some(event)) = timeout_at(deadline, events.next()).await {
@@ -85,8 +81,6 @@ pub(crate) async fn scan(
             _ => {}
         }
     }
-    // BlueZ drops `Device1.RSSI` of every device found when discovery stops,
-    // so the object list is read while the scan still runs.
     let found = collect(adapter, &live, control).await;
     let _ = adapter.stop_scan().await;
     found
@@ -111,7 +105,6 @@ async fn collect(
         out.push(Advert {
             device: DeviceId::from_address(control(&p, &props)),
             name,
-            // A cached device keeps no RSSI worth showing.
             rssi: if is_live { props.rssi } else { None },
             manufacturer_hex: advert_hex(&entries),
             model,
@@ -125,8 +118,6 @@ async fn collect(
 pub(crate) fn sort(adverts: &mut [Advert]) {
     adverts.sort_by_key(|a| (a.model.is_none(), std::cmp::Reverse(a.rssi.unwrap_or(i16::MIN))));
 }
-
-// ------------------------------------------------------------- connect
 
 pub(crate) struct Uuids {
     pub(crate) service: Uuid,
@@ -201,10 +192,6 @@ pub(crate) async fn subscribe(p: &Peripheral, notify: &Characteristic) -> Result
     p.notifications().await.map_err(|e| bt("notifications", e))
 }
 
-// ------------------------------------------- plain connect (not Linux)
-// Linux brings the LE link up through BlueZ's `Bearer.LE1` and rebinds on a
-// first-write `NotConnected`, so it has a connect and writer of its own.
-
 /// Timeouts of [`connect`]'s steps, and what a timed-out connect reports.
 #[cfg(not(target_os = "linux"))]
 pub(crate) struct Steps {
@@ -267,10 +254,6 @@ async fn bind(
             }
         });
     };
-    // [待验证] On Windows btleplug picks the CCCD value from the
-    // characteristic's properties and prefers Indicate when it allows both;
-    // the WinRT code before it always wrote Notify
-    // (docs/research/btleplug-desktop.md §2).
     let stream = timeout(steps.subscribe, subscribe(p, &notify))
         .await
         .map_err(|_| Error::Timeout("subscribing to GATT notifications"))??;
@@ -300,9 +283,6 @@ impl rose_session::FrameWriter for Writer {
     }
 }
 
-// ---------------------------------------------------------------- pump
-
-// Only Linux rebinds: elsewhere the writer only holds its `Pump`.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) enum PumpCtl {
     /// The writer rebound the device: read from this stream from now on.
@@ -348,7 +328,6 @@ async fn pump(
 ) {
     loop {
         tokio::select! {
-            // Events first: a disconnect queued before a swap is seen before it.
             biased;
             event = events.next() => match event {
                 Some(CentralEvent::DeviceDisconnected(d)) if d == id => {
@@ -382,8 +361,6 @@ async fn pump(
     }
 }
 
-// -------------------------------------------------------------- handle
-
 pub(crate) struct GattHandle {
     peripheral: Peripheral,
     address: String,
@@ -400,8 +377,6 @@ impl GattHandle {
     }
 
     pub(crate) async fn disconnect(&self) {
-        // Stop notifications first: a notify session left open in bluetoothd
-        // makes the next connection's `StartNotify` fail with `In Progress`.
         for c in self.peripheral.characteristics() {
             if c.properties.intersects(CharPropFlags::NOTIFY | CharPropFlags::INDICATE) {
                 let _ = timeout(Duration::from_secs(3), self.peripheral.unsubscribe(&c)).await;

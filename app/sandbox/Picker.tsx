@@ -1,6 +1,3 @@
-// The sandbox's palette (Ctrl+K, ⌘K on macOS): every registered model, the session stage, a variant of
-// the reported values, how writes end, the language and the appearance. Choosing one shows it at once and closes the
-// palette.
 import { keymap, setColorScheme, signal } from "nsh";
 import type { CommandItem } from "nsh/base";
 import { Rose as real, type EarTypeName, type FamilyName } from "openrose";
@@ -41,7 +38,6 @@ const holderLabels: Record<Holder, string> = {
 const languageLabels: Record<LanguageChoice, string> = { system: "跟随系统", zh: "中文", en: "English" };
 const schemeLabels: Record<Scheme, string> = { light: "浅色", dark: "深色", system: "跟随系统" };
 
-// Grouped by family, then form factor, in the registry's order within a group: a group's items must be adjacent.
 const familyOrder: readonly FamilyName[] = ["f8", "zt", "rsCommon", "rsCommonV2"];
 const models = real
   .models()
@@ -54,7 +50,6 @@ const models = real
   )
   .map(({ model }) => model);
 
-// Several registry ids share a RoseLink name (`CERAMICS-X`): those show their id, branches their prefix.
 const nameCount = new Map<string, number>();
 for (const m of models) nameCount.set(m.displayName, (nameCount.get(m.displayName) ?? 0) + 1);
 
@@ -63,7 +58,6 @@ export function SandboxPicker() {
   const scene = signal<Scene>(firstScene);
   const scheme = signal<Scheme>("system");
   const open = signal(false);
-  // Each opening starts from an empty search.
   const query = signal("");
   const setOpen = (next: boolean) => {
     if (next) query.set("");
@@ -116,8 +110,6 @@ export function SandboxPicker() {
     else if (kind === "preset") next.preset = value as Preset;
     else if (kind === "holder") next.holder = value as Holder;
     else if (kind === "outcome") next.outcome = value as Outcome;
-    // A real session only changes through a connect, which forgets the outcomes shown; a new scene does the same.
-    // Every model's, as the app's store keeps writes by capability.
     const sessionChanged = kind !== "outcome" && kind !== "holder";
     if (sessionChanged) for (const m of models) for (const cap of m.capabilities) clearWrite(cap);
     scene.set(next);

@@ -13,7 +13,6 @@ import { motion } from "../ui";
  * app unrestricted, or for good when the user says not to show it again; the 通知 card keeps the setting.
  */
 export function BackgroundGuide() {
-  // Hidden until the saved choice is read.
   const dismissed = persisted(
     "batteryGuideDismissed",
     { parse: (saved) => (saved === "1" ? true : undefined), format: (on) => (on ? "1" : "0") },

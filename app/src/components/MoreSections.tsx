@@ -82,7 +82,6 @@ function SlotBindings(props: { cap: "touchActions" | "tapControl"; actions: () =
   return (
     <Each of={sides()} key={(side) => side}>
       {(side) => {
-        // Tap control binds double and triple taps only (V2 `3c` slots 02/03, 12/13).
         const slots = () =>
           (m()?.touchSlots ?? []).filter(
             (s) => s.side === side() && (props.cap === "touchActions" || s.gesture === "double" || s.gesture === "triple"),

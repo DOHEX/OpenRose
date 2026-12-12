@@ -71,7 +71,6 @@ function ReportOffer(props: { cap: Cap; report: WriteReport }) {
 function Done(props: { cap: Cap; report: WriteReport }) {
   const look = () => results[props.report.result];
   const enter = createMotion({ enter: motion.enter.rise });
-  // Read once: reporting retires the offer for later writes, while this outcome keeps its "copied" note.
   const offered = offersReport(props.cap, props.report.result);
   return (
     <View class="gap-2">
@@ -89,7 +88,6 @@ function Done(props: { cap: Cap; report: WriteReport }) {
             size="sm"
             accessibilityLabel={t("write.dismiss")}
             onPress={() => {
-              // Closing an outcome that carried the offer declines it for this capability.
               if (offered) settleReport(props.cap);
               clearWrite(props.cap);
             }}

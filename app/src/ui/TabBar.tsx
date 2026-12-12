@@ -87,7 +87,6 @@ export function TabBar<Id extends string>(props: TabBarProps<Id>) {
 /** One look of the bar, fixed for its life (`floating` is read once). */
 function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> & { floating: boolean }) {
   const floating = props.floating;
-  // 0 shown, 1 away. The bar stays laid out while it slides, and leaves the tree's layout once it is out of sight.
   const away = createAnimatedValue(props.hidden ? 1 : 0);
   const present = signal(!props.hidden);
   effect(() => {
@@ -111,7 +110,6 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
     <Tabs
       orientation="horizontal"
       accessibilityLabel={props.accessibilityLabel}
-      // A tab list is as wide as its tabs unless told otherwise: `w-full` lets each `flex: 1` tab take its share.
       class={floating ? "w-full flex-1 flex-row items-stretch" : "w-full flex-row items-stretch"}
       indicatorStyle={
         floating
@@ -173,7 +171,6 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
         {...surface("overlay").platformProps}
         style={[
           surface("overlay").style,
-          // An opaque fill and no blur, or the blur under a thinner fill than `surface("overlay").style`'s.
           props.blur
             ? { backgroundColor: alpha(colors.popover, BLURRED_FILL) }
             : { backgroundColor: colors.card, backdropFilter: "none" },
@@ -193,11 +190,9 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
 }
 
 function TabBarTab(props: { item: TabBarItem; floating: boolean; selected: boolean; onPress: () => void }) {
-  // The ink crosses from muted to primary as the selection arrives.
   const on = follow(() => (props.selected ? 1 : 0), motion.default);
   const off = on.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const press = feedback.press("ghost", { compact: true });
-  // A docked strip under a finger gets the capsule's tab height and icon; under a pointer it stays compact.
   const tall = !props.floating && isMobileAvailable;
   const iconSize = props.floating || tall ? 24 : 16;
   return (

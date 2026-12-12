@@ -42,16 +42,12 @@ fn address_of(_: &Peripheral, props: &PeripheralProperties) -> String {
     props.address.to_string()
 }
 
-// ---------------------------------------------------------------- scan
-
 pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
     let adapter = btle::adapter().await?;
     let mut out = btle::scan(&adapter, duration, address_of).await?;
     btle::sort(&mut out);
     Ok(out)
 }
-
-// ------------------------------------------------------------- connect
 
 /// Brings up the LE link only (see [`bearer`]); BlueZ without `Bearer.LE1`
 /// falls back to `Device1.Connect`, which also connects Classic profiles.
@@ -71,14 +67,11 @@ async fn link_up(p: &Peripheral, address: &str) -> Result<()> {
 pub(crate) async fn link_down(p: &Peripheral, address: &str) {
     match timeout(Duration::from_secs(10), bearer::disconnect(Bearer::Le, address)).await {
         Ok(Ok(Outcome::Done(()))) => {}
-        // No LE bearer API (or it failed): the whole device goes down.
         _ => {
             let _ = timeout(Duration::from_secs(10), p.disconnect()).await;
         }
     }
 }
-
-// ---------------------------------------------------------------- audio link
 
 const AUDIO_TIMEOUT: Duration = Duration::from_secs(35);
 
@@ -88,7 +81,6 @@ pub(crate) async fn audio_connected(address: &str) -> Result<bool> {
         bearer::AudioProbe::Disconnected => Ok(false),
         bearer::AudioProbe::BrEdrOnly => match media::has_bluez_audio_node(address).await {
             Ok(has_audio) => Ok(has_audio),
-            // Non-PipeWire hosts fall back to checking whether this BR/EDR link is only our SPP.
             Err(_) => Ok(!spp::is_connected(address)),
         },
     }
@@ -163,7 +155,6 @@ async fn connect_and_bind(
 ) -> Result<(Characteristic, Characteristic)> {
     for _ in 0..4 {
         link_up(p, address).await?;
-        // GATT objects can be published after Connect returns.
         for _ in 0..20 {
             p.discover_services().await.map_err(|e| bt("discover_services", e))?;
             if let Some(pair) = btle::control_characteristics(p, u) {
@@ -287,8 +278,6 @@ async fn bind(
     Ok((Link { writer: Box::new(writer), notifications }, task))
 }
 
-// -------------------------------------------------------------- writer
-
 /// How long the first write waits for GATT over a new LE link before the writer rebinds.
 const FIRST_WRITE_WAIT: Duration = Duration::from_secs(3);
 
@@ -328,7 +317,6 @@ impl Writer {
         match rebound {
             Ok((write, stream)) => {
                 self.write = write;
-                // The pump clears `rebinding` when it takes the stream.
                 if self.pump.ctl.send(PumpCtl::Swap(stream)).is_err() {
                     return Err(TransportError::Disconnected);
                 }
@@ -347,10 +335,6 @@ impl Writer {
         match self.raw_write(frame).await {
             Ok(()) => Ok(()),
             Err(e) if first && btle::is_not_connected(&e) => {
-                // `Device1.ServicesResolved` covers every bearer: while this host holds the
-                // Classic audio link it is already true when the LE link comes up, before BlueZ
-                // has attached GATT over LE (2026-12-03, i5). Taking the link down to rebind
-                // costs some 16 s; waiting briefly avoids it.
                 let deadline = Instant::now() + FIRST_WRITE_WAIT;
                 while Instant::now() < deadline {
                     sleep(Duration::from_millis(200)).await;
@@ -373,8 +357,6 @@ impl FrameWriter for Writer {
         Box::pin(self.write_frame(frame))
     }
 }
-
-// -------------------------------------------------------------- handle
 
 pub(crate) enum Handle {
     Gatt(GattHandle),

@@ -18,7 +18,6 @@ interface Step {
   ms: number;
 }
 
-// The reconnect handoff of docs/architecture.md 7.2, one entry per visible state.
 const copy = {
   zh: {
     branches: ['顺利切换', '连接失败时'],
@@ -206,7 +205,6 @@ const branches: Step[][] = [
     stroke-linecap: round;
   }
 
-  /* A link drawn means a live audio connection; the moving dots mean audio playing. */
   .stage[data-a='holding'] .link-a,
   .stage[data-a='releasing'] .link-a,
   .stage[data-b='holding'] .link-b {
@@ -272,7 +270,6 @@ const branches: Step[][] = [
   .msg.go-ba {
     animation: msg-ba 1.3s cubic-bezier(0.5, 0, 0.3, 1) forwards;
   }
-  /* The message stays at the receiver until the next step, so a paused step still shows it. */
   @keyframes msg-ab {
     0% {
       left: 25%;
@@ -387,7 +384,7 @@ const branches: Step[][] = [
       msg.classList.remove('go-ab', 'go-ba');
       if (s.msg) {
         msg.textContent = s.msg.label;
-        void msg.offsetWidth; // restart the animation
+        void msg.offsetWidth;
         msg.classList.add(`go-${s.msg.dir}`);
       }
       toastText.textContent = s.toast ?? '';

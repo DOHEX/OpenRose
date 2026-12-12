@@ -97,7 +97,6 @@ function ScopeRestartDialog() {
     if (last.kind === "denied") return { title: t("scope.denied.title"), body: t("scope.denied.body") };
     return { title: t("scope.failed"), body: last.reason };
   };
-  // The rows turn from checkboxes into outcomes once a restart runs, and back when it could not.
   const reporting = () => running() || done() !== null;
   const stateOf = (name: string) => done()?.apps.find((app) => app.package === name)?.state;
 
@@ -115,7 +114,6 @@ function ScopeRestartDialog() {
         </If>
       </IconButton>
       <Dialog open={open()} onOpenChange={(next) => !running() && open.set(next)}>
-        {/* The scrim over the status bar too (app/DESIGN.md, UI Components). */}
         <DialogContent width={360} testID="scope-dialog" android={{ statusBarTranslucent: true }}>
           <DialogTitle>{t("scope.confirmTitle")}</DialogTitle>
           <DialogDescription>{t("scope.confirmBody")}</DialogDescription>
@@ -135,7 +133,6 @@ function ScopeRestartDialog() {
                   when={reporting()}
                   else={
                     <Checkbox
-                      // shadcn-nsh's default Checkbox stacks the label under the box (no row style of its own).
                       class="flex-row items-center gap-3"
                       checked={picked().has(app().package)}
                       testID={`scope-app-${app().package}`}

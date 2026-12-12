@@ -47,7 +47,6 @@ function QrMatrix(props: { invite: HandoffInvite }) {
             const cell = side / total;
             const ox = (size.width - side) / 2;
             const oy = (size.height - side) / 2;
-            // QR scanners need dark modules on a light quiet zone in both light and dark appearances.
             const darkMode = colorScheme() === "dark";
             const light = darkMode ? colors.foreground : colors.background;
             const dark = darkMode ? colors.background : colors.foreground;
@@ -144,7 +143,6 @@ function PairResultAlert(props: { outcome: PairOutcome }) {
  * another device's pairing code via paste. Switches the code card in place if another device pairs using it.
  */
 export function HandoffPairPage() {
-  // Dropped when the page goes or a refresh starts another load; `handoffInvite` resyncs the store either way.
   const invite = resource(async () => {
     const res = await handoffInvite();
     if (!res.invite) throw new Error(res.error);

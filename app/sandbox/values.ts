@@ -1,5 +1,3 @@
-// What a model's device reports in the sandbox: one plausible value for every capability the registry gives it,
-// from the model's own option lists, so each model's screens show every control they build.
 import type { BatteryView, Cap, ModelView, SlotAction, ValuesView } from "openrose";
 
 /** A variant of the reported values. */

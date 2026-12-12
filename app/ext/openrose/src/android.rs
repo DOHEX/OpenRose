@@ -82,7 +82,6 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeStar
         let mut snapshots = hub.watch_snapshot();
         loop {
             let snapshot = snapshots.borrow_and_update().clone();
-            // A host that cannot be reached misses this one; the next change tries again.
             let _ = report(&snapshot);
             if snapshots.changed().await.is_err() {
                 break;
@@ -225,7 +224,6 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeConn
         let _ = env.exception_clear();
         return;
     };
-    // A key from an older registry: the device has to be connected from the app again.
     let Some(model) = model_by_key(&key) else {
         return;
     };

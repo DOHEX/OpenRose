@@ -1,4 +1,3 @@
-// Typed commands for `Rose.send`. One discriminated union; the nshm checks the fields again.
 import type {
   Cap,
   CommandArg,

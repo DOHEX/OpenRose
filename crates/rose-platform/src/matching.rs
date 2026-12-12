@@ -98,7 +98,6 @@ pub(crate) fn match_classic_mac(
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows", test)), allow(dead_code))]
 pub(crate) fn extract_mac_from_id(id: &str) -> Option<Mac> {
     let bytes = id.as_bytes();
-    // Pass 1: separated 17-char MAC (`AA:BB:CC:DD:EE:FF` or `AA-BB-CC-DD-EE-FF`).
     if bytes.len() >= 17 {
         for i in 0..=bytes.len() - 17 {
             let sep = bytes[i + 2];
@@ -113,8 +112,6 @@ pub(crate) fn extract_mac_from_id(id: &str) -> Option<Mac> {
             }
         }
     }
-    // Pass 2: contiguous 12-hex-digit MAC after common Windows Bluetooth markers
-    // (`DEV_`, `BluetoothLE#BluetoothLE...`, `BTHHFENUM\...&<mac>_`).
     let upper = id.to_ascii_uppercase();
     if let Some(pos) = upper.find("DEV_")
         && let Some(mac) = first_12_hex_mac(&upper[pos + 4..])
@@ -227,7 +224,6 @@ mod tests {
             PairedClassic { mac: mac_a, name: Some("ROSE EARFREE i5".into()) },
             PairedClassic { mac: mac_b, name: Some("EARFREE i5".into()) },
         ];
-        // Exact name matches only mac_a, while model-only lookup is ambiguous.
         assert_eq!(match_classic_mac(Some("ROSE EARFREE i5"), Some(i5), &paired_two), Some(mac_a));
         assert_eq!(match_classic_mac(None, Some(i5), &paired_two), None);
 

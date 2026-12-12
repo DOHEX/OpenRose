@@ -6,7 +6,6 @@ import { changelogLoader } from './lib/changelog';
 
 export const collections = {
   docs: defineCollection({ loader: docsLoader(), schema: docsSchema() }),
-  // Starlight's UI strings plus the site's own docs components (models.*), per locale.
   i18n: defineCollection({
     loader: i18nLoader(),
     schema: i18nSchema({

@@ -105,8 +105,6 @@ final class RoseFocus {
                         .put("pic", PIC_DARK)
                         .put("picDark", PIC_LIGHT));
         if (content.noiseAction != null) {
-            // A text button (type 2), as Xiaomi's own headset island has: an icon button (type 0)
-            // would draw the action's white status-bar icon on the light card.
             v2.put("actions", new JSONArray().put(new JSONObject()
                     .put("type", 2)
                     .put("action", ACTION_NOISE)

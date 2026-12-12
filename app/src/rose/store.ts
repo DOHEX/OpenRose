@@ -1,6 +1,3 @@
-// The UI's view of the Rust session. Rust owns the connection and the device state; this module mirrors
-// them in signals (Rust pushes through `onState` / `onScan` / `onLog`) and keeps only what is the UI's own:
-// the write in flight per capability and the outcome the user has not yet seen away.
 import { batch, computed, signal, type Accessor } from "nsh";
 import type { Cap, HandoffInvite, LogView, PeerView, ScanView, Snapshot, ValuesView, WriteReport } from "openrose";
 import { Rose } from "./native";
@@ -12,8 +9,6 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-// Rust answers at once. A test stand-in answers with a promise: the store starts empty, `follow`'s `resync` applies
-// the answer and `synced` turns true then. No top-level `await`: the development bundle (hot updates) cannot hold one.
 let firstReadPending = false;
 function settled<T>(value: T | Promise<T>, empty: T): T {
   if (!(value instanceof Promise)) return value;
@@ -45,9 +40,7 @@ function applyLog(next: LogView) {
 export function follow() {
   Rose.onState(applySnapshot);
   Rose.onScan(applyScan);
-  // Runs for the life of the surface: it is what delivers the feeds.
   void Rose.follow();
-  // What changed between the first read and listening.
   void resync();
 }
 
@@ -100,8 +93,6 @@ export const progress = computed<Progress>(() => {
       return s.phase === "loaded" ? "loaded" : s.phase === "responding" ? "connected" : s.phase === "closed" ? "lost" : "connecting";
   }
 });
-
-// ---------------------------------------------------------------- writes
 
 /** A write as the UI follows it: in flight, then the session's outcome. */
 export interface WriteEntry {
@@ -171,8 +162,6 @@ export async function refresh(capabilities: Cap[]) {
   }
 }
 
-// ------------------------------------------------------------ connection
-
 /** Scans; the devices arrive through `scanState`. */
 export async function scan() {
   try {
@@ -188,7 +177,6 @@ export async function connect(address: string) {
   try {
     await Rose.connect(address);
   } catch {
-    // The snapshot carries the failure (`link: "failed"`, `error`).
   } finally {
     await resync();
   }
@@ -230,8 +218,6 @@ export async function openBatterySettings(): Promise<string | null> {
     await resync();
   }
 }
-
-// --------------------------------------------------------------- handoff
 
 const claimingLocal = signal(false);
 

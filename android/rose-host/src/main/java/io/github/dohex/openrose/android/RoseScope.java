@@ -79,7 +79,6 @@ final class RoseScope {
                 ApplicationInfo info = pm.getApplicationInfo(name, 0);
                 label = String.valueOf(pm.getApplicationLabel(info));
             } catch (PackageManager.NameNotFoundException e) {
-                // Not visible to the app, or not on this system: its package name stands in.
             }
             out.add(name);
             out.add(label);
@@ -115,18 +114,12 @@ final class RoseScope {
     static String[] restart(String[] packages) {
         StringBuilder list = new StringBuilder();
         for (String name : packages) {
-            // Into a shell script: anything but a package name stays out.
             if (!PACKAGE.matcher(name).matches()) return new String[] {"not a package name: " + name};
             if (list.length() > 0) list.append(' ');
             list.append(name);
         }
         if (list.length() == 0) return new String[] {null};
-        // The PIDs of $p's processes, one a line. The pattern opens with its own parenthesis, which
-        // keeps a case inside $( ) unambiguous to every sh.
         String pids = "ps -A -o PID,NAME | while read -r pid name; do case \"$name\" in (\"$p\"|\"$p\":*) echo \"$pid\";; esac; done";
-        // K <package> <failed> <ended PIDs…>, then A <package> <PIDs running after the wait…>, then END:
-        // a su that refused never prints END. The PIDs tell a new process from an old one that
-        // outlived its kill.
         String script = "t=0; for p in " + list + "; do ended=''; bad=0; for pid in $(" + pids + "); do"
                 + " if kill -9 \"$pid\" 2>/dev/null; then ended=\"$ended $pid\"; else bad=$((bad+1)); fi; done;"
                 + " [ -n \"$ended\" ] && t=1; echo \"K $p $bad$ended\"; done;"
@@ -141,8 +134,6 @@ final class RoseScope {
         }
         try {
             su.getOutputStream().close();
-            // The output is a few lines, well within the pipe: the wait comes first, so a root
-            // prompt left unanswered ends at the timeout rather than blocking the read.
             if (!su.waitFor(SU_TIMEOUT_S, TimeUnit.SECONDS)) {
                 su.destroy();
                 return new String[] {DENIED};
@@ -165,7 +156,6 @@ final class RoseScope {
                             finished = true;
                         }
                     } catch (NumberFormatException e) {
-                        // Not a line of the script's: su's own words.
                     }
                 }
             }
@@ -187,7 +177,6 @@ final class RoseScope {
                 started.removeAll(killed);
                 String state;
                 if (killed.isEmpty() && refused == 0) state = NOT_RUNNING;
-                // A kill that reported success but left the process running counts as failed.
                 else if (refused > 0 || !survived.isEmpty()) state = PARTIAL;
                 else if (!started.isEmpty()) state = RESTARTED;
                 else state = STOPPED;

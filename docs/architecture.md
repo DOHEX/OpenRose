@@ -73,6 +73,8 @@ openrose/
   docs/                本文、平台验证记录、架构决策
 ```
 
+`xtask check` 对 Android 目标跑 clippy 时设置 `CC_aarch64_linux_android` 等：`ring` 为目标编译 C，`nsh-platform-android` 是被 clippy 链接的 `cdylib`，两者都要 NDK 的 clang，不能用主机 `cc`。
+
 ## 3. Rust 核心
 
 ### 3.1 rose-registry：数据驱动的型号表
@@ -85,6 +87,25 @@ openrose/
   - 能力清单、枚举线值映射、固件门槛、初始化查询序列。
 - 同名的硬件分支各自是独立条目，例如 CERAMICS-MK2 的标准版、8912F 和 5736。
 - 有自定义 EQ 的型号，EQ 预设表里由 xtask 补一项 `customCurve`：RS Common V2 是 4，HeadFeel 是 3，也就是 RoseLink `setEqCustom` 的第一帧（`2a 04` / `02 81 03`）。RoseLink 的预设表不含这一项，它的自定义曲线在单独页面里。曲线有固件门槛的型号，这一项用同样的门槛。[待验证] 切到别的预设再选回"自定义"时，耳机是否仍用之前写入的曲线。
+- RoseLink 3.8.7 共 51 个配置（3.8.6 新增 6 个，Magician 仅 3.8.0 有；3.8.7 新增 EarFeel i7s 和 RS1，并保留 3.8.6 的全部配置）。OpenFeel 和 OpenFun 按前缀分支拆成多条 spec，每个前缀一条（来源 `rose_reverse` 的 `docs/3.8.6-model-delta.md`）。
+- 识别向量：i5 广播 company ID `0x5352`，payload `00 01 00 01 …`（`rose_reverse` `docs/families/zt.md`）；HeadFeel 共用 company ID，payload 前缀是 `00 02 00 02`。OpenFeel 三个分支前缀是 `0b0a0a0b` / `0b0a0a0c` / `0b0a0a0d`（`docs/models/openfree-protocol.md`），相邻前缀属于其他型号（`0b0a0a0e` 是 OpenFun）。RS Common（`0a0b0a0b`）和 RS Common V2（`0a0b0a0c`）本身不入表，`0a0b0a0d` 属于 KY01。
+- 初始化查询：RoseLink 默认 `getInfo` 查 29 个 id（升序）；Magician 仅 3.8.0；Hyacinth 把 `queryInfoByFeatures` 覆写为 false。其余型号的查询列表以固件查询（`0D`）开头。
+- 能力细节（来自 RoseLink 配置，各自在 xtask 里注明来源）：
+  - i5：EQ 预设 POP / HIFI / ROCK / LIGHT = 0..3；音频模式 AAC/SBC = 0、LDAC = 1；`useAudioModeNotMulDeviceMode=true`，音频模式与多点耦合（`docs/models/earfeel-i5-protocol.md`、`docs/families/zt.md`「音频、多点和寻机」）。
+  - ZT 触控动作码：none = 6、vol− = 1、vol+ = 0、play = 5、prev = 2、next = 3、anc = 7、assistant = 4。HeadFeel 触控：电源键单 / 双 / 三击，ANC 键双 / 三击（`docs/models/headfeel-protocol.md`）。
+  - OpenFeel：LDAC 在 b / d 分支，LHDC 在 c / d 分支，「无」触控动作只在 d 分支。OpenFun 的触控总开关只有 `0b0a0a10` 有。
+  - Swift 2 的「功能 −/+」和 Cambrian 的「音量 −/+」是普通左右分组；F8 AGATE 两侧都是单击 / 双击 / 长按。
+  - 3.8.6 去掉了 `CERAMICS_U_HSC_2710`、`CERAMICS_MK2_5736` 分支的固件门槛；自定义 EQ（154）同时门控「选自定义槽」；MK2 5736 没有充电槽（`rose_reverse` `analysis/v2_capabilities.md`）。
+  - EarFeel iE2 的提示音 widget 自 3.8.7 起设 `supportClose`；SPEAKFEEL 有触控板但握手不含 `07`（没有总开关）；MK2 的音频列表在 RoseLink 里用代码构建，由 registry 解析。
+- xtask 生成规则：
+  - `controls` 对应 RoseLink 传给各控件的内容（`rose_reverse` `analysis/roselink/registry.py`）；RoseLink 运行时才构造的少数列表由 codegen 补，各自注明来源。
+  - 只收 `kind == earphone` 的型号：排除 UNKNOWN、RS_COMMON、RS_COMMON_V2（kind 为 generic）、AURAMIC（microphone）、RZ_200GT（usb_audio）。
+  - 固件：各族初始化都查固件（F8 `getVersion`、ZT `0d01`、RS Common / V2 在 `getInfo` 里的 `0D`），ZT i3 例外，它「没有 getVersion」（`docs/models/earfree-i3-protocol.md`「初始化」）。
+  - 降噪：只有 ANC 的条是纯开关（`setNoiseModeAnc` / `setNoiseModeNormal`，`docs/families/rs-common-v2.md`「控件与命令」），没有列表，codegen 补 `anc` / `normal`。
+  - 触控页总开关：仅当 RoseLink 的 `touchInfo` 以 `showSwitch` true 构造 `RTouchInfoModel` 时存在（注册表 `touch_show_switch`）；OpenFun 按前缀在运行时决定（null，见 `branch_variants`）。V2 握手随之去掉 `07` 查询。
+  - 低音：bass-plus 条，或 OpenFeel MK2 的「响度增强」EQ 预设，各有自己的级数（`bassLoudnessBoostValue`）。
+  - Astro X 在 `getInfo` 后需要主机时间（`docs/3.8.6-model-delta.md`：「Astro X 的初始化会在 getInfo 后发送时间」），故加 `TimeSync`。
+  - 选择自定义槽位就是自定义 EQ，与它同一固件版本开放（`CustomEq` 阈值）。
 
 ### 3.2 rose-proto：协议族编解码
 
@@ -97,12 +118,96 @@ openrose/
   - CERAMICS 的 ROCK 线值。
 - 遇到无法识别的字段时保留原始字节，作为 `Event::Unknown` 上报，不能丢弃。
 
+以下线值以 RoseLink 3.8.7 为准；研究笔记在 `rose_reverse` 的 `docs/families/*.md`、`docs/models/*-protocol.md` 和 `analysis/`。
+
+通用约定：
+
+- 接收端按「十六进制文本当十进制数」读字节（RoseLink `int.parse`）：固件 `01 05 02` → `"152"`，`0x12` → `12`，i7 的门槛比较 `"304"`。`0x0A..=0x0F` 在 RoseLink 里会抛异常，这里保留为未知值。RS Common 固件每个组件只留一位十六进制数字，用空格连接。
+- RoseLink 直接丢弃的通知（`AgateReceiveHandler` 回调是共享 thrower 的类型，F8 的 CERAMICS-X / 7034 触控开关回调同样路由到 thrower），即使解码器能解析也不解释，保持 raw。
+
+#### ZT 族
+
+初始化查询帧为 `(group, op)`，由各型号 `sendInitCommands` 的顺序决定：
+
+| 型号 | 条数 | 查询 |
+|---|---|---|
+| i5（已实机验证） | 13 | `0101` getInfo、`0602` getAnc、`0201` getEq、`0603` getGameMode、`0801` getAudioLdac、`0D01` getVersion、`0401` getKey、`0A01` getTouch、`0605` getAncList、`0C01` getEarDetection、`0607` getAncLevel、`0604` getAncTransLevel、`0E03` getDingLevel |
+| i3 | 8 | `0101`、`0602`、`0201`、`0603`、`0801`、`0401`、`0A01`，最后 `0B01` getHideSearch |
+| HeadFeel | 17 | `0101`、`0602`、`0201`、`0202` getCustomEq、`0203` getGainLevel、`0603`、`0801`、`0D01`、`0401`、`0A01`、`0103` getBattery、`0801` getLoseLoss（与 getAudioLdac 同帧）、`0802` getConnectMul、`0803` getMulDeviceNameList、`0607` getAncTransLevel、`0E06` getDingLevel、`0605` getAncList |
+
+HeadFeel 的档位（`06 07`）和提示音量（`0E 06`）查询取自 RoseLink 3.8.7 `Zt231Sender`，不在原协议笔记里。
+
+| 主题 | 线值 |
+|---|---|
+| 降噪写入 | i3（`Zt219Sender`）载荷 3 字节（ANC、透传、普通），其 wind 方法只是 normal 的别名，所以 i3 编码不出 wind；i5 和 HeadFeel 4 字节：ANC、normal、wind、透传 |
+| ANC 循环列表 `06 85` | 线序固定 normal、透传、wind、ANC，按各模式是否在循环里置 1 / 0 |
+| 档位 | i5：`0607` 为 ANC 档，`0604` 为透传档；HeadFeel 的 `06 07` 一条记录回报两档（例：ANC 5 档、透传 1 档） |
+| 音频与多点 | i3 / i5：多点与音频模式耦合在 `08 81` 同一帧，开 = AAC/SBC（`00`），关 = LDAC（`01`）；查询和上报共用 `0801`（父 `getConnectMul` 就是 `getAudioLdac`），`0802` 不在 i5 协议内，收到保留为 `Event::Unknown`。HeadFeel：多点独立，写 `08 82`（`01` = 开、`00` = 关），查询 / 上报 `0802`，`0801` 只含音频模式；LHDC 线值 `02`，App 值 8（LDAC+LHDC）的线值是 `03`（`setAudioLdacLhdc`）。RoseLink 丢弃 `0803` 多点设备名列表，这里保留为 `Event::Unknown` |
+| EQ | HeadFeel 自定义 EQ：负增益 = `0x80 \| 幅值`（符号-幅值）。RoseLink 的自定义 EQ 页总是先发 `setEqCustom`（`02 81 03`）再发数据帧（`02 82`），所以单独选自定义预设就是那第一帧；注册表把它补为预设 3。自定义 EQ 和增益从固件 130 起提供 |
+| 寻机 | 发送：3.8.7 `ZtSender.setFindDeviceLeft/Right` 只在 i5 类发 `0E 82`；HeadFeel（和 i3）用 `0E 02`，与 HeadFeel 的停止帧一致；`setFindDeviceBoth` 在 App 里直接调 `setFindDeviceLeft`，所以 Both = Left。接收：HeadFeel 的处理器没有实现 `findMeReceived`，`0E 02` 不上报；方向 3（停止）和 state > 1 App 不处理；左 / 右寻机状态与固件版本的对应表见 `rose_reverse` `docs/families/zt.md`「固件版本与寻机」 |
+| 提示音量 | i5：写 `0E 83`，线值 = UI − 1，读 `0E 03`（低半字节 0..=4 加 1）。HeadFeel：写 `0E 03`（线值 = UI 原值，setter 没有 bit 7，所以没有确认帧），只在 `0E 06` 上报（11 字节帧取低半字节，否则取整字节），`0E 03` 与 RoseLink 一样被跳过。2 档时 i3 / i5 上报值减一 |
+| 隐藏搜索（i3） | setter 发 `01` 表示开，上报却以 `00` 表示开（取反） |
+| 触控记录 | 左耳单击 / 双击 / 三击 / 长按，再右耳 |
+| 空帧同步 | i5 的空 `06 02`（10 字节）长度字段与实际不符（例如写 14）：分块恰在第 10 字节结束，或其后紧跟下一个帧头时，按 10 字节帧接受。它常和完整噪声报告相邻甚至合进同一次读取；校验和错误的 10 字节分块不当作应答 |
+
+测试向量来源（均在研究仓库 `rose_reverse`，不在本仓库）：
+
+- i5：`analysis/i5_live_read_2026-10-18.jsonl`（2026-10-18 的 i5 实机读取日志，TX / RX 行及解析字段）；`docs/families/zt.md`「初始化和读取」「合成 TX 示例」；`docs/models/earfeel-i5-protocol.md`；`tests/test_i5_protocol.py`（`A0` 用作高半字节哨兵；标志 0,0,1,0,1,0,0 → normal = True、wind = True）；`examples/i5_protocol.py` 的参考 `frame()` 生成期望帧。
+- i3：`docs/models/earfree-i3-protocol.md`「初始化」；HeadFeel：`docs/models/headfeel-protocol.md`「初始化」。
+- 电量向量：左 100 充电、右 50、盒 80；固件显示 `9A 0B 0C` → `[10, 11, 12]` → `"101112"`，第 12 字节忽略；`06 83 00`（游戏开）和 `02 81 02`（EQ ROCK）的应答帧用于空报告用例。
+
+#### F8 族
+
+| 主题 | 线值 |
+|---|---|
+| 多点与音频耦合 | `getConnectMul` 复用 `getAudioLdac`，与音频模式同一帧（查询 id `0B`）。`setAudioMulDevice` 等同 `setConnectMulOn`，`setConnectMulOff` 等同 `setAudioAacSbc`。编码：开 = `2B 00`，关回落到 AAC/SBC = `2B 02`。解码见 12.3 的 F8 多点状态（`audioMode == 7`，`DeviceMulDevicePanelItemWidgetModel._checkValueIsOn`）。音频字节 `03` 在线路上是 LHDC，没有 F8 型号列出它，也不暗含多点 |
+| 降噪 | EXPLORER：`ExplorerSender.setNoiseModeNormal` 委托给 `setNoiseModeWind`，所以 `normal` 发的是 wind 帧；UI 没有 wind 项；接收时线值 0 = normal，线值 3 不处理。CERAMICS-X 系沿用 F8 通用的 `normal` = `03` |
+| 命令模板 | 模板里动作只有一位十进制数字（`10` 放不进去）；`F8Sender` 对档位类取值，列表之外、UI 没有的值原样透传；`setDingLevel` 在十进制数字前补字面 `0` |
+| EQ | AGATE：`Rock(0)` → `setEqPop`（`01`），`HIFI(1)` → `setEqHifi`（`00`）；AGATE X：`Rock(0)` → `01`，`POP(1)` → `00`；CERAMICS：`POP(0)=01`、`HIFI(1)=00`、`ROCK(2)=02`。接收有第二个分支：`LEN` = 4（9 字节帧）的 RoseLink `0404` 分支，值在 byte 8 |
+| 触控 | 发送帧 `00 22 01 00 03 SS 01 0A`，`SS`：左 / 右单击 `01/02`、双击 `03/04`、三击 `05/06`、长按 `07/08`（`rose_reverse` `docs/families/f8.md`）。接收（AGATE 组，六值紧凑记录）：byte `7..=12` 依次为 `1,2,3,4,5,6` 时，RoseLink 按 `7,9,11,8,10,12` 的顺序读成左单 / 双 / 长、右单 / 双 / 长；AGATE 组只显示两个槽位，byte 9 被忽略 |
+| 电量 | 左 `0x5A` = 90 %，右 `0xD2` = 充电标志位 + `0x52`（82 %），仓 `0x32` = 50 %；仓 `FF` 表示「没有充电仓数据」，左 `FF` 不可用，右 `0x65`（101）不是百分比 |
+| 初始化 | EXPLORER 组与 AGATE / CERAMICS 的 11 条查询相同，末尾追加 `getEarLanguage`（`docs/models/explorer-protocol.md`「初始化」） |
+| SPP | 只有 CERAMICS-X-7034 和 EXPLORER 允许 |
+
+#### RS Common 族
+
+- 发送帧 `FF 00 LL BODY AA`，`LL` = `len(BODY)`。BudsFree-I 示例 `BODY FA 2A 09 0C 0E 07 01 2B`（8 字节），`SS` = `05`（`docs/models/budsfree-i-protocol.md`）。
+- 命令（3.8.7 `RsCommonSender`）：降噪 `setNoiseModeAnc/Normal/Trans/Wind`；EQ：POP = `2A 01`、HIFI = `2A 00`、ROCK = `2A 02`（OpenFeel 的 BASS(0) 调 `setEqPop`，BALANCE(1) 调 `setEqHifi`）；查找 `2F 01` 左、`02` 右、`03` 双、`04` 关；空间音频 `33 01` / `33 00`；BudsFree 音量加 / 减线值是 `5/6`，没有 `4`。触控示例 `ff 00 03 01 01 01 aa`、`ff 00 03 01 14 01 aa`（目录示例，现在没有型号列出 Long）。issue #18 的原因见 12.2（SportFeel 曾把 `0E 02` 当游戏模式关）。
+- 音频模式随型号 id 而异：OpenFeel `0b0a0a0d` 有 aacSbc、ldac、lhdc、lc3、mulDevice（7）；`0b0a0a0b` 有 LDAC 无 LHDC，`0b0a0a0c` 相反。
+- 多点没有独立关闭帧：`setConnectMulOff` 就是 `setAudioAacSbc`，关多点同时选 AAC/SBC。
+- 寻机与增益：Cambrian S 的寻机组件只整机开始（`03`）和停止（`04`）；`setGainLevel` 对 `0..=2` 以外不发送。OpenLink（3.8.7 `OpenlinkDeviceConfig`）回读按十进制 `0..=2`（RoseLink 画的三个选项），它对 `3..=9` 不检查直接存储，这里保留为 `Event::Unknown`。
+- SPP 与初始化：BudsFree、SWIFT、OpenFeel 和通用配置设 `sppSupport="false"`（部分仍带 UUID，RS Common 型号带 SPP UUID），只有允许 SPP 的型号才暴露它。`OpenlinkDeviceConfig.sendInitCommands` = getInfo，然后 getGainLevel；SWIFT、OpenFun、SportFeel 与 RS Common 共用只调用 `getInfo` 的闭包（`docs/families/rs-common.md`）。
+- 接收约定：
+  - 开关极性：tag `07` / `08` 的值 `0` = 开（与写入 `07 00`、`08 00` 一致，RoseLink 向处理器传 `value == '0'`）；游戏模式和空间音频相反，`value == '1'` 为开。
+  - 电量：BudsFree 左 `0xE4` = 标志位 + 100 %，右 `0x32` = 50 %，仓 `0xFF` = 无。只有左组放得下（RoseLink 会把其余报为 −2）；Cambrian、SWIFT 只有一个电量，放在盒字节里。
+  - 字符串型值：`input[9,14) = "10205"` 按 `value[0,1) value[2,3) value[4,5)` 切分，只读 RoseLink 读取的单字符 `11, 15, 19, 31, 35, 39`。
+  - Cambrian 降噪：`1` = ANC、`2` = 关、`3` = 通透、`4` = 风噪（`docs/models/cambrian-protocol.md`）；EQ：线值 `0` → HIFI / BALANCE (1)，`1` → POP / BASS (0)，`2` → ROCK (2)（`docs/families/rs-common.md`）。
+  - 音频 handler：Cambrian `0` = AAC/SBC（多点关）、`1` = LDAC（关）、`4` = 多点，`2/3` 忽略；OpenFeel `4` → mulDevice（app 7），`0b0a0a0c` 没有 LDAC，线值 `1` 保持 raw；只有多点的型号只上报开关。
+  - tag `12` 被查询但 RoseLink 从不处理；`5E` 寻机没有状态 tag。
+  - 分帧：长度字节错位且缺 `AA` 时，下一帧到达后按 RoseLink 的偏移读取。issue #17：SportFeel 回 `DD SS LL TAG VALUE.. AA`，RoseLink 从不读 byte 0（见 12.2）。
+
+#### RS Common V2 族
+
+- 线序与极性：ANC 模式线序（TX 的 ANC 模式表、RX 的循环列表）为 ANC、wind、normal、透传；触控开关和入耳检测写入 `00` = 开，游戏和多点 `01` = 开。设置命令表见 `rose_reverse` `docs/families/rs-common-v2.md`「设置命令」，序号 `00`。
+- 增益为符号-幅值：bit 7 = 负；`80` 是负零。自定义 EQ 先选「自定义」再发曲线，共两次写，各占一个序号。`3E` 文档示例体 `ff 00 0b 3e 86 83 81 00 01 02 03 04 05 06 e7 aa`（seq 00）；作第二次写入时 seq `01`、校验 `e8`。
+- EQ：App 值 POP=0 / HIFI=1 在线路上互换；自定义曲线槽 `4`（`customCurve`，3.1）是 `setEqCustom` 的第一次写入。MOKA 3.8.6 POP / HIFI / ROCK = `0/1/2`；ASTROX BASS / BALANCE / BASS+ = `0/1/2` → `01/00/02`（`docs/models/astro-x-protocol.md`）；FIRST ANGEL 游戏 EQ `160` → `2A A0`（`setEqGame1`），接收时不互换；OpenFeel MK2 三段 → `2A 05 00/01/02`，值字节 `0..=4`；SpeakFeel 2 画两段低音（`2A 05 00/01`）。接收：单字节 `00` → HIFI (1)，双字节 `00 00` → POP (0)；`2A 05 n`：线路 level `n` → UI 段 `n+1`，没有 EQ 预设 5 的型号只上报 level。自定义 EQ `86 81 00 01 80` → `-6 -1 0 1 0`。
+- 点按：只有双击和三击，左 `02/03`、右 `12/13`；tag `3B` 为点按开关（`00` 关、`01` 开），tag `3C` 为 (slot, action) 对，同一 slot 后出现者覆盖先出现者（与 RoseLink 的 map 一致）；未知 action 值保留，不映射为「无」。`3C` 示例 `01 08 / 02 01 / 03 03 / 04 04 / 11 05 / 12 06 / 13 07 / 14 00`（`L = 1 + 16 = 0x11`）。
+- 独立麦克风：激活和模式是两次独立写，RoseLink 要求用户先激活再改模式。tag `49`：两字节是完整的 (activated, mode) 快照，未激活时 RoseLink 把模式报为关（`rose_reverse` `analysis/v2-spatial-and-microphone.md`）；四或六字节是扩展固件数据。发送 `49 00 01` / `49 01 01`（`analysis/i7_sender_commands.json`，seq 0）。
+- 空间音频（3.8.7 `RsCommonV2Receiver`）：`_handleSpatialAudio`（`33`）和 `_handleEarAdaptiveMode`（`3A`）取 `00`/`01`，`01` = 开；`_handleSpatialAudioMode`（`38`）`00` 关、`01` 头部追踪、`02` 固定；`_handleSpatialAudioMusicMode`（`3D`）`00` TV、`01` 音乐、`02` 电影、`03` 游戏。其他值 RoseLink 记日志后跳过，保留为 `Unknown`；TX 字节与此对应。`33` 也是空间音频开关面板的查询（`DeviceSpatialSwitchPanelItemWidgetModel`）。其余开关：tag `0E` / `32` 值 `01` = 开；SpeakFeel（`speakfree`）RoseLink 只接受 `0`、`1`、`4`、`5`、`6`。开关帧 `ff 00 02 31 00 32 aa` / `ff 00 02 31 01 33 aa`（seq 0 然后 1）。
+- 寻机为部分更新：`1` / `2` 开始左 / 右，`3` 开始双侧，`4` 停止双侧，`5` / `6` 停止左 / 右。
+- 无语义事件的 tag：`34` MAC 对、`35` 时间同步、`FE`（RoseLink 忽略）以及各 SDK tag；`99` 不是 tag。
+- 初始化（3.8.7 `Rs1DeviceConfig.sendInitCommands`）：先发 `getInfo`，500 ms 后再发一次，各占独立序号。带 `Capability::TimeSync` 的型号（Astro X）在 `getInfo` 后还要下发主机时间（`Command::SyncTime`，由会话发送）；每个 V2 面板都读电量和固件，注册表不用列出。
+- 时间同步帧：`ff SS 08 35 <century> <yy> <month> <day> <hour> <minute> <second> CS aa`，`SS` 为长度，`CS` 为校验和；2026-11-20 09:05:08 → BODY `35 14 1a 0b 14 09 05 08`（`docs/models/astro-x-protocol.md`）。
+- 接收帧 `DD HH [02 09 01] [02 0E 01] CS AA`（向量取自 `rose_reverse` `tests/test_i7_protocol.py`）：`dd 00 00 2a 01 2b aa` 的 `CS` 只对 LTV 部分求和；未知记录的 V 可含 `AA` / `DD`；`dd 00 02 09 01 e9 aa` 之后可紧跟第三帧起始；`dd009988` 后接有效帧；`ff00020901e9aa` 被拒。
+- 电量：百分比取低 7 位，`FF` 和大于 100 表示不可用；耳机字节 bit 7 = 「在盒中」（`FF` 为无效标记），盒字节 bit 7 含义未知。盒电量仅当在 `1..=100` 且至少一只在盒耳机有真实读数时才算当前值，否则 RoseLink 显示缓存值，会话同样处理（3.3）。向量：`e4 32 50` → 左 100 在盒内、右 50、盒 80；`ff 32 50` → 左 `FF` 无效且无耳机在盒 → 盒读数不是当前值。
+
 ### 3.3 rose-session：会话引擎
 
 - 一个 FIFO 发送队列。每条命令发出后，先等底层写入完成，再留出发送间隔（i5 是 100 ms）。"写入完成"和"设备确认"要分开建模。
 - 初始化序列由能力表决定。RS Common V2 使用按型号生成的 `FA` 查询；缺失的可见字段每 1800 ms 补查一次，最多四轮。
 - 连接状态分四级：链路已连接 → 已订阅通知 → 收到首个回包 → 各字段已加载。
 - 断线后清空队列。设置命令不会自动重发。
+- RoseLink V2 在当前帧没有有效盒电量字节时显示缓存的盒电量，其他族整体替换快照。保留的格子保持自己的 `at`，使调用方看得出它比快照旧（`rose_reverse` `docs/families/rs-common-v2.md`「电池与仓缓存」）。
 
 ### 3.4 默认可用，按反馈修复
 
@@ -135,12 +240,19 @@ iOS 可以完整控制耳机，也能查看流转状态、远程让其他设备�
 - Java 调 Rust：nshm 导出 `Java_…` JNI 函数（`System.loadLibrary("nsh")` 后可用）。Rust 调 Java：用 JNI 回调 Java 对象。
 - 前台服务可以在没有任何界面的情况下启动 Rust 核心。主界面和快捷面板是同一进程里各自的 `NshView`，读写的是服务启动的那一份会话，满足"唯一控制连接"。
 - 快捷面板 Activity 自己创建 `NshView`，运行同一个 bundle，用 `host.params` 区分面板模式。
+- Java 侧细节：
+  - `nsh package` 不接 Maven 依赖，`copyXposedInterface` 把 LSPosed `interface` aar 放到 `rose-host` 旁边，一并列进 `android.libraries`；只依赖 `interface`、不用 `service` 库（它的 record 类 dex 不了，见上）。`nsh-api` 只是 NSH 类（`NshView`）的编译期替身，`rose-host` 以 `compileOnly` 依赖，不进包，APK 带的是 NSH 自己的类。
+  - `RoseHost` 的最近快照字段（`link`、`address` 等）只在主线程读写。
+  - 后台启动前台服务（`startForegroundService`）可能被拒（没有豁免）：会话在进程存活期间仍运行，只是没有通知。Android 14+ 没有「附近设备」权限时拒绝 `connectedDevice` 前台服务（`RoseService`）。
+  - 扫描：scan response 携带名称，广播包携带厂商数据，同一地址的两类回调合并成一条结果。
+  - 音频链路：状态来自 profile 代理；连接和断开需要 `BLUETOOTH_PRIVILEGED`，经 LSPosed 模块在 `com.android.bluetooth` 里执行（`RoseAudioLink`、`xposed/BluetoothAudioLink`）。协议栈立即受理请求、稍后才改变链路，所以状态靠轮询。
 
 ### 4.2 Linux 后端：btleplug + BlueZ D-Bus（Bearer / ProfileManager1）
 
 - GATT：`rose-platform` 的 Linux 后端继续用 btleplug 做扫描和 GATT；btleplug 没有封装 `org.bluez.Bearer.LE1` / `Bearer.BREDR1`，相关调用由 `crates/rose-platform/src/linux/bearer.rs` 用 `dbus` + `dbus-tokio` 异步发出（btleplug 本身已依赖它们）。所有 D-Bus 调用、信号订阅和 `Profile1` 处理共用 `linux/bus.rs` 里的一条系统总线连接，断线后下次调用时重开。
 - SPP / RFCOMM：`crates/rose-platform/src/linux/spp.rs` 在共享连接上按 UUID 懒注册 `org.bluez.ProfileManager1` 客户端 `Profile1`（`Role="client"`、`AutoConnect=false`），通过 `Device1.ConnectProfile(spp_uuid)` 让 BlueZ 完成 SDP 查通道并交出 RFCOMM `OwnedFd`，再用 `socket2` + Tokio `AsyncFd` 异步读写；不引入 `bluer` 或 `zbus`，保留已实机打磨的 BlueZ 5.88 GATT 路径。[待验证] 2026-12-11 改为异步 D-Bus 后尚未实机回归。
 - 音频链路与 SPP 解耦：`audio_connected` 在 `bearer::audio_probe` 里优先查 `MediaControl1.Connected` / `MediaTransport1`，仅在 `Bearer.BREDR1.Connected` 为真且无 A2DP 对象时再查 PipeWire（`pw-dump` 蓝牙音频节点）以区分纯 HFP 与纯 SPP；`watch_classic` 同步监听 `MediaControl1` 与 `ObjectManager` 的 `MediaTransport1` 增删，避免纯 SPP 连接被流转误判为持有音频链路。
+- 其他 BlueZ 行为：`Connect` 返回后 GATT 对象才可能发布，需重复 `discover_services`；`ConnectProfile` 进行期间 BlueZ 就会投递 `NewConnection`；多个 D-Bus 监听可能重叠（所有 BlueZ `PropertiesChanged` 和单设备的），需 `set_signal_match_mode(true)`，让每条匹配规则都收到信号，而不只是第一条。
 - 各平台用哪个库，在 4.3 的接口定下来之后逐个平台决定；换库只影响该平台的适配器。
 ### 4.3 蓝牙后端接口（2026-12-03 已实现，Linux / Android 未实机回归）
 
@@ -216,6 +328,12 @@ pub struct Connected { pub device: DeviceId, pub model: &'static ModelSpec, pub 
 | macOS | btleplug（CoreBluetooth，共用 `src/btle.rs`；`macos/ble.rs`：进程级 adapter 单例，5 s 等上电，`control` 为大写 `PeripheralId`，每次连接用 `retrieve_peripherals` 取新句柄，已连接的耳机也由它补为 `Cache`）。[待验证] 2026-12-11 迁移后只在黑苹果（Intel 蓝牙 + IntelBluetoothFirmware）上跑过扫描，连接要在原生蓝牙的 Mac 上测（见 12.6 硬件记录） | IOBluetooth RFCOMM（`objc2-io-bluetooth`，独立 `CFRunLoop` 线程） | IOBluetooth 连接/断开 + CoreAudio 设备变化（排除纯 SPP） | CoreAudio 默认输出切换；`pause_playback` 保守返回 `Ok(0)` |
 | Windows | btleplug（WinRT，共用 `src/btle.rs`；`add_peripheral` 按 MAC 建立，`control` 即 `PeripheralId`）+ WinRT 已配对 LE / Classic 枚举记为 `Cache`（`windows/paired.rs`）。[待验证] 2026-12-11 迁移后未实机测试；btleplug 在特征同时支持 Notify 和 Indicate 时订阅 Indicate | WinRT `RfcommDeviceService` + `StreamSocket` | WASAPI 端点 + `DeviceTopology`/`IKsControl`（`KSPROPERTY_ONESHOT_RECONNECT`/`DISCONNECT`，[待验证]）+ `IMMNotificationClient` | WinRT GSMTC 暂停；`IPolicyConfig::SetDefaultEndpoint` 切默认输出 |
 | iOS | CoreBluetooth | 无（经典 SPP 需要 MFi） | 无 | 无 |
+
+补充：
+
+- Android：A2DP / Headset 的 `ACTION_CONNECTION_STATE_CHANGED` 是受保护广播，只有系统能发；任何来源的媒体或通话链路变化都经它进入 `Platform::audio_changes`。控制特征没有 CCCD 时，通知无需订阅写入即到达（`RoseBle` 直接 ready）。
+- macOS：CoreAudio 只在 A2DP 或 HFP 激活时才列出蓝牙音频设备，所以纯 SPP RFCOMM 通道不会被误判为持有音频链路；已连到本机的耳机（例如正在承载本机音频）不再广播，要用 `retrieve_peripherals` 取回。
+- Windows：设备 ID 在 `DEV_`、`BluetoothLE#BluetoothLE...`、`BTHHFENUM\...&<mac>_` 之后带 12 位十六进制 MAC，按它对应；`CoInitializeEx` 返回 `RPC_E_CHANGED_MODE` 表示本线程的 COM 已按其他模式（如 STA）初始化。btleplug 按特征属性选 CCCD 值，两者都允许时优先 Indicate，此前的 WinRT 实现总是写 Notify（`docs/research/btleplug-desktop.md` §2）。
 
 #### Fake 后端
 
@@ -335,6 +453,8 @@ flowchart LR
 | 状态变化时 | 对每个记下的 manager 调 `mCallbackProxy.onBatteryLevel(dev, [L,R,C])` 和 `onReportAncState(dev, 模式)`，代理会投递到 manager 自己的线程 |
 
 空间音频：`ProfileContext.getAudioSpatialEffectState` 对不在 `q()` 里的型号直接返回 -1，不会走 `getMiAudioEffect` 的 5 s 等待，不用 Hook。milink 包有多个进程（主进程、`:core`、`:audio`、`com.milink.runtime` 等），作用域按包，所有进程都会装 Hook；headset runtime 实测在 `:core`。
+
+细节：`changeAncLevel` 的参数是 `"MMLL"`，先模式后档位，OpenRose 不从这里取档位。`callbackAll` 的状态串 16 个字段：[0..2] 左、右、盒；[3..6] 固件与各 id（空 = 未知）；[7] 降噪模式 `"MMLL"`；[8..15] 入耳状态与设置（空 = 不变）。milink 的 manager 集合（回调要通知伪装设备的那些）跨 LSPosed 热重载保留，重载前已注册的仍在；milink 代理按序投递到 manager 线程，所以先有型号、后有状态。
 
 不做：设置里的小米耳机页（`com.android.settings`）能打开、能显示电量、能切三种模式，但它的降噪四档（第 1 档 / 轻度 / 均衡 / 深度，`0103/0101/0100/0102`）和通透两档（人声增强 / 通透，`0201/0200`）与 i5 的档位（降噪 1/3/5、通透 1/3/5、抗风噪）不一一对应，页面上档位始终显示 `0102` / `0200`。用户认为这个页面用不上，以融合设备中心卡片为准（2026-12-02），档位映射不做。
 
@@ -479,8 +599,10 @@ sequenceDiagram
 实现在 `crates/rose-handoff`，2026-12-02，组协议 v2 见 7.4（2026-12-03）：
 
 - **节点**：`start(host, net, incoming, me, name, roster, config)` 返回 `Handle`，提供 `claim(mac)`、`events()` 以及 7.4 的组操作。每台设备同一时刻只参与一次流转，无论是作为 B 还是 A；这期间收到的 Claim 一律回 `Busy`。B 先问自称持有的成员，再问其余在线成员，一旦有设备回 `Releasing`，就不再等其他设备（连不上的和不回答的设备不会拖慢切换）；如果没有设备持有，B 直接连接。
+  - 先问自称持有者的原因：成员发布的持有信息可能过期（一台主机只能从自己 App 发布的内容得知自己的链路），所以先问自称持有的成员，再问其余所有在线成员，每个持有者在释放前自行核对链路。
 - **接口**：`Host` 有三个方法：`holding` 查是否持有音频，`release` 先暂停播放，再同时结束控制会话和断开音频，最后等进行中的控制连接收尾（最多 5 s，见 12.6），`acquire` 连接并设为默认输出。`Network` 有 `open(peer)`（返回一个有序的消息对话）和 `set_members`（接受哪些主机的连接）。测试用的是假实现：假耳机按 12.6 的实测行为建模，同一时刻只能连一台，被占用时其他设备连不上；网络在内存里转发，只接受对方节点列出的主机，并能切断某台主机。
 - **超时**：首个回答 5 s，A 释放 12 s，B 连接 8 s，A 等 Done 的时间是"连接超时 + 5 s"，B 等 Restored 15 s。对话中断（例如 B 的进程退出）按 Failed 处理，A 会重新连回。
+- **清理**：认领对话被丢弃（`drop`）时，持有方重新连回耳机。认领方的连接尝试超时后仍可能在寻呼耳机，所以失败后先 `release`，再通知持有方 `Failed`，让它恢复。Android 断开 profile 后再 `dropBrEdrAcl`，见 12.6「两端真机互切实测」。
 - **事件**：`In(Switched)` 表示已切到本机，带上一个持有者和"释放 / 连接"的耗时；`Out` 表示已切走；`Restored` 表示对方没连上，本机已重新连回。通知文案（「已从 X 切到本机」）由这些事件生成。
 - **仲裁**：第一期只有手动触发，所以先到的请求先处理，后到的回 `Busy`。时间戳、优先级和冷却时间留到第二期自动流转时再加。
 - **控制连接跟随音频**：BLE 控制会话由当前持有音频的设备掌握。i5 同时只接受一个 BLE 控制连接（12.4），所以这条限制保留。持有者把状态同步给组内其他设备、接受远程命令，尚未实现，设计见 7.4。
@@ -491,6 +613,7 @@ sequenceDiagram
 ### 7.3 组网：iroh
 
 - **传输**：iroh 1.5（Rust，基于 QUIC），预设 `presets::N0`。只凭公钥拨号：n0 的 DNS 发现和中继负责找路径，同一局域网内直连，跨网络时先尝试 NAT 打洞，打洞失败再走中继。两台设备之间一条 QUIC 连接，每个对话（同步对话或一次 claim，见 7.4）是其中一条双向流，传带长度前缀的 JSON 消息（ALPN `openrose/handoff/2`）；只接受节点列出的主机的连接。
+  - 一对主机之间只留一条连接，认领双向复用：对端会用同一条连接反向发起认领，所以出站连接同样接受对端的 bi-stream，与入站连接一视同仁（12.6）。邀请码带主机的全部地址（数百字符），QR 用最低纠错级别 `EcLevel::L`，矩阵才小到能在屏幕上扫描。
 - **身份与配对**：每台设备有一个 ed25519 密钥（32 字节，由 App 保存），它的公钥就是设备 ID。配对用一次性票据，ALPN `openrose/pair/2`：发起方生成 `openrose-pair:<公钥><16 字节密钥>;r=<中继>;i=<地址>…` 并显示成二维码，有效 10 分钟，只能用一次；扫码方直接拨票据里的地址（不用等发起方的 DNS 记录，没有外网的局域网也能配对），双方交换名字后各自把对方写进名册，同步后两边的组合成一个。不需要账号系统。
 - **中继**：开发阶段用 n0 的公共中继，发布时自己部署 `iroh-relay`。
 - **约束**：iOS 进入后台后收不到请求；桌面端要常驻托盘；Android 开启流转后要保持前台服务。切换延迟主要来自蓝牙重连。
@@ -660,7 +783,11 @@ SportFeel 实机写入（issue #18，2026-12-09，固件 `0 1 2`，Android）：
 
 发送常量审计（RoseLink 3.8.7，`.re/tx-audit.md`）：RS Common V2 和 F8 没有 Smi 未还原的错误。ZT 只有 HeadFeel 与 RoseLink 不一致，已改：查找开始发 `0E 02`（`ZtSender.setFindDeviceLeft/Right` 按类分支，只有 i5 类发 `0E 82`）；提示音量查询 `0E 06`，回包也走 `0e06`（`ZTReceiver` 对 HeadFeel 跳过 `0e03`，长度 11 取 byte 9 低半字节，否则取整字节，不加 1）；档位查询 `06 07`，回包同时含两个档位（长度 12 时 byte 9 为 ANC、byte 10 为通透，否则对调）。HeadFeel 由配置构造 `ZTReceiver` 时 `field_13 = true` 区分。V2 查询空间音频时补上开关面板的 `33`。ZT `0101` 的 byte 13/14 在 RoseLink 日志里标为"入仓"而非充电，这里仍按充电显示，待定。[待验证] 没有 HeadFeel 实机数据。
 
-编解码器有意偏离 RoseLink 的地方：RoseLink 会把无法识别的值强制归为默认值，这里保留为 `Unknown`；CERAMICS 的 ROCK 回读保留线值 2，不按 RoseLink 折叠为 0。
+编解码器有意偏离 RoseLink 的地方：
+
+- RoseLink 会把无法识别的值强制归为默认值（F8 EQ 线值 `02` 折成 `0`；未识别的字节折成「关」），或在十进制解析 `0A..0F` 时抛异常丢掉整帧；这里一律保留为 `Unknown`（或不应用），不臆造取值，也不丢帧，原因是折叠会把设备的真实状态误报给界面。例如 AGATE 只列 Rock(0) / HIFI(1)，线值 `02` 保持 raw；OpenFeel 没有 ROCK，线值 `2` 保持 raw；V2 的越界值保留但不应用，长度错误按畸形帧处理；`2B 0A` 通不过 RoseLink 的十进制解析，这里保留记录。
+- CERAMICS 的 ROCK 回读保留线值 2，不按 RoseLink 折叠为 0。
+- RS Common V2 校验和不符的帧一律拒绝，比 RoseLink 更严格：校验和错误的帧内容不可信，宽松解析会把噪声当事件。
 
 ### 12.3 阶段 2：会话引擎与 Linux 客户端（进行中）
 
@@ -749,6 +876,7 @@ Linux 回归（hub 改为自有 runtime 后）：真实 nshm 的无界面测试�
 - **唤醒**（`xposed/BluetoothWake`）：Hook `AdapterService.handleProfileConnectionStateChange` 的返回之后。只看 HFP / A2DP，而且只看 App 发布过的地址。连上时显式广播给 `RoseWakeReceiver`（清单里声明，要求发送方持有 `BLUETOOTH_PRIVILEGED`），附带 `Util.getTempBroadcastBundle()`，这是蓝牙栈给自己广播用的前台服务临时白名单（蓝牙 App 持有 `START_FOREGROUND_SERVICES_FROM_BACKGROUND`）。断开时用 `FLAG_RECEIVER_REGISTERED_ONLY` 发，只送达正在运行的进程（`RoseHost` 运行时注册），App 再查音频链路，两个 profile 都断了才结束会话。
 - **热重载**（2026-12-06）：`module.prop` 设 `autoHotReload=true`，App 更新时 LSPosed 在作用域里正在运行的进程中重载模块。此前 `RoseModule` 没覆盖 `onHotReloading`（默认返回 `false`），每次更新都拒绝重载，进程一直跑旧 Hook，只能强制停止或重启手机。现在旧一代在 `onHotReloading` 里注销它在 Hook 之外注册的东西（`BluetoothAudioLink` 在 `AdapterService` 上的 receiver、`Disguise` 的远端偏好监听），把 `kept` 交给新一代；新一代在 `onHotReloaded` 里 unhook 全部旧 Hook，再按 `kept` 里的包名和类加载器重装。包回调不会重放，所以已经存在的对象也放在 `kept` 里：正在运行的 `AdapterService`（receiver 直接注册上去）、SystemUI 通知插件的类加载器（直接 Hook 进去）、milink 已注册回调的 `MxBluetoothManager` 集合。`kept` 里只放框架和目标进程的对象，不放模块自己类的对象，否则旧一代释放不掉。从不支持热重载的版本升级上来那一次，旧代码仍会拒绝，要手动重启一次作用域。
 - **重启作用域**（2026-12-06）：设置页顶栏的按钮（仅 Android，模块启用时才显示：LSPosed 给 App 递交了服务，`RoseHost` 经 `nativeSetLsposed` 报给 hub，即 `Snapshot.lsposed`）打开对话框，列出作用域里的应用（模块启用时取 `IXposedService.getScope()`，否则读 APK 里的 `scope.list`），默认全选，用户确认后由 `RoseScope` 经 `su -c` 按进程名结束这些包的全部进程（包括 `:core` 这类子进程，`kill -9`）。脚本随后等 2 s 再查一次进程，逐包报告：已重启（系统已拉起新进程，蓝牙和 SystemUI 这类常驻进程）、已结束（下次用到时启动）、未在运行、部分进程未能结束。启动 `su` 失败记为没有 su：KernelSU 和 APatch 对未授权的 App 隐藏 `su`，不会弹授权窗，对话框会引导用户去管理器授权；`su` 非零退出、没跑完脚本或 60 s 没回应记为被拒绝（Magisk 拒绝或授权窗无人处理）。脚本先在本机 `sh`、`bash --posix`、`dash` 下用假的 `ps` / `kill` 验证过，实机结果见下。
+  - **输出协议**：脚本输出 `K <包名> <失败数> <已结束 PID…>`，随后 `A <包名> <等待后仍在运行的 PID…>`，最后 `END`；被拒绝的 `su` 不会输出 `END`。PID 用来区分新进程和撑过 kill 的旧进程。取 PID 的 `case` 模式带自己的括号，使 `$( )` 里的 `case` 在各种 sh 上都无歧义。输出只有几行，远小于管道缓冲；先 `waitFor` 再读，使未应答的 root 授权弹窗在超时处结束而不是卡住读取。
 - 实机（Xiaomi 14 / HyperOS `OS4.0.0.27.XNCCNXM`，LSPosed v2.2.2 (7958)，Zygisk Next 1.5.0，KernelSU，2026-12-06）：
   - **重启作用域**：以 root 运行与 `RoseScope` 相同的脚本，4 个包的 8 个进程全部结束，`com.android.bluetooth`、`com.xiaomi.bluetooth`、`com.android.systemui` 和 milink 被系统立即拉起。之后新进程里的 Hook 全部装上（唤醒、音频链路控制、两处伪装、焦点通知）。注意：覆盖安装后，LSPosed 要过一会儿才发出"模块更新完成"通知（`lsposed_module_updated`）；在这之前重启的进程里不会加载模块。另外，用 `adb shell su -c <脚本>` 测试时，整段脚本要加引号，否则管道后面的部分以 shell 用户身份运行，`kill` 会报 `Operation not permitted`（App 里用 `ProcessBuilder` 传参，没有这个问题）。
   - **重启作用域，逐包结果与按钮**（2026-12-06，同一台手机、同一固件，Android 17）：设置页顶栏的按钮在模块启用时出现，停用模块后消失；对话框遮罩盖住状态栏。14:28:55 在 KernelSU 里撤销 OpenRose 的超级用户权限后重启，`RoseScope` 启动 `su` 直接失败（`no su`），没有授权窗，对话框显示"OpenRose 没有 Root 权限"，印证了 KernelSU 对未授权 App 隐藏 `su`。恢复授权后按 PID 核对的一次全选重启（14:36）：`com.android.bluetooth` 23281 → 29465、`com.android.systemui` 23233 → 29429、`com.xiaomi.bluetooth` 18766 → 28361，均为"已重启"；`com.milink.service` 结束了 27887 和 `:ui` 23245，2 s 内没有新进程，为"已结束"。对话框显示与日志一致。注意：这台手机上 `ps -o STIME` 不计休眠时间，熄屏过的进程启动时间会显示得偏早，不能拿来判断进程是不是新起的（一度把 14:29 重启后的小米蓝牙误判成没被结束）；要看 PID 或 LSPosed 的 Hook 安装日志。

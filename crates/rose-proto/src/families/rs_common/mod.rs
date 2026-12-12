@@ -212,8 +212,6 @@ impl RsCommonCodec {
             }
             Command::SetMultipoint(on) => {
                 self.require(Capability::Multipoint)?;
-                // There is no separate "off" frame: RoseLink's setConnectMulOff is
-                // setAudioAacSbc, so turning multipoint off also selects AAC/SBC.
                 let wire = if *on { AUDIO_MULTIPOINT_WIRE } else { 0 };
                 Ok(Body::two(cmd::AUDIO, wire))
             }
@@ -254,8 +252,6 @@ impl RsCommonCodec {
             }
             Command::FindDevice(target) => {
                 self.require(Capability::FindDevice)?;
-                // RoseLink's Cambrian S find widget only starts the whole device (03)
-                // and stops it (04).
                 if m.id == "CAMBRIAN_S" && matches!(target, FindTarget::Left | FindTarget::Right) {
                     return Err(EncodeError::InvalidValue(
                         "Cambrian S finds the whole device only",
@@ -271,7 +267,6 @@ impl RsCommonCodec {
             }
             Command::SetGainLevel(level) => {
                 self.require(Capability::GainLevel)?;
-                // RoseLink's setGainLevel sends nothing outside 0..=2.
                 if *level > 2 {
                     return Err(EncodeError::InvalidValue("gain level (0..=2)"));
                 }
@@ -399,9 +394,6 @@ impl Codec for RsCommonCodec {
             write: WRITE,
             notify: NOTIFY,
             write_gap_ms: WRITE_GAP_MS,
-            // BudsFree, SWIFT, OpenFeel and the generic config set
-            // `sppSupport="false"` (some still carry a UUID); only models that
-            // allow SPP expose it.
             spp_uuid: if self.model.spp_allowed { self.model.spp_uuid } else { None },
         }
     }
@@ -419,7 +411,6 @@ impl Codec for RsCommonCodec {
             "OPENFREE" => {
                 vec![get_info(), InitStep { frame: query_frame(&[cmd::AUDIO]), delay_ms: 0 }]
             }
-            // `OpenlinkDeviceConfig.sendInitCommands`: getInfo, then getGainLevel.
             "OPENLINK" => {
                 vec![get_info(), InitStep { frame: query_frame(&[cmd::GAIN_LEVEL]), delay_ms: 0 }]
             }

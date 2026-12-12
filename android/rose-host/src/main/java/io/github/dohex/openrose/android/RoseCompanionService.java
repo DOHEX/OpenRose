@@ -13,11 +13,6 @@ import android.util.Log;
  * killed app still connects and notifies when the headphones come back.
  */
 public final class RoseCompanionService extends CompanionDeviceService {
-    // The device is present by any means (its audio link, or nearby over BLE) or gone by all.
-    // Android 16+ also calls these next to onDevicePresenceEvent, for BLE presence too: an i5
-    // advertises as soon as no host holds its LE link, so connecting then takes the control
-    // link from the host the headphones just moved to (2026-12-03, Xiaomi 14). There only
-    // onDevicePresenceEvent counts. Repeats while it stays present are dropped by RoseHost.
     @Override
     @SuppressWarnings("deprecation")
     public void onDeviceAppeared(AssociationInfo info) {
@@ -34,9 +29,6 @@ public final class RoseCompanionService extends CompanionDeviceService {
         if (address != null && !presenceEvents()) RoseHost.get().deviceDisappeared(address);
     }
 
-    // Android 16+, where the system delivers it. Only the audio link counts here: the i5 stops
-    // advertising once anything connects to it, so BLE "disappeared" comes with our own
-    // connection.
     @Override
     public void onDevicePresenceEvent(DevicePresenceEvent event) {
         String address = RoseHost.get().addressOf(event.getAssociationId());

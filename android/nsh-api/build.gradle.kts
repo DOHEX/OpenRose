@@ -2,8 +2,6 @@ plugins {
     id("com.android.library")
 }
 
-// Compile-time stand-ins for the NSH classes rose-host uses (NshView). rose-host depends on
-// this compileOnly, so nothing of it is packaged: the APK carries NSH's real classes.
 android {
     namespace = "com.longbridge.nsh.api"
     compileSdk {

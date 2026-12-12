@@ -28,7 +28,6 @@ impl fmt::Debug for Frame {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Msg {
-    // The sync conversation.
     /// The first message each way: the sender's roster and held headphones.
     Hello {
         roster: Roster,
@@ -39,7 +38,6 @@ pub(crate) enum Msg {
     /// The receiver has been removed from the group.
     Removed,
 
-    // A claim conversation.
     /// B wants the headphone at `mac`.
     Claim {
         mac: MacText,

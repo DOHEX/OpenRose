@@ -428,16 +428,12 @@ public final class QrScanActivity extends Activity {
             canvas.restore();
 
             float arm = 24f * dp;
-            // Top-left
             canvas.drawLine(box.left, box.top + arm, box.left, box.top + radius, corner);
             canvas.drawLine(box.left + radius, box.top, box.left + arm, box.top, corner);
-            // Top-right
             canvas.drawLine(box.right - arm, box.top, box.right - radius, box.top, corner);
             canvas.drawLine(box.right, box.top + radius, box.right, box.top + arm, corner);
-            // Bottom-left
             canvas.drawLine(box.left, box.bottom - arm, box.left, box.bottom - radius, corner);
             canvas.drawLine(box.left + radius, box.bottom, box.left + arm, box.bottom, corner);
-            // Bottom-right
             canvas.drawLine(box.right - arm, box.bottom, box.right - radius, box.bottom, corner);
             canvas.drawLine(box.right, box.bottom - arm, box.right, box.bottom - radius, corner);
         }

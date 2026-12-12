@@ -46,8 +46,6 @@ impl Bus {
         }
         let (resource, conn) = dbus_tokio::connection::new::<SyncConnection>(self.kind)
             .map_err(|e| format!("{}: {e}", self.name))?;
-        // Watches may overlap (every BlueZ `PropertiesChanged`, and one device's):
-        // each matching rule gets the signal, not only the first.
         conn.set_signal_match_mode(true);
         *slot = Some(conn.clone());
         let lost = Lost { bus: self, conn: conn.clone() };
@@ -86,10 +84,7 @@ pub(super) struct Subscription {
 
 impl Drop for Subscription {
     fn drop(&mut self) {
-        // The callback may already be gone (its stream was dropped first and a
-        // signal arrived); the bus-side rule still needs removing.
         self.conn.stop_receive(self.matched.token());
-        // Fire and forget, so dropping needs no runtime.
         let mut msg = Message::method_call(
             &"org.freedesktop.DBus".into(),
             &"/org/freedesktop/DBus".into(),

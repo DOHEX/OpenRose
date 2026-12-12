@@ -132,7 +132,6 @@ fn noise_wire(handler: Handler, mode: NoiseMode) -> Option<u8> {
         NoiseMode::Anc => Some(0x01),
         NoiseMode::Transparency => Some(0x02),
         NoiseMode::Wind => Some(0x00),
-        // `ExplorerSender.setNoiseModeNormal` delegates to `setNoiseModeWind`.
         NoiseMode::Normal if handler == Handler::Explorer => Some(0x00),
         NoiseMode::Normal => Some(0x03),
         NoiseMode::AutoAnc | NoiseMode::DeepAnc | NoiseMode::DynamicAnc => None,
@@ -175,8 +174,6 @@ pub(super) fn encode(
             offered(model, Capability::GameMode)?;
             Ok(command(CMD_GAME_MODE, &[flag(*on)]))
         }
-        // F8 couples multipoint with the audio mode: on = `2B 00`, off falls
-        // back to AAC/SBC = `2B 02`.
         Command::SetMultipoint(on) => {
             offered(model, Capability::Multipoint)?;
             Ok(command(CMD_AUDIO_MODE, &[if *on { 0x00 } else { 0x02 }]))
@@ -198,7 +195,6 @@ pub(super) fn encode(
             if !model.touch_slots.contains(slot) {
                 return Err(EncodeError::InvalidValue("touch slot"));
             }
-            // The template embeds the action as one decimal digit.
             if *action > 9 || !model.touch_actions.iter().any(|o| o.value == *action) {
                 return Err(EncodeError::InvalidValue("touch action"));
             }
@@ -210,7 +206,6 @@ pub(super) fn encode(
         }
         Command::SetPromptVolume(level) => {
             offered(model, Capability::PromptVolume)?;
-            // `setDingLevel` prepends a literal `0` to the decimal digit.
             if *level > 9 || !model.prompt_volume_levels.contains(level) {
                 return Err(EncodeError::InvalidValue("prompt volume"));
             }

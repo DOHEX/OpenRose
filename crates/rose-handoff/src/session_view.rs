@@ -237,7 +237,6 @@ fn modes_back(modes: Vec<NoiseMode>) -> Vec<rose_proto::NoiseMode> {
 
 impl Values {
     fn of(v: &rose_session::Values) -> Self {
-        // Destructured so a new field fails to build here.
         let rose_session::Values {
             battery,
             firmware,

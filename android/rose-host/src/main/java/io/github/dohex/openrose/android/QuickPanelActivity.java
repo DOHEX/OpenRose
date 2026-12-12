@@ -97,7 +97,6 @@ public final class QuickPanelActivity extends Activity {
     @Override
     public void finish() {
         super.finish();
-        // The sheet animates itself; the window just goes.
         overridePendingTransition(0, 0);
     }
 

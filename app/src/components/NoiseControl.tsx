@@ -36,7 +36,6 @@ export function NoiseControl() {
               disabled={!canWrite()}
               testID="noise-mode"
               onChange={(value) => {
-                // The level control changes with the mode the device reports; glide when it does.
                 LayoutAnimation.easeInEaseOut();
                 void write({ kind: "setNoiseMode", mode: value });
               }}

@@ -56,7 +56,6 @@ export function logLineText(l: LogLine): string {
 function logText(lines: readonly LogLine[]): string {
   const picked: string[] = [];
   let size = 0;
-  // `lines` is newest first: keep the newest that fit, then put them in time order.
   for (const l of lines) {
     const text = logLineText(l);
     if (size + text.length + 1 > LOG_BUDGET) break;
@@ -98,7 +97,6 @@ export async function report(write?: { cap: Cap; result: WriteResult }): Promise
   try {
     if ((await openUrl(url)).opened) return "opened";
   } catch {
-    // Falls through to the clipboard.
   }
   await Clipboard.writeText(url);
   return "copied";

@@ -25,7 +25,6 @@ test("the list scans on first show and identifies the model of each device", asy
   const { app, world } = await start();
   await app.waitFor("id:list");
   expect(world.calls.scan).toBe(1);
-  // The identified device shows the registry's name; other Bluetooth devices wait behind a disclosure row.
   expect(app.shows("text:EarFeel-i5")).toBe(true);
   expect(app.shows("text:JBL Flip 6")).toBe(false);
   expect(app.shows("text:其他蓝牙设备 · 1")).toBe(true);
@@ -71,19 +70,15 @@ test("the phase indicator follows connecting, connected and loaded", async () =>
 
 test("home for the i5 is driven by its capabilities", async () => {
   const { app } = await connected();
-  // Battery: three slots, the case reported nothing (FF).
   expect(app.shows("id:battery-left")).toBe(true);
   expect(app.shows("text:100%")).toBe(true);
   expect(app.shows("text:98%")).toBe(true);
   expect(app.shows("text:设备未提供")).toBe(true);
-  // Noise: the four modes of the registry, and the ANC level because the active mode is ANC.
   for (const mode of ["降噪", "关闭", "通透", "风噪"]) expect(app.shows(`role:tab[${mode}]`)).toBe(true);
   expect(app.shows("id:level-ancLevel")).toBe(true);
   expect(app.shows("id:level-transparencyLevel")).toBe(false);
-  // EQ presets, no custom EQ band control (the i5 has none).
   for (const preset of ["流行", "Hi-Fi", "摇滚", "轻柔"]) expect(app.shows(`role:tab[${preset}]`)).toBe(true);
   expect(app.shows("id:eq-bands")).toBe(false);
-  // Game mode, audio mode and multipoint, with the coupling explained.
   expect(app.shows("id:game-mode")).toBe(true);
   expect(app.shows("id:audio-mode")).toBe(true);
   expect(app.shows("id:multipoint")).toBe(true);
@@ -112,15 +107,12 @@ test("home for a model with custom EQ shows its controls as live", async () => {
   };
   const { app } = await connected(world);
   expect(app.shows("text:CERAMICS-MK2")).toBe(true);
-  // Custom EQ appears because this model offers it, with one slider per reported band.
   expect(app.shows("id:eq-bands")).toBe(true);
   expect(app.count("label:/^第 \\d+ 段$/")).toBe(10);
-  // The custom curve is a preset slot too: pickable, and shown when the device reports it.
   expect(app.accessibility("role:tab[自定义]")?.selected).toBe(false);
   world.update({ values: { ...mk2Values, eqPreset: 4 } });
   await app.press("id:refresh-button");
   expect(await until(() => app.accessibility("role:tab[自定义]")?.selected === true)).toBe(true);
-  // Every control the configuration offers is live: nothing is marked or held back.
   expect(app.shows("id:untested")).toBe(false);
   expect(app.shows("id:coupling")).toBe(false);
 });
@@ -143,9 +135,7 @@ test("a dragged EQ band stays where it was let go while its write is in flight, 
   const target = (write.command as { gains: number[] }).gains[0];
   expect(target).toBeGreaterThan(0);
   expect(await until(() => app.shows("id:write-customEq-pending"))).toBe(true);
-  // No snap back on release: the band keeps the target while the write is pending.
   expect(app.accessibility("label:第 1 段")?.value).toBe(String(target));
-  // The device did not report it: the band shows the reported curve again.
   write.resolve({ result: "unconfirmed" });
   await drag;
   expect(await until(() => app.accessibility("label:第 1 段")?.value === "0")).toBe(true);
@@ -159,7 +149,6 @@ test("a write shows pending, keeps the reported value, then the session's outcom
   expect(write.command).toEqual({ kind: "setNoiseMode", mode: "transparency" });
   expect(await until(() => app.shows("id:write-noiseMode-pending"))).toBe(true);
   expect(app.shows("text:写入中…")).toBe(true);
-  // Still the device's value: the write does not move the control.
   expect(app.accessibility("role:tab[降噪]")?.selected).toBe(true);
   expect(app.accessibility("role:tab[通透]")?.selected).toBe(false);
   write.resolve({ result: "confirmed" });
@@ -168,7 +157,6 @@ test("a write shows pending, keeps the reported value, then the session's outcom
   await app.waitFor("id:write-noiseMode-confirmed");
   expect(app.shows("text:设备已报告新值")).toBe(true);
   expect(app.shows("id:write-noiseMode-pending")).toBe(false);
-  // The value moves only when the device reports it (the next read of Rust's state).
   await app.press("id:refresh-button");
   await app.waitFor("id:level-transparencyLevel");
   expect(app.accessibility("role:tab[通透]")?.selected).toBe(true);
@@ -204,13 +192,11 @@ test("a write that did not take offers a report once per setting", async () => {
   const url = app.openedUrls()[0] ?? "";
   expect(url.includes(`title=${encodeURIComponent("[EARFREE-i5] noiseMode: mismatch")}`)).toBe(true);
   expect(url.includes(`setting=${encodeURIComponent("noiseMode: mismatch")}`)).toBe(true);
-  // Reported: the next failure of the same setting does not ask again.
   held = await pressHolding(app, world, "role:tab[风噪]");
   held.write.resolve({ result: "unconfirmed" });
   await held.done;
   await app.waitFor("id:write-noiseMode-unconfirmed");
   expect(app.shows("id:report-noiseMode")).toBe(false);
-  // Another setting still does.
   held = await pressHolding(app, world, "id:game-mode");
   held.write.resolve({ result: "unconfirmed" });
   await held.done;
@@ -336,7 +322,6 @@ test("more settings: touch slots, prompt volume, ear detection, the ANC cycle an
   await app.press("id:more-wear");
   await app.waitFor("id:sub-wear");
   expect(app.shows("id:toggle-setEarDetection")).toBe(true);
-  // A toggle sends its command.
   const held = await pressHolding(app, world, "id:toggle-setEarDetection");
   expect(held.write.command).toEqual({ kind: "setEarDetection", enabled: false });
   expect(await until(() => app.shows("id:write-earDetection-pending"))).toBe(true);
@@ -378,7 +363,6 @@ test("gain level and hearing protection are written like any other level", async
   const { app } = await connected(world);
   await app.press("id:more-sound");
   await app.waitFor("id:sub-sound");
-  // Level 0 is shown as 1.
   expect(app.accessibility("id:gain-level >> role:tab[1]")?.selected).toBe(true);
   const gain = await pressHolding(app, world, "id:gain-level >> role:tab[3]");
   expect(gain.write.command).toEqual({ kind: "setGainLevel", value: 2 });
@@ -429,7 +413,6 @@ test("find device asks before ringing", async () => {
   expect(app.dialogs()[0]?.title).toBe("让耳机响铃？");
   held.write.resolve({ result: "unconfirmed" });
   await held.done;
-  // Ringing has no read-back: unconfirmed is its normal end, so nothing offers a report.
   await app.waitFor("id:write-findDevice-unconfirmed");
   expect(app.shows("id:report-findDevice")).toBe(false);
 });
@@ -521,7 +504,6 @@ test("on Android the device home reads again on a pull, and the header has no re
 });
 
 test("with the module enabled, the device menu opens HyperOS integration, where 关闭 can stand for wind per device", async () => {
-  // Without the module: no menu.
   const bare = createWorld();
   bare.update({ lsposed: false });
   const without = await open("./App.tsx", { locale: "zh", modules: stubs(bare), platform: "android", width: 400, height: 800 });
@@ -534,7 +516,6 @@ test("with the module enabled, the device menu opens HyperOS integration, where 
   world.update({ lsposed: true });
   const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "android", width: 400, height: 800 });
   await app.waitFor("text:EarFeel-i5");
-  // The platform gets the saved choice at start: none yet.
   await app.waitUntil(() => world.calls.offAsWind.length === 1);
   expect(world.calls.offAsWind[0]).toEqual([]);
   await app.press("id:device-" + I5_ADDRESS);
@@ -543,7 +524,6 @@ test("with the module enabled, the device menu opens HyperOS integration, where 
   await app.press("id:menu-hyperos");
   await app.waitFor("id:sub-hyperos");
   expect(app.shows("text:HyperOS 集成")).toBe(true);
-  // Normal by default; the app's choice, so no write and no outcome.
   expect(app.accessibility("id:hyperos-off >> role:tab[关闭]")?.selected).toBe(true);
   await app.press("id:hyperos-off >> role:tab[风噪]");
   expect(await until(() => app.accessibility("id:hyperos-off >> role:tab[风噪]")?.selected === true)).toBe(true);
@@ -580,7 +560,6 @@ test("the language setting switches to English and back, and the notifications f
   await app.press("id:language-choice");
   await app.press("role:option[简体中文]");
   await app.waitFor("text:语言");
-  // First run follows the system (Chinese here); each pick reaches Rose for what the platform shows outside the app.
   expect(world.calls.language).toEqual(["zh", "en", "zh"]);
 });
 
@@ -604,7 +583,6 @@ test("the language follows the system on first run, and again once picked back",
   await app.setLocaleSettings({ languages: ["ja-JP"] });
   await app.press("id:language-choice");
   await app.press("role:option[System]");
-  // Japanese is not translated: English.
   await app.waitFor("text:System");
   await app.setLocaleSettings({ languages: ["zh-TW"] });
   await app.waitFor("text:语言");
@@ -626,7 +604,6 @@ test("keyboard: Tab reaches the scan button and the device row, Enter presses th
   const { app, world } = await start();
   await app.waitFor("id:list");
   expect(world.calls.scan).toBe(1);
-  // Tab order is visual order: the 3 sidebar tabs, the scan button, then the first device.
   for (let i = 0; i < 4; i++) await app.keyboard.press("tab");
   await app.keyboard.press("enter");
   await app.waitUntil(() => world.calls.scan === 2);
@@ -645,17 +622,13 @@ test("sections share one spine: equal left edges and widths down the home", asyn
     expect(box.x).toBe(first.x);
     expect(box.width).toBe(first.width);
   }
-  // Rows inside the cards sit on the same spine too.
   const rows = ["noiseMode", "eqPreset", "audioMode"].map((cap) => app.layout(`id:setting-${cap}`)!);
   for (const row of rows) expect(row.x).toBe(rows[0].x);
-  // Equal gaps between sections: the space from one section's bottom to the next one's title is constant.
   const tops = boxes.map((b) => b!.y);
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
 });
 
 test("on a phone the page keeps clear of the safe area without a sidebar", async () => {
-  // Landscape: status bar on top, a cutout on the left, the gesture bar below. Narrower than the readable column, so
-  // the column fills the width and only the insets keep it off the edges.
   const inset = { top: 30, left: 40, right: 20, bottom: 24 };
   const width = 560;
   const app = await open("./App.tsx", { locale: "zh", modules: stubs(createWorld()), platform: "android", width, height: 420, safeArea: inset });
@@ -674,7 +647,6 @@ test("on a phone the page keeps clear of the safe area without a sidebar", async
 });
 
 test("the connection notification switch shows in settings only where the platform has one, and follows the system's answer", async () => {
-  // Desktop: the snapshot carries no companion state, so there is no switch.
   const desktop = await connected();
   await desktop.app.press("id:nav-settings");
   await desktop.app.waitFor("id:settings");
@@ -690,7 +662,6 @@ test("the connection notification switch shows in settings only where the platfo
   expect(await until(() => app.accessibility("id:companion")?.checked === "true")).toBe(true);
   expect(world.calls.companion).toEqual([true]);
 
-  // The user turns it off, then declines the system's dialog when turning it on again: the switch stays off.
   await app.press("id:companion");
   expect(await until(() => app.accessibility("id:companion")?.checked === "false")).toBe(true);
   world.companionAnswer = () => false;
@@ -700,7 +671,6 @@ test("the connection notification switch shows in settings only where the platfo
 });
 
 test("where the battery saver freezes the app, the home guides the user to its battery settings until it is lifted", async () => {
-  // Desktop: no battery state, so neither the guide nor the row shows.
   const desktop = await connected();
   expect(desktop.app.shows("id:background-guide")).toBe(false);
   await desktop.app.press("id:nav-settings");
@@ -711,12 +681,10 @@ test("where the battery saver freezes the app, the home guides the user to its b
   world.connectTo = { ...world.connectTo, batteryRestricted: true };
   const { app } = await connected(world);
   await app.waitFor("id:background-guide");
-  // The user leaves the settings with the restriction still on: the guide stays.
   world.batterySettingsAnswer = () => true;
   await app.press("id:background-open");
   expect(await until(() => world.calls.batterySettings === 1)).toBe(true);
   expect(app.shows("id:background-guide")).toBe(true);
-  // Then sets it to no restrictions, from the notification card in App Settings: the guide and the button go, the row says so.
   await app.press("id:nav-settings");
   await app.waitFor("id:background-settings");
   world.batterySettingsAnswer = () => false;
@@ -765,7 +733,6 @@ test("adaptive shell switches between sidebar on wide desktop and bottom bar on 
   await compact.app.waitFor("id:list");
   expect(compact.app.shows("id:tab-bar")).toBe(true);
   expect(compact.app.shows("id:sidebar")).toBe(false);
-  // The docked bar's tabs share the window's width.
   const strip = compact.app.layout("id:tab-bar")!;
   expect(Math.abs(compact.app.layout("id:tab-settings")!.width - strip.width / 3)).toBeLessThan(1);
 });
@@ -777,7 +744,6 @@ test("dragging the sidebar's edge keeps the width after release and across tabs"
   await app.drag("role:adjustable", { x: 80, y: 0 });
   const dragged = app.layout("id:sidebar")!.width;
   expect(dragged).toBe(before + 80);
-  // A dropped resize springs back on a later turn: it must not.
   expect(await until(() => app.layout("id:sidebar")!.width !== dragged, 200)).toBe(false);
   await app.press("id:nav-settings");
   await app.waitFor("text:语言");
@@ -792,8 +758,6 @@ test("beside the sidebar, the header menu opens under its trigger and only the a
   await app.waitFor("id:menu-hyperos");
   const trigger = app.layout("id:device-menu-button")!;
   const item = app.layout("id:menu-hyperos")!;
-  // `align="end"`: the popup's items end at the trigger's right edge (inside the popup's padding) and sit below it,
-  // not shifted by the sidebar's width.
   const inset = trigger.x + trigger.width - (item.x + item.width);
   expect(inset).toBeGreaterThanOrEqual(0);
   expect(inset).toBeLessThan(12);
@@ -804,7 +768,6 @@ test("beside the sidebar, the header menu opens under its trigger and only the a
   await app.waitFor("id:device-menu-button");
   await app.press("id:nav-settings");
   await app.waitFor("text:语言");
-  // The device tab's header leaves with its stack once the settings tab has faded in over it.
   await app.waitUntil(() => !app.shows("id:device-menu-button"));
 });
 
@@ -830,13 +793,11 @@ test("on Android the app's floating bar switches tabs, keeps above the gesture b
   const tab = app.layout("id:tab-settings")!;
   expect(tab.height).toBeGreaterThanOrEqual(48);
   expect(tab.y + tab.height).toBeLessThanOrEqual(height - inset.bottom - 12);
-  // The tabs, and the selection pill on them, sit in the middle of the capsule.
   const capsule = app.layout("id:tab-bar-capsule")!;
   expect(tab.y - capsule.y).toBe(capsule.y + capsule.height - (tab.y + tab.height));
 
   await app.press("id:tab-settings");
   await app.waitFor("id:settings");
-  // The about row is the page's last: scrolled out from under the floating bar.
   await app.scroll("id:settings", 400);
   await app.press("id:settings-about");
   await app.waitUntil(() => !app.shows("id:tab-bar"));
@@ -849,7 +810,6 @@ test("the color mode overrides the system's appearance at once, and the choice o
   const { app } = await start();
   await app.press("id:nav-settings");
   await app.waitFor("id:appearance");
-  // The tab bar's look is Android's alone.
   expect(app.shows("id:tab-bar-style")).toBe(false);
   const light = app.viewStyle("id:settings-language")!.backgroundColor;
 
@@ -881,19 +841,15 @@ test("on Android the tab bar style switches between the floating capsule and the
   expect(app.shows("id:tab-bar-capsule")).toBe(true);
   await app.press("id:tab-settings");
   await app.waitFor("id:tab-bar-style");
-  // Below Android 12 nothing blurs behind a view: no blur switch, and the bar stays opaque.
   expect(app.shows("id:tab-bar-blur")).toBe(false);
 
   await app.press("role:tab[贴底]");
   await app.waitUntil(() => !app.shows("id:tab-bar-capsule"));
   expect(app.shows("id:tab-bar")).toBe(true);
   expect(app.storage().tabBarStyle).toBe("docked");
-  // The docked strip reaches the window's bottom.
   const bar = app.layout("id:tab-bar")!;
   expect(bar.y + bar.height).toBe(phone.height);
-  // The tabs share the width.
   expect(Math.abs(app.layout("id:tab-settings")!.width - bar.width / 3)).toBeLessThan(1);
-  // Under a finger the strip's tabs are as tall as the capsule.
   expect(app.layout("id:tab-settings")!.height).toBeGreaterThanOrEqual(64);
 
   const reopened = await open("./App.tsx", { locale: "zh", modules: stubs(createWorld()), ...phone, storage: { tabBarStyle: "docked" } });
@@ -903,7 +859,6 @@ test("on Android the tab bar style switches between the floating capsule and the
 });
 
 test("on Android 12 and later the tab bar blur switch turns the bar opaque in both looks, and is kept", async () => {
-  // The headless runtime reports API level 0; Android 12 is API 31.
   const android12 = { platform: { name: "android", os: "android", version: "31", idiom: "phone", desktop: false } };
   const phone = { platform: "android" as const, width: 400, height: 800 };
   const app = await open("./App.tsx", { locale: "zh", modules: { ...stubs(createWorld()), nsh: android12 }, ...phone });
@@ -917,7 +872,6 @@ test("on Android 12 and later the tab bar blur switch turns the bar opaque in bo
   expect(app.storage().tabBarBlur).toBe("off");
   const opaque = app.viewStyle("id:tab-bar-capsule")!.backgroundColor;
 
-  // The docked strip follows the same switch.
   await app.press("role:tab[贴底]");
   await app.waitUntil(() => !app.shows("id:tab-bar-capsule"));
   const solidStrip = app.viewStyle("id:tab-bar")!.backgroundColor;
@@ -959,12 +913,10 @@ test("the quick panel shows the connected device's controls and hands the full a
   const app = await panel(world);
   await app.waitFor("id:battery");
   for (const id of ["battery", "noise", "eq-preset", "game-mode"]) expect(app.shows(`id:${id}`)).toBe(true);
-  // The panel is not the app: no navigation chrome, no device list.
   expect(app.shows("id:sidebar")).toBe(false);
   expect(app.shows("id:tab-bar")).toBe(false);
   expect(app.shows("id:list")).toBe(false);
 
-  // A setting written from the panel goes to the same session.
   const { write, done } = await pressHolding(app, world, "role:tab[通透]");
   expect(write.command).toEqual({ kind: "setNoiseMode", mode: "transparency" });
   write.resolve({ result: "confirmed" });
@@ -998,7 +950,6 @@ test("the quick panel without a connected device says so", async () => {
 });
 
 test("the app opens on the device when a session is already running", async () => {
-  // The foreground service connected the device before the app was opened.
   const world = createWorld();
   world.snapshot = { ...world.snapshot, ...world.connectTo, rev: 2 };
   const { app } = await start(world);
@@ -1064,7 +1015,6 @@ test("handoff card appears on the scan list only with a headphone and peers, and
   await claiming;
   await app.waitFor("id:home");
 
-  // Already connected to the remembered headphone: opening the switch-device scan list hides the handoff card.
   await app.press("id:switch-device-button");
   await app.waitFor("id:devices");
   expect(app.shows("id:handoff-card")).toBe(false);
@@ -1096,7 +1046,6 @@ test("handoff last-move status localizes each outcome and hides raw English deta
   expect(app.shows("text:本机未能连上耳机，已退回 Xiaomi 14")).toBe(true);
   expect(app.shows("text:raw english bluez error should stay hidden")).toBe(false);
 
-  // A new claim failure with higher seq replaces the status line.
   world.handoffClaimAnswer = () => {
     world.update({
       handoff: {
@@ -1129,13 +1078,11 @@ test("settings handoff card shows this device, lists peers and confirms before r
   expect(app.shows("text:ThinkPad X1")).toBe(true);
   expect(app.shows("id:handoff-peer-p1")).toBe(true);
 
-  // Cancelling keeps the peer.
   app.onDialog(() => "取消");
   await app.press("id:handoff-remove-p1");
   expect(world.calls.handoffForget).toEqual([]);
   expect(app.shows("id:handoff-peer-p1")).toBe(true);
 
-  // Confirming removes the peer and shows the empty hint.
   app.onDialog(() => "移除");
   await app.press("id:handoff-remove-p1");
   await app.waitFor("id:handoff-empty");
@@ -1160,7 +1107,6 @@ test("handoff shows where the headphone is and which paired devices are online, 
     },
   };
   const { app } = await start(world);
-  // The line under a name on screen: a device's status, or where the headphone is.
   const lineUnder = (name: string) => {
     const texts = app.texts();
     return texts[texts.indexOf(name) + 1];
@@ -1173,8 +1119,6 @@ test("handoff shows where the headphone is and which paired devices are online, 
   expect(lineUnder("Xiaomi 14")).toBe("在线 · 正在用 EarFeel-i5");
   expect(lineUnder("iPad")).toBe("离线");
 
-  // Removing the iPad resyncs the snapshot, by which time the phone has dropped off the group too: its row stays
-  // (same id) and must show its new state, and nobody online holds the headphone any more.
   world.handoffForgetAnswer = () => {
     world.update({
       handoff: {
@@ -1211,31 +1155,26 @@ test("add device page shows QR code, copies and refreshes it, validates locally 
   expect(app.shows("id:tab-bar")).toBe(false);
   expect(world.calls.handoffInvite).toBe(1);
 
-  // Copy puts the code on the clipboard and switches the button label.
   await app.press("id:pair-copy");
   expect(app.clipboard()).toBe("openrose-pair:self-1");
   await app.waitFor("text:已复制");
 
-  // Paste reads the clipboard into the field; submitting our own code is rejected locally.
   await app.press("id:pair-paste");
   expect(app.value("id:pair-code-input")).toBe("openrose-pair:self-1");
   await app.press("id:pair-submit");
   await app.waitFor("text:这是本机的配对码，请粘贴另一台设备的配对码。");
   expect(world.calls.handoffPair).toEqual([]);
 
-  // Refresh asks for a new code and resets the copied label.
   await app.press("id:pair-refresh");
   await app.waitUntil(() => world.calls.handoffInvite === 2);
   await app.waitFor("text:复制");
 
-  // Invalid code is rejected locally without calling Rust.
   await app.clear("id:pair-code-input");
   await app.type("id:pair-code-input", "not-a-code");
   await app.press("id:pair-submit");
   await app.waitFor("id:pair-code-error");
   expect(world.calls.handoffPair).toEqual([]);
 
-  // Valid peer code pairs, shows confirmation, clears input, and appears in settings on back.
   await app.clear("id:pair-code-input");
   await app.type("id:pair-code-input", "openrose-pair:remote-ticket");
   await app.press("id:pair-submit");
@@ -1262,7 +1201,6 @@ test("add device page switches the code card in place when the other device pair
   await app.press("id:handoff-add");
   await app.waitFor("id:pair-qr");
 
-  // Another device pairs using our code; the next refresh/push brings the new peer into snapshot.
   world.handoffInviteAnswer = () => {
     world.update({
       handoff: { ...world.snapshot.handoff!, peers: [{ id: "p-remote", name: "Pixel 9", online: true, holding: false }] },
@@ -1401,13 +1339,11 @@ test("settings opens the about page with project links, credits, and open-link e
 });
 
 test("on Android with the module enabled, the settings header restarts the picked scope apps and reports each in the dialog", async () => {
-  // Desktop: no LSPosed, no button.
   const desktop = await start();
   await desktop.app.press("id:nav-settings");
   await desktop.app.waitFor("id:settings");
   expect(desktop.app.shows("id:scope-restart")).toBe(false);
 
-  // Android without the module enabled: no button either.
   const bare = createWorld();
   bare.update({ lsposed: false });
   const without = await open("./App.tsx", { locale: "zh", modules: stubs(bare), platform: "android", width: 400, height: 800 });
@@ -1424,7 +1360,6 @@ test("on Android with the module enabled, the settings header restarts the picke
   await app.waitFor("id:scope-restart");
   await app.press("id:scope-restart");
   await app.waitFor("id:scope-dialog");
-  // Every app of the scope is listed, all picked; the user leaves SystemUI alone.
   for (const scoped of world.scopeApps) {
     expect(app.accessibility(`id:scope-app-${scoped.package}`)?.checked).toBe("true");
   }
@@ -1436,10 +1371,8 @@ test("on Android with the module enabled, the settings header restarts the picke
     { package: "com.milink.service", state: "stopped" },
   ];
   await app.press("id:scope-confirm");
-  // The dialog stays and each row says how its app came out.
   await app.waitFor("id:scope-finish");
   expect(world.calls.restartScope).toEqual([["com.android.bluetooth", "com.xiaomi.bluetooth", "com.milink.service"]]);
-  // The line under an app's name in the dialog.
   const stateOf = (label: string) => {
     const texts = app.texts();
     return texts[texts.lastIndexOf(label) + 1];
@@ -1451,7 +1384,6 @@ test("on Android with the module enabled, the settings header restarts the picke
   await app.press("id:scope-finish");
   await app.waitUntil(() => !app.shows("id:scope-dialog"));
 
-  // No su (KernelSU not granted): the dialog says where to grant it, the list stays pickable, 重试 runs again.
   world.restartScopeAnswer = () => {
     throw new Error("nosu");
   };
@@ -1462,13 +1394,11 @@ test("on Android with the module enabled, the settings header restarts the picke
   expect(app.shows("text:OpenRose 没有 Root 权限")).toBe(true);
   expect(app.accessibility("id:scope-app-com.android.bluetooth")?.checked).toBe("true");
   expect(app.shows("text:重试")).toBe(true);
-  // Su refused: its own words.
   world.restartScopeAnswer = () => {
     throw new Error("denied");
   };
   await app.press("id:scope-confirm");
   await app.waitFor("text:Root 授权被拒绝或没有回应");
-  // Cancelling restarts nothing more.
   await app.press("id:scope-cancel");
   await app.waitUntil(() => !app.shows("id:scope-dialog"));
   expect(world.calls.restartScope.length).toBe(3);

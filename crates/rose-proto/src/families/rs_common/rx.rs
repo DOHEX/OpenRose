@@ -77,8 +77,6 @@ impl Reassembler {
                 decode_record(model, &raw[HEADER_LEN..len - 1], &raw, &mut events);
                 continue;
             }
-            // No frame at the start (wrong `LL`, no `AA`, junk): it ends where
-            // the next complete frame begins.
             if let Some(p) = (1..self.buf.len()).find(|&p| frame_len(&self.buf[p..]).is_some()) {
                 let raw: Vec<u8> = self.buf.drain(..p).collect();
                 unframed(model, &raw, &mut events);
@@ -154,7 +152,6 @@ fn decode_record(model: &ModelSpec, body: &[u8], raw: &[u8], out: &mut Vec<Event
                 return malformed(out, "firmware record shorter than 3 bytes");
             }
             let raw_version = payload[..3].to_vec();
-            // RoseLink keeps one hex digit per component and joins them with spaces.
             let display =
                 format!("{} {} {}", payload[0] & 0x0F, payload[1] & 0x0F, payload[2] & 0x0F);
             out.push(Event::Firmware { raw: raw_version, display });
@@ -177,7 +174,6 @@ fn decode_record(model: &ModelSpec, body: &[u8], raw: &[u8], out: &mut Vec<Event
                 unknown(out);
             }
         }
-        // Everything else (12, 31, 5E, FE, ...) has no semantic event.
         _ => unknown(out),
     }
 }
@@ -185,11 +181,8 @@ fn decode_record(model: &ModelSpec, body: &[u8], raw: &[u8], out: &mut Vec<Event
 /// Decodes a one-nibble record; returns false when it carries no event.
 fn decode_value(model: &ModelSpec, tag: u8, nibble: u8, out: &mut Vec<Event>) -> bool {
     match tag {
-        // `0` = on for both switches, matching the setters (`07 00`, `08 00`):
-        // RoseLink passes `value == '0'` to its handlers.
         tag::TOUCH => out.push(Event::TouchEnabled(nibble == 0)),
         tag::EAR_DETECTION => out.push(Event::EarDetection(nibble == 0)),
-        // Game mode and spatial audio are the other way round: `value == '1'`.
         tag::GAME => out.push(Event::GameMode(nibble == 1)),
         tag::SPATIAL_AUDIO => out.push(Event::SpatialAudio(nibble == 1)),
         tag::NOISE_MODE => {
@@ -216,8 +209,6 @@ fn decode_value(model: &ModelSpec, tag: u8, nibble: u8, out: &mut Vec<Event>) ->
         tag::ANC_LEVEL => return level(nibble, Event::AncLevel, out),
         tag::TRANS_LEVEL => return level(nibble, Event::TransparencyLevel, out),
         tag::PROMPT_VOLUME => return level(nibble, Event::PromptVolume, out),
-        // OpenLink (3.8.7 `OpenlinkDeviceConfig`): decimal 0..=2, the three
-        // boxes RoseLink draws; it stores 3..=9 unchecked, we keep them Unknown.
         tag::GAIN_LEVEL => match decimal(nibble) {
             Some(v @ 0..=2) => out.push(Event::GainLevel(v)),
             _ => return false,
@@ -267,7 +258,6 @@ fn decode_keys(payload: &[u8], raw: &[u8], out: &mut Vec<Event>) {
     let mut actions = Vec::with_capacity(KEY_ACTIONS.len());
     for &(side, gesture, index) in &KEY_ACTIONS {
         let Some(byte) = payload.get(index) else {
-            // Only the left group fits; RoseLink would report the rest as -2.
             debug_assert!(payload.len() < KEYS_ALL_LEN);
             continue;
         };
@@ -300,7 +290,6 @@ fn battery(model: &ModelSpec, payload: &[u8]) -> Event {
         in_case: None,
     };
     if model.single_battery {
-        // Cambrian, SWIFT: one battery, reported in the case byte.
         Event::Battery { left: None, right: None, case: Some(case(payload[2])) }
     } else {
         Event::Battery {

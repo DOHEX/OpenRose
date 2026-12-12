@@ -122,7 +122,6 @@ impl Rose {
         let hub = hub::hub();
         match hub::bluetooth_permission().await {
             Ok(()) => {
-                // A panic in the platform leaves the scan feed as it was.
                 let _ = hub.run(hub.scan(duration)).await;
             }
             Err(reason) => hub.scan_refused(reason),
@@ -134,7 +133,6 @@ impl Rose {
     /// the same failure.
     pub async fn connect(address: String) -> Result<(), String> {
         hub::bluetooth_permission().await?;
-        // The service's notification shows the connection; refused, it runs unseen.
         #[cfg(target_os = "android")]
         let _ = android::notification_permission().await;
         let hub = hub::hub();

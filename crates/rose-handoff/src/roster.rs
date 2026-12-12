@@ -167,7 +167,6 @@ fn write<K: Ord, T: PartialEq>(
 ) -> bool {
     let unchanged = match table.get(&key) {
         Some(entry) => entry.value == value,
-        // Removing what was never there leaves nothing to remember.
         None => value.is_none(),
     };
     if unchanged {

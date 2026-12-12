@@ -119,13 +119,11 @@ const I5_QUERY_NOISE: &str = "08ee00000006020a0008";
 
 async fn loaded_i5() -> Rig {
     let rig = Rig::new("EARFREE_I5");
-    sleep(ms(2000)).await; // handshake: 13 frames, 100 ms apart
+    sleep(ms(2000)).await;
     rig.feed_all(&I5_LIVE_RX).await;
     assert_eq!(rig.phase(), Phase::Loaded);
     rig
 }
-
-// ------------------------------------------------------------ handshake
 
 #[tokio::test(start_paused = true)]
 async fn i5_handshake_frames_in_order_with_write_gaps() {
@@ -188,7 +186,6 @@ async fn i5_live_frames_reach_loaded_with_the_recorded_values() {
     }
     assert!(s.pending.is_empty());
 
-    // Loaded early: no re-query ever goes out.
     sleep(Duration::from_secs(30)).await;
     assert_eq!(rig.frames().len(), 13);
 }
@@ -197,7 +194,7 @@ async fn i5_live_frames_reach_loaded_with_the_recorded_values() {
 async fn requery_asks_only_for_missing_and_stops_after_four_rounds() {
     let rig = Rig::new("EARFREE_I5");
     sleep(ms(2000)).await;
-    rig.feed_hex(I5_LIVE_RX[0]).await; // battery only
+    rig.feed_hex(I5_LIVE_RX[0]).await;
 
     let model = rig.model;
     let mut missing: Vec<Capability> = model
@@ -208,10 +205,8 @@ async fn requery_asks_only_for_missing_and_stops_after_four_rounds() {
         .collect();
     missing.sort_by_key(|c| format!("{c:?}"));
     let round = codec_for(model).query(&missing).unwrap();
-    assert_eq!(round.len(), 12); // multipoint and audio mode share one frame
+    assert_eq!(round.len(), 12);
 
-    // Handshake writes end at 1.2 s; rounds at 3.0, 4.8, 6.6, 8.4 (the last
-    // one written by 9.6 s); loaded at 10.2. Now is ~2.0 s.
     sleep(ms(8000)).await;
     assert_eq!(rig.phase(), Phase::Responding);
     let frames = rig.frames();
@@ -238,7 +233,6 @@ async fn v2_i7_handshake_then_requery_of_missing_fields() {
     let init = codec_for(rig.model).init_sequence();
     assert_eq!(rig.frames(), init.iter().map(|s| s.frame.clone()).collect::<Vec<_>>());
 
-    // firmware 3.0.4, noise mode ANC
     rig.feed_hex(&dd_frame("04 0d 03 00 04 02 09 01")).await;
     assert_eq!(rig.phase(), Phase::Responding);
     {
@@ -247,8 +241,6 @@ async fn v2_i7_handshake_then_requery_of_missing_fields() {
         assert_eq!(s.values.noise_mode.unwrap().value, NoiseMode::Anc);
     }
 
-    // Round 1, 1.8 s after the handshake write: one batch frame with the
-    // field ids that are still missing.
     sleep(ms(1800)).await;
     let frames = rig.frames();
     assert_eq!(frames.len(), 2);
@@ -277,13 +269,10 @@ async fn astro_x_gets_the_host_time_after_the_handshake() {
     sleep(ms(500)).await;
     let frames = rig.frames();
     assert_eq!(frames.len(), 2);
-    // ff SS 08 35 <century> <yy> <month> <day> <hour> <minute> <second> CS aa
     assert_eq!(frames[1][2], 0x08);
     assert_eq!(frames[1][3], 0x35);
     assert_gaps(&rig.times(), ms(100));
 }
-
-// --------------------------------------------------------------- writes
 
 #[tokio::test(start_paused = true)]
 async fn set_noise_mode_confirmed_by_matching_report() {
@@ -316,7 +305,6 @@ async fn set_noise_mode_mismatch_when_the_device_reports_another_mode() {
         });
     assert_eq!(outcome, Ok(WriteOutcome::Mismatch));
     assert_eq!(rig.frames().len(), 14, "a report arrived, so no re-query");
-    // The state shows what the device said, never what was asked for.
     assert_eq!(
         rig.handle.state().borrow().values.noise_mode.as_ref().unwrap().value,
         NoiseMode::Normal
@@ -377,20 +365,16 @@ async fn firmware_gate_uses_the_reported_version() {
     sleep(ms(500)).await;
     let ask = || rig.handle.send(Command::SetPromptVolume(0));
 
-    // Version not read yet.
     assert_eq!(ask().await, Err(CommandError::Firmware { min_firmware: 304, current: None }));
 
-    // 3.0.2 < 304.
     rig.feed_hex(&dd_frame("04 0d 03 00 02")).await;
     assert_eq!(ask().await, Err(CommandError::Firmware { min_firmware: 304, current: Some(302) }));
     assert_eq!(rig.frames().len(), 1);
 
-    // Other values have no threshold.
     let other = tokio::time::timeout(ms(300), rig.handle.send(Command::SetPromptVolume(1))).await;
     assert!(other.is_err(), "accepted and waiting for its report");
     assert_eq!(rig.frames().len(), 2);
 
-    // 3.0.4 passes.
     rig.feed_hex(&dd_frame("04 0d 03 00 04")).await;
     let ok = tokio::time::timeout(ms(300), ask()).await;
     assert!(ok.is_err(), "accepted and waiting for its report");
@@ -424,7 +408,6 @@ async fn a_failed_write_fails_only_that_request() {
 
     let (outcome, ()) =
         tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
-            // The write waits out the 100 ms gap; reports before it do not count.
             sleep(ms(150)).await;
             rig.feed.send(h(I5_NOISE_ANC)).await.unwrap();
         });
@@ -455,14 +438,12 @@ async fn dropped_link_fails_pending_requests_with_closed() {
     let s = handle.state().borrow().clone();
     assert_eq!(s.phase, Phase::Closed);
     assert!(s.pending.is_empty());
-    // The last snapshot stays.
     assert!(s.values.battery.is_some());
 }
 
 #[tokio::test(start_paused = true)]
 async fn close_ends_the_session_and_fails_queued_requests() {
     let rig = Rig::new("EARFREE_I5");
-    // Queued behind the handshake when the close arrives.
     let (outcome, ()) = tokio::join!(rig.handle.send(Command::SetGameMode(true)), async {
         sleep(ms(150)).await;
         rig.handle.close().await;
@@ -485,8 +466,6 @@ async fn refresh_resolves_when_written_and_rejects_unqueryable() {
         Err(CommandError::Encode(EncodeError::NotOffered(Capability::BassBoost)))
     );
 }
-
-// ------------------------------------------------------------------ log
 
 #[tokio::test(start_paused = true)]
 async fn log_carries_tx_rx_and_undecoded() {

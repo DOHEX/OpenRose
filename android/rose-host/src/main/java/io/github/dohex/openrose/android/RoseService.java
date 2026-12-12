@@ -32,7 +32,6 @@ public final class RoseService extends Service {
                 startForeground(RoseHost.SERVICE_ID, RoseHost.get().serviceNotification());
             }
         } catch (RuntimeException e) {
-            // Android 14+ refuses a connectedDevice service without the nearby-devices permission.
             Log.w(RoseHost.TAG, "foreground service refused", e);
             stopSelf();
         }

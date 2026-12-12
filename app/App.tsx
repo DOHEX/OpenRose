@@ -16,8 +16,6 @@ import { follow, synced } from "./src/rose/store";
 
 selectTheme(apple);
 
-// The quick panel's activity hosts the same bundle with `host.params.panel`: there the root is the panel alone, on a
-// transparent window. The root shows once the store holds Rust's state (at once with Rust).
 mount(() => {
   initAppearance();
   initLanguage();

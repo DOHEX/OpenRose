@@ -256,11 +256,9 @@ mod tests {
     fn the_noise_button_follows_the_touch_cycle_in_the_models_order() {
         use NoiseModeName::{Anc, Normal, Transparency, Wind};
         let modes = [Anc, Normal, Transparency, Wind];
-        // The cycle as reported, in another order: the model's order wins.
         let cycle = [Transparency, Anc];
         assert_eq!(next_noise_mode(Some(Anc), Some(&cycle), &modes), Some(Transparency));
         assert_eq!(next_noise_mode(Some(Transparency), Some(&cycle), &modes), Some(Anc));
-        // A mode outside the cycle (set in the app) goes to the cycle's first.
         assert_eq!(next_noise_mode(Some(Wind), Some(&cycle), &modes), Some(Anc));
     }
 

@@ -1,5 +1,3 @@
-// The LSPosed scope (Android): the system apps OpenRose's module is injected into, and restarting them as root so
-// they load the module again when its hot reload did not take.
 import type { ScopeApp } from "openrose";
 import { Rose } from "./rose/native";
 import { errorText } from "./rose/store";
@@ -36,7 +34,6 @@ export async function restartScope(packages: string[]): Promise<ScopeRestart> {
       kind: "done",
       apps: apps.map((app) => ({
         package: app.package,
-        // A state this build does not know reads as the cautious one.
         state: appStates.find((s) => s === app.state) ?? "partial",
       })),
     };

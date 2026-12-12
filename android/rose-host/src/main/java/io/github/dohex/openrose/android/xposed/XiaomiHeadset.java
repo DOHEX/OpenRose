@@ -85,7 +85,6 @@ final class XiaomiHeadset {
         hook(module, binder.getDeclaredMethod("changeAncLevel", String.class, BluetoothDevice.class), chain -> {
             BluetoothDevice device = (BluetoothDevice) chain.getArg(1);
             if (!disguise.covers(device)) return chain.proceed();
-            // "MMLL": the mode, then its level, which OpenRose does not take from here.
             String level = (String) chain.getArg(0);
             int mode = level != null && level.length() >= 2 ? Integer.parseInt(level.substring(0, 2), 16) : -1;
             disguise.setNoise((Context) instance.get(null), device.getAddress(), mode);
@@ -141,8 +140,6 @@ final class XiaomiHeadset {
             Object handler = service == null ? null : workHandler.get(service);
             if (handler == null) return;
             Method callbackAll = handler.getClass().getMethod("callbackAll", String.class, String.class);
-            // 16 fields: [0..2] L, R, case; [3..6] firmware and ids (empty: unknown); [7] the
-            // noise mode as "MMLL"; [8..15] the in-ear state and settings (empty: unchanged).
             String level = state.noise < 0 ? "" : ANC_LEVELS.split(";")[state.noise];
             callbackAll.invoke(handler, state.address, state.battery() + ",,,,," + level + ",,,,,,,,");
             if (state.noise >= 0) {

@@ -14,8 +14,6 @@ const BASS_BOOST_PRESET = 5;
 export function EqPresetSetting() {
   const preset = reported("eqPreset");
   const bass = reported("bassBoost");
-  // RS Common V2 preset 5 is bass boost: it goes out with a level (`2a 05 <level>`), so picking it sends the
-  // current bass boost level, or the first one.
   const pick = (value: number) => {
     const levels = model()?.bassBoostLevels ?? [];
     if (value === BASS_BOOST_PRESET && offers(model(), "bassBoost") && levels.length > 0) {
@@ -46,8 +44,6 @@ export function EqControl() {
   const bands = reported("customEq");
   const bass = reported("bassBoost");
   const m = () => model();
-  // Gains being dragged; sent once, on release, as the whole set. The draft stays while that write is in flight
-  // (marked pending) and goes when it ends: then the bands show what the device reported (app/DESIGN.md).
   const draft = signal<number[] | null>(null);
   const dragging = signal(false);
   const shown = () => ((dragging() || isPending("customEq")) && draft()) || bands() || [];

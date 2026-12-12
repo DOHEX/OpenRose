@@ -81,7 +81,6 @@ export function NotifyControl() {
                   accessibilityLabel={t(state().island ? "notify.promptIsland" : "notify.promptFocus")}
                   testID="prompt-switch"
                   onCheckedChange={(checked) => {
-                    // The island time row comes and goes with the switch; the rows below glide.
                     LayoutAnimation.easeInEaseOut();
                     choosePrompt(checked);
                   }}

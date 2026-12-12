@@ -1,8 +1,3 @@
-// Real session, real window, from `app/`:
-//   nsh test .live/screens.test.tsx --target linux
-// Connects to the i5 that is near this machine (read-only: handshake and refresh, no setters) and saves a
-// screenshot of every screen in light and dark to `..live/shots/`. It lives in a hidden directory so the plain
-// `nsh test` (headless, no hardware) does not pick it up.
 import { expect, open, test } from "nsh/test";
 
 for (const scheme of ["light", "dark"] as const) {

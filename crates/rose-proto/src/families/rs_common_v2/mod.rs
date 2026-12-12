@@ -101,7 +101,6 @@ impl RsCommonV2 {
             }
             Command::SetAncCycle(modes) => {
                 self.require(Capability::AncCycle)?;
-                // Wire order: ANC, wind, normal, transparency.
                 let mut flags = [0u8; 4];
                 for mode in modes {
                     let slot = match mode {
@@ -145,10 +144,8 @@ impl RsCommonV2 {
                     if !(-6..=6).contains(g) {
                         return Err(EncodeError::InvalidValue("custom EQ gain outside -6..=6 dB"));
                     }
-                    // Sign-magnitude: bit 7 = negative.
                     body.push(g.unsigned_abs() | if *g < 0 { 0x80 } else { 0 });
                 }
-                // Select "custom" first, then send the curve (two writes).
                 Ok(vec![vec![0x2a, 0x04], body])
             }
             Command::SetBassBoost(level) => {
@@ -175,7 +172,6 @@ impl RsCommonV2 {
                 }
                 one(vec![0x2b, *value])
             }
-            // Polarity: touch and ear detection are 00 = on.
             Command::SetTouchEnabled(on) => {
                 self.require(Capability::TouchEnabled)?;
                 one(vec![0x07, u8::from(!*on)])
@@ -289,7 +285,6 @@ impl RsCommonV2 {
             }
             Command::SetTapAction { slot, action } => {
                 self.require(Capability::TapControl)?;
-                // Only double and triple tap exist: left 02/03, right 12/13.
                 let gesture = match slot.gesture {
                     Gesture::Double => 2,
                     Gesture::Triple => 3,
@@ -308,8 +303,6 @@ impl RsCommonV2 {
                 };
                 one(vec![0x3c, base + gesture, *action])
             }
-            // Activation and mode are separate writes; RoseLink makes the user
-            // activate before changing the mode.
             Command::SetIndependentMicActive(on) => {
                 self.require(Capability::IndependentMic)?;
                 one(vec![0x49, 0x00, u8::from(*on)])
@@ -348,8 +341,6 @@ impl Codec for RsCommonV2 {
             self.model.init_query_ids
         };
         let body = [&[0xfa][..], ids].concat();
-        // Models with `Capability::TimeSync` (Astro X) also get the host time
-        // after getInfo; that is `Command::SyncTime`, sent by the session.
         let mut steps: Vec<InitStep> = self
             .pack(std::slice::from_ref(&body))
             .into_iter()
@@ -373,7 +364,6 @@ impl Codec for RsCommonV2 {
     fn query(&mut self, capabilities: &[Capability]) -> Result<Vec<Frame>, EncodeError> {
         let mut ids: Vec<u8> = Vec::new();
         for &capability in capabilities {
-            // Every V2 panel reads battery and firmware; the registry need not list them.
             if !matches!(capability, Capability::Battery | Capability::Firmware) {
                 self.require(capability)?;
             }
@@ -486,7 +476,6 @@ fn query_ids(capability: Capability) -> &'static [u8] {
         Capability::FindDevice => &[0x2f],
         Capability::GainLevel => &[0x45],
         Capability::HearingProtection => &[0x46],
-        // `33` is the switch panel's query (`DeviceSpatialSwitchPanelItemWidgetModel`).
         Capability::SpatialAudio => &[0x33, 0x38, 0x3d],
         Capability::EarAdaptive => &[0x3a],
         Capability::TapControl => &[0x3b, 0x3c],

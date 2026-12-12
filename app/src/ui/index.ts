@@ -1,4 +1,3 @@
-// App-specific UI helpers complementing `shadcn-nsh`.
 export { AppBar } from "./AppBar";
 export { confirm } from "./confirm";
 export { useCopied } from "./copied";

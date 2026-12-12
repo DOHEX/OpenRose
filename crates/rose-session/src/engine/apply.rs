@@ -44,10 +44,6 @@ pub(crate) fn apply_event(
         Event::Battery { left, right, case } => {
             let cell = |c: Option<_>| c.map(|value| Reported { value, at });
             let mut next = Battery { left: cell(*left), right: cell(*right), case: cell(*case) };
-            // RoseLink V2 shows its cached case reading when the current frame
-            // has no valid case byte (rs-common-v2.md 电池与仓缓存). Other
-            // families replace the whole snapshot. The kept cell keeps its own
-            // `at`, so consumers can tell it is older than the snapshot.
             if model.family == Family::RsCommonV2
                 && !model.single_battery
                 && next.case.is_some_and(|c| c.value.percent.is_none())

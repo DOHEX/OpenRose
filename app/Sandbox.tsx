@@ -1,6 +1,3 @@
-// The app on a stand-in session, to see every registered model in every state without a device:
-// `nsh run Sandbox.tsx` (`--target tui` in a terminal). Ctrl+K (⌘K on macOS) opens the picker.
-// The stand-in is installed first: imports run in order, and the app's store reads `Rose` when it loads.
 import "./sandbox/install";
 import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";

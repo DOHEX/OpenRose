@@ -26,7 +26,6 @@ export function Page(props: {
       contentClass="items-center pt-4"
       contentStyle={{
         ...sideInsets(),
-        // `pb-8` above the floating bar, or above the bottom safe area.
         paddingBottom: bottomBarInset() > 0 ? bottomBarInset() + 32 : "calc(env(safe-area-inset-bottom) + 32px)",
       }}
     >

@@ -60,8 +60,6 @@ final class MilinkHeadset {
         Method onBattery = callback.getMethod("onBatteryLevel", BluetoothDevice.class, int[].class);
         Method onNoise = callback.getMethod("onReportAncState", BluetoothDevice.class, int.class);
         Method batteryChange = controller.getDeclaredMethod("batteryChange", BluetoothDevice.class, int[].class);
-        // The managers whose callbacks hear the disguised device; each controller makes its own.
-        // Kept across hot reloads: the managers registered before it stay registered.
         Set<Object> managers = (Set<Object>) module.kept().computeIfAbsent(KEPT_MANAGERS,
                 k -> Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>())));
 
@@ -76,7 +74,6 @@ final class MilinkHeadset {
             if (!disguise.covers(device)) return chain.proceed();
             Object callbacks = proxy.get(chain.getThisObject());
             if (callbacks != null) {
-                // The proxy posts to the manager's thread in order: the model exists before the state.
                 onConnected.invoke(callbacks, device, true);
                 report(disguise.state(device.getAddress()), callbacks, onBattery, onNoise);
             }
@@ -107,7 +104,6 @@ final class MilinkHeadset {
             BluetoothDevice device = (BluetoothDevice) chain.getArg(0);
             if (!disguise.covers(device)) return chain.proceed();
             disguise.setNoise(anyContext(managers, context), device.getAddress(), (int) chain.getArg(1));
-            // The new mode comes back with the app's next state.
             return DONE;
         });
 

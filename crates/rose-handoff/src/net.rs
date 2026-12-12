@@ -182,7 +182,6 @@ impl Net {
     /// host to reach its relay, so the ticket includes it.
     pub async fn invite(&self) -> Ticket {
         let _ = tokio::time::timeout(ONLINE_WAIT, self.inner.endpoint.online()).await;
-        // The first half of a fresh ed25519 secret: 16 bytes from the OS RNG.
         let secret: [u8; 16] = SecretKey::generate().to_bytes()[..16].try_into().unwrap();
         {
             let mut invites = self.inner.invites.lock().unwrap();
@@ -259,8 +258,6 @@ impl Net {
             .map_err(|e| format!("connect {peer}: {e}"))?;
         conns.insert(peer, conn.clone());
         drop(conns);
-        // The remote host reuses this connection for its own claims back to us, so accept
-        // bi-streams on outbound connections just like inbound ones.
         tokio::spawn(serve_streams(self.inner.clone(), peer, conn.clone()));
         Ok(conn)
     }
@@ -274,7 +271,6 @@ impl Network for Net {
         let conn = self.connection(peer, false).await?;
         let (send, recv) = match conn.open_bi().await {
             Ok(streams) => streams,
-            // The cached connection died without us noticing: dial again once.
             Err(_) => self
                 .connection(peer, true)
                 .await?

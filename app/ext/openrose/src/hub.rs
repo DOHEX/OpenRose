@@ -275,8 +275,6 @@ impl Hub {
         self.publish_snapshot(&mut inner);
     }
 
-    // ---------------------------------------------------------------- scan
-
     /// Scans for `duration`; the result lands in the scan feed.
     pub(crate) async fn scan(&'static self, duration: Duration) {
         {
@@ -317,8 +315,6 @@ impl Hub {
         inner.scan.error = Some(reason);
         self.publish_scan(&mut inner);
     }
-
-    // ------------------------------------------------------------- connect
 
     /// Connects to a device of the last scan and starts its session.
     pub(crate) async fn connect(&'static self, address: String) -> Result<(), String> {
@@ -411,7 +407,6 @@ impl Hub {
         match current {
             None => Ok(()),
             Some(handle) => {
-                // Disconnected (or reconnected elsewhere) while the platform was working.
                 session.close().await;
                 handle.disconnect().await;
                 drop(settling);
@@ -459,8 +454,6 @@ impl Hub {
         let _ = self.connecting.subscribe().wait_for(|n| *n == 0).await;
     }
 
-    // ------------------------------------------------------------ commands
-
     /// Sends a command and resolves with the session's outcome.
     pub(crate) async fn send(&self, arg: CommandArg) -> WriteReport {
         let command = match arg.to_command() {
@@ -506,8 +499,6 @@ impl Hub {
             .await
             .map_err(|e| e.to_string())
     }
-
-    // ------------------------------------------------------- session events
 
     fn on_state(&self, epoch: u64, state: DeviceState) {
         let mut inner = self.lock();
@@ -624,8 +615,6 @@ struct Listeners {
     log: Vec<(u64, Callback<LogView>)>,
 }
 
-// Both initialisers are `const`; clippy 0.1.100 still reports them for Android's
-// thread-local expansion.
 thread_local! {
     #[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
     static LISTENERS: RefCell<Listeners> = const {
@@ -664,7 +653,6 @@ pub(crate) async fn follow() {
     if PUMPING.with(|p| p.replace(true)) {
         return;
     }
-    // The surface ending drops this future; the next surface on the thread follows again.
     struct Ended;
     impl Drop for Ended {
         fn drop(&mut self) {

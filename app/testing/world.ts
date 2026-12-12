@@ -1,6 +1,3 @@
-// A scripted stand-in for the nshm, for headless tests. `open(..., { modules: { openrose: stubs(world) } })`
-// answers the app's calls from `world`; a test changes `world` between steps and the app reads it again after its next call.
-// `Rose.model` is not stubbed: tests see the real registry.
 import type {
   Cap,
   CommandArg,

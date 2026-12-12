@@ -271,7 +271,6 @@ pub(super) async fn connect(address: &str, uuid: &str) -> Result<(Link, SppHandl
     let mut connect_call = Proxy::new(BLUEZ, device_path, DBUS_TIMEOUT, &*reg.conn)
         .method_call::<(), _, _, _>(DEVICE, "ConnectProfile", (uuid,));
 
-    // BlueZ delivers `NewConnection` while `ConnectProfile` is in flight.
     let fd = timeout(CONNECT_TIMEOUT, async {
         tokio::select! {
             received = &mut fd_rx => {
@@ -279,7 +278,6 @@ pub(super) async fn connect(address: &str, uuid: &str) -> Result<(Link, SppHandl
             }
             call = &mut connect_call => match call {
                 Ok(()) => {
-                    // ConnectProfile returned before fd_rx polled; give fd_rx a brief moment.
                     timeout(Duration::from_secs(2), &mut fd_rx)
                         .await
                         .map_err(|_| Error::Timeout("SPP NewConnection"))?
@@ -309,8 +307,6 @@ pub(super) async fn connect(address: &str, uuid: &str) -> Result<(Link, SppHandl
     };
     Ok((link, handle))
 }
-
-// --------------------------------------------------------------- stream I/O
 
 fn is_disconnect_err(e: &io::Error) -> bool {
     matches!(
@@ -422,8 +418,6 @@ impl FrameWriter for SppWriter {
     }
 }
 
-// ------------------------------------------------------------------ handle
-
 pub(crate) struct SppHandle {
     address: String,
     uuid: String,
@@ -442,7 +436,6 @@ impl SppHandle {
             state.lock().unwrap().active.remove(key);
         }
         if !self.address.is_empty() && !self.uuid.is_empty() {
-            // A task of its own: `DisconnectProfile` still goes out when the wait ends first.
             let _ = timeout(
                 DISCONNECT_TIMEOUT,
                 tokio::spawn(disconnect_profile(self.address.clone(), self.uuid.clone())),
@@ -478,7 +471,6 @@ mod tests {
         peer.read_exact(&mut got).unwrap();
         assert_eq!(&got, tx);
 
-        // Peer writes split chunks; reader forwards them in order.
         peer.write_all(&[0x09, 0xFF, 0x00]).unwrap();
         peer.write_all(&[0x01, 0x02]).unwrap();
         let mut received = Vec::new();
@@ -489,7 +481,6 @@ mod tests {
         }
         assert_eq!(received, [0x09, 0xFF, 0x00, 0x01, 0x02]);
 
-        // Closing the peer socket ends the notifications channel cleanly.
         drop(peer);
         let ended = timeout(Duration::from_secs(2), link.notifications.recv()).await.unwrap();
         assert!(ended.is_none());
@@ -522,7 +513,6 @@ mod tests {
         let hf = &rose_registry::by_id("HEADFREE")[0];
         let mut sim = SimHeadphone::new(hf).expect("HeadFeel simulator");
 
-        // Background fake RFCOMM device: reads frames, writes replies 3 bytes at a time.
         let device_task = tokio::task::spawn_blocking(move || {
             let mut peer = peer;
             let _ = peer.set_read_timeout(Some(Duration::from_secs(5)));
@@ -576,7 +566,6 @@ mod tests {
         let hf = &rose_registry::by_id("HEADFREE")[0];
         let mut codec = codec_for(hf);
 
-        // Two ZT frames written in tiny odd-sized fragments across the socket.
         let mut wire = Vec::new();
         wire.extend_from_slice(&[0x09, 0xFF, 0x00, 0x00, 0x01, 0x06, 0x03, 0x0B, 0x00, 0x01, 0x1E]);
         wire.extend_from_slice(&[0x09, 0xFF, 0x00, 0x00, 0x01, 0x02, 0x01, 0x0B, 0x00, 0x01, 0x18]);

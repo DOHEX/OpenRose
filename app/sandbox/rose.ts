@@ -1,7 +1,3 @@
-// The sandbox's stand-in for the nshm: it answers the app's calls as Rust would, from a scene the sandbox sets (a
-// model, a session stage, a variant of the reported values, how writes end). `Rose.model` and `Rose.models` stay the
-// real registry; nothing else reaches the nshm, so the sandbox never touches Bluetooth or the app's handoff state.
-// Not shipped: only `Sandbox.tsx` installs it.
 import {
   Rose as real,
   type Cap,
@@ -129,9 +125,7 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
   const stateListeners = new Set<(s: Snapshot) => void>();
   const scanListeners = new Set<(s: ScanView) => void>();
   const logListeners = new Set<(l: LogView) => void>();
-  // The app's TypeScript lib predates `Promise.withResolvers`.
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-  // A connect or a write that a newer scene replaced must not land.
   let epoch = 0;
   let inviteSeq = 0;
   let peerSeq = 1;
@@ -142,7 +136,6 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
   const handoffView = (): HandoffView => ({
     name: "ThinkPad X1",
     id: "sandbox-host-01",
-    // The first paired device is the one the scene's holder speaks of; devices paired in the sandbox stay online.
     peers: handoffPeers.map((p) =>
       p.id === "peer-xiaomi-14"
         ? { ...p, online: scene.holder !== "peerOffline", holding: scene.holder === "peer" }
@@ -189,7 +182,6 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
   const snapshotOf = (stage: Stage): Omit<Snapshot, "rev"> => {
     const model = real.model(scene.modelKey);
     const values = model ? valuesFor(model, scene.preset) : {};
-    // The module counts as enabled, so the HyperOS integration page shows for the models it applies to.
     const device = {
       address: ADDRESS,
       modelKey: scene.modelKey,
@@ -232,7 +224,6 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       next.holder === scene.holder &&
       rev > 1;
     scene = next;
-    // Writes read the outcome when they end: the screen stays as it is.
     if (onlyOutcome) return;
     epoch += 1;
     if (next.stage === "list") {
@@ -263,7 +254,6 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       logListeners.add(l);
       return () => void logListeners.delete(l);
     },
-    // Pushes go to the listeners directly: nothing to deliver.
     follow: async () => {},
     scan: async () => {
       setScan({ scanning: true, error: null });
@@ -345,9 +335,7 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       await sleep(800);
       if (epoch !== mine) return { result: "closed" };
       const result = scene.outcome;
-      // A mismatch is the device reporting what it had; an unconfirmed write gets no report at all.
       let values = result === "confirmed" ? effect.apply(snapshot.values, command) : snapshot.values;
-      // Like the device: writing a curve first selects the custom preset slot.
       const custom = real.model(scene.modelKey)?.eqPresets.find((o) => o.name === "customCurve");
       if (result === "confirmed" && command.kind === "setCustomEq" && custom) {
         values = { ...values, eqPreset: custom.value };

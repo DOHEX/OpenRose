@@ -125,7 +125,6 @@ impl SimHeadphone {
             return Vec::new();
         };
         let mut out = Vec::with_capacity(3);
-        // HeadFeel's prompt volume setter (`0E 03`) has no bit 7: no acknowledgement.
         if op & 0x80 != 0 {
             out.push(notification((group, op), &[]));
         }
@@ -166,7 +165,6 @@ impl SimHeadphone {
             (0x0C, 0x81, &[0..=1]) => (EAR_DETECTION, payload.to_vec()),
             (0x0E, 0x83, &[0..=4]) if !headfeel => (PROMPT_VOLUME, payload.to_vec()),
             (0x0E, 0x03, &[1..=5]) if headfeel => (PROMPT_VOLUME_HEADFEEL, payload.to_vec()),
-            // The setter sends `01` for on, the report reads `00` as on.
             (0x0B, 0x81, &[wire @ 0..=1]) => (HIDE_SEARCH, vec![1 - wire]),
             _ => return None,
         };
@@ -183,7 +181,6 @@ impl SimHeadphone {
             return None;
         }
         match (self.variant, payload) {
-            // i3 writes (ANC, transparency, normal).
             (Variant::I3, &[anc, transparency, normal]) => Some(vec![anc, normal, 0, transparency]),
             (Variant::I5 | Variant::HeadFeel, [_, _, _, _]) => Some(payload.to_vec()),
             _ => None,
@@ -223,15 +220,11 @@ impl SimHeadphone {
 fn initial_record(variant: Variant, capability: Capability) -> Option<(Key, Vec<u8>)> {
     let headfeel = variant == Variant::HeadFeel;
     let (key, value): (Key, &[u8]) = match capability {
-        // HeadFeel: one cell, 80 %.
         Capability::Battery if headfeel => (BATTERY_SINGLE, &[80]),
-        // Left 80 %, right 75 %, not charging, case 60 %.
         Capability::Battery => (BATTERY, &[0, 1, 80, 75, 0, 0, 60]),
-        // HeadFeel offers custom EQ and gain from firmware 130.
         Capability::Firmware if headfeel => (FIRMWARE, &[1, 3, 0, 0]),
         Capability::Firmware => (FIRMWARE, &[1, 2, 5, 0]),
         Capability::NoiseMode => (NOISE, &[1, 0, 0, 0]),
-        // HeadFeel: one `06 07` record, ANC level 5 and transparency level 1.
         Capability::AncLevel | Capability::TransparencyLevel if headfeel => (ANC_LEVEL, &[2, 0]),
         Capability::AncLevel => (ANC_LEVEL, &[2]),
         Capability::TransparencyLevel => (TRANSPARENCY_LEVEL, &[0]),
@@ -240,18 +233,15 @@ fn initial_record(variant: Variant, capability: Capability) -> Option<(Key, Vec<
         Capability::CustomEq => (CUSTOM_EQ, &[0; 10]),
         Capability::GameMode => (GAME_MODE, &[1]),
         Capability::AudioMode => (AUDIO, &[1]),
-        // Off in both encodings: HeadFeel `00`, i3/i5 audio byte `01` (LDAC).
         Capability::Multipoint if headfeel => (MULTIPOINT, &[0]),
         Capability::Multipoint => (AUDIO, &[1]),
         Capability::TouchEnabled => (TOUCH_ENABLED, &[0]),
-        // Left single/double/triple/long, then right.
         Capability::TouchActions => match variant {
             Variant::I5 => (TOUCH_ACTIONS, &[6, 5, 2, 4, 6, 5, 3, 7]),
             Variant::I3 => (TOUCH_ACTIONS, &[6, 5, 2, 6, 6, 5, 3, 6]),
             Variant::HeadFeel => (TOUCH_ACTIONS, &[5, 3, 2, 6, 6, 7, 4, 6]),
         },
         Capability::EarDetection => (EAR_DETECTION, &[1]),
-        // Level 2: i3/i5 report it minus one.
         Capability::PromptVolume if headfeel => (PROMPT_VOLUME_HEADFEEL, &[2]),
         Capability::PromptVolume => (PROMPT_VOLUME, &[1]),
         Capability::GainLevel => (GAIN, &[2]),
@@ -273,7 +263,6 @@ fn parse(frame: &[u8]) -> Option<(u8, u8, &[u8])> {
 
 /// One notification; with an empty payload it is an acknowledgement.
 fn notification((group, op): Key, payload: &[u8]) -> Vec<u8> {
-    // Payloads are at most ten bytes, so the length fits the low byte.
     let total = 10 + payload.len();
     let mut out = Vec::with_capacity(total);
     out.extend_from_slice(&[0x09, 0xFF, 0x00, 0x00, 0x01, group, op, total as u8, 0x00]);
@@ -358,7 +347,6 @@ mod tests {
             );
             for &capability in codec.model().capabilities {
                 let reported = events.iter().any(|e| reports(e, capability));
-                // Find-device has no query.
                 let unasked = capability == Capability::FindDevice;
                 assert_eq!(reported, !unasked, "{id}: {capability:?}");
             }
@@ -577,7 +565,6 @@ mod tests {
                 for end in 0..frame.len() {
                     assert!(sim.write(&frame[..end]).is_empty(), "{id}: {:02x?}", &frame[..end]);
                 }
-                // Prefix, length field, checksum.
                 for at in [0, 7, frame.len() - 1] {
                     let mut broken = frame.clone();
                     broken[at] ^= 0x01;
@@ -601,13 +588,11 @@ mod tests {
                 for op in 0..=0xFF {
                     for len in 1..=11 {
                         for fill in [0x04, 0x7F, 0xFF] {
-                            // Ten-byte gain data is the one record without a value range.
                             if (group, op, len) == (0x02, 0x82, 10) {
                                 continue;
                             }
                             let mut payload = vec![fill; len];
                             if fill == 0x04 {
-                                // In range as a first byte, out of range after it.
                                 payload[0] = 0;
                                 if len == 1 {
                                     payload[0] = 9;
@@ -629,7 +614,6 @@ mod tests {
     #[test]
     fn setters_of_capabilities_the_model_lacks_are_ignored() {
         let (mut i5, _) = rig("EARFREE_I5");
-        // Custom EQ data, gain, HeadFeel multipoint, hide search.
         for (group, op, payload) in [
             (0x02, 0x82, &[0u8; 10][..]),
             (0x02, 0x83, &[1]),
@@ -639,7 +623,6 @@ mod tests {
             assert!(i5.write(&host_frame(group, op, payload)).is_empty(), "{group:02x} {op:02x}");
         }
         let (mut i3, _) = rig("EARFREE_I3");
-        // Find, ear detection, prompt volume, firmware query.
         for frame in [
             host_frame(0x0E, 0x82, &[0, 1]),
             host_frame(0x0C, 0x81, &[0]),

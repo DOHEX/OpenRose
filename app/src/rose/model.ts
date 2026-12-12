@@ -1,4 +1,3 @@
-// What the UI knows about a model comes from the registry through `Rose.model`, never from a model id.
 import type { Cap, ModelView } from "openrose";
 import { Rose } from "./native";
 

@@ -1,9 +1,3 @@
-// Desktop shell integration (Linux / macOS / Windows):
-// - System tray icon: a click opens the quick panel beside it; its menu has quick handoff claim, live status, open
-//   window, and quit.
-// - Explicit quit mode while handoff has paired peers so closing the window leaves the
-//   tray and handoff node running in the background.
-// - System notifications for handoff outcomes ("已从 X 切到本机", etc.).
 import { cleanup, effect, Notifications, platform, type Signal } from "nsh";
 import { Application, isAvailable as isDesktopAvailable, Tray, Window, type MenuItem, type WindowOptions } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -26,7 +20,6 @@ export const mainWindow = {
   titleBar: {
     style: "hidden",
     height: 44,
-    // 14pt traffic lights centered in the 44pt bar, as far from the left; a controlsOffset replaces NSH's centering.
     controlsOffset: platform.os === "macos" ? { x: 15, y: 15 } : null,
   },
 } satisfies WindowOptions;
@@ -57,7 +50,6 @@ export function initDesktop(windowOpen: Signal<boolean>) {
     Tray.set(null);
   });
 
-  // Seed from the first synced snapshot so opening the app never replays a prior handoff notice.
   let seeded = false;
   let notifiedSeq = 0;
 

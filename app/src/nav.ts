@@ -20,7 +20,6 @@ export type DiagnosticsRoute = { id: "root" };
 export type SettingsRoute = { id: "root" } | { id: "pair" } | { id: "about" };
 
 const currentTab = signal<Tab>("device");
-// A surface opened onto an already-running session starts on the connected device home.
 const showingDeviceSignal = signal<boolean>(state().link === "connecting" || state().link === "connected");
 
 export const deviceStack = createNavStack<DeviceRoute>([{ id: "root" }]);

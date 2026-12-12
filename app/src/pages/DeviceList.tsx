@@ -88,7 +88,6 @@ function DeviceRow(props: { device: () => ScanDevice; index: () => number }) {
 
 /** The device list: scan, what each device identifies as, connect. */
 export function DeviceListView() {
-  // Look around once when the list first shows and nothing has been scanned yet.
   effect(() => {
     untracked(() => {
       if (scanState().scans === 0 && !scanState().scanning) void scan();

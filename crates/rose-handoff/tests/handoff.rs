@@ -202,8 +202,6 @@ fn switched(r: Result<Claimed, ClaimError>) -> rose_handoff::Switched {
     }
 }
 
-// ------------------------------------------------------------------ sync
-
 #[tokio::test(start_paused = true)]
 async fn members_learn_of_each_other_through_any_member() {
     let (world, headphone) = (World::new(), Arc::new(Headphone::default()));
@@ -283,8 +281,6 @@ async fn writes_on_both_sides_of_a_partition_meet_when_it_heals() {
         .await;
     }
 }
-
-// --------------------------------------------------------------- handoff
 
 #[tokio::test(start_paused = true)]
 async fn claim_moves_the_audio_link_from_the_holder() {

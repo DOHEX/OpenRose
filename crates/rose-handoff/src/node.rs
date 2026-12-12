@@ -291,8 +291,6 @@ impl<H: Host, N: Network> Node<H, N> {
         }
     }
 
-    // -------------------------------------------------------------- roster
-
     fn write_own_name(&mut self) {
         let member = Member { name: self.name.clone() };
         self.roster.set_member(self.me, self.me, member);
@@ -326,8 +324,6 @@ impl<H: Host, N: Network> Node<H, N> {
     fn hello(&self) -> Msg {
         Msg::Hello { roster: self.roster.clone(), held: self.held.clone() }
     }
-
-    // --------------------------------------------------------------- links
 
     /// Dials every member without a sync conversation and not being dialled.
     fn dial_offline(&mut self) {
@@ -421,7 +417,6 @@ impl<H: Host, N: Network> Node<H, N> {
                 }
                 self.merge(&roster);
             }
-            // A removed host: answer with the roster that says so, then hang up.
             Msg::Hello { .. } => {
                 info!("sync {peer}: removed from the group, telling it");
                 let msg = Frame(Msg::Roster(self.roster.clone()));
@@ -453,8 +448,6 @@ impl<H: Host, N: Network> Node<H, N> {
             other => info!("sync {peer}: unexpected {other:?}"),
         }
     }
-
-    // ---------------------------------------------------------------- view
 
     /// The member holding `mac` by what it says: this host first.
     fn holder(&self, mac: Mac) -> Option<(PeerId, &Held)> {
@@ -499,13 +492,8 @@ impl<H: Host, N: Network> Node<H, N> {
         });
     }
 
-    // ------------------------------------------------------------ handoff
-
     fn claim(&mut self, mac: Mac, reply: oneshot::Sender<Result<Claimed, ClaimError>>) {
         self.busy = true;
-        // Ask the member that says it holds the headphone first, then everyone else
-        // online: what members publish can be stale (a host only knows its own links
-        // from what its app publishes), and each holder checks its link before releasing.
         let mut online: Vec<_> = self.links.keys().copied().collect();
         online.sort();
         let asks = match self.holder(mac) {
@@ -555,8 +543,6 @@ async fn send(conv: &Conversation, msg: Msg) -> bool {
     conv.tx.send(Frame(msg)).await.is_ok()
 }
 
-// ---------------------------------------------------------------- claimer
-
 /// Asks each round of members in turn until one holds the headphone, then
 /// moves it here.
 async fn claim<H: Host, N: Network>(
@@ -591,7 +577,6 @@ async fn claim<H: Host, N: Network>(
                     warn!("claim {mac}: {peer} refused: {reason}");
                     return Err(ClaimError::Refused { peer, reason });
                 }
-                // Dropping the conversation makes the holder connect again.
                 answer => {
                     warn!("claim {mac}: {peer} did not release in time ({answer:?})");
                     let reason = "did not release in time".to_owned();
@@ -621,7 +606,6 @@ async fn claim<H: Host, N: Network>(
         }
         (Err(reason), holder) => {
             warn!("claim {mac}: connect failed after {} ms: {reason}", ms(connect));
-            // A timed-out attempt may still be paging the headphone.
             let _ = timeout(c.release, ctx.host.release(mac)).await;
             let mut restored = None;
             if let Some((peer, mut conv)) = holder {
@@ -681,8 +665,6 @@ async fn find_holder<H: Host, N: Network>(
     }
 }
 
-// ----------------------------------------------------------------- holder
-
 async fn serve<H: Host, N: Network>(
     ctx: &Arc<Ctx<H, N>>,
     peer: PeerId,
@@ -729,7 +711,6 @@ async fn serve<H: Host, N: Network>(
         let _ = ctx.events.send(Event::Out { mac, to: peer });
         return;
     }
-    // `Failed`, or the claimer went silent or away.
     warn!("claim from {peer}: answered {answer:?} after release; connecting {mac} again");
     let ok = reconnect(ctx, mac).await;
     warn!("claim from {peer}: restored {mac}: {ok}");

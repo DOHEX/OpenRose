@@ -63,7 +63,6 @@ public final class RoseModule extends XposedModule {
         if (saved instanceof Map) kept = new ConcurrentHashMap<>((Map<String, Object>) saved);
         Object name = kept.get(PACKAGE);
         Object loader = kept.get(LOADER);
-        // A process whose package this module does not hook, or one that never loaded it.
         if (!(name instanceof String) || !(loader instanceof ClassLoader)) return;
         install((String) name, (ClassLoader) loader);
         log(Log.INFO, TAG, "hooks of " + name + " reloaded");

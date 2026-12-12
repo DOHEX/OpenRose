@@ -81,7 +81,6 @@ async fn pair_then_sync_and_hand_off_over_iroh() {
     assert_eq!(a_events.recv().await.unwrap(), Event::Out { mac: MAC, to: b_id });
     eprintln!("A->B: release {:?}, connect {:?}", s.release, s.connect);
 
-    // The reverse claim runs on the one connection between the two hosts.
     let back = node_a.claim(MAC).await.unwrap();
     let Claimed::Switched(s2) = back else { panic!("{back:?}") };
     assert_eq!(s2.from, Some(b_id));

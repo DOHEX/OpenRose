@@ -34,7 +34,6 @@ function PeerRow(props: { peer: () => PeerView; status: () => string; onRemove: 
         <Icon icon={Link} class="text-muted-foreground" />
       </ItemMedia>
       <ItemContent>
-        {/* An offline device's name is muted too. */}
         <ItemTitle style={props.peer().online ? undefined : { color: colors.mutedForeground }}>{props.peer().name}</ItemTitle>
         <ItemDescription testID={`handoff-peer-status-${props.peer().id}`}>{props.status()}</ItemDescription>
       </ItemContent>

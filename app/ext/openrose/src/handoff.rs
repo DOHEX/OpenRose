@@ -78,8 +78,6 @@ fn running() -> Result<&'static Handoff, String> {
     HANDOFF.get().ok_or_else(|| "handoff has not started".to_owned())
 }
 
-// ------------------------------------------------------------------ start
-
 /// Starts handoff with its state in `dir`, as `name` to the group. Once per process; later
 /// calls do nothing. A failure shows in `Snapshot.handoff.error`.
 pub(crate) fn start(dir: PathBuf, name: String) {
@@ -150,8 +148,6 @@ async fn run(dir: &Path, name: String) -> Result<(), String> {
     }
     publish();
     publish_held();
-    // Every audio link change on this host, whoever made it (the system's settings, the
-    // headphone reconnecting on its own), tells the group again.
     match hub().platform().audio_changes() {
         Ok(mut changes) => {
             tokio::spawn(async move {
@@ -184,14 +180,12 @@ async fn run(dir: &Path, name: String) -> Result<(), String> {
         }
     });
     tokio::spawn(async move {
-        // The node wrote this host's own entry before the receiver existed: save it too.
         roster.mark_changed();
         while roster.changed().await.is_ok() {
             let roster = roster.borrow_and_update().clone();
             let Some(h) = HANDOFF.get() else { continue };
             let mut saved = lock(&h.saved);
             saved.roster = roster;
-            // A failed write keeps the roster for this run; the next change writes again.
             if let Err(e) = write(&h.path, &saved) {
                 log::warn!("handoff state: {e}");
             }
@@ -199,8 +193,6 @@ async fn run(dir: &Path, name: String) -> Result<(), String> {
     });
     Ok(())
 }
-
-// ------------------------------------------------------------------ state file
 
 fn load(dir: &Path, path: &Path) -> Result<Saved, String> {
     let fresh = |secret: String| Saved {
@@ -246,8 +238,6 @@ fn write(path: &Path, saved: &Saved) -> Result<(), String> {
     file.write_all(&body).map_err(|e| format!("{}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
 }
-
-// ------------------------------------------------------------------ view
 
 /// `view::model_key` of a roster model, also for one this build does not know.
 fn key_of(model: &ModelKey) -> String {
@@ -385,8 +375,6 @@ fn on_event(event: Event) {
     }
 }
 
-// ------------------------------------------------------------------ calls
-
 /// The hub connected `device` as `model`: the group learns the headphone, and a claim
 /// here moves it from now on. A device without a known Classic address (`device.audio == None`,
 /// e.g. an unmatched Apple peripheral) cannot take part in handoff.
@@ -426,7 +414,6 @@ fn remember_local(h: &Handoff, mac: Mac, control: &str) {
         changed = true;
     }
     if changed {
-        // A failed write keeps the state for this run; the next connect writes again.
         let _ = write(&h.path, &saved);
     }
 }
@@ -436,7 +423,6 @@ fn set_local(h: &Handoff, mac: Mac) {
     let address = mac.to_string();
     if saved.headphone.as_deref() != Some(address.as_str()) {
         saved.headphone = Some(address);
-        // A failed write keeps the headphone for this run; the next connect writes again.
         let _ = write(&h.path, &saved);
     }
 }
@@ -444,8 +430,6 @@ fn set_local(h: &Handoff, mac: Mac) {
 /// A pairing code for another host, valid 10 minutes, once, with its QR matrix.
 pub(crate) async fn invite() -> Result<HandoffInvite, String> {
     let code = running()?.net.invite().await.to_string();
-    // The code carries every address of the host (several hundred characters): the lowest
-    // error correction keeps the matrix small enough to scan from a screen.
     let qr = qrcode::QrCode::with_error_correction_level(&code, qrcode::EcLevel::L)
         .map_err(|e| format!("QR code: {e}"))?;
     let size = u32::try_from(qr.width()).map_err(|e| e.to_string())?;
@@ -462,7 +446,6 @@ pub(crate) async fn pair(code: String) -> Result<PeerView, String> {
         return Err("this is this device's own pairing code".to_owned());
     }
     let paired = h.net.pair(&ticket).await?;
-    // Just paired: the sync conversation comes up right after.
     let view = PeerView {
         id: hex(&paired.peer.0),
         name: paired.name.clone(),
@@ -515,13 +498,11 @@ pub(crate) async fn claim() -> Result<(), String> {
     let result = h.node.claim(mac).await;
     h.claiming.store(false, Ordering::SeqCst);
     match result {
-        // The audio link is here; the control session may not be.
         Ok(Claimed::AlreadyHere) => {
             follow_audio(mac);
             publish();
             Ok(())
         }
-        // `Event::In` records it.
         Ok(Claimed::Switched(_)) => {
             publish();
             Ok(())
@@ -551,8 +532,6 @@ pub(crate) async fn claim() -> Result<(), String> {
         }
     }
 }
-
-// ------------------------------------------------------------------ audio link
 
 /// Starts the control session on the roster headphone at `mac`, without waiting.
 fn follow_audio(mac: Mac) {
@@ -605,12 +584,8 @@ impl Host for HubAudio {
     async fn release(&self, mac: Mac) -> Result<(), String> {
         let device = mac.to_string();
         let started = Instant::now();
-        // Before the link goes down, or the sound server moves the stream to the speakers. A
-        // host without a media service still releases.
         let paused = hub().platform().pause_playback().await;
         let paused_at = started.elapsed();
-        // The control session (LE) and the audio link (Classic) go down together: the claimer
-        // pages the headphone only after both, and the LE teardown is the slower one.
         let hub = hub();
         let control = async {
             let ours = hub
@@ -626,10 +601,6 @@ impl Host for HubAudio {
             (down, started.elapsed())
         };
         let ((control, control_at), (down, audio_at)) = tokio::join!(control, audio);
-        // A control connect still in flight (the one acquiring started) cannot be cancelled:
-        // BlueZ keeps an LE connect pending while the Classic link is up and completes it as
-        // soon as that link is down, taking the headphone from the claimer. Its connect sees it
-        // was superseded and takes the link down again; the claimer pages after that.
         let settled = match tokio::time::timeout(SETTLE, hub.settled()).await {
             Ok(()) => "settled",
             Err(_) => "connect still in flight",
@@ -657,7 +628,6 @@ impl Host for HubAudio {
             return Err(e.to_string());
         }
         let up_at = started.elapsed();
-        // The link is up: a sink that never shows is the sound server's business.
         let routed = hub().platform().route_audio_output(mac).await;
         log::info!(
             "acquire {device}: audio up at {} ms, output routed {routed:?} at {} ms",
@@ -672,8 +642,6 @@ impl Host for HubAudio {
         Ok(())
     }
 }
-
-// ------------------------------------------------------------------ QR decode
 
 /// Decodes the first QR code in an 8-bit grayscale (`Y` plane) buffer of `width x height`
 /// with `row_stride` bytes per row.
@@ -717,7 +685,6 @@ mod tests {
         let modules = qr.width();
         let total = modules + quiet * 2;
         let side = total * scale;
-        // Non-trivial row stride (with padding) mirrors Android ImageReader Y planes.
         let row_stride = side + 16;
         let mut luma = vec![255u8; side * row_stride];
         for r in 0..modules {

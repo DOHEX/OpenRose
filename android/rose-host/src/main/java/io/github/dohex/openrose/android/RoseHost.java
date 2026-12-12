@@ -108,7 +108,6 @@ public final class RoseHost {
     /** The activity in front, for the companion confirmation. Main thread only. */
     private Activity resumed;
 
-    // The last snapshot, main thread only.
     private String link = "idle";
     private String address;
     private String modelName;
@@ -151,17 +150,13 @@ public final class RoseHost {
         strings = localized(settings.getString(LANGUAGE, null));
         offAsWind = new HashSet<>(settings.getStringSet(OFF_AS_WIND, Collections.emptySet()));
         createChannel();
-        // The quiet channel of earlier builds.
         notifications.deleteNotificationChannel("service");
         RoseAudioLink.open(app);
         if (app instanceof Application) {
             ((Application) app).registerActivityLifecycleCallbacks(new Front());
         }
-        // The hook in com.android.bluetooth tells a running process that an audio link dropped.
         app.registerReceiver(new RoseWakeReceiver(), new IntentFilter(RoseWakeReceiver.ACTION_AUDIO_DROPPED),
                 RoseWakeReceiver.PERMISSION, null, Context.RECEIVER_EXPORTED);
-        // The disguise hooks forward the noise mode a system screen picked. Their processes hold
-        // no permission to require, so the sender's package is checked; Android 14 tells it.
         if (Build.VERSION.SDK_INT >= 34) {
             app.registerReceiver(new NoiseFromSystem(), new IntentFilter(RoseDisguise.ACTION_SET_NOISE),
                     null, null, Context.RECEIVER_EXPORTED);
@@ -175,12 +170,9 @@ public final class RoseHost {
         nativeStart(instance);
         instance.reportCompanions();
         instance.reportBattery();
-        // Enabled once LSPosed hands its service ({@link #xposedBound}), which may come later.
         nativeSetLsposed(instance.xposed != null);
         nativeSetFocus(RoseFocus.protocol(app));
         nativeStartHandoff(app.getFilesDir().getAbsolutePath(), deviceName(app));
-        // iroh cannot see network changes from native code on Android: a process that moved
-        // between Wi-Fi and mobile data kept the old sockets and DNS servers and reached no peer.
         app.getSystemService(ConnectivityManager.class)
                 .registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
                     @Override public void onAvailable(Network network) {
@@ -199,8 +191,6 @@ public final class RoseHost {
         return instance;
     }
 
-    // ---------------------------------------------------------- from Rust
-
     /**
      * A new snapshot of the hub, on a Rust thread. {@code link} is idle, connecting,
      * connected, lost or failed; a battery slot the device did not report is -1;
@@ -215,7 +205,6 @@ public final class RoseHost {
     private void apply(String link, String address, String modelKey, String modelName,
                        int left, int right, int box, int charging, String noise) {
         if (expecting != null) {
-            // The hub's snapshot from before the connect asked for it.
             if (link.equals("idle")) return;
             expecting = null;
         }
@@ -338,8 +327,6 @@ public final class RoseHost {
         return link.equals("connecting") || link.equals("connected");
     }
 
-    // ------------------------------------------------------ from the system
-
     /**
      * The system says a companion device's audio link connected ({@link RoseCompanionService}):
      * connect it, when its model is known, with the connection notification up before the link
@@ -380,16 +367,12 @@ public final class RoseHost {
         });
     }
 
-    // ------------------------------------------------------------ service
-
     private void startService() {
         if (RoseService.running) return;
         Intent intent = new Intent(app, RoseService.class);
         try {
             app.startForegroundService(intent);
         } catch (RuntimeException e) {
-            // Started from the background without an exemption: the session still runs
-            // while the process lives, with no notification.
             Log.w(TAG, "foreground service not started", e);
         }
     }
@@ -650,8 +633,6 @@ public final class RoseHost {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    // ----------------------------------------------------------- language
-
     /**
      * The language the user picked in the app (a BCP 47 tag such as {@code zh}), from Rust:
      * the notifications follow it from now on, and it is kept for a process the system starts
@@ -713,8 +694,6 @@ public final class RoseHost {
         return app.createConfigurationContext(config);
     }
 
-    // -------------------------------------------------------- audio link
-
     /**
      * Whether the device's audio link (A2DP or headset) is connected. Unknown counts as connected,
      * so that a loss is never hidden: no profile bound yet, or no permission to ask.
@@ -722,8 +701,6 @@ public final class RoseHost {
     private boolean audioConnected(String address) {
         return RoseAudioLink.state(address) != RoseAudioLink.NONE;
     }
-
-    // ---------------------------------------------------------- companion
 
     /**
      * Associates with the device (the system shows its confirmation) or drops the
@@ -837,8 +814,6 @@ public final class RoseHost {
         nativeSetCompanions(addresses.toArray(new String[0]));
     }
 
-    // ------------------------------------------------------- battery saver
-
     /**
      * Tells the hub whether the battery saver may freeze the app, when that changed. Only on
      * HyperOS / MIUI: their battery saver freezes the whole uid 3 s after only a foreground
@@ -930,8 +905,6 @@ public final class RoseHost {
         models.edit().putString(key(address), modelKey).apply();
         publishKnown();
     }
-
-    // -------------------------------------------------------------- LSPosed
 
     /**
      * The LSPosed framework handed its service ({@link RoseXposedProvider}), which it does at
@@ -1066,8 +1039,6 @@ public final class RoseHost {
         @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
         @Override public void onActivityDestroyed(Activity a) {}
     }
-
-    // ------------------------------------------------------------- native
 
     private static native void nativeStart(RoseHost host);
 

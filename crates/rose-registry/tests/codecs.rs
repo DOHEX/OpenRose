@@ -26,7 +26,6 @@ fn every_offered_queryable_capability_is_queryable_or_explicitly_unencodable() {
     for model in MODELS {
         let mut codec = codec_for(model);
         for &cap in model.capabilities {
-            // Must not panic; errors are fine (e.g. no find-status query).
             let _ = codec.query(&[cap]);
         }
         assert!(

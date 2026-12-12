@@ -59,7 +59,6 @@ mod tests {
 
     #[test]
     fn i5_single_entry_normalizes_company_id_little_endian() {
-        // Company 0x5352 + payload 00010001… → "525300010001…"
         let payload = [0x00, 0x01, 0x00, 0x01, 0xaa];
         assert_eq!(manufacturer_hex(&[(0x5352, &payload)]), "525300010001aa");
     }

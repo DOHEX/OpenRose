@@ -50,7 +50,6 @@ final class BluetoothAudioLink {
         Method disconnectAllAcl = disconnectAllAclMethod(service);
         String permission = RoseAudioLink.permission(module.getModuleApplicationInfo().packageName);
         SharedPreferences known = module.getRemotePreferences(RoseWakeReceiver.PREFS);
-        // This generation's receiver on each service, unregistered when the service is destroyed.
         Map<Context, BroadcastReceiver> receivers = Collections.synchronizedMap(new WeakHashMap<>());
         Consumer<Context> listen = adapterService -> {
             BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -101,7 +100,6 @@ final class BluetoothAudioLink {
         try {
             adapterService.unregisterReceiver(receiver);
         } catch (IllegalArgumentException gone) {
-            // Already unregistered.
         }
     }
 
@@ -162,8 +160,6 @@ final class BluetoothAudioLink {
             int code = (int) status;
             boolean aclDropped = false;
             if (!up) {
-                // Earbuds that keep a GATT-over-BR/EDR L2CAP channel to system GattService stay
-                // tethered on BR/EDR ACL after profiles disconnect, blocking the peer from paging.
                 aclDropped = dropBrEdrAcl(adapterService, device, nativeInterface, disconnectAcl, disconnectAllAcl);
             }
             module.log(Log.INFO, RoseModule.TAG,

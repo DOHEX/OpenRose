@@ -76,8 +76,6 @@ public final class RoseAudioLink {
         };
         adapter.getProfileProxy(app, listener, BluetoothProfile.A2DP);
         adapter.getProfileProxy(app, listener, BluetoothProfile.HEADSET);
-        // Every change of a media or call link, whoever made it, reaches the Rust backend
-        // (`Platform::audio_changes`). Protected broadcasts: only the system sends them.
         IntentFilter changes = new IntentFilter(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
         changes.addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED);
         app.registerReceiver(new BroadcastReceiver() {
