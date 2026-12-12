@@ -573,11 +573,15 @@ fn init_extras_and_find_targets_follow_roselink() {
     assert_eq!(extra("RS1"), InitExtra::Resend { ms: 500 });
     assert_eq!(extra("OPENLINK"), InitExtra::Query(&[0x45]));
     assert!(by_id("OPENFREE").iter().all(|b| b.init_extra == InitExtra::Query(&[0x2B])));
-    assert_eq!(model("CAMBRIAN_S").find_targets, [FindTarget::Both, FindTarget::Stop]);
+    let targets = |id| model(id).find_targets;
     assert_eq!(
-        model("CAMBRIAN").find_targets,
+        targets("EARFREE_I5"),
         [FindTarget::Left, FindTarget::Right, FindTarget::Both, FindTarget::Stop]
     );
+    assert_eq!(targets("CAMBRIAN"), [FindTarget::Both, FindTarget::Stop]);
+    assert_eq!(targets("CAMBRIAN_S"), [FindTarget::Both, FindTarget::Stop]);
+    assert_eq!(targets("SWIFT"), [FindTarget::Left, FindTarget::Stop]);
+    assert_eq!(targets("HEADFREE"), [FindTarget::Left, FindTarget::Stop]);
     assert_eq!(model("SPEAKFREE").family, Family::RsCommonV2(RsCommonV2Handler::SpeakFeel));
 }
 

@@ -86,7 +86,7 @@ openrose/
   - 电量槽位语义：左、右、盒，或者单体设备复用 charge 槽。
   - 能力清单、枚举线值映射、固件门槛、初始化查询序列。
   - `sendInitCommands` 在握手查询之后的附加写入（`InitExtra`）：BudsFree 写死 `SS = 05` 的一帧，Cambrian、Cambrian S 和 RS1 500 ms 后重发 `getInfo`，OpenFeel 补查音频（`2B`），OpenLink 补查增益（`45`）。
-  - 查找设备可用的目标（`find_targets`）：Cambrian S 只能整机开始和停止。
+  - 查找设备可用的目标（`find_targets`），按 RoseLink 3.8.7 寻机页 `NormalEarFindPageState` 生成：该页按 `CommonUtil.checkIsTws()`（`app_type` 是否为 `tws`）分支，TWS 型号可以分别响左耳、右耳或两只；其余型号（头戴和单体设备）只有一个响铃按钮，ZT 家族和初代 SWIFT 发 `setFindDeviceLeft`，其他发 `setFindDeviceBoth`。Cambrian S 的寻机组件本身也只有整机开始和停止。界面在只有一个响铃目标时显示一个"开始响铃"按钮。
 - 同名的硬件分支各自是独立条目，例如 CERAMICS-MK2 的标准版、8912F 和 5736。
 - 有自定义 EQ 的型号，EQ 预设表里由 xtask 补一项 `customCurve`：RS Common V2 是 4，HeadFeel 是 3，也就是 RoseLink `setEqCustom` 的第一帧（`2a 04` / `02 81 03`）。RoseLink 的预设表不含这一项，它的自定义曲线在单独页面里。曲线有固件门槛的型号，这一项用同样的门槛。[待验证] 切到别的预设再选回"自定义"时，耳机是否仍用之前写入的曲线。
 - RoseLink 3.8.7 共 51 个配置（3.8.6 新增 6 个，Magician 仅 3.8.0 有；3.8.7 新增 EarFeel i7s 和 RS1，并保留 3.8.6 的全部配置）。OpenFeel 和 OpenFun 按前缀分支拆成多条 spec，每个前缀一条（来源 `rose_reverse` 的 `docs/3.8.6-model-delta.md`）。

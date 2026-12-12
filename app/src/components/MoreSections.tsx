@@ -527,13 +527,18 @@ export function LevelsSection() {
   );
 }
 
-/** Find device: ring an earbud or stop; asks first because the tone is loud. */
+type RingTarget = Exclude<FindTargetName, "stop">;
+
+/**
+ * Find device: ring what the model's find targets name, then stop; asks first because the tone is loud. A model with
+ * one ring target (a headset or a single unit) gets one ring button, as in RoseLink.
+ */
 export function FindSection() {
   const m = () => model();
-  const has = (target: FindTargetName) => m()?.findTargets.includes(target) === true;
+  const rings = () => (m()?.findTargets ?? []).filter((target): target is RingTarget => target !== "stop");
   const left = reported("findLeft");
   const right = reported("findRight");
-  const ring = async (target: "left" | "right" | "both") => {
+  const ring = async (target: RingTarget) => {
     const ok = await confirm({
       title: t("find.confirmTitle"),
       description: t("find.confirmBody"),
@@ -564,32 +569,28 @@ export function FindSection() {
             }
           >
             <View class="flex-row flex-wrap gap-2">
-              <If when={has("left")}>
-                <Button variant="outline" size="sm" disabled={!canWrite()} testID="find-left" onPress={() => void ring("left")}>
-                  {t("find.left")}
-                </Button>
-              </If>
-              <If when={has("right")}>
-                <Button variant="outline" size="sm" disabled={!canWrite()} testID="find-right" onPress={() => void ring("right")}>
-                  {t("find.right")}
-                </Button>
-              </If>
-              <If when={has("both")}>
-                <Button variant="outline" size="sm" disabled={!canWrite()} testID="find-both" onPress={() => void ring("both")}>
-                  {t("find.both")}
-                </Button>
-              </If>
-              <If when={has("stop")}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={!canWrite()}
-                  testID="find-stop"
-                  onPress={() => void write({ kind: "findDevice", target: "stop" })}
-                >
-                  {t("find.stop")}
-                </Button>
-              </If>
+              <Each of={rings()} key={(target) => target}>
+                {(target) => (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!canWrite()}
+                    testID={`find-${target()}`}
+                    onPress={() => void ring(target())}
+                  >
+                    {rings().length === 1 ? t("find.ring") : t(`find.${target()}`)}
+                  </Button>
+                )}
+              </Each>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!canWrite()}
+                testID="find-stop"
+                onPress={() => void write({ kind: "findDevice", target: "stop" })}
+              >
+                {t("find.stop")}
+              </Button>
             </View>
           </Setting>
         </CardContent>

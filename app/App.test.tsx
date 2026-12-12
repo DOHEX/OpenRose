@@ -420,16 +420,23 @@ test("find device asks before ringing, then shows what the device reports instea
   expect(app.shows("id:report-findDevice")).toBe(false);
 });
 
-test("find device offers only the targets the model has", async () => {
+test("a headset has one ring button, which sends what RoseLink's sends", async () => {
   const world = createWorld();
-  world.connectTo = { ...world.connectTo, modelKey: "CAMBRIAN_S" };
+  world.connectTo = { ...world.connectTo, modelKey: "HEADFREE" };
   const { app } = await connected(world);
   await app.press("id:more-find");
   await app.waitFor("id:find");
-  expect(app.shows("id:find-both")).toBe(true);
-  expect(app.shows("id:find-stop")).toBe(true);
-  expect(app.shows("id:find-left")).toBe(false);
+  expect(app.shows("id:find-left >> text:开始响铃")).toBe(true);
   expect(app.shows("id:find-right")).toBe(false);
+  expect(app.shows("id:find-both")).toBe(false);
+  expect(app.shows("id:find-stop")).toBe(true);
+  app.onDialog(() => "开始响铃");
+  const held = await pressHolding(app, world, "id:find-left");
+  expect(held.write.command).toEqual({ kind: "findDevice", target: "left" });
+  world.update({ values: { ...i5Values, findLeft: true } });
+  held.write.resolve({ result: "written" });
+  await held.done;
+  await app.waitFor("id:ringing");
 });
 
 test("diagnostics: a problem report with the session's log, and the raw log with undecoded records", async () => {

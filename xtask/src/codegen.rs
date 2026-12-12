@@ -324,26 +324,29 @@ fn init_extra(id: &str) -> InitExtra {
     }
 }
 
-/// The find-device targets a configuration offers. Cambrian S starts and stops
-/// the whole device only (`docs/models/cambrian-s-protocol.md`, 寻机); an RS
-/// Common V2 single-unit model has no per-side find (`2f 01` / `2f 02` address
-/// earbuds it does not have).
+/// The find-device targets a configuration offers, as RoseLink 3.8.7's find
+/// page (`NormalEarFindPageState`) builds them: a model whose `app_type` is
+/// `tws` rings either earbud or both; any other model has one ring button,
+/// which sends `setFindDeviceLeft` on ZT and the first SWIFT and
+/// `setFindDeviceBoth` elsewhere.
 fn find_targets(
     id: &str,
     family: Family,
-    single_battery: bool,
+    ear_type: EarType,
     caps: &BTreeSet<Capability>,
 ) -> Vec<FindTarget> {
     if !caps.contains(&Capability::FindDevice) {
         return vec![];
     }
-    let whole_only =
-        id == "CAMBRIAN_S" || (matches!(family, Family::RsCommonV2(_)) && single_battery);
-    if whole_only {
-        vec![FindTarget::Both, FindTarget::Stop]
-    } else {
-        vec![FindTarget::Left, FindTarget::Right, FindTarget::Both, FindTarget::Stop]
+    if matches!(ear_type, EarType::Tws) {
+        return vec![FindTarget::Left, FindTarget::Right, FindTarget::Both, FindTarget::Stop];
     }
+    let ring = if matches!(family, Family::Zt(_)) || id == "SWIFT" {
+        FindTarget::Left
+    } else {
+        FindTarget::Both
+    };
+    vec![ring, FindTarget::Stop]
 }
 
 fn family_name(family: Family) -> &'static str {
@@ -822,7 +825,7 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         }
     }
 
-    let find_targets = find_targets(&id, family, battery_slots == [BatterySlot::Case], &caps);
+    let find_targets = find_targets(&id, family, ear_type, &caps);
     let base = Model {
         branch: None,
         bass_boost_levels,
@@ -908,6 +911,11 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
         if caps.contains(&Capability::PromptVolume) { (1..=5).collect() } else { vec![] };
     let family = Family::RsCommonV2(RsCommonV2Handler::Standard);
     let single_battery = battery == [BatterySlot::Case];
+    let ear_type = match str_of(m, "ear_type")? {
+        "tws" => EarType::Tws,
+        "head" => EarType::Head,
+        other => bail!("MAGICIAN: unknown ear_type {other}"),
+    };
     Ok(Model {
         id: id.to_owned(),
         branch: None,
@@ -915,17 +923,13 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
         display_name: str_of(m, "display_name")?.to_owned(),
         internal_name: str_of(m, "ear_object_name")?.to_owned(),
         family,
-        ear_type: match str_of(m, "ear_type")? {
-            "tws" => EarType::Tws,
-            "head" => EarType::Head,
-            other => bail!("MAGICIAN: unknown ear_type {other}"),
-        },
+        ear_type,
         prefixes: prefixes(m, "device_identifiers")?,
         spp_allowed: str_of(m, "spp_support")? == "true",
         spp_uuid: opt_str(m, "spp_uuid").map(str::to_owned),
         single_battery,
         battery_slots: battery,
-        find_targets: find_targets(id, family, single_battery, &caps),
+        find_targets: find_targets(id, family, ear_type, &caps),
         capabilities: caps,
         noise_modes: vec![],
         anc_levels: vec![],
