@@ -10,8 +10,11 @@
 //! while the link goes down; acquiring starts it once the link is up. On Android the
 //! system's presence events start and end it too; `Hub::connect_model` ignores a second
 //! connect to the same device. What this host holds is published to the group whenever the
-//! platform reports an audio link change (`Platform::audio_changes`), and on every connect,
-//! claim and release of OpenRose's own.
+//! platform reports an audio link change (`Platform::audio_changes`), on every connect,
+//! claim and release of OpenRose's own, and with the session's snapshot whenever the
+//! session's state changes (7.4). Another member's command runs in this host's session
+//! (`HubAudio::execute`); this host's commands for a headphone another member holds go to
+//! it (`send`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -21,7 +24,8 @@ use std::time::Instant;
 
 use rose_handoff::net::{Bound, Net, Ticket, generate_secret};
 use rose_handoff::{
-    ClaimError, Claimed, Config, Event, GroupView, Headphone, Held, Host, ModelKey, PeerId, Roster,
+    ClaimError, Claimed, Config, Event, Executed, GroupView, Headphone, Held, Host, ModelKey,
+    PeerId, RemoteCommand, RemoteError, Roster, SessionView,
 };
 use rose_platform::DeviceId;
 use rose_proto::ModelSpec;
@@ -30,10 +34,11 @@ use rose_session::Mac;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::hub::hub;
-use crate::names::{HandoffFailure, HandoffKind};
+use crate::command::CommandArg;
+use crate::hub::{WriteReport, hub};
+use crate::names::{HandoffFailure, HandoffKind, WriteResult};
 use crate::view::{
-    HandoffEventView, HandoffInvite, HandoffView, HeadphoneView, PeerView, model_key,
+    HandoffEventView, HandoffInvite, HandoffView, HeadphoneView, PeerView, RemoteView, model_key,
 };
 
 const FILE: &str = "handoff.json";
@@ -63,6 +68,11 @@ struct Handoff {
     claiming: AtomicBool,
     last: Mutex<Option<HandoffEventView>>,
     seq: AtomicU32,
+    /// The headphone whose audio link this host holds, as the platform last said.
+    holding: Mutex<Option<Mac>>,
+    /// The member that held the claim target last, so that it shows as offline once its sync
+    /// conversation ends (its held headphones end with it).
+    last_holder: Mutex<Option<(Mac, PeerId)>>,
 }
 
 static HANDOFF: OnceLock<Handoff> = OnceLock::new();
@@ -138,6 +148,8 @@ async fn run(dir: &Path, name: String) -> Result<(), String> {
         claiming: AtomicBool::new(false),
         last: Mutex::new(None),
         seq: AtomicU32::new(0),
+        holding: Mutex::new(None),
+        last_holder: Mutex::new(None),
     };
     if HANDOFF.set(handoff).is_err() {
         return Ok(());
@@ -266,6 +278,7 @@ fn publish() {
         |peer: PeerId| group.members.iter().find(|m| m.peer == peer).map(|m| m.name.clone());
     let headphone = target(h, &group);
     let holder = headphone.and_then(|hp| hp.holder);
+    let elsewhere = holder.filter(|p| *p != group.me);
     let view = HandoffView {
         name: name_of(group.me).unwrap_or_default(),
         id: hex(&group.me.0),
@@ -284,13 +297,49 @@ fn publish() {
             address: hp.mac.to_string(),
             model_key: key_of(&hp.headphone.model),
             held_here: holder == Some(group.me),
-            holder: holder.filter(|p| *p != group.me).and_then(name_of),
+            holder: elsewhere.and_then(name_of),
+            holder_offline: offline_holder(h, &group, hp.mac, holder),
+            remote: elsewhere
+                .and(hp.session.as_ref())
+                .and_then(|s| s.state(Instant::now()))
+                .map(|state| RemoteView::of(&state)),
         }),
         claiming: h.claiming.load(Ordering::SeqCst),
         last: lock(&h.last).clone(),
         error: None,
     };
     hub().set_handoff(view);
+}
+
+/// The member that held `mac` last when it is offline now; the holder `holder` in view now
+/// takes its place.
+fn offline_holder(
+    h: &Handoff,
+    group: &GroupView,
+    mac: Mac,
+    holder: Option<PeerId>,
+) -> Option<String> {
+    let mut last = lock(&h.last_holder);
+    match holder {
+        Some(peer) if peer != group.me => {
+            *last = Some((mac, peer));
+            None
+        }
+        Some(_) => {
+            *last = None;
+            None
+        }
+        None => {
+            let (held, peer) = (*last)?;
+            match group.members.iter().find(|m| m.peer == peer) {
+                Some(m) if held == mac && !m.online => Some(m.name.clone()),
+                _ => {
+                    *last = None;
+                    None
+                }
+            }
+        }
+    }
 }
 
 /// Tells the group whether this host holds the audio link of the headphone it connected
@@ -301,16 +350,33 @@ fn publish_held() {
         return;
     };
     hub().run(async move {
-        let held = match hub().platform().audio_connected(mac).await {
-            Ok(true) => vec![Held { mac, session: None }],
-            Ok(false) => Vec::new(),
+        let holding = match hub().platform().audio_connected(mac).await {
+            Ok(holding) => holding,
             Err(e) => {
                 log::warn!("handoff: cannot tell whether {mac} is here: {e}");
                 return;
             }
         };
-        h.node.publish(held);
+        *lock(&h.holding) = holding.then_some(mac);
+        send_held(h);
     });
+}
+
+/// The hub's session changed: the group gets its snapshot. Before handoff runs, nothing.
+pub(crate) fn session_changed() {
+    if let Some(h) = HANDOFF.get() {
+        send_held(h);
+    }
+}
+
+/// Publishes the held headphone with its session's snapshot; the node gathers bursts.
+fn send_held(h: &Handoff) {
+    let held = *lock(&h.holding);
+    let held = held.map(|mac| {
+        let session = hub().session_state(mac).map(|state| SessionView::of(&state));
+        Held { mac, session }
+    });
+    h.node.publish(held.into_iter().collect());
 }
 
 /// A member's name in the group, else its short id.
@@ -533,6 +599,41 @@ pub(crate) async fn claim() -> Result<(), String> {
     }
 }
 
+/// Has the device holding the headphone (`Snapshot.handoff.headphone`) run `arg` in its
+/// session (7.4). Only noise control, sound effects and find device go to another device.
+pub(crate) async fn send(arg: CommandArg) -> WriteReport {
+    let command = match arg.to_command() {
+        Ok(command) => command,
+        Err(message) => return WriteReport::failed(WriteResult::Invalid, message),
+    };
+    let Some(remote) = RemoteCommand::of(&command) else {
+        let message = "only the device holding the headphone changes this setting";
+        return WriteReport::failed(WriteResult::Invalid, message);
+    };
+    let h = match running() {
+        Ok(h) => h,
+        Err(message) => return WriteReport::failed(WriteResult::Offline, message),
+    };
+    let mac = target(h, &h.node.view().borrow()).map(|hp| hp.mac);
+    let Some(mac) = mac else {
+        return WriteReport::failed(WriteResult::Offline, "no headphone in the group");
+    };
+    match h.node.command(mac, remote).await {
+        Ok(executed) => WriteReport::from_remote(executed),
+        Err(error) => {
+            let result = match error {
+                RemoteError::Timeout(_) => WriteResult::Unconfirmed,
+                RemoteError::Busy(_) | RemoteError::NotHolding(_) => WriteResult::Switching,
+                RemoteError::NoHolder | RemoteError::Unreachable(_) => WriteResult::Offline,
+                RemoteError::Outdated(_) => WriteResult::Outdated,
+                RemoteError::Here => WriteResult::Invalid,
+                RemoteError::Stopped => WriteResult::Closed,
+            };
+            WriteReport::failed(result, error.to_string())
+        }
+    }
+}
+
 /// Starts the control session on the roster headphone at `mac`, without waiting.
 fn follow_audio(mac: Mac) {
     let Some(h) = HANDOFF.get() else { return };
@@ -640,6 +741,11 @@ impl Host for HubAudio {
         }
         publish_held();
         Ok(())
+    }
+
+    async fn execute(&self, from: PeerId, mac: Mac, command: RemoteCommand) -> Option<Executed> {
+        let name = HANDOFF.get().map_or_else(|| from.to_string(), |h| peer_name(h, from));
+        hub().execute_remote(&name, mac, command.command()).await
     }
 }
 

@@ -6,14 +6,15 @@
 //! held headphones whenever they change. A claim is a conversation of its own
 //! (7.2): B sends `Claim`, then `Done` or `Failed`; A answers `Releasing` (or
 //! `NotHolding` / `Busy` / `Refused`), `Released` (or `Refused`), and
-//! `Restored` after `Failed`.
+//! `Restored` after `Failed`. A remote command is one too: B sends `Command`,
+//! A answers `Applied`, `NotHolding` or `Busy`.
 
 use std::fmt;
 
 use rose_session::Mac;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::{Held, Roster};
+use crate::{Executed, Held, RemoteCommand, Roster};
 
 /// One message between group members; opaque outside the node.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -61,6 +62,13 @@ pub(crate) enum Msg {
     Restored {
         ok: bool,
     },
+    /// B asks the holder's session to run `command` on `mac`.
+    Command {
+        mac: MacText,
+        command: RemoteCommand,
+    },
+    /// A ran it.
+    Applied(Executed),
 }
 
 /// A [`Mac`] in its text form on the wire.

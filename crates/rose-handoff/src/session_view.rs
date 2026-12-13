@@ -56,6 +56,11 @@ impl SessionView {
         &self.model
     }
 
+    /// The capabilities with a write in flight on the holder.
+    pub(crate) fn pending(&self) -> &[Capability] {
+        &self.pending
+    }
+
     /// The snapshot as a device state, every value reported `at` (when it
     /// arrived here). `None` when this host does not know the model.
     pub fn state(&self, at: Instant) -> Option<DeviceState> {
@@ -72,7 +77,7 @@ impl SessionView {
 macro_rules! mirror {
     ($name:ident = $orig:path { $($variant:ident),* $(,)? }) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-        enum $name { $($variant),* }
+        pub(crate) enum $name { $($variant),* }
 
         impl From<$orig> for $name {
             fn from(v: $orig) -> Self {
@@ -98,6 +103,7 @@ mirror!(
 mirror!(PromptLanguage = rose_proto::PromptLanguage { Chinese, English });
 mirror!(SpatialMode = rose_proto::SpatialMode { Off, Fixed, HeadTracking });
 mirror!(SpatialContent = rose_proto::SpatialContent { Music, Movie, Game, Tv });
+mirror!(FindTarget = rose_proto::FindTarget { Left, Right, Both, Stop });
 mirror!(
     Capability = rose_proto::Capability {
         Battery,

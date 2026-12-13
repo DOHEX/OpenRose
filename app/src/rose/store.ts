@@ -1,9 +1,11 @@
-import { batch, computed, signal, type Accessor } from "nsh";
+import { computed, signal, type Accessor } from "nsh";
 import type {
   Cap,
+  CommandArg,
   HandoffInvite,
   LogView,
   PeerView,
+  RemoteView,
   ScanView,
   Snapshot,
   ValuesView,
@@ -78,7 +80,7 @@ export function followLog() {
 /** The model of the connected or connecting device, from the model table. */
 export const model = computed(() => modelFor(snapshot().modelKey));
 
-const sameJson = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
+export const sameJson = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /** One reported value; absent until the device reported it. Never set from a write. */
 export function reported<K extends keyof ValuesView>(key: K): Accessor<ValuesView[K]> {
@@ -114,58 +116,84 @@ export interface WriteEntry {
   report?: ShownReport;
 }
 
-const writes = signal<Partial<Record<Cap, WriteEntry>>>({});
-let writeSeq = 0;
+/** The writes of one session: the one this device runs, or the one the holder runs for it. */
+export interface Writes {
+  writeOf(cap: Cap): WriteEntry | undefined;
+  isPending(cap: Cap): boolean;
+  clearWrite(cap: Cap): void;
+  clearAll(): void;
+  write(command: Command): Promise<WriteReport>;
+}
+
 /** How long a confirmed outcome stays visible; the others stay until the next write or a disconnect. */
 const CONFIRMED_VISIBLE_MS = 4000;
 
+function createWrites(send: (command: CommandArg) => Promise<WriteReport>, sessionPending: () => readonly Cap[]): Writes {
+  const entries = signal<Partial<Record<Cap, WriteEntry>>>({});
+  let seqCounter = 0;
+  const setEntry = (cap: Cap, entry: WriteEntry | undefined) => {
+    entries.update((all) => {
+      const next = { ...all };
+      if (entry) next[cap] = entry;
+      else delete next[cap];
+      return next;
+    });
+  };
+  return {
+    writeOf: (cap) => entries()[cap],
+    isPending: (cap) => entries()[cap]?.phase === "inflight" || sessionPending().includes(cap),
+    clearWrite: (cap) => setEntry(cap, undefined),
+    clearAll: () => entries.set({}),
+    async write(command) {
+      const arg = toArg(command);
+      const cap = Rose.capabilityOf(arg);
+      const seq = ++seqCounter;
+      setEntry(cap, { seq, phase: "inflight" });
+      let report: WriteReport;
+      try {
+        report = await send(arg);
+      } catch (error) {
+        report = { result: "invalid", message: String(error) };
+      }
+      if (entries()[cap]?.seq === seq) {
+        if (report.result === "written") setEntry(cap, undefined);
+        else setEntry(cap, { seq, phase: "done", report: { ...report, result: report.result } });
+        if (report.result === "confirmed") {
+          setTimeout(() => {
+            if (entries()[cap]?.seq === seq) setEntry(cap, undefined);
+          }, CONFIRMED_VISIBLE_MS);
+        }
+      }
+      await resync();
+      return report;
+    },
+  };
+}
+
+const localWrites = createWrites(
+  (arg) => Rose.send(arg),
+  () => snapshot().pending,
+);
+
+/** The writes this device sends to the holder's session (`Rose.handoffSend`). */
+export const remoteWrites: Writes = createWrites(
+  (arg) => Rose.handoffSend(arg),
+  () => snapshot().handoff?.headphone?.remote?.pending ?? [],
+);
+
 /** The UI's record of the latest write to a capability. */
-export function writeOf(cap: Cap): WriteEntry | undefined {
-  return writes()[cap];
-}
-
+export const writeOf = localWrites.writeOf;
 /** True while a write to the capability is in flight, by the UI's call or by the session's own list. */
-export function isPending(cap: Cap): boolean {
-  return writes()[cap]?.phase === "inflight" || snapshot().pending.includes(cap);
-}
-
-function setWrite(cap: Cap, entry: WriteEntry | undefined) {
-  writes.update((all) => {
-    const next = { ...all };
-    if (entry) next[cap] = entry;
-    else delete next[cap];
-    return next;
-  });
-}
-
+export const isPending = localWrites.isPending;
 /** Dismisses a shown outcome. */
-export function clearWrite(cap: Cap) {
-  setWrite(cap, undefined);
-}
-
+export const clearWrite = localWrites.clearWrite;
+/** Dismisses every shown outcome. */
+export const clearWrites = localWrites.clearAll;
 /** Sends a command; resolves when the session has the outcome. The control keeps showing the *reported* value. */
-export async function write(command: Command): Promise<WriteReport> {
-  const cap = Rose.capabilityOf(toArg(command));
-  const seq = ++writeSeq;
-  setWrite(cap, { seq, phase: "inflight" });
-  let report: WriteReport;
-  try {
-    report = await Rose.send(toArg(command));
-  } catch (error) {
-    report = { result: "invalid", message: String(error) };
-  }
-  if (writes()[cap]?.seq === seq) {
-    if (report.result === "written") clearWrite(cap);
-    else setWrite(cap, { seq, phase: "done", report: { ...report, result: report.result } });
-    if (report.result === "confirmed") {
-      setTimeout(() => {
-        if (writes()[cap]?.seq === seq) clearWrite(cap);
-      }, CONFIRMED_VISIBLE_MS);
-    }
-  }
-  await resync();
-  return report;
-}
+export const write = localWrites.write;
+
+/** The headphone another online device holds, with its session as it sends it; null when this device holds it or none does. */
+export const remote: Accessor<RemoteView | null> = () => snapshot().handoff?.headphone?.remote ?? null;
 
 /** Asks the device to report again every capability it reports on request. */
 export async function refresh() {
@@ -187,7 +215,7 @@ export async function scan() {
 
 /** Connects to a scanned device; a failure is in `state().error`. */
 export async function connect(address: string) {
-  batch(() => writes.set({}));
+  clearWrites();
   try {
     await Rose.connect(address);
   } catch {
@@ -198,7 +226,7 @@ export async function connect(address: string) {
 
 /** Ends the session and disconnects. */
 export async function disconnect() {
-  batch(() => writes.set({}));
+  clearWrites();
   await Rose.disconnect();
   await resync();
 }

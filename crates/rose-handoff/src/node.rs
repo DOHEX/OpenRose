@@ -9,17 +9,18 @@ use log::{info, warn};
 use rose_session::Mac;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::task::JoinSet;
-use tokio::time::{Instant, MissedTickBehavior, interval, timeout};
+use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until, timeout};
 
 use crate::roster::{Headphone, Member, Roster};
 use crate::wire::{Frame, MacText, Msg};
 use crate::{
-    ClaimError, Claimed, Config, Conversation, Event, GroupView, HeadphoneView, Held, Host,
-    MemberView, Network, PeerId, Switched,
+    ClaimError, Claimed, Config, Conversation, Event, Executed, GroupView, HeadphoneView, Held,
+    Host, MemberView, Network, PeerId, RemoteCommand, RemoteError, SessionView, Switched,
 };
 
 enum Cmd {
     Claim { mac: Mac, reply: oneshot::Sender<Result<Claimed, ClaimError>> },
+    Command { mac: Mac, command: RemoteCommand, reply: oneshot::Sender<Remote> },
     Publish(Vec<Held>),
     AddMember { peer: PeerId, name: String },
     Remove(PeerId),
@@ -44,6 +45,13 @@ impl Handle {
         let (reply, answer) = oneshot::channel();
         self.cmd.send(Cmd::Claim { mac, reply }).map_err(|_| ClaimError::Stopped)?;
         answer.await.map_err(|_| ClaimError::Stopped)?
+    }
+
+    /// Has the holder of the headphone at `mac` run `command` in its session.
+    pub async fn command(&self, mac: Mac, command: RemoteCommand) -> Remote {
+        let (reply, answer) = oneshot::channel();
+        self.cmd.send(Cmd::Command { mac, command, reply }).map_err(|_| RemoteError::Stopped)?;
+        answer.await.map_err(|_| RemoteError::Stopped)?
     }
 
     /// The group: members and whether they are online, headphones and who
@@ -97,6 +105,8 @@ impl Handle {
     }
 }
 
+type Remote = Result<Executed, RemoteError>;
+
 /// What claim and holder tasks need.
 struct Ctx<H, N> {
     host: H,
@@ -126,6 +136,8 @@ pub fn start<H: Host, N: Network>(
         name,
         roster,
         held: Vec::new(),
+        sent: Vec::new(),
+        flush_at: None,
         links: HashMap::new(),
         dialing: HashSet::new(),
         next_link: 0,
@@ -182,6 +194,10 @@ struct Node<H, N> {
     name: String,
     roster: Roster,
     held: Vec<Held>,
+    /// The held headphones members were last sent.
+    sent: Vec<Held>,
+    /// When `held` goes out, while it differs from `sent`.
+    flush_at: Option<Instant>,
     links: HashMap<PeerId, Link>,
     dialing: HashSet<PeerId>,
     next_link: u64,
@@ -213,6 +229,8 @@ impl<H: Host, N: Network> Node<H, N> {
                     Some((peer, conv)) => self.first_message(peer, conv),
                 },
                 _ = redial.tick() => self.dial_offline(),
+                () = sleep_until(self.flush_at.unwrap_or_else(Instant::now)),
+                    if self.flush_at.is_some() => self.flush_held(),
             }
         }
     }
@@ -223,11 +241,16 @@ impl<H: Host, N: Network> Node<H, N> {
                 let _ = reply.send(Err(ClaimError::Busy(None)));
             }
             Cmd::Claim { mac, reply } => self.claim(mac, reply),
+            Cmd::Command { mac, command, reply } => self.command(mac, command, reply),
             Cmd::Publish(held) => {
                 if held != self.held {
                     self.held = held;
-                    self.broadcast(|| Msg::Held(self.held.clone()));
                     self.publish_view();
+                    if urgent(&self.sent, &self.held) {
+                        self.flush_held();
+                    } else if self.flush_at.is_none() {
+                        self.flush_at = Some(Instant::now() + self.ctx.config.coalesce);
+                    }
                 }
             }
             Cmd::AddMember { peer, name } => {
@@ -426,6 +449,7 @@ impl<H: Host, N: Network> Node<H, N> {
                 });
             }
             Msg::Claim { mac } if member => self.serve(peer, mac.0, conv),
+            Msg::Command { mac, command } if member => self.execute(peer, mac.0, command, conv),
             other => info!("{peer} opened with {other:?}; ignored"),
         }
     }
@@ -530,6 +554,101 @@ impl<H: Host, N: Network> Node<H, N> {
             let _ = internal.send(Internal::HandoffDone);
         });
     }
+
+    /// Sends what this host holds now, when members have not had it yet.
+    fn flush_held(&mut self) {
+        self.flush_at = None;
+        if self.sent != self.held {
+            self.sent = self.held.clone();
+            self.broadcast(|| Msg::Held(self.held.clone()));
+        }
+    }
+
+    fn command(&self, mac: Mac, command: RemoteCommand, reply: oneshot::Sender<Remote>) {
+        let peer = match self.holder(mac) {
+            Some((peer, _)) if peer == self.me => {
+                let _ = reply.send(Err(RemoteError::Here));
+                return;
+            }
+            Some((peer, _)) => peer,
+            None => {
+                let _ = reply.send(Err(RemoteError::NoHolder));
+                return;
+            }
+        };
+        let ctx = self.ctx.clone();
+        tokio::spawn(async move {
+            let _ = reply.send(ask(&ctx, peer, mac, command).await);
+        });
+    }
+
+    /// Runs a member's command in this host's session. A handoff here answers
+    /// `Busy`: the session is about to end or to start.
+    fn execute(&self, peer: PeerId, mac: Mac, command: RemoteCommand, conv: Conversation) {
+        let busy = self.busy;
+        let ctx = self.ctx.clone();
+        tokio::spawn(async move {
+            let answer = if busy {
+                info!("command from {peer} for {mac}: busy with a handoff");
+                Msg::Busy
+            } else {
+                info!("command from {peer} for {mac}: {command:?}");
+                match ctx.host.execute(peer, mac, command).await {
+                    Some(executed) => {
+                        info!("command from {peer} for {mac}: {:?}", executed.outcome);
+                        Msg::Applied(executed)
+                    }
+                    None => {
+                        info!("command from {peer}: no session of {mac} here");
+                        Msg::NotHolding
+                    }
+                }
+            };
+            send(&conv, answer).await;
+        });
+    }
+}
+
+/// Whether held headphones go out without gathering: a headphone came or
+/// went, a session started or ended, or a write began or ended.
+fn urgent(sent: &[Held], held: &[Held]) -> bool {
+    sent.len() != held.len()
+        || sent.iter().zip(held).any(|(a, b)| {
+            a.mac != b.mac
+                || a.session.as_ref().map(SessionView::pending)
+                    != b.session.as_ref().map(SessionView::pending)
+        })
+}
+
+/// Asks `peer`, the holder, to run `command` on `mac`.
+async fn ask<H: Host, N: Network>(
+    ctx: &Arc<Ctx<H, N>>,
+    peer: PeerId,
+    mac: Mac,
+    command: RemoteCommand,
+) -> Remote {
+    let ask = async {
+        let mut conv = ctx.net.open(peer).await.map_err(|_| RemoteError::Unreachable(peer))?;
+        if !send(&conv, Msg::Command { mac: MacText(mac), command }).await {
+            return Err(RemoteError::Unreachable(peer));
+        }
+        match recv(&mut conv).await {
+            Some(Msg::Applied(executed)) => Ok(executed),
+            Some(Msg::NotHolding) => Err(RemoteError::NotHolding(peer)),
+            Some(Msg::Busy) => Err(RemoteError::Busy(peer)),
+            Some(other) => {
+                warn!("command to {peer}: unexpected {other:?}");
+                Err(RemoteError::Outdated(peer))
+            }
+            None => Err(RemoteError::Outdated(peer)),
+        }
+    };
+    let answer = timeout(ctx.config.command, ask).await;
+    let answer = answer.unwrap_or(Err(RemoteError::Timeout(peer)));
+    if let Err(e) = &answer {
+        warn!("command to {peer} for {mac}: {e}");
+    }
+    answer
 }
 
 fn ms(d: Duration) -> u128 {

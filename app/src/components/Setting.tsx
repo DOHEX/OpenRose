@@ -3,6 +3,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle }
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import type { Cap } from "openrose";
+import { useSource } from "../rose/source";
 import { isPending, progress } from "../rose/store";
 import { cardRow } from "../ui";
 import { WriteStatus } from "./WriteStatus";
@@ -27,6 +28,7 @@ export interface SettingProps {
 
 /** One setting of the device: title row, full-width control, unreported note, and write status. */
 export function Setting(props: SettingProps) {
+  const src = useSource();
   return (
     <View testID={props.testID ?? `setting-${props.cap}`} class="gap-2.5">
       <Item size="sm" style={cardRow}>
@@ -45,10 +47,10 @@ export function Setting(props: SettingProps) {
           <ItemActions>{props.trailing}</ItemActions>
         </If>
       </Item>
-      <If when={props.children || (props.unreported && progress() === "loaded")}>
+      <If when={props.children || (props.unreported && src.loaded())}>
         <View class="gap-2">
           {props.children}
-          <If when={props.unreported && progress() === "loaded"}>
+          <If when={props.unreported && src.loaded()}>
             <Text class="text-xs text-muted-foreground">{t("setting.unreported")}</Text>
           </If>
         </View>

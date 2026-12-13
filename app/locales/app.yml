@@ -1179,3 +1179,36 @@ _version: 2
 "tray.case":
   zh: "盒 %{percent}%"
   en: "Case %{percent}%"
+"handoff.holderOffline":
+  zh: "在 %{peer} 上 · 离线"
+  en: "On %{peer} · offline"
+"remote.title":
+  zh: "远程控制"
+  en: "Remote control"
+"remote.open":
+  zh: "远程控制"
+  en: "Remote control"
+"remote.via":
+  zh: "由 %{holder} 连接"
+  en: "Connected to %{holder}"
+"remote.goneTitle":
+  zh: "无法远程控制"
+  en: "Can't control remotely"
+"remote.goneBody":
+  zh: "耳机正在切换，或所在的设备已离线。"
+  en: "The headphone is being moved, or the device holding it went offline."
+"find.confirmRemote":
+  zh: "耳机目前连接在 %{holder} 上。"
+  en: " The headphone is currently connected to %{holder}."
+"write.switching":
+  zh: "耳机正在切换"
+  en: "The headphone is being switched"
+"write.offline":
+  zh: "对方不在线"
+  en: "The other device is offline"
+"write.outdated":
+  zh: "对方版本过旧"
+  en: "The other device's OpenRose is too old"
+"log.remote":
+  zh: "远程"
+  en: "Remote"

@@ -22,10 +22,38 @@ export type Stage = "list" | "connecting" | "handshaking" | "responding" | "load
 export const stages: readonly Stage[] = ["list", "connecting", "handshaking", "responding", "loaded", "lost", "failed"];
 
 /** How the sandbox's writes end. */
-export type Outcome = Extract<WriteResult, "confirmed" | "mismatch" | "unconfirmed" | "transport">;
-export const outcomes: readonly Outcome[] = ["confirmed", "mismatch", "unconfirmed", "transport"];
+export type Outcome = Extract<
+  WriteResult,
+  "confirmed" | "mismatch" | "unconfirmed" | "transport" | "switching" | "offline" | "outdated"
+>;
+export const outcomes: readonly Outcome[] = [
+  "confirmed",
+  "mismatch",
+  "unconfirmed",
+  "transport",
+  "switching",
+  "offline",
+  "outdated",
+];
 
-/** Who holds the handoff headphone, and whether the paired phone is online. */
+/** Results only a write sent to another device can end with; this device's own session ends those as confirmed. */
+const remoteOnly: readonly Outcome[] = ["switching", "offline", "outdated"];
+
+/** What a holder's session takes from another device (`rose-handoff`'s `RemoteCommand`). */
+const remoteKinds: readonly CommandKind[] = [
+  "setNoiseMode",
+  "setAncLevel",
+  "setTransparencyLevel",
+  "setEqPreset",
+  "setBassBoost",
+  "setGameMode",
+  "setSpatialAudio",
+  "setSpatialMode",
+  "setSpatialContent",
+  "findDevice",
+];
+
+/** Who holds the handoff headphone: the paired phone online with a session to control, or offline, this device, or nobody. */
 export type Holder = "peer" | "here" | "nobody" | "peerOffline";
 export const holders: readonly Holder[] = ["peer", "here", "nobody", "peerOffline"];
 
@@ -118,12 +146,15 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
   const logListeners = new Set<(l: LogView) => void>();
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   let epoch = 0;
+  let remoteEpoch = 0;
   let inviteSeq = 0;
   let peerSeq = 1;
   let handoffSeq = 1;
   let handoffPeers: PeerView[] = [{ id: "peer-xiaomi-14", name: "Xiaomi 14", online: true, holding: false }];
   let handoffClaiming = false;
   let handoffLast: HandoffEventView | null = { seq: 1, kind: "out", peer: "Xiaomi 14" };
+  let remoteValues: ValuesView = {};
+  let remotePending: Cap[] = [];
   const handoffView = (): HandoffView => ({
     name: "ThinkPad X1",
     id: "sandbox-host-01",
@@ -137,6 +168,8 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       modelKey: scene.modelKey,
       heldHere: scene.holder === "here",
       holder: scene.holder === "peer" ? "Xiaomi 14" : null,
+      holderOffline: scene.holder === "peerOffline" ? "Xiaomi 14" : null,
+      remote: scene.holder === "peer" ? { phase: "loaded", values: remoteValues, pending: remotePending } : null,
     },
     claiming: handoffClaiming,
     last: handoffLast,
@@ -217,6 +250,10 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     scene = next;
     if (onlyOutcome) return;
     epoch += 1;
+    remoteEpoch += 1;
+    remotePending = [];
+    const model = real.model(next.modelKey);
+    remoteValues = model ? valuesFor(model, next.preset) : {};
     if (next.stage === "list") {
       clearLog();
       setScan({ scanning: false, scans: scan.scans + 1, devices: found(), error: null });
@@ -319,6 +356,31 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       logSession();
       setSnapshot(snapshotOf("loaded"));
     },
+    handoffSend: async (command: CommandArg): Promise<WriteReport> => {
+      if (scene.holder !== "peer") return { result: "offline" };
+      const kind = command.kind ?? "setNoiseMode";
+      if (!remoteKinds.includes(kind)) return { result: "invalid", message: "this command does not go to another device" };
+      const cap = real.capabilityOf(command);
+      const mine = remoteEpoch;
+      remotePending = [cap];
+      setSnapshot({ ...snapshot, handoff: handoffView() });
+      await sleep(800);
+      if (remoteEpoch !== mine) return { result: "switching" };
+      remotePending = [];
+      const outcome = scene.outcome;
+      if (remoteOnly.includes(outcome)) {
+        setSnapshot({ ...snapshot, handoff: handoffView() });
+        return { result: outcome };
+      }
+      const result: WriteResult = cap === "findDevice" && outcome !== "transport" ? "written" : outcome;
+      if (outcome === "confirmed" || result === "written") remoteValues = effects[kind](remoteValues, command);
+      setSnapshot({ ...snapshot, handoff: handoffView() });
+      const log: LogLine[] = [
+        { seq: 2, atMs: 90, kind: "rx", hex: "09ff0000000a0b01" },
+        { seq: 1, atMs: 40, kind: "tx", hex: "08ee0000000a0b01" },
+      ];
+      return result === "transport" ? { result, message: "the write did not go out", log } : { result, log };
+    },
     send: async (command: CommandArg): Promise<WriteReport> => {
       const apply = effects[command.kind ?? "setNoiseMode"];
       const cap = real.capabilityOf(command);
@@ -327,7 +389,8 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       setSnapshot({ ...snapshot, pending: [cap] });
       await sleep(800);
       if (epoch !== mine) return { result: "closed" };
-      const result: WriteResult = cap === "findDevice" && scene.outcome !== "transport" ? "written" : scene.outcome;
+      const outcome: Outcome = remoteOnly.includes(scene.outcome) ? "confirmed" : scene.outcome;
+      const result: WriteResult = cap === "findDevice" && outcome !== "transport" ? "written" : outcome;
       let values = result === "confirmed" || result === "written" ? apply(snapshot.values, command) : snapshot.values;
       const custom = real.model(scene.modelKey)?.eqPresets.find((o) => o.name === "customCurve");
       if (result === "confirmed" && command.kind === "setCustomEq" && custom) {

@@ -2,7 +2,7 @@ import { appInfo, Clipboard, openUrl, platform } from "nsh";
 import type { Cap, LogLine, WriteResult } from "openrose";
 import { Rose } from "./rose/native";
 import { onOff, persisted, stringList } from "./persisted";
-import { model, state } from "./rose/store";
+import { localSource, type Source } from "./rose/source";
 
 /**
  * Problem reports. Every setting a model's configuration offers is live; when one does not take, the user tells us.
@@ -31,17 +31,17 @@ export function initReport() {
 /** Turns the offer on or off and remembers it. */
 export const chooseProblemPrompt = problemPromptOn.set;
 
-const keyOf = (cap: Cap) => `${state().modelKey ?? "?"}:${cap}`;
+const keyOf = (cap: Cap, source: Source) => `${source.modelKey() ?? "?"}:${cap}`;
 
 /** Whether a write outcome offers a report: it did not take, the offer is on, and this pair has not had it. */
-export function offersReport(cap: Cap, result: WriteResult): boolean {
+export function offersReport(cap: Cap, result: WriteResult, source: Source = localSource): boolean {
   const failed = result === "mismatch" || result === "unconfirmed";
-  return failed && problemPromptOn() && !!model() && !handled().includes(keyOf(cap));
+  return failed && problemPromptOn() && !!source.model() && !handled().includes(keyOf(cap, source));
 }
 
 /** Retires the offer for this model and capability. */
-export function settleReport(cap: Cap) {
-  const key = keyOf(cap);
+export function settleReport(cap: Cap, source: Source = localSource) {
+  const key = keyOf(cap, source);
   if (handled().includes(key)) return;
   handled.set([...handled(), key]);
 }
@@ -63,20 +63,31 @@ function logText(lines: readonly LogLine[]): string {
   return picked.reverse().join("\n");
 }
 
+/**
+ * A write that did not take. `source` is the session it ran in; for a remote one `log` is the holder's lines of that
+ * write, as `WriteReport.log` carried them.
+ */
+export interface ReportedWrite {
+  cap: Cap;
+  result: WriteResult;
+  source?: Source;
+  log?: readonly LogLine[] | null;
+}
+
 /** The issue form's link, filled from the session; `write` names the setting that did not take. */
-export async function reportUrl(write?: { cap: Cap; result: WriteResult }): Promise<string> {
-  const m = model();
-  const s = state();
-  const log = await Rose.log();
+export async function reportUrl(write?: ReportedWrite): Promise<string> {
+  const source = write?.source ?? localSource;
+  const m = source.model();
+  const lines = source.remote ? (write?.log ?? []) : (await Rose.log()).lines;
   const name = m?.internalName ?? "?";
   const fields: Record<string, string> = {
     title: write ? `[${name}] ${write.cap}: ${write.result}` : `[${name}] `,
     model: m ? `${m.internalName} (${m.key})` : "",
-    firmware: s.values.firmware?.display ?? "",
+    firmware: source.values().firmware?.display ?? "",
     platform: `${platform.os} ${platform.version ?? ""}`.trim(),
     version: appInfo().version ?? "",
     setting: write ? `${write.cap}: ${write.result}` : "",
-    log: logText(log.lines),
+    log: logText(lines),
   };
   const query = Object.entries(fields)
     .filter(([, v]) => v !== "")
@@ -89,9 +100,9 @@ export async function reportUrl(write?: { cap: Cap; result: WriteResult }): Prom
  * Opens the filled issue form. Where no browser opens it, the link goes to the clipboard instead.
  * Resolves with what happened; a report about a write retires that write's offer.
  */
-export async function report(write?: { cap: Cap; result: WriteResult }): Promise<"opened" | "copied"> {
+export async function report(write?: ReportedWrite): Promise<"opened" | "copied"> {
   const url = await reportUrl(write);
-  if (write) settleReport(write.cap);
+  if (write) settleReport(write.cap, write.source);
   try {
     if ((await openUrl(url)).opened) return "opened";
   } catch {

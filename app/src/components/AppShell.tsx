@@ -34,7 +34,9 @@ import { ScopeRestartButton } from "./ScopeRestart";
 import { HandoffPairPage } from "../pages/HandoffPair";
 import { HyperosSettingsPage } from "../pages/HyperosSettings";
 import { FindSettingsPage, SoundSettingsPage, TouchSettingsPage, WearSettingsPage } from "../pages/MoreSettings";
-import { model } from "../rose/store";
+import { handoffHeadphoneName } from "../rose/handoff";
+import { RemoteDevicePage } from "../pages/RemoteDevice";
+import { model, state } from "../rose/store";
 import { bottomBarInset, Screen, TabBar } from "../ui";
 import { PhaseBadge } from "./PhaseBadge";
 
@@ -282,6 +284,12 @@ function DeviceStack() {
             return (
               <Screen hidesBottomBarWhenPushed title={t("more.find")}>
                 <FindSettingsPage />
+              </Screen>
+            );
+          case "remote":
+            return (
+              <Screen hidesBottomBarWhenPushed title={handoffHeadphoneName(state().handoff) ?? t("remote.title")}>
+                <RemoteDevicePage />
               </Screen>
             );
           case "hyperos":

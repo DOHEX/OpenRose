@@ -3,7 +3,7 @@ import type { CommandItem } from "nsh/base";
 import { Rose as real, type EarTypeName, type FamilyName } from "openrose";
 import { Command, CommandEmpty, Dialog, DialogContent } from "shadcn-nsh";
 import { chooseLanguage, languageChoice, languageChoices, type LanguageChoice } from "../src/i18n";
-import { clearWrite } from "../src/rose/store";
+import { clearWrite, remoteWrites } from "../src/rose/store";
 import { firstScene, sandbox } from "./install";
 import { holders, outcomes, stages, type Holder, type Outcome, type Scene, type Stage } from "./rose";
 import { presets, type Preset } from "./values";
@@ -28,12 +28,15 @@ const outcomeLabels: Record<Outcome, string> = {
   mismatch: "写入：回报不符",
   unconfirmed: "写入：未确认",
   transport: "写入：发送失败",
+  switching: "写入：耳机正在切换（仅远程）",
+  offline: "写入：对方不在线（仅远程）",
+  outdated: "写入：对方版本过旧（仅远程）",
 };
 const holderLabels: Record<Holder, string> = {
-  peer: "耳机在另一台设备上",
+  peer: "耳机在另一台设备上（可远程控制）",
   here: "耳机在本机",
   nobody: "没有设备在用耳机",
-  peerOffline: "另一台设备离线",
+  peerOffline: "耳机所在的设备离线",
 };
 const languageLabels: Record<LanguageChoice, string> = { system: "跟随系统", zh: "中文", en: "English" };
 const schemeLabels: Record<Scheme, string> = { light: "浅色", dark: "深色", system: "跟随系统" };
@@ -111,7 +114,10 @@ export function SandboxPicker() {
     else if (kind === "holder") next.holder = value as Holder;
     else if (kind === "outcome") next.outcome = value as Outcome;
     const sessionChanged = kind !== "outcome" && kind !== "holder";
-    if (sessionChanged) for (const m of models) for (const cap of m.capabilities) clearWrite(cap);
+    if (sessionChanged) {
+      for (const m of models) for (const cap of m.capabilities) clearWrite(cap);
+      remoteWrites.clearAll();
+    }
     scene.set(next);
     sandbox.show(next);
   };

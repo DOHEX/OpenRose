@@ -6,13 +6,15 @@ import { named } from "../i18n";
 import { audioMultipointCoupled, offers } from "../rose/model";
 import { model, reported, write } from "../rose/store";
 import { Choice } from "./Choice";
+import { useSource } from "../rose/source";
 import { Setting, canWrite } from "./Setting";
 
 /** Game mode, when the model offers it: on the home and in the quick panel. */
 export function GameModeSetting() {
-  const game = reported("gameMode");
+  const src = useSource();
+  const game = src.reported("gameMode");
   return (
-    <If when={offers(model(), "gameMode")}>
+    <If when={offers(src.model(), "gameMode")}>
       <Setting
         cap="gameMode"
         icon={Gamepad2}
@@ -23,9 +25,9 @@ export function GameModeSetting() {
           <Switch
             checked={game() === true}
             accessibilityLabel={t("connection.game")}
-            disabled={!canWrite()}
+            disabled={!src.canWrite()}
             testID="game-mode"
-            onCheckedChange={(checked) => void write({ kind: "setGameMode", enabled: checked })}
+            onCheckedChange={(checked) => void src.write({ kind: "setGameMode", enabled: checked })}
           />
         }
       />

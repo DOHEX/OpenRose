@@ -1,6 +1,6 @@
 import { signal } from "nsh";
 import { t } from "nsh/i18n";
-import type { HandoffEventView, HandoffView, PeerView, Snapshot } from "openrose";
+import type { HandoffEventView, HandoffView, ModelView, PeerView, Snapshot, ValuesView } from "openrose";
 import { modelFor } from "./model";
 
 
@@ -27,7 +27,22 @@ export function handoffHolderLine(handoff: HandoffView): string {
   const hp = handoff.headphone;
   if (hp?.heldHere) return t("handoff.holderHere");
   if (hp?.holder) return t("handoff.holderPeer", { peer: hp.holder });
+  if (hp?.holderOffline) return t("handoff.holderOffline", { peer: hp.holderOffline });
   return t("handoff.holderNone");
+}
+
+/** The battery of the remote headphone in one line: each slot the model reports, as "left 100% · right 98%". Empty until it reported. */
+export function batterySummary(values: ValuesView, model: ModelView | null): string {
+  const battery = values.battery;
+  if (!battery || !model) return "";
+  return model.batterySlots
+    .flatMap((slot) => {
+      const percent = battery[slot]?.percent;
+      if (percent == null) return [];
+      const label = model.singleBattery ? t("battery.single") : t(`battery.${slot}`);
+      return [`${label} ${percent}%`];
+    })
+    .join(" · ");
 }
 
 /** A paired device's state, for the line under its name: offline, online, or online and using the headphone. */

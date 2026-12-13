@@ -55,6 +55,8 @@ On macOS the hidden-style title bar is 44pt: the 14pt traffic lights are centere
     `ScanQrCode` button on Android). When the other device pairs with the shown code, the page says so in place.
   - The QR code is drawn with dark modules on a light quiet zone in both appearances: scanners need that contrast.
   - Failures name what happened (`handoff.last.failure`), never the English details, which stay in the log.
+  - **Remote control** (`docs/adr/0010-remote-control.md`). When another online device holds the headphone and sends its session (`handoff.headphone.remote`), the 流转 card adds a `远程控制` row under the claim row (the headphone's battery under it, a chevron) and a noise-mode quick switch; the row pushes the **remote device page** (`pages/RemoteDevice.tsx`). When the holder is offline (`holderOffline`) the card reads 在 X 上 · 离线 and offers `切到本机` only: no battery, no controls, no cached values.
+  - **Remote device page:** the header card (name, 由 X 连接, `切到本机`), then battery (read-only), 降噪, 音效 (EQ preset with the custom slot, bass boost, no band sliders), 空间音频, 游戏模式, 查找设备 and the firmware line. Every other setting is absent, not greyed out: multipoint, audio mode, touch, prompts, gain, hearing protection, hide search, ear detection, independent mic, ANC cycle and the custom curve are for 切到本机. The controls are the device home's own, read from a `Source` (`rose/source.ts`, a `SourceContext`): the local session by default, the holder's under the remote page and the card. Writes go through `Rose.handoffSend` with their own in-flight state per capability (`remoteWrites`); a control shows what the holder reports, pending from `remote.pending` and the local in-flight write. 查找设备 asks first like the local one, with a sentence saying which device the headphone is connected to. A write that cannot run says 耳机正在切换 / 对方不在线 / 对方版本过旧; one that does not take offers the report with the holder's log lines (`WriteReport.log`) and the remote headphone's model and firmware. If the remote session goes away while the page is open, it says so in place.
 - **State has one owner.** The session lives in Rust. The UI mirrors it (`rose/store.ts`) and owns only the write in
   flight per capability. A control shows the value the device *reported*, never the value just written. One
   exception: a dragged control (the custom EQ bands) stays where it was let go while its write is in flight, marked
@@ -187,6 +189,16 @@ Live screens: `nsh test .live/screens.test.tsx --target linux`, from `app/`, con
 | Removal confirmed | Native `AlertDialog`; then `LayoutAnimation.easeInEaseOut()` for that update: the row leaves, rows below glide, `base` | Instant |
 | A device joins (paired here or from the other side) | Its row rises 8pt and fades in (`motion.enter.row(0)`, `slow`, ease-out) | Instant |
 | A device's state changes (online, offline, using the headphone) | None: the line under its name swaps its text in place, the name's tone follows | Same |
+
+### Handoff: remote control
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Remote row appears / leaves with the holder's session | None: it follows the snapshot | Same |
+| Row pressed / hovered | `Pressable` wash (`instant`), then the `NavStack` push | Wash instant |
+| Noise-mode quick switch moved | `Tabs` sliding selection, `base`; the write shows pending, then its outcome rising 4pt and fading in (`motion.enter.rise`) | Instant |
+| Remote page opens / pops back | Platform-native `NavStack` transition | Platform default |
+| Holder moves the headphone while the page is open | The controls swap in place for the notice, no motion | Same |
 
 ### Handoff: 添加设备 page
 

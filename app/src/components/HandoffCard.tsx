@@ -1,7 +1,7 @@
 import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
-import { CircleCheck, CircleX, Headphones, Link, TriangleAlert } from "nsh-icon-lucide";
+import { ChevronRight, CircleCheck, CircleX, Headphones, Link, TriangleAlert } from "nsh-icon-lucide";
 import type { HandoffEventView } from "openrose";
 import {
   Button,
@@ -15,11 +15,17 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
+  Pressable,
   Separator,
 } from "shadcn-nsh";
-import { canClaimHandoff, formatHandoffEvent, handoffHeadphoneName, handoffHolderLine } from "../rose/handoff";
-import { handoffClaim, handoffClaiming, state } from "../rose/store";
+import { named } from "../i18n";
+import { pushDevice } from "../nav";
+import { batterySummary, canClaimHandoff, formatHandoffEvent, handoffHeadphoneName, handoffHolderLine } from "../rose/handoff";
+import { remoteSource, SourceContext } from "../rose/source";
+import { handoffClaim, handoffClaiming, remote, state } from "../rose/store";
 import { cardRow, motion } from "../ui";
+import { Choice } from "./Choice";
+import { WriteStatus } from "./WriteStatus";
 
 function eventLook(event: HandoffEventView): { icon: string; tone: string } {
   switch (event.kind) {
@@ -50,6 +56,49 @@ function LastMove(props: { event: HandoffEventView }) {
       <Icon icon={look().icon} class={look().tone} />
       <Text class="min-w-0 flex-1 text-xs tabular-nums text-muted-foreground">{formatHandoffEvent(props.event)}</Text>
     </View>
+  );
+}
+
+/** What the card shows of a headphone another online device holds: its battery, a way into its page, the noise mode. */
+function RemoteGlance() {
+  const src = remoteSource;
+  const mode = src.reported("noiseMode");
+  const summary = () => batterySummary(src.values(), src.model());
+  return (
+    <SourceContext.Provider value={src}>
+      <Separator />
+      <Pressable
+        testID="handoff-remote"
+        class="rounded-(--radius) px-2 py-2.5"
+        onPress={() => pushDevice({ id: "remote" })}
+      >
+        <Item size="sm" style={cardRow} selectable={false}>
+          <ItemContent>
+            <ItemTitle>{t("remote.open")}</ItemTitle>
+            <If when={summary()}>
+              <ItemDescription testID="handoff-remote-battery">{summary()}</ItemDescription>
+            </If>
+          </ItemContent>
+          <ItemActions>
+            <Icon icon={ChevronRight} class="text-muted-foreground" />
+          </ItemActions>
+        </Item>
+      </Pressable>
+      <If when={(src.model()?.noiseModes.length ?? 0) > 0 && mode() != null}>
+        <View class="gap-2" testID="handoff-remote-noise">
+          <Choice
+            options={(src.model()?.noiseModes ?? []).map((value) => ({ value, label: named("noise", value) }))}
+            value={mode() ?? null}
+            accessibilityLabel={t("noise.mode")}
+            placeholder={t("choice.placeholder")}
+            disabled={!src.canWrite()}
+            testID="handoff-remote-noise-mode"
+            onChange={(value) => void src.write({ kind: "setNoiseMode", mode: value })}
+          />
+          <WriteStatus cap="noiseMode" />
+        </View>
+      </If>
+    </SourceContext.Provider>
   );
 }
 
@@ -113,6 +162,9 @@ export function HandoffCard() {
               </Button>
             </ItemActions>
           </Item>
+          <If when={remote()}>
+            <RemoteGlance />
+          </If>
           <If when={last() != null || fallbackFailSeq() != null}>
             <Separator />
           </If>

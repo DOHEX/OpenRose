@@ -35,8 +35,8 @@ pub use names::{
 };
 pub use view::{
     BatteryView, CellView, FirmwareView, HandoffEventView, HandoffInvite, HandoffView,
-    HeadphoneView, LogLine, LogView, ModelView, OptionView, PeerView, ScanDevice, ScanView,
-    ScopeApp, ScopeRestarted, SlotAction, SlotView, Snapshot, ThresholdView, ValuesView,
+    HeadphoneView, LogLine, LogView, ModelView, OptionView, PeerView, RemoteView, ScanDevice,
+    ScanView, ScopeApp, ScopeRestarted, SlotAction, SlotView, Snapshot, ThresholdView, ValuesView,
 };
 
 /// What TSX imports from `openrose`.
@@ -56,7 +56,7 @@ pub struct Rose;
 impl Rose {
     /// The version of this module's API; it grows when members are added.
     pub fn api_version() -> u32 {
-        11
+        12
     }
 
     /// What the model table says about a model: capabilities and options.
@@ -343,5 +343,19 @@ impl Rose {
         let _ = android::notification_permission().await;
         let hub = hub::hub();
         hub.run(handoff::claim()).await.unwrap_or_else(|e| Err(format!("claim task: {e}")))
+    }
+
+    /// Handoff: has the device holding the headphone (`state().handoff.headphone.remote`) run
+    /// `command` in its session, and resolves with how it ended there, with that device's log
+    /// lines of the write (`log`). Only noise control (mode, ANC and transparency levels), sound
+    /// effects (EQ preset, bass boost, spatial audio, game mode) and find device go to another
+    /// device; anything else resolves `invalid`. `switching` while that device moves the
+    /// headphone, `offline` when no online device holds it, `outdated` when its OpenRose has
+    /// no remote control, `unconfirmed` when it did not answer within 5 s.
+    pub async fn handoff_send(command: CommandArg) -> WriteReport {
+        let hub = hub::hub();
+        hub.run(handoff::send(command)).await.unwrap_or_else(|e| {
+            WriteReport::failed(WriteResult::Transport, format!("send task: {e}"))
+        })
     }
 }

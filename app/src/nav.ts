@@ -14,6 +14,7 @@ export type DeviceRoute =
   | { id: "sound" }
   | { id: "wear" }
   | { id: "find" }
+  | { id: "remote" }
   | { id: "hyperos" };
 
 export type DiagnosticsRoute = { id: "root" };

@@ -9,7 +9,7 @@ use std::time::Instant;
 use nsh_core::prelude::*;
 use rose_proto::adv::hex;
 use rose_proto::{BatteryCell, ModelSpec, OptionValue};
-use rose_session::{Battery, Firmware, LogEntry, TouchSlotKey, Values};
+use rose_session::{Battery, DeviceState, Firmware, LogEntry, TouchSlotKey, Values};
 
 use crate::names::{
     BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, FindTargetName, GestureName,
@@ -470,6 +470,33 @@ pub struct HeadphoneView {
     /// The name of the other device that holds its audio link; `None` when this host or nobody
     /// online does.
     pub holder: Option<String>,
+    /// The device that held it last, now offline: its name. Nothing can be read or changed on
+    /// it until it is back, or the headphone is moved here.
+    pub holder_offline: Option<String>,
+    /// The session on the other device that holds it, as that device sends it; `None` when
+    /// this host or nobody online holds it, the holder runs no session, or this build does not
+    /// know the model.
+    pub remote: Option<RemoteView>,
+}
+
+/// The session on another device of the group, for reading and for `Rose.handoffSend`.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct RemoteView {
+    pub phase: DevicePhase,
+    /// What the headphone reported there.
+    pub values: ValuesView,
+    /// Capabilities with a write in flight there.
+    pub pending: Vec<Cap>,
+}
+
+impl RemoteView {
+    pub fn of(state: &DeviceState) -> Self {
+        Self {
+            phase: state.phase.into(),
+            values: ValuesView::from(&state.values),
+            pending: state.pending.iter().map(|c| (*c).into()).collect(),
+        }
+    }
 }
 
 /// A pairing invitation (`Rose.handoffInvite`): the code and its QR matrix.
@@ -592,6 +619,30 @@ impl LogLine {
                 }
             }
         }
+    }
+
+    /// A line of another device's log, sent back with a remote write.
+    pub fn of_record(seq: u32, record: &rose_handoff::LogRecord) -> Self {
+        let kind = match record.kind {
+            rose_handoff::LogKind::Tx => LogKind::Tx,
+            rose_handoff::LogKind::Rx => LogKind::Rx,
+            rose_handoff::LogKind::Undecoded => LogKind::Undecoded,
+        };
+        let rose_handoff::LogRecord { at_ms, hex, note, .. } = record.clone();
+        Self { seq, at_ms, kind, hex, note }
+    }
+
+    /// This line for another device's remote write; `None` for the line noting a remote
+    /// command.
+    pub fn record(&self) -> Option<rose_handoff::LogRecord> {
+        let kind = match self.kind {
+            LogKind::Tx => rose_handoff::LogKind::Tx,
+            LogKind::Rx => rose_handoff::LogKind::Rx,
+            LogKind::Undecoded => rose_handoff::LogKind::Undecoded,
+            LogKind::Remote => return None,
+        };
+        let Self { at_ms, hex, note, .. } = self.clone();
+        Some(rose_handoff::LogRecord { kind, at_ms, hex, note })
     }
 }
 

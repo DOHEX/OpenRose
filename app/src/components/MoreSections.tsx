@@ -24,6 +24,7 @@ import {
 import type { Command } from "../rose/commands";
 import { named } from "../i18n";
 import { offers, spatialTuning } from "../rose/model";
+import { useSource } from "../rose/source";
 import { model, reported, write } from "../rose/store";
 import { cardRow, confirm } from "../ui";
 import { Choice } from "./Choice";
@@ -46,7 +47,8 @@ function ToggleSetting(props: {
   title: string;
   description?: string;
 }) {
-  const value = reported(props.value) as () => boolean | null | undefined;
+  const src = useSource();
+  const value = src.reported(props.value) as () => boolean | null | undefined;
   return (
     <Setting
       cap={props.cap}
@@ -58,9 +60,9 @@ function ToggleSetting(props: {
         <Switch
           checked={value() === true}
           accessibilityLabel={props.title}
-          disabled={!canWrite()}
+          disabled={!src.canWrite()}
           testID={`toggle-${props.command}`}
-          onCheckedChange={(checked) => void write({ kind: props.command, enabled: checked } as Command)}
+          onCheckedChange={(checked) => void src.write({ kind: props.command, enabled: checked } as Command)}
         />
       }
     />
@@ -404,10 +406,11 @@ export function WearSection() {
 
 /** Spatial audio: the switch, head tracking and the content profile. */
 export function SpatialSection() {
-  const m = () => model();
-  const on = reported("spatialAudio");
-  const mode = reported("spatialMode");
-  const content = reported("spatialContent");
+  const src = useSource();
+  const m = src.model;
+  const on = src.reported("spatialAudio");
+  const mode = src.reported("spatialMode");
+  const content = src.reported("spatialContent");
   return (
     <If when={offers(m(), "spatialAudio")}>
       <Card testID="spatial">
@@ -440,8 +443,8 @@ export function SpatialSection() {
                   value={mode() ?? null}
                   accessibilityLabel={t("spatial.mode")}
                   placeholder={t("choice.placeholder")}
-                  disabled={!canWrite()}
-                  onChange={(value) => void write({ kind: "setSpatialMode", spatialMode: value })}
+                  disabled={!src.canWrite()}
+                  onChange={(value) => void src.write({ kind: "setSpatialMode", spatialMode: value })}
                 />
               </Setting>
               <Separator />
@@ -460,8 +463,8 @@ export function SpatialSection() {
                   value={content() ?? null}
                   accessibilityLabel={t("spatial.content")}
                   placeholder={t("choice.placeholder")}
-                  disabled={!canWrite()}
-                  onChange={(value) => void write({ kind: "setSpatialContent", spatialContent: value })}
+                  disabled={!src.canWrite()}
+                  onChange={(value) => void src.write({ kind: "setSpatialContent", spatialContent: value })}
                 />
               </Setting>
             </>
@@ -534,18 +537,21 @@ type RingTarget = Exclude<FindTargetName, "stop">;
  * one ring target (a headset or a single unit) gets one ring button, as in RoseLink.
  */
 export function FindSection() {
-  const m = () => model();
+  const src = useSource();
+  const m = src.model;
   const rings = () => (m()?.findTargets ?? []).filter((target): target is RingTarget => target !== "stop");
-  const left = reported("findLeft");
-  const right = reported("findRight");
+  const left = src.reported("findLeft");
+  const right = src.reported("findRight");
   const ring = async (target: RingTarget) => {
     const ok = await confirm({
       title: t("find.confirmTitle"),
-      description: t("find.confirmBody"),
+      description: src.remote
+        ? `${t("find.confirmBody")}${t("find.confirmRemote", { holder: src.holder() ?? "" })}`
+        : t("find.confirmBody"),
       confirmLabel: t("find.ring"),
       cancelLabel: t("cancel"),
     });
-    if (ok) void write({ kind: "findDevice", target });
+    if (ok) void src.write({ kind: "findDevice", target });
   };
   const ringing = () => left() === true || right() === true;
   return (
@@ -574,7 +580,7 @@ export function FindSection() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={!canWrite()}
+                    disabled={!src.canWrite()}
                     testID={`find-${target()}`}
                     onPress={() => void ring(target())}
                   >
@@ -585,9 +591,9 @@ export function FindSection() {
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={!canWrite()}
+                disabled={!src.canWrite()}
                 testID="find-stop"
-                onPress={() => void write({ kind: "findDevice", target: "stop" })}
+                onPress={() => void src.write({ kind: "findDevice", target: "stop" })}
               >
                 {t("find.stop")}
               </Button>

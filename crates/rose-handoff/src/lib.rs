@@ -22,9 +22,14 @@
 //! and the network are the two seams ([`Host`], [`Network`]); the network
 //! adapter only hands the node conversations with group members
 //! ([`net::Net`] is the iroh adapter, with pairing).
+//!
+//! A member that does not hold a headphone can still have the holder's
+//! session run a [`RemoteCommand`] ([`Handle::command`]): the holder runs it
+//! and answers with the outcome and the raw log of the write.
 
 pub mod net;
 mod node;
+mod remote;
 mod roster;
 mod session_view;
 mod wire;
@@ -38,6 +43,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
 pub use node::{Handle, start};
+pub use remote::{Executed, LogKind, LogRecord, Outcome, RemoteCommand, RemoteError};
 pub use roster::{Headphone, Member, Roster};
 pub use session_view::{ModelKey, SessionView};
 pub use wire::Frame;
@@ -109,6 +115,14 @@ pub trait Host: Send + Sync + 'static {
     /// another host holds the headphone. Dropping the future may leave a
     /// connection attempt running; the node calls `release` after a failure.
     fn acquire(&self, mac: Mac) -> impl Future<Output = Result<(), String>> + Send;
+    /// Runs `command`, sent by `from`, in this host's control session of
+    /// `mac`; `None` when no session of `mac` runs here.
+    fn execute(
+        &self,
+        from: PeerId,
+        mac: Mac,
+        command: RemoteCommand,
+    ) -> impl Future<Output = Option<Executed>> + Send;
 }
 
 /// Reaches group members.
@@ -134,6 +148,12 @@ pub struct Config {
     pub restore: Duration,
     /// Between attempts to reach an offline member.
     pub redial: Duration,
+    /// Wait for the holder to answer a remote command, from opening the
+    /// conversation on.
+    pub command: Duration,
+    /// How long published held headphones gather before they go out; a
+    /// change of the headphones or of a write in flight goes out at once.
+    pub coalesce: Duration,
 }
 
 impl Default for Config {
@@ -144,6 +164,8 @@ impl Default for Config {
             acquire: Duration::from_secs(8),
             restore: Duration::from_secs(15),
             redial: Duration::from_secs(30),
+            command: Duration::from_secs(5),
+            coalesce: Duration::from_millis(200),
         }
     }
 }

@@ -4,11 +4,14 @@
 
 #![allow(dead_code)]
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use rose_handoff::{Headphone as Entry, Host, ModelKey, PeerId};
+use rose_handoff::{
+    Executed, Headphone as Entry, Host, LogKind, LogRecord, ModelKey, Outcome, PeerId,
+    RemoteCommand,
+};
 use rose_session::Mac;
 use tokio::time::sleep;
 
@@ -22,6 +25,10 @@ pub fn i5() -> Entry {
 #[derive(Default)]
 pub struct Headphone {
     pub holder: Mutex<Option<PeerId>>,
+    /// Remote commands run: by which host, for which, the command.
+    pub ran: Mutex<Vec<(PeerId, PeerId, rose_proto::Command)>>,
+    /// Remote commands never finish.
+    pub hang_commands: AtomicBool,
 }
 
 impl Headphone {
@@ -74,5 +81,18 @@ impl Host for FakeAudio {
                 }
             }
         }
+    }
+
+    async fn execute(&self, from: PeerId, _mac: Mac, command: RemoteCommand) -> Option<Executed> {
+        if self.headphone.holder() != Some(self.me) {
+            return None;
+        }
+        if self.headphone.hang_commands.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
+        sleep(Duration::from_millis(300)).await;
+        self.headphone.ran.lock().unwrap().push((self.me, from, command.command()));
+        let log = vec![LogRecord { kind: LogKind::Tx, at_ms: 0, hex: "aa".into(), note: None }];
+        Some(Executed { outcome: Outcome::Confirmed, log })
     }
 }

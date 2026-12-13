@@ -80,6 +80,7 @@ export interface World {
     disconnect: number;
     refresh: number;
     send: CommandArg[];
+    handoffSend: CommandArg[];
     companion: boolean[];
     batterySettings: number;
     language: string[];
@@ -111,6 +112,8 @@ export interface World {
   restartScopeAnswer: (packages: string[]) => Promise<ScopeRestarted[]> | ScopeRestarted[];
   /** Sends that wait for the test to answer them. */
   pendingSends: PendingSend[];
+  /** Sends to the holder's session that wait for the test to answer them. */
+  pendingRemoteSends: PendingSend[];
   /** Replaces the snapshot, with a higher revision. */
   update(over: Partial<Snapshot>): void;
 }
@@ -129,6 +132,7 @@ export function createWorld(): World {
       disconnect: 0,
       refresh: 0,
       send: [],
+      handoffSend: [],
       companion: [],
       batterySettings: 0,
       language: [],
@@ -183,6 +187,7 @@ export function createWorld(): World {
     ],
     restartScopeAnswer: (packages) => packages.map((name) => ({ package: name, state: "restarted" })),
     pendingSends: [],
+    pendingRemoteSends: [],
     update(over) {
       world.snapshot = { ...world.snapshot, ...over, rev: world.snapshot.rev + 1 };
     },
@@ -244,6 +249,11 @@ export function stubs(world: World) {
           world.calls.send.push(command);
           world.pendingSends.push({ command, resolve });
         }),
+      "Rose.handoffSend": (command: CommandArg) =>
+        new Promise<WriteReport>((resolve) => {
+          world.calls.handoffSend.push(command);
+          world.pendingRemoteSends.push({ command, resolve });
+        }),
       "Rose.handoffInvite": async () => {
         world.calls.handoffInvite++;
         return await world.handoffInviteAnswer();
@@ -284,4 +294,12 @@ export async function pressHolding(app: { press(selector: string): Promise<void>
   const done = app.press(selector);
   if (!(await until(() => world.pendingSends.length > before))) throw new Error(`${selector} sent no command`);
   return { write: world.pendingSends[before], done };
+}
+
+/** Like `pressHolding`, for a control whose command goes to the holder's session. */
+export async function pressHoldingRemote(app: { press(selector: string): Promise<void> }, world: World, selector: string) {
+  const before = world.pendingRemoteSends.length;
+  const done = app.press(selector);
+  if (!(await until(() => world.pendingRemoteSends.length > before))) throw new Error(`${selector} sent no remote command`);
+  return { write: world.pendingRemoteSends[before], done };
 }

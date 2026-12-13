@@ -14,16 +14,17 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use nsh_core::prelude::*;
+use rose_handoff::{Executed, Outcome};
 use rose_platform::{DeviceHandle, DeviceId, Platform};
 use rose_proto::ModelSpec;
-use rose_session::{CommandError, DeviceState, LogEntry, Phase, SessionHandle, WriteOutcome};
+use rose_session::{CommandError, DeviceState, LogEntry, Mac, Phase, SessionHandle, WriteOutcome};
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
 use crate::case_battery;
 use crate::command::CommandArg;
 use crate::connection::Connection;
-use crate::names::WriteResult;
+use crate::names::{LogKind, WriteResult};
 use crate::view::{
     HandoffView, HostFacts, LogLine, LogView, ScanDevice, ScanView, Snapshot, scan_model_key,
     seen_via,
@@ -35,6 +36,9 @@ const LOG_LINES: usize = 400;
 struct Active {
     session: SessionHandle,
     handle: DeviceHandle,
+    /// The session's log feed, to subscribe to afresh: a remote write sends back the lines it
+    /// caused, which the session logs before the write resolves.
+    log: broadcast::Receiver<LogEntry>,
 }
 
 struct Inner {
@@ -74,11 +78,14 @@ pub struct WriteReport {
     pub min_firmware: Option<u32>,
     /// The firmware the device reported, if it has.
     pub current_firmware: Option<u32>,
+    /// For a write another device ran (`Rose.handoffSend`): the lines its session logged
+    /// during the write, newest first.
+    pub log: Option<Vec<LogLine>>,
 }
 
 impl WriteReport {
     fn of(result: WriteResult) -> Self {
-        Self { result, message: None, min_firmware: None, current_firmware: None }
+        Self { result, message: None, min_firmware: None, current_firmware: None, log: None }
     }
 
     pub(crate) fn failed(result: WriteResult, message: impl Into<String>) -> Self {
@@ -104,6 +111,28 @@ impl WriteReport {
             Err(CommandError::Transport(e)) => Self::failed(WriteResult::Transport, e.to_string()),
             Err(CommandError::Closed) => Self::of(WriteResult::Closed),
         }
+    }
+
+    /// How the device holding the headphone ended a write sent to it, with its log lines.
+    pub(crate) fn from_remote(Executed { outcome, log }: Executed) -> Self {
+        let report = match outcome {
+            Outcome::Confirmed => Self::of(WriteResult::Confirmed),
+            Outcome::Mismatch => Self::of(WriteResult::Mismatch),
+            Outcome::Unconfirmed => Self::of(WriteResult::Unconfirmed),
+            Outcome::Written => Self::of(WriteResult::Written),
+            Outcome::Invalid(message) => Self::failed(WriteResult::Invalid, message),
+            Outcome::Firmware { min_firmware, current } => Self {
+                min_firmware: Some(min_firmware),
+                current_firmware: current,
+                ..Self::of(WriteResult::Firmware)
+            },
+            Outcome::Transport(message) => Self::failed(WriteResult::Transport, message),
+            Outcome::Closed => Self::of(WriteResult::Closed),
+        };
+        let mut lines: Vec<LogLine> =
+            log.iter().zip(1..).map(|(r, seq)| LogLine::of_record(seq, r)).collect();
+        lines.reverse();
+        Self { log: Some(lines), ..report }
     }
 }
 
@@ -351,12 +380,13 @@ impl Hub {
         let saved_case = model.keeps_case_battery().then(|| case_battery::load(&device.control));
         let (session, log) = rose_session::start(model, link, saved_case.flatten());
         tokio::spawn(watch_state(self, epoch, session.state()));
+        let log_feed = log.resubscribe();
         tokio::spawn(watch_log(self, epoch, log));
 
         let superseded = {
             let mut inner = self.lock();
             if inner.connection.opened(epoch, transport) {
-                inner.active = Some(Active { session: session.clone(), handle });
+                inner.active = Some(Active { session: session.clone(), handle, log: log_feed });
                 self.publish_snapshot(&mut inner);
                 None
             } else {
@@ -395,6 +425,7 @@ impl Hub {
             }
             active
         };
+        crate::handoff::session_changed();
         if let Some(active) = active {
             active.session.close().await;
             active.handle.disconnect().await;
@@ -418,6 +449,56 @@ impl Hub {
         WriteReport::from_outcome(session.send(command).await)
     }
 
+    /// The state of the session on the headphone whose Classic address is `mac`, when it runs
+    /// here.
+    pub(crate) fn session_state(&self, mac: Mac) -> Option<DeviceState> {
+        let inner = self.lock();
+        let active = inner.active.as_ref()?;
+        let ours = inner.connection.device()?.audio == Some(mac);
+        ours.then(|| active.session.state().borrow().clone())
+    }
+
+    /// Runs `command`, sent by the group member `from`, in the session on `mac`'s headphone:
+    /// the log notes who sent it, and the lines logged during the write go back with the
+    /// outcome. `None` when no session of `mac` runs here.
+    pub(crate) async fn execute_remote(
+        &self,
+        from: &str,
+        mac: Mac,
+        command: rose_proto::Command,
+    ) -> Option<Executed> {
+        let (session, mut feed, start) = {
+            let mut inner = self.lock();
+            let ours = inner.connection.device().is_some_and(|d| d.audio == Some(mac));
+            let active = inner.active.as_ref().filter(|_| ours)?;
+            let (session, feed) = (active.session.clone(), active.log.resubscribe());
+            inner.log_total += 1;
+            let at = inner.log_start.elapsed().as_millis();
+            let line = LogLine {
+                seq: inner.log_total,
+                at_ms: u32::try_from(at).unwrap_or(u32::MAX),
+                kind: LogKind::Remote,
+                hex: String::new(),
+                note: Some(format!("{from}: {command:?}")),
+            };
+            inner.log.push_front(line);
+            inner.log.truncate(LOG_LINES);
+            self.publish_log(&mut inner);
+            (session, feed, inner.log_start)
+        };
+        let outcome = Outcome::of(session.send(command).await);
+        let mut log = Vec::new();
+        loop {
+            match feed.try_recv() {
+                Ok(entry) => log.extend(LogLine::of(0, start, &entry).record()),
+                Err(broadcast::error::TryRecvError::Lagged(_)) => continue,
+                Err(_) => break,
+            }
+        }
+        log.drain(..log.len().saturating_sub(Executed::LOG_LINES));
+        Some(Executed { outcome, log })
+    }
+
     /// Asks the device to report again every capability it reports on request.
     pub(crate) async fn refresh(&self) -> Result<(), String> {
         let Some(session) = self.lock().active.as_ref().map(|a| a.session.clone()) else {
@@ -439,6 +520,7 @@ impl Hub {
         if let (Some(device), Some(battery)) = (keeper, battery) {
             case_battery::save(&device, &battery);
         }
+        crate::handoff::session_changed();
     }
 
     /// The session ended on its own: the link dropped.
@@ -452,6 +534,7 @@ impl Hub {
             self.publish_snapshot(&mut inner);
             handle
         };
+        crate::handoff::session_changed();
         if let Some(handle) = handle {
             handle.disconnect().await;
         }
@@ -640,7 +723,7 @@ mod tests {
         }
     }
 
-    const FAKE_I5: rose_session::Mac = rose_session::Mac([0xD1, 0x02, 0x03, 0x04, 0x14, 0x87]);
+    const FAKE_I5: Mac = Mac([0xD1, 0x02, 0x03, 0x04, 0x14, 0x87]);
 
     /// A hub on a fake world with one i5: `'static`, like the app's own [`hub`].
     static FAKE_HUB: LazyLock<Hub> = LazyLock::new(|| {
@@ -695,6 +778,42 @@ mod tests {
         world.add(rose_platform::FakeHeadphone::new(i5, FAKE_I5));
         hub.runtime.block_on(hub.connect(address)).unwrap();
         until(hub, |s| s.phase == Some(DevicePhase::Loaded));
+    }
+
+    #[test]
+    fn a_member_s_command_runs_in_the_session_and_brings_its_log_back() {
+        static REMOTE: LazyLock<Hub> = LazyLock::new(|| {
+            let world = rose_platform::FakeWorld::new();
+            let i5 = rose_proto::models::by_key("EARFREE_I5", None).unwrap();
+            world.add(rose_platform::FakeHeadphone::new(i5, FAKE_I5));
+            Hub::new(Platform::fake(&world))
+        });
+        let hub: &'static Hub = &REMOTE;
+        let other = Mac([0xAA, 0, 0, 0, 0, 1]);
+        let transparency = rose_proto::Command::SetNoiseMode(rose_proto::NoiseMode::Transparency);
+        hub.runtime.block_on(hub.scan(Duration::from_millis(100)));
+        hub.runtime.block_on(hub.connect(FAKE_I5.to_string())).unwrap();
+        until(hub, |s| s.phase == Some(DevicePhase::Loaded));
+
+        assert!(hub.session_state(other).is_none());
+        let elsewhere = hub.execute_remote("Xiaomi 14", other, transparency.clone());
+        assert!(hub.runtime.block_on(elsewhere).is_none());
+        let executed = hub.runtime.block_on(hub.execute_remote("Xiaomi 14", FAKE_I5, transparency));
+
+        let executed = executed.expect("the session runs here");
+        assert_eq!(executed.outcome, Outcome::Confirmed);
+        assert!(executed.log.iter().any(|r| r.kind == rose_handoff::LogKind::Tx), "{executed:?}");
+        let noted = hub.log_view().lines.into_iter().find(|l| l.kind == LogKind::Remote);
+        assert!(noted.and_then(|l| l.note).is_some_and(|n| n.starts_with("Xiaomi 14: ")));
+        let state = hub.session_state(FAKE_I5).expect("the session runs here");
+        let noise = state.values.noise_mode.map(|r| r.value);
+        assert_eq!(noise, Some(rose_proto::NoiseMode::Transparency));
+
+        let report = WriteReport::from_remote(executed.clone());
+        assert_eq!(report.result, WriteResult::Confirmed);
+        let lines = report.log.unwrap();
+        assert_eq!(lines.len(), executed.log.len());
+        assert_eq!(lines.first().map(|l| &l.hex), executed.log.last().map(|r| &r.hex));
     }
 
     #[test]

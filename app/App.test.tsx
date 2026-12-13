@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import type { ValuesView } from "openrose";
-import { I5_ADDRESS, createWorld, i5Values, logLine, pressHolding, stubs, until, type World } from "./testing/world";
+import { I5_ADDRESS, createWorld, i5Values, logLine, pressHolding, pressHoldingRemote, stubs, until, type World } from "./testing/world";
 
 async function start(world: World = createWorld()) {
   const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "linux", width: 820, height: 640 });
@@ -1424,4 +1424,150 @@ test("on Android with the module enabled, the settings header restarts the picke
   await app.press("id:scope-cancel");
   await app.waitUntil(() => !app.shows("id:scope-dialog"));
   expect(world.calls.restartScope.length).toBe(3);
+});
+
+function remoteWorld(over: Partial<NonNullable<NonNullable<World["snapshot"]["handoff"]>["headphone"]>> = {}) {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: {
+      name: "ThinkPad",
+      id: "host-1",
+      peers: [{ id: "p1", name: "Xiaomi 14", online: true, holding: true }],
+      headphone: {
+        address: I5_ADDRESS,
+        modelKey: "EARFREE_I5",
+        heldHere: false,
+        holder: "Xiaomi 14",
+        remote: { phase: "loaded", values: { ...i5Values, bassBoost: 1, spatialAudio: false }, pending: [] },
+        ...over,
+      },
+      claiming: false,
+    },
+  };
+  return world;
+}
+
+test("the handoff card shows the remote headphone's battery and switches its noise mode through the holder", async () => {
+  const world = remoteWorld();
+  const { app } = await start(world);
+  await app.waitFor("id:handoff-remote");
+  expect(app.shows("text:左耳 100% · 右耳 98%")).toBe(true);
+  expect(app.accessibility("id:handoff-remote-noise >> role:tab[降噪]")?.selected).toBe(true);
+  const held = await pressHoldingRemote(app, world, "id:handoff-remote-noise >> role:tab[通透]");
+  expect(held.write.command).toEqual({ kind: "setNoiseMode", mode: "transparency" });
+  expect(world.calls.send).toEqual([]);
+  expect(await until(() => app.shows("id:write-noiseMode-pending"))).toBe(true);
+  held.write.resolve({ result: "confirmed" });
+  await held.done;
+  await app.waitFor("id:write-noiseMode-confirmed");
+});
+
+test("the remote device page has only the settings the holder takes, and writes go to the holder", async () => {
+  const world = remoteWorld();
+  const { app } = await start(world);
+  await app.press("id:handoff-remote");
+  await app.waitFor("id:remote");
+  expect(app.shows("text:由 Xiaomi 14 连接")).toBe(true);
+  for (const id of ["battery", "noise", "eq", "remote-game", "find", "remote-claim", "firmware"]) {
+    expect(app.shows(`id:${id}`)).toBe(true);
+  }
+  expect(app.shows("id:eq-bands")).toBe(false);
+  for (const id of ["connection", "more-card", "audio-mode", "multipoint", "disconnect", "wear", "levels"]) {
+    expect(app.shows(`id:${id}`)).toBe(false);
+  }
+
+  const bass = await pressHoldingRemote(app, world, "id:eq-preset >> role:tab[Hi-Fi]");
+  expect(bass.write.command.kind).toBe("setEqPreset");
+  bass.write.resolve({ result: "confirmed" });
+  await bass.done;
+
+  const game = await pressHoldingRemote(app, world, "id:game-mode");
+  expect(game.write.command).toEqual({ kind: "setGameMode", enabled: true });
+  game.write.resolve({ result: "confirmed" });
+  await game.done;
+  expect(world.calls.send).toEqual([]);
+
+  await app.press("id:remote-claim");
+  expect(await until(() => world.calls.handoffClaim === 1)).toBe(true);
+});
+
+test("a holder that is offline shows its name, no remote controls and only the claim button", async () => {
+  const world = remoteWorld({ holder: null, remote: null, holderOffline: "Xiaomi 14" });
+  const { app } = await start(world);
+  await app.waitFor("id:handoff-card");
+  expect(app.shows("text:在 Xiaomi 14 上 · 离线")).toBe(true);
+  expect(app.shows("id:handoff-claim")).toBe(true);
+  expect(app.shows("id:handoff-remote")).toBe(false);
+  expect(app.shows("id:handoff-remote-noise")).toBe(false);
+});
+
+const remoteRefusals = [
+  ["switching", "耳机正在切换"],
+  ["offline", "对方不在线"],
+  ["outdated", "对方版本过旧"],
+] as const;
+
+for (const [result, copy] of remoteRefusals) {
+  test(`a remote write that cannot run says why: ${result}`, async () => {
+    const world = remoteWorld();
+    const { app } = await start(world);
+    await app.press("id:handoff-remote");
+    await app.waitFor("id:remote");
+    const held = await pressHoldingRemote(app, world, "role:tab[通透]");
+    held.write.resolve({ result });
+    await held.done;
+    await app.waitFor(`id:write-noiseMode-${result}`);
+    expect(app.shows(`text:${copy}`)).toBe(true);
+    expect(app.shows("id:report-noiseMode")).toBe(false);
+  });
+}
+
+test("a remote write that does not take offers the report with the holder's log and the remote headphone", async () => {
+  const world = remoteWorld();
+  const { app } = await start(world);
+  await app.press("id:handoff-remote");
+  await app.waitFor("id:remote");
+  const held = await pressHoldingRemote(app, world, "role:tab[通透]");
+  held.write.resolve({ result: "unconfirmed", log: [logLine(2, "rx", "AA11"), logLine(1, "tx", "BB22")] });
+  await held.done;
+  await app.waitFor("id:report-noiseMode");
+  expect(world.calls.send).toEqual([]);
+  await app.press("id:report-noiseMode-send");
+  await app.waitFor("text:已在浏览器打开反馈表单，提交后我们会尽快修复。");
+  const url = decodeURIComponent(app.openedUrls()[0] ?? "");
+  expect(url.includes("[EARFREE-i5] noiseMode: unconfirmed")).toBe(true);
+  expect(url.includes("+40ms tx BB22\n+80ms rx AA11")).toBe(true);
+});
+
+test("ringing a remote headphone asks first and names the device it is connected to", async () => {
+  const world = remoteWorld();
+  const { app } = await start(world);
+  await app.press("id:handoff-remote");
+  await app.waitFor("id:remote");
+  app.onDialog(() => "开始响铃");
+  const held = await pressHoldingRemote(app, world, "id:find-left");
+  expect(held.write.command).toEqual({ kind: "findDevice", target: "left" });
+  expect(app.dialogs()[0]?.title).toBe("让耳机响铃？");
+  expect(app.dialogs()[0]?.message ?? "").toContain("Xiaomi 14");
+  const handoff = world.snapshot.handoff!;
+  const headphone = handoff.headphone!;
+  const ringing = { ...headphone.remote!, values: { ...headphone.remote!.values, findLeft: true } };
+  world.update({ handoff: { ...handoff, headphone: { ...headphone, remote: ringing } } });
+  held.write.resolve({ result: "written" });
+  await held.done;
+  await app.waitFor("id:ringing");
+  expect(world.calls.send).toEqual([]);
+});
+
+test("the diagnostics log shows a command another device sent as a remote line", async () => {
+  const world = createWorld();
+  world.log = { rev: 2, total: 1, lines: [{ seq: 1, atMs: 40, kind: "remote", hex: "", note: "Xiaomi 14: setNoiseMode" }] };
+  const { app } = await connected(world);
+  await app.press("id:nav-diagnostics");
+  await app.waitFor("id:diagnostics");
+  await app.press("role:tab[原始报文]");
+  await app.waitFor("text:Xiaomi 14: setNoiseMode");
+  expect(app.shows("text:远程")).toBe(true);
 });

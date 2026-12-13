@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use rose_handoff::{
     ClaimError, Claimed, Config, Conversation, Event, Frame, GroupView, Handle, Held, Network,
-    PeerId, Roster,
+    Outcome, PeerId, RemoteCommand, RemoteError, Roster, SessionView,
 };
 use rose_session::Mac;
 use tokio::sync::{broadcast, mpsc, watch};
@@ -427,4 +427,174 @@ async fn claim_while_claiming_is_busy_here() {
 
     assert!(matches!(first, Err(ClaimError::Connect { .. })), "{first:?}");
     assert_eq!(second, Err(ClaimError::Busy(None)));
+}
+
+fn remote(command: rose_proto::Command) -> RemoteCommand {
+    RemoteCommand::of(&command).expect("open to other members")
+}
+
+fn transparency() -> RemoteCommand {
+    remote(rose_proto::Command::SetNoiseMode(rose_proto::NoiseMode::Transparency))
+}
+
+/// `pending` and the ANC level are what tell these snapshots apart.
+fn session(anc_level: u8, pending: Vec<rose_proto::Capability>) -> SessionView {
+    let model = rose_proto::models::by_key("EARFREE_I5", None).unwrap();
+    let anc_level =
+        Some(rose_session::Reported { value: anc_level, at: std::time::Instant::now() });
+    let values = rose_session::Values { anc_level, ..Default::default() };
+    let state =
+        rose_session::DeviceState { model, phase: rose_session::Phase::Loaded, values, pending };
+    SessionView::of(&state)
+}
+
+fn seen_session(view: &GroupView, mac: Mac) -> Option<SessionView> {
+    view.headphones.iter().find(|h| h.mac == mac)?.session.clone()
+}
+
+#[test]
+fn only_noise_effects_and_find_device_are_open_to_other_members() {
+    use rose_proto::{Command, FindTarget};
+    assert!(RemoteCommand::of(&Command::FindDevice(FindTarget::Stop)).is_some());
+    assert!(RemoteCommand::of(&Command::SetEqPreset(4)).is_some());
+    assert!(RemoteCommand::of(&Command::SetCustomEq(vec![0; 10])).is_none());
+    assert!(RemoteCommand::of(&Command::SetMultipoint(true)).is_none());
+    assert!(serde_json::from_str::<RemoteCommand>(r#"{"SetCustomEq":[0,0,0]}"#).is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_remote_command_runs_in_the_holders_session() {
+    let (hosts, headphone, _) = group(2, &[]).await;
+    *headphone.holder.lock().unwrap() = Some(hosts[0].id);
+    hosts[0].handle.publish(holding(MAC));
+    until(&hosts[1], |v| holder(v, MAC) == Some(hosts[0].id)).await;
+
+    let executed = hosts[1].handle.command(MAC, transparency()).await.unwrap();
+
+    assert_eq!(executed.outcome, Outcome::Confirmed);
+    assert_eq!(executed.log.len(), 1);
+    let ran = headphone.ran.lock().unwrap().clone();
+    assert_eq!(ran, [(hosts[0].id, hosts[1].id, transparency().command())]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_remote_command_needs_a_holder_elsewhere() {
+    let (hosts, _, _) = group(2, &[]).await;
+    assert_eq!(hosts[1].handle.command(MAC, transparency()).await, Err(RemoteError::NoHolder));
+
+    hosts[1].handle.publish(holding(MAC));
+    assert_eq!(hosts[1].handle.command(MAC, transparency()).await, Err(RemoteError::Here));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_holder_gone_offline_takes_no_remote_command() {
+    let (hosts, headphone, world) = group(2, &[]).await;
+    *headphone.holder.lock().unwrap() = Some(hosts[0].id);
+    hosts[0].handle.publish(holding(MAC));
+    until(&hosts[1], |v| holder(v, MAC) == Some(hosts[0].id)).await;
+
+    world.cut(hosts[0].id);
+    until(&hosts[1], |v| !online(v, hosts[0].id)).await;
+
+    assert_eq!(hosts[1].handle.command(MAC, transparency()).await, Err(RemoteError::NoHolder));
+    assert!(headphone.ran.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_holder_that_let_go_answers_not_holding() {
+    let (hosts, _, _) = group(2, &[]).await;
+    hosts[0].handle.publish(holding(MAC));
+    until(&hosts[1], |v| holder(v, MAC) == Some(hosts[0].id)).await;
+
+    let answer = hosts[1].handle.command(MAC, transparency()).await;
+
+    assert_eq!(answer, Err(RemoteError::NotHolding(hosts[0].id)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_holder_in_a_handoff_answers_busy() {
+    let (hosts, headphone, _) = group(3, &[]).await;
+    *headphone.holder.lock().unwrap() = Some(hosts[0].id);
+    hosts[0].handle.publish(holding(MAC));
+    until(&hosts[1], |v| holder(v, MAC) == Some(hosts[0].id)).await;
+
+    let (_, answer) = tokio::join!(hosts[2].handle.claim(MAC), async {
+        sleep(Duration::from_millis(100)).await;
+        hosts[1].handle.command(MAC, transparency()).await
+    });
+
+    assert_eq!(answer, Err(RemoteError::Busy(hosts[0].id)));
+    assert!(headphone.ran.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_remote_command_without_an_answer_times_out() {
+    let (hosts, headphone, _) = group(2, &[]).await;
+    *headphone.holder.lock().unwrap() = Some(hosts[0].id);
+    headphone.hang_commands.store(true, Ordering::SeqCst);
+    hosts[0].handle.publish(holding(MAC));
+    until(&hosts[1], |v| holder(v, MAC) == Some(hosts[0].id)).await;
+
+    let started = tokio::time::Instant::now();
+    let answer = hosts[1].handle.command(MAC, transparency()).await;
+
+    assert_eq!(answer, Err(RemoteError::Timeout(hosts[0].id)));
+    assert_eq!(started.elapsed(), Config::default().command);
+}
+
+/// A member on a build without remote control: it syncs and says it holds
+/// the headphone, and closes any conversation it cannot read.
+fn start_outdated(world: &Arc<World>, me: PeerId, roster: Roster) {
+    let (tx, mut incoming) = mpsc::channel::<(PeerId, Conversation)>(4);
+    world.routes.lock().unwrap().insert(me, tx);
+    let members = roster.known_peers().filter(|p| *p != me).collect();
+    world.accepts.lock().unwrap().insert(me, members);
+    let hello: Frame = serde_json::from_value(serde_json::json!({
+        "Hello": { "roster": roster, "held": [{ "mac": MAC.to_string(), "session": null }] }
+    }))
+    .unwrap();
+    tokio::spawn(async move {
+        let mut kept = Vec::new();
+        while let Some((_, mut conv)) = incoming.recv().await {
+            let Some(first) = conv.rx.recv().await else { continue };
+            if serde_json::to_string(&first).unwrap().contains("Hello") {
+                conv.tx.send(hello.clone()).await.unwrap();
+                kept.push(conv);
+            }
+        }
+    });
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_holder_without_remote_control_shows_as_outdated() {
+    let old = id(9);
+    let (hosts, _, world) = group(1, &[old]).await;
+    start_outdated(&world, old, roster(&[hosts[0].id, old]));
+    hosts[0].handle.redial();
+    until(&hosts[0], |v| holder(v, MAC) == Some(old)).await;
+
+    let answer = hosts[0].handle.command(MAC, transparency()).await;
+
+    assert_eq!(answer, Err(RemoteError::Outdated(old)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn session_snapshots_gather_but_writes_in_flight_go_out_at_once() {
+    let (hosts, _, _) = group(2, &[]).await;
+    let held = |s: SessionView| vec![Held { mac: MAC, session: Some(s) }];
+    hosts[0].handle.publish(held(session(1, Vec::new())));
+    until(&hosts[1], |v| seen_session(v, MAC) == Some(session(1, Vec::new()))).await;
+
+    for level in 2..=4 {
+        hosts[0].handle.publish(held(session(level, Vec::new())));
+        sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(seen_session(&hosts[1].handle.view().borrow(), MAC), Some(session(1, Vec::new())));
+    sleep(Config::default().coalesce).await;
+    assert_eq!(seen_session(&hosts[1].handle.view().borrow(), MAC), Some(session(4, Vec::new())));
+
+    let writing = session(4, vec![rose_proto::Capability::NoiseMode]);
+    hosts[0].handle.publish(held(writing.clone()));
+    sleep(Duration::from_millis(1)).await;
+    assert_eq!(seen_session(&hosts[1].handle.view().borrow(), MAC), Some(writing));
 }

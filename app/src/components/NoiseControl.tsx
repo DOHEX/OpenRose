@@ -4,16 +4,17 @@ import { Headphones, SlidersHorizontal } from "nsh-icon-lucide";
 import { Card, CardContent, CardHeader, CardTitle, Separator } from "shadcn-nsh";
 import { named } from "../i18n";
 import { offers } from "../rose/model";
-import { model, reported, write } from "../rose/store";
+import { useSource } from "../rose/source";
 import { Choice } from "./Choice";
-import { Setting, canWrite } from "./Setting";
+import { Setting } from "./Setting";
 
 /** Noise mode, and the level of the active mode, from what the model offers. */
 export function NoiseControl() {
-  const mode = reported("noiseMode");
-  const anc = reported("ancLevel");
-  const transparency = reported("transparencyLevel");
-  const m = () => model();
+  const src = useSource();
+  const mode = src.reported("noiseMode");
+  const anc = src.reported("ancLevel");
+  const transparency = src.reported("transparencyLevel");
+  const m = () => src.model();
   const levels = () =>
     mode() === "anc" && offers(m(), "ancLevel") && m()!.ancLevels.length
       ? ({ cap: "ancLevel", options: m()!.ancLevels, value: anc() } as const)
@@ -33,11 +34,11 @@ export function NoiseControl() {
               value={mode() ?? null}
               accessibilityLabel={t("noise.mode")}
               placeholder={t("choice.placeholder")}
-              disabled={!canWrite()}
+              disabled={!src.canWrite()}
               testID="noise-mode"
               onChange={(value) => {
                 LayoutAnimation.easeInEaseOut();
-                void write({ kind: "setNoiseMode", mode: value });
+                void src.write({ kind: "setNoiseMode", mode: value });
               }}
             />
           </Setting>
@@ -57,10 +58,10 @@ export function NoiseControl() {
                     value={l().value ?? null}
                     accessibilityLabel={t(l().cap === "ancLevel" ? "noise.ancLevel" : "noise.transparencyLevel")}
                     placeholder={t("choice.placeholder")}
-                    disabled={!canWrite()}
+                    disabled={!src.canWrite()}
                     testID={`level-${l().cap}`}
                     onChange={(value) =>
-                      void write({ kind: l().cap === "ancLevel" ? "setAncLevel" : "setTransparencyLevel", value })
+                      void src.write({ kind: l().cap === "ancLevel" ? "setAncLevel" : "setTransparencyLevel", value })
                     }
                   />
                 </Setting>

@@ -177,6 +177,13 @@ pub enum WriteResult {
     Transport,
     /// The session ended before the outcome was known.
     Closed,
+    /// Sent to another device (`Rose.handoffSend`): it is moving the headphone, or no longer
+    /// holds it.
+    Switching,
+    /// Sent to another device: no online device holds the headphone, or it cannot be reached.
+    Offline,
+    /// Sent to another device: its OpenRose is a version without remote control.
+    Outdated,
 }
 
 /// One line of the raw protocol log.
@@ -188,6 +195,9 @@ pub enum LogKind {
     Rx,
     /// A record the codec kept as unknown or malformed.
     Undecoded,
+    /// A command another device of the group had this session run; `note` names the device
+    /// and the command.
+    Remote,
 }
 
 /// Whether a scanned device was advertising or only known to the system.

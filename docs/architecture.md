@@ -425,14 +425,14 @@ sequenceDiagram
 | 类别 | 内容 | 谁写 | 合并 |
 |---|---|---|---|
 | 名册 `Roster` | 成员表 `Member { name }`、耳机表 `Headphone { model, name }` | 任何成员（成员名只由成员自己改；任一主机连上新耳机时登记耳机） | 每个条目带 Lamport 时钟 `Stamp { clock, peer }`，时钟大的胜出，相同时按 `PeerId` 定先后；删除留墓碑 |
-| 持有状态 `Vec<Held>` | 本机持有音频链路的耳机；`session` 字段为远程控制预留，目前不填 | 这台主机自己 | 同一条对话内按序到达，取最新；对话断开即作废 |
+| 持有状态 `Vec<Held>` | 本机持有音频链路的耳机，以及它控制会话的快照 `session` | 这台主机自己 | 同一条对话内按序到达，取最新；对话断开即作废 |
 
 - 名册很小，每次变化推送全量。合并满足交换律、结合律和幂等（`roster.rs` 是纯函数，`tests/roster.rs` 用 proptest 测这些性质）。名册的时钟不上线：它总等于最大的条目时钟，收到时据此还原。
 - **同步对话**：每台设备主动拨名册里所有离线成员（启动时、名册变化时、某条同步对话断开时、每 30 s、以及网络切换后的 `redial()`），所以从 B 学到 C 之后，A 直接按公钥连 C。双方先互发 `Hello { roster, held }`，之后名册变化时发 `Roster`，持有状态变化时发 `Held`；在线就是这条对话还在。两台设备同时互拨时保留 `PeerId` 较小的一方拨出的那条。claim 每次另开一条对话，第一条消息区分用途。网络切换时缓存的连接先关闭，同步对话随后断开并在断开时重拨。
 - **会话快照 `SessionView`**：`DeviceState` 的可序列化投影。型号用 `ModelKey { id, branch }`（`id` 不唯一，OpenFeel 等按广播前缀分支）；不带上报时间（`Instant` 只在本机有意义，收到时记为接收时刻），`pending` 照传；收到后经 `state(at)` 还原成 `DeviceState`，本机不认识的型号还原为 `None`。serde 只加在这一层，`rose-proto` 的枚举在这里各有一份镜像，两个方向都用穷举 `match` 转换，新增变体会编译失败而不是在网上丢失。`Mac` 文本形式 `0A:1B:2C:3D:4E:5F`，不带 serde。
 - **成员**：任何成员都能移除任何成员（包括退出），墓碑同步到全组；被移除的主机从名册看到自己的墓碑后清空名册、断开所有对话。被移除时离线的主机回来后照常拨号：成员仍接受名册里有墓碑的主机的连接，回它一份名册（`Roster`）后挂断。
-- **持有状态的来源**：应用订阅 `Platform::audio_changes()`，任何来源的音频链路变化都重新发布；只发布本机最近连过的那副耳机。
-- **远程控制**（未实现）：B 打开在 A 上的耳机时，hub 进入远程模式：快照取自 A 的 `Held.session`，命令走新的请求对话 `Command { mac, command }`，A 用本机会话执行并回 `Applied(WriteOutcome)` / `NotHolding` / `Failed`。界面仍由 `ModelView` 驱动，另加"由 A 连接"的标识。做不到：持有者离线时的远程控制；iOS 在后台时被控制或被抢；不运行 OpenRose 的设备。
+- **持有状态的来源**：应用订阅 `Platform::audio_changes()`，任何来源的音频链路变化都重新发布；只发布本机最近连过的那副耳机。会话状态每次变化也重新发布，`session` 填这副耳机控制会话的快照。节点在 200 ms 内合并推送，耳机增减或 `pending` 变化立即推送。
+- **远程控制**（`adr/0010-remote-control.md`）：B 从 A 推送的 `Held.session` 读出 A 上耳机的状态；改设置时另开一条请求对话发 `Command { mac, command }`，A 用本机会话执行，回 `Applied { outcome, log }`（写入结果和写入期间的原始报文，最多 40 行）、`NotHolding` 或 `Busy`（A 正在流转）。B 等回答 5 s，超时按 `unconfirmed` 处理；对话没有回答就关闭，按对方版本过旧处理。可执行的命令只有 `RemoteCommand` 能表示的那些：降噪模式、降噪强度、通透强度、EQ 预设（含"自定义"槽，只选槽不写曲线）、低音增强、空间音频（开关、模式、内容）、游戏模式和寻机；从 `rose_proto::Command` 转换是穷举 `match`。A 的原始日志记下命令来自哪台设备。做不到：持有者离线时的远程控制；iOS 在后台时被控制或被抢；不运行 OpenRose 的设备。
 - **风险**：Android 每个成员多一条常驻连接，耗电要实测；组里有别人的设备时要换管理员模型；被移除的成员如果同时改了名且时钟更大，改名会让它重新回到组里（概率很低，未处理）。
 
 ### 7.5 应用接线（`app/ext/openrose/src/handoff.rs`）
@@ -440,7 +440,7 @@ sequenceDiagram
 - **启动**：每个进程启动一次流转节点，跑在 hub 的 runtime 上。Android 由 `RoseHost.start` 启动，系统在没有界面的情况下唤起进程时也能回应 Claim；设备名取"设置 → 关于手机"里的名字，取不到用 `Build.MODEL`。桌面由第一个界面的 `Rose.follow()` 启动，目录用 NSH 的数据目录，设备名用主机名。
 - **状态文件** `handoff.json`（权限 0600，先写临时文件再改名，`version: 2`）：本机密钥、名册，以及本机私有的 `control_ids`（`Mac → control` 映射，不进名册，macOS 用它把组内通用的经典 MAC 对应到 CoreBluetooth UUID；缺失时短扫描匹配）。
 - **`Host` 适配**（`HubAudio`）：release 依次暂停播放、结束本机控制会话（`hub.disconnect`）、断开音频，并按 `audio` MAC 匹配会话；acquire 先连音频、设为默认输出，然后不等待地启动控制会话（`hub.connect_model`）。Android 的在场事件也会启动或结束会话，`connect_model` 遇到同一地址直接跳过。
-- **TSX 接口**：`handoffInvite`、`handoffPair(code)`、`handoffForget(id)`、`handoffClaim()`、`handoffScanQr()`；状态在 `Snapshot.handoff`（本机名字和 id、成员与在线、耳机、持有者、是否正在 claim、最近一次流转 `last`、启动失败原因）。`app/nsh.json` 注册 `openrose-pair` scheme，系统扫码或外链拉起后跳到添加设备页并配对；Android 应用内扫码用 Camera2 `ImageReader` 把 Y 平面交给 Rust `rqrr` 解码。
+- **TSX 接口**：`handoffInvite`、`handoffPair(code)`、`handoffForget(id)`、`handoffClaim()`、`handoffScanQr()`、`handoffSend(command)`；状态在 `Snapshot.handoff`（本机名字和 id、成员与在线、耳机、持有者、离线的上一个持有者 `holderOffline`、持有者的会话快照 `remote`、是否正在 claim、最近一次流转 `last`、启动失败原因）。`handoffSend` 的结果是 `WriteReport`，另有 `switching`（持有者正在流转或已放手）、`offline`、`outdated` 三种结果，`log` 是持有者这次写入的原始报文。`app/nsh.json` 注册 `openrose-pair` scheme，系统扫码或外链拉起后跳到添加设备页并配对；Android 应用内扫码用 Camera2 `ImageReader` 把 Y 平面交给 Rust `rqrr` 解码。
 - **桌面常驻**（`app/src/desktop.ts`）：有已配对设备时 `Application.setQuitMode("explicit")`，关闭主窗口后留在托盘；托盘菜单常驻「将 <型号> 切到本机」，流转结果用系统通知提示（Linux 上通知的应用名是 `nsh`）。
 - **Android 待机**：已配对且记住耳机但未连接时，`RoseService` 在静默渠道 `connection_quiet` 运行（不弹超级岛），通知附带「切到本机」按钮；流转完成后发 8 s 自动消失的结果通知。
 - **日志**：`rose-handoff` 记录每一步及耗时，`release` / `acquire` 记录暂停、控制会话、音频断开和连上、输出切换的时间点；成功记 `info`，失败和回滚记 `warn`。Android 在 logcat `nsh` 标签下可见；Linux 开发版（`nsh run`）只显示 `warn` 及以上，打包版用 `RUST_LOG` 才能看到 `info`。

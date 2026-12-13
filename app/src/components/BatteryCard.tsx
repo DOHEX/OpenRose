@@ -4,7 +4,7 @@ import { Icon } from "nsh-icon";
 import { BatteryCharging } from "nsh-icon-lucide";
 import type { BatterySlotName, CellView } from "openrose";
 import { Card, CardContent, CardHeader, CardTitle, Progress, Separator, Skeleton } from "shadcn-nsh";
-import { model, progress, reported } from "../rose/store";
+import { useSource } from "../rose/source";
 
 /** At or below this the bar turns to the destructive role. */
 const LOW_PERCENT = 15;
@@ -81,9 +81,10 @@ function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean 
 
 /** Battery of the slots the model reports (left, right, case; or one battery). */
 export function BatteryCard() {
-  const battery = reported("battery");
-  const slots = () => model()?.batterySlots ?? [];
-  const single = () => model()?.singleBattery === true;
+  const src = useSource();
+  const battery = src.reported("battery");
+  const slots = () => src.model()?.batterySlots ?? [];
+  const single = () => src.model()?.singleBattery === true;
   return (
     <Card testID="battery">
       <CardHeader>
@@ -100,7 +101,7 @@ export function BatteryCard() {
                 <Cell
                   slot={slot()}
                   single={single()}
-                  state={cellState(battery()?.[slot()], battery() != null || progress() === "loaded")}
+                  state={cellState(battery()?.[slot()], battery() != null || src.loaded())}
                 />
               </>
             )}

@@ -6,7 +6,8 @@ import type { Cap } from "openrose";
 import { Button, IconButton, Spinner } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
 import { chooseProblemPrompt, offersReport, problemPromptOn, report, settleReport } from "../report";
-import { clearWrite, isPending, writeOf, type ShownReport } from "../rose/store";
+import { useSource, type Source } from "../rose/source";
+import type { ShownReport } from "../rose/store";
 import { motion } from "../ui";
 
 const results: Record<ShownReport["result"], { icon: string; tone: string }> = {
@@ -17,6 +18,9 @@ const results: Record<ShownReport["result"], { icon: string; tone: string }> = {
   firmware: { icon: TriangleAlert, tone: "text-warning" },
   transport: { icon: CircleX, tone: "text-destructive" },
   closed: { icon: CircleX, tone: "text-destructive" },
+  switching: { icon: TriangleAlert, tone: "text-warning" },
+  offline: { icon: CircleX, tone: "text-destructive" },
+  outdated: { icon: TriangleAlert, tone: "text-warning" },
 };
 
 /** What a write outcome says. "Confirmed" is only said when the device reported the value; nothing says "done" for a write alone. */
@@ -36,7 +40,7 @@ function outcomeText(report: ShownReport): string {
  * The offer under a write that did not take: send this session's log to the issue form, or stop offering. Once per
  * model and capability (`report.ts`).
  */
-function ReportOffer(props: { cap: Cap; report: ShownReport }) {
+function ReportOffer(props: { cap: Cap; report: ShownReport; source: Source }) {
   const sent = signal<"opened" | "copied" | null>(null);
   const enter = createMotion({ enter: motion.enter.rise });
   return (
@@ -50,7 +54,7 @@ function ReportOffer(props: { cap: Cap; report: ShownReport }) {
             size="sm"
             variant="outline"
             testID={`report-${props.cap}-send`}
-            onPress={() => void report({ cap: props.cap, result: props.report.result }).then(sent.set)}
+            onPress={() => void report({ cap: props.cap, result: props.report.result, log: props.report.log, source: props.source }).then(sent.set)}
           >
             {t("report.send")}
           </Button>
@@ -68,10 +72,10 @@ function ReportOffer(props: { cap: Cap; report: ShownReport }) {
   );
 }
 
-function Done(props: { cap: Cap; report: ShownReport }) {
+function Done(props: { cap: Cap; report: ShownReport; source: Source }) {
   const look = () => results[props.report.result];
   const enter = createMotion({ enter: motion.enter.rise });
-  const offered = offersReport(props.cap, props.report.result);
+  const offered = offersReport(props.cap, props.report.result, props.source);
   return (
     <View class="gap-2">
       <View
@@ -88,8 +92,8 @@ function Done(props: { cap: Cap; report: ShownReport }) {
             size="sm"
             accessibilityLabel={t("write.dismiss")}
             onPress={() => {
-              if (offered) settleReport(props.cap);
-              clearWrite(props.cap);
+              if (offered) settleReport(props.cap, props.source);
+              props.source.clearWrite(props.cap);
             }}
           >
             <Icon icon={X} class="text-muted-foreground" />
@@ -97,7 +101,7 @@ function Done(props: { cap: Cap; report: ShownReport }) {
         </If>
       </View>
       <If when={offered && problemPromptOn()}>
-        <ReportOffer cap={props.cap} report={props.report} />
+        <ReportOffer cap={props.cap} report={props.report} source={props.source} />
       </If>
     </View>
   );
@@ -109,7 +113,8 @@ function Done(props: { cap: Cap; report: ShownReport }) {
  * shows nothing once written.
  */
 export function WriteStatus(props: { cap: Cap }) {
-  const entry = () => writeOf(props.cap);
+  const src = useSource();
+  const entry = () => src.writeOf(props.cap);
   const pending = () => (
     <View testID={`write-${props.cap}-pending`} class="flex-row items-center gap-2" role="text">
       <Spinner size="sm" tint={colors.mutedForeground} />
@@ -117,10 +122,10 @@ export function WriteStatus(props: { cap: Cap }) {
     </View>
   );
   return (
-    <If when={entry()} else={isPending(props.cap) ? pending() : undefined}>
+    <If when={entry()} else={src.isPending(props.cap) ? pending() : undefined}>
       {(e) => (
         <If when={e().phase === "done" && e().report} else={pending()}>
-          {(report) => <Done cap={props.cap} report={report() as ShownReport} />}
+          {(report) => <Done cap={props.cap} report={report() as ShownReport} source={src} />}
         </If>
       )}
     </If>
