@@ -73,12 +73,6 @@ fn transport_is_the_family_default_and_spp_follows_the_model() {
     }
 }
 
-#[test]
-fn spp_uuid_is_hidden_when_the_model_does_not_allow_spp() {
-    static ODD: ModelSpec = ModelSpec { spp_allowed: false, spp_uuid: Some(SPP), ..CERAMICS_X };
-    assert_eq!(codec(&ODD).transport().spp_uuid, None);
-}
-
 /// docs/models/agate-protocol.md and ceramics-protocol.md, "初始化".
 const CERAMICS_INIT: [[u8; 6]; 11] = [
     [0x00, 0x27, 0x01, 0x00, 0x01, 0x01],

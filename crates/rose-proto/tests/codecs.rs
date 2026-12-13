@@ -11,13 +11,7 @@ fn every_model_builds_a_codec_with_a_handshake() {
         let init = codec.init_sequence();
         assert!(!init.is_empty(), "{}: empty init sequence", model.id);
         assert!(init.iter().all(|s| !s.frame.is_empty()), "{}: empty init frame", model.id);
-        let t = codec.transport();
-        assert_eq!(
-            t.spp_uuid.is_some(),
-            model.spp_allowed && model.spp_uuid.is_some(),
-            "{}",
-            model.id
-        );
+        assert_eq!(codec.transport().spp_uuid, model.spp_uuid, "{}", model.id);
     }
 }
 

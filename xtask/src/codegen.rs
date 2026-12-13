@@ -104,10 +104,9 @@ struct Model {
     family: Family,
     ear_type: EarType,
     prefixes: Vec<String>,
-    spp_allowed: bool,
+    /// Only when RoseLink lets the model use SPP (`spp_allowed`, Magician's `spp_support`).
     spp_uuid: Option<String>,
     battery_slots: Vec<BatterySlot>,
-    single_battery: bool,
     /// Ordered as `Capability` is declared; generated lists follow it.
     capabilities: BTreeSet<Capability>,
     noise_modes: Vec<NoiseMode>,
@@ -136,6 +135,16 @@ fn str_of<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
 
 fn opt_str<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str)
+}
+
+/// The SPP UUID under `uuid_key` when `allowed_key` says RoseLink lets the model use SPP.
+fn spp_uuid(v: &Value, id: &str, allowed_key: &str, uuid_key: &str) -> Result<Option<String>> {
+    let allowed = str_of(v, allowed_key)? == "true";
+    let uuid = opt_str(v, uuid_key);
+    if allowed && uuid.is_none() {
+        bail!("{id}: SPP allowed without `{uuid_key}`");
+    }
+    Ok(uuid.filter(|_| allowed).map(str::to_owned))
 }
 
 fn parse_num(s: &str) -> Result<u64> {
@@ -832,9 +841,7 @@ fn from_registry(m: &Value, seen_in: Vec<&'static str>) -> Result<Vec<Model>> {
         display_name: str_of(m, "display_name")?.to_owned(),
         internal_name: str_of(m, "internal_name")?.to_owned(),
         prefixes: prefixes(m, "prefixes")?,
-        spp_allowed: str_of(m, "spp_allowed")? == "true",
-        spp_uuid: opt_str(m, "spp_control_uuid").map(str::to_owned),
-        single_battery: battery_slots == [BatterySlot::Case],
+        spp_uuid: spp_uuid(m, &id, "spp_allowed", "spp_control_uuid")?,
         battery_slots,
         capabilities: caps,
         noise_modes,
@@ -910,7 +917,6 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
     let prompt_volume_levels =
         if caps.contains(&Capability::PromptVolume) { (1..=5).collect() } else { vec![] };
     let family = Family::RsCommonV2(RsCommonV2Handler::Standard);
-    let single_battery = battery == [BatterySlot::Case];
     let ear_type = match str_of(m, "ear_type")? {
         "tws" => EarType::Tws,
         "head" => EarType::Head,
@@ -925,9 +931,7 @@ fn magician_model(m: &Value, v2: Option<&Value>) -> Result<Model> {
         family,
         ear_type,
         prefixes: prefixes(m, "device_identifiers")?,
-        spp_allowed: str_of(m, "spp_support")? == "true",
-        spp_uuid: opt_str(m, "spp_uuid").map(str::to_owned),
-        single_battery,
+        spp_uuid: spp_uuid(m, id, "spp_support", "spp_uuid")?,
         battery_slots: battery,
         find_targets: find_targets(id, family, ear_type, &caps),
         capabilities: caps,
@@ -1121,14 +1125,12 @@ fn render_model(o: &mut String, m: &Model) {
     writeln!(o, "    family: {},", family_lit(m.family)).unwrap();
     writeln!(o, "    ear_type: EarType::{:?},", m.ear_type).unwrap();
     field(o, "prefixes", m.prefixes.iter().map(|p| lit(p)).collect());
-    writeln!(o, "    spp_allowed: {},", m.spp_allowed).unwrap();
     writeln!(o, "    spp_uuid: {},", opt_lit(&m.spp_uuid)).unwrap();
     field(
         o,
         "battery_slots",
         m.battery_slots.iter().map(|b| format!("BatterySlot::{b:?}")).collect(),
     );
-    writeln!(o, "    single_battery: {},", m.single_battery).unwrap();
     field(o, "capabilities", m.capabilities.iter().map(|c| format!("Capability::{c:?}")).collect());
     field(o, "noise_modes", m.noise_modes.iter().map(|n| format!("NoiseMode::{n:?}")).collect());
     field(o, "anc_levels", m.anc_levels.iter().map(u8::to_string).collect());

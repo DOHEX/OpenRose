@@ -142,7 +142,7 @@ impl ModelView {
             internal_name: spec.internal_name.to_owned(),
             family: spec.family.into(),
             ear_type: spec.ear_type.into(),
-            single_battery: spec.single_battery,
+            single_battery: spec.single_battery(),
             battery_slots: spec.battery_slots.iter().map(|s| (*s).into()).collect(),
             capabilities: spec.capabilities.iter().map(|c| (*c).into()).collect(),
             noise_modes: spec.noise_modes.iter().map(|m| (*m).into()).collect(),

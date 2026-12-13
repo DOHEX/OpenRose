@@ -246,7 +246,7 @@ fn battery(model: &ModelSpec, payload: &[u8]) -> Event {
         charging: None,
         in_case: None,
     };
-    if model.single_battery {
+    if model.single_battery() {
         return Event::Battery { left: None, right: None, case: Some(case(payload[2])) };
     }
     let (left, right) = (side(payload[0]), side(payload[1]));

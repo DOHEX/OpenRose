@@ -189,12 +189,12 @@ impl Codec for RsCommonV2 {
             write: WRITE_CHAR,
             notify: NOTIFY_CHAR,
             write_gap_ms: WRITE_GAP_MS,
-            spp_uuid: if self.model.spp_allowed { self.model.spp_uuid } else { None },
+            spp_uuid: self.model.spp_uuid,
         }
     }
 
     fn init_sequence(&mut self) -> Vec<InitStep> {
-        let body = wire::query_body(wire::info_ids(self.model));
+        let body = wire::query_body(self.model.init_query_ids);
         let mut steps: Vec<InitStep> = self
             .pack(std::slice::from_ref(&body))
             .into_iter()

@@ -31,7 +31,7 @@ use uuid::Uuid;
 use windows_core::GUID;
 
 use crate::btle::{self, GattHandle, Steps, Uuids, bt};
-use crate::matching::{advert_hex, identify_device, identify_name};
+use crate::matching::{identify_device, identify_name};
 use crate::{Advert, AudioChange, Capabilities, DeviceId, Error, Result, Source};
 
 pub(crate) const CAPABILITIES: Capabilities =
@@ -73,7 +73,7 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
                 model: identify_device(name.as_deref(), &[]),
                 name,
                 rssi: None,
-                manufacturer_hex: advert_hex(&[]),
+                manufacturer_hex: String::new(),
                 source: Source::Cache,
             }),
         }

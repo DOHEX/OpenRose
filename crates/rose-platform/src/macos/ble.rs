@@ -29,7 +29,7 @@ use uuid::Uuid;
 
 use super::classic;
 use crate::btle::{self, GattHandle, Steps, Uuids, bt};
-use crate::matching::{advert_hex, identify_device, match_classic_mac};
+use crate::matching::{identify_device, match_classic_mac};
 use crate::{Advert, DeviceId, Error, Result, Source};
 
 const POWER_ON_TIMEOUT: Duration = Duration::from_secs(5);
@@ -137,7 +137,7 @@ async fn scan_with(adapter: &Adapter, duration: Duration) -> Result<Vec<Advert>>
             model: identify_device(name.as_deref(), &[]),
             name,
             rssi: None,
-            manufacturer_hex: advert_hex(&[]),
+            manufacturer_hex: String::new(),
             source: Source::Cache,
         });
     }

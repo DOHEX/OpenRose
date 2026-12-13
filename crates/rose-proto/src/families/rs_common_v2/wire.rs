@@ -18,8 +18,8 @@
 
 use crate::families::sum8;
 use crate::{
-    Capability, FindTarget, Frame, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side,
-    SpatialContent, SpatialMode, TouchSlot,
+    Capability, FindTarget, Frame, Gesture, NoiseMode, PromptLanguage, Side, SpatialContent,
+    SpatialMode, TouchSlot,
 };
 
 pub(super) const TX_HEAD: u8 = 0xff;
@@ -69,17 +69,6 @@ pub(super) const EQ_BASS_BOOST: u8 = 0x05;
 /// First value byte of `49`: which independent-mic flag the next byte sets.
 pub(super) const MIC_ACTIVE: u8 = 0x00;
 pub(super) const MIC_MODE: u8 = 0x01;
-
-/// `getInfo` of RoseLink 3.8.0: used when the model has no per-panel list.
-const LEGACY_INFO_IDS: [u8; 29] = [
-    0x01, 0x07, 0x08, 0x09, 0x0c, 0x0d, 0x0e, 0x12, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x31, 0x32,
-    0x33, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3f, 0x45, 0x46, 0x49,
-];
-
-/// The field IDs the handshake `FA` query lists for `model`.
-pub(super) fn info_ids(model: &ModelSpec) -> &[u8] {
-    if model.init_query_ids.is_empty() { &LEGACY_INFO_IDS } else { model.init_query_ids }
-}
 
 /// `FA` field IDs RoseLink's panels read for a capability
 /// (`3.8.6-model-delta.md`, `widget_model.dart` queryCommands). Empty when the

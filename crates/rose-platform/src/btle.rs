@@ -26,7 +26,7 @@ use tokio::task::AbortHandle;
 use tokio::time::{Instant, timeout, timeout_at};
 use uuid::Uuid;
 
-use crate::matching::{advert_hex, identify_device};
+use crate::matching::identify_device;
 use crate::{Advert, DeviceId, Error, Result, Source};
 
 pub(crate) type Notifications = Pin<Box<dyn Stream<Item = ValueNotification> + Send>>;
@@ -106,7 +106,7 @@ async fn collect(
             device: DeviceId::from_address(control(&p, &props)),
             name,
             rssi: if is_live { props.rssi } else { None },
-            manufacturer_hex: advert_hex(&entries),
+            manufacturer_hex: rose_proto::adv::manufacturer_hex(&entries),
             model,
             source: if is_live { Source::Advertisement } else { Source::Cache },
         });

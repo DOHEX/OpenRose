@@ -147,11 +147,9 @@ pub struct ModelSpec {
     pub ear_type: EarType,
     /// Normalized manufacturer-data hex prefixes (see [`crate::adv`]).
     pub prefixes: &'static [&'static str],
-    pub spp_allowed: bool,
+    /// The SPP service, only when RoseLink lets the model use SPP.
     pub spp_uuid: Option<&'static str>,
     pub battery_slots: &'static [BatterySlot],
-    /// True when the model has one battery reported through the case slot.
-    pub single_battery: bool,
     pub capabilities: &'static [Capability],
     pub noise_modes: &'static [NoiseMode],
     /// UI levels (e.g. `[1, 3, 5]`); empty when the model has no level control.
@@ -188,6 +186,11 @@ impl ModelSpec {
         self.capabilities.contains(&capability)
     }
 
+    /// True when the model has one battery, reported through the case slot.
+    pub fn single_battery(&self) -> bool {
+        self.battery_slots == [BatterySlot::Case]
+    }
+
     /// Whether a battery report without a current case level shows the last
     /// known one, as RoseLink's receive handlers do with their saved case
     /// battery (`saveCaseBattery` / `getCaseBattery`, docs/architecture.md
@@ -199,7 +202,7 @@ impl ModelSpec {
             && match self.family {
                 Family::F8(_) => false,
                 Family::RsCommon => true,
-                Family::Zt(_) | Family::RsCommonV2(_) => !self.single_battery,
+                Family::Zt(_) | Family::RsCommonV2(_) => !self.single_battery(),
             }
     }
 }

@@ -1215,7 +1215,7 @@ mod simulator {
             let mut rig = Rig::new(model);
             let events = rig.handshake();
             assert!(clean(&events), "{}: {events:?}", model.id);
-            let asked = wire::info_ids(model);
+            let asked = model.init_query_ids;
             for c in readable(model) {
                 let events = rig.query(&[c]);
                 assert!(clean(&events), "{} {c:?}: {events:?}", model.id);

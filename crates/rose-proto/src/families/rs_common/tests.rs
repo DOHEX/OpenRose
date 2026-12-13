@@ -35,7 +35,6 @@ static GENERIC: ModelSpec = ModelSpec {
     display_name: "RS-Common",
     internal_name: "RS-Common",
     prefixes: &[],
-    spp_allowed: false,
     spp_uuid: None,
     battery_slots: &[BatterySlot::Left, BatterySlot::Right, BatterySlot::Case],
     capabilities: &[
@@ -184,7 +183,6 @@ fn transport_uses_the_default_fe_f1_f2_endpoints() {
 
 #[test]
 fn spp_uuid_is_hidden_when_the_model_forbids_spp() {
-    assert_eq!(codec(&GENERIC_WITH_SPP_UUID).transport().spp_uuid, None);
     assert_eq!(codec(&BUDSFREE).transport().spp_uuid, None);
 }
 
@@ -749,8 +747,6 @@ fn reset_keeps_the_codec_usable() {
     assert_eq!(c.feed(&bytes("FF 00 02 0E 00 AA")), vec![Event::GameMode(false)]);
     assert_eq!(hex(&c.encode(&Command::SetGameMode(true)).unwrap()[0]), "ff00020e01aa");
 }
-
-static GENERIC_WITH_SPP_UUID: ModelSpec = ModelSpec { spp_uuid: Some(SPP_UUID), ..GENERIC };
 
 #[test]
 fn spatial_audio_switch() {

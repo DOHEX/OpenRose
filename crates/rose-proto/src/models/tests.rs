@@ -303,7 +303,6 @@ fn capabilities_agree_with_their_option_data() {
             "{id} prompt"
         );
         assert!(!m.battery_slots.is_empty(), "{id}");
-        assert_eq!(m.single_battery, m.battery_slots == [BatterySlot::Case], "{id} single battery");
         assert!(all_distinct(m.battery_slots), "{id} duplicate battery slot");
         for t in m.thresholds {
             assert!(has(t.capability), "{id} threshold on missing {:?}", t.capability);
@@ -330,7 +329,6 @@ fn capabilities_agree_with_their_option_data() {
         } else {
             assert!(m.init_query_ids.is_empty(), "{id}");
         }
-        assert!(m.spp_uuid.is_some() || !m.spp_allowed, "{id}: SPP allowed without UUID");
     }
 }
 
@@ -338,7 +336,7 @@ fn capabilities_agree_with_their_option_data() {
 fn i5_matches_the_documented_configuration() {
     let m = model("EARFREE_I5");
     assert_eq!(m.family, Family::Zt(ZtSender::Zt229));
-    assert!(!m.spp_allowed);
+    assert_eq!(m.spp_uuid, None);
     assert_eq!(m.battery_slots, [BatterySlot::Left, BatterySlot::Right, BatterySlot::Case]);
     assert_eq!(
         m.noise_modes,
@@ -403,7 +401,7 @@ fn explorer_levels_and_ceramics_x_without_levels() {
         assert!(m.anc_levels.is_empty() && m.transparency_levels.is_empty(), "{id}");
         assert_eq!(values(m.audio_modes), [0, 1, 7], "{id}: AAC/SBC, LDAC, multi-device");
     }
-    assert!(model("CERAMICS_X_7034").spp_allowed && !model("CERAMICS_X").spp_allowed);
+    assert!(model("CERAMICS_X_7034").spp_uuid.is_some() && model("CERAMICS_X").spp_uuid.is_none());
     assert_eq!(model("AGATE").battery_slots, [BatterySlot::Left, BatterySlot::Right]);
 }
 
@@ -411,7 +409,7 @@ fn explorer_levels_and_ceramics_x_without_levels() {
 fn headfeel_is_single_battery_with_thresholds() {
     let m = model("HEADFREE");
     assert_eq!(m.ear_type, EarType::Head);
-    assert!(m.single_battery);
+    assert!(m.single_battery());
     assert_eq!(m.battery_slots, [BatterySlot::Case]);
     assert!(m.has(Capability::CustomEq) && m.has(Capability::GainLevel));
     assert!(!m.has(Capability::EarDetection), "docs: receive handler only, no setting entry");
@@ -438,8 +436,8 @@ fn rs_common_models() {
     assert!(c.anc_levels.is_empty());
     assert_eq!(c.transparency_levels, [1, 2, 3]);
     assert_eq!(model("CAMBRIAN_S").transparency_levels, [1, 2, 3]);
-    assert!(model("CAMBRIAN").single_battery && model("SWIFT").single_battery);
-    assert!(!model("OPENLINK").single_battery);
+    assert!(model("CAMBRIAN").single_battery() && model("SWIFT").single_battery());
+    assert!(!model("OPENLINK").single_battery());
     assert_eq!(model("OPENLINK").battery_slots, [BatterySlot::Left, BatterySlot::Right]);
     let b = branch("OPENFREE", "0b0a0a0b");
     let c = branch("OPENFREE", "0b0a0a0c");
@@ -558,7 +556,7 @@ fn v2_special_models() {
     assert_eq!(values(model("FIRST_ANGEL").eq_presets), [160, 1, 0, 4]);
     let mag = model("MAGICIAN");
     assert_eq!(mag.ear_type, EarType::Head);
-    assert!(mag.single_battery && !mag.has(Capability::TouchActions));
+    assert!(mag.single_battery() && !mag.has(Capability::TouchActions));
     assert_eq!(values(mag.audio_modes), [0, 1, 4, 5]);
     assert_eq!(mag.init_query_ids.len(), 29);
     assert_eq!(mag.prefixes, ["0b0e0a0d"]);

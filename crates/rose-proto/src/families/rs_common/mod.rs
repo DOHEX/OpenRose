@@ -196,7 +196,7 @@ impl Codec for RsCommonCodec {
             write: WRITE,
             notify: NOTIFY,
             write_gap_ms: WRITE_GAP_MS,
-            spp_uuid: if self.model.spp_allowed { self.model.spp_uuid } else { None },
+            spp_uuid: self.model.spp_uuid,
         }
     }
 

@@ -6,19 +6,13 @@ use rose_proto::models::{MODELS, identify};
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 use rose_session::Mac;
 
-/// Normalized manufacturer-data hex of an advertisement (see
-/// [`rose_proto::adv::manufacturer_hex`]).
-pub fn advert_hex(manufacturer_data: &[(u16, &[u8])]) -> String {
-    manufacturer_hex(manufacturer_data)
-}
-
 /// Identifies a model from advertisement manufacturer data first, then from
 /// the device name (for paired devices whose cached data is gone).
 pub fn identify_device(
     name: Option<&str>,
     manufacturer_data: &[(u16, &[u8])],
 ) -> Option<&'static ModelSpec> {
-    identify(&advert_hex(manufacturer_data)).or_else(|| name.and_then(identify_name))
+    identify(&manufacturer_hex(manufacturer_data)).or_else(|| name.and_then(identify_name))
 }
 
 /// Matches a Bluetooth name such as `ROSE EARFREE i5` against the model table's

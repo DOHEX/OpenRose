@@ -68,7 +68,7 @@ impl Codec for F8Codec {
             write: WRITE,
             notify: NOTIFY,
             write_gap_ms: WRITE_GAP_MS,
-            spp_uuid: self.model.spp_uuid.filter(|_| self.model.spp_allowed),
+            spp_uuid: self.model.spp_uuid,
         }
     }
 

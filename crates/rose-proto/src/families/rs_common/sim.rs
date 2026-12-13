@@ -240,7 +240,7 @@ fn initial_noise_mode(model: &ModelSpec) -> Option<NoiseMode> {
 }
 
 fn battery(model: &ModelSpec) -> Vec<u8> {
-    if model.single_battery {
+    if model.single_battery() {
         return vec![0, 0, BATTERY_LEFT];
     }
     if model.battery_slots.contains(&BatterySlot::Case) {

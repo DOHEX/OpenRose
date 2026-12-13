@@ -292,7 +292,7 @@ fn initial(m: &ModelSpec, capability: Capability) -> Vec<(u8, Vec<u8>)> {
     let action = m.touch_actions.first().map_or(0, |o| o.value);
     match capability {
         C::Battery => {
-            let value = if m.single_battery { [0xff, 0xff, 0x50] } else { [0xe4, 0x32, 0x50] };
+            let value = if m.single_battery() { [0xff, 0xff, 0x50] } else { [0xe4, 0x32, 0x50] };
             vec![(field::BATTERY, value.to_vec())]
         }
         C::Firmware => vec![(field::FIRMWARE, firmware(m))],

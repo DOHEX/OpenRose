@@ -337,7 +337,7 @@ fn battery(model: &ModelSpec, left: u8, right: u8, case: u8) -> Event {
     };
     let earbud_in_case = |raw: u8| (raw != 0xff).then_some(raw & 0x80 != 0);
 
-    let case_percent = if model.single_battery {
+    let case_percent = if model.single_battery() {
         percent(case)
     } else {
         let in_case_with_reading = |raw: u8| raw & 0x80 != 0 && raw != 0xff;
@@ -347,10 +347,10 @@ fn battery(model: &ModelSpec, left: u8, right: u8, case: u8) -> Event {
     };
     Event::Battery {
         left: shown(BatterySlot::Left).then(|| {
-            cell(left, percent(left), earbud_in_case(left).filter(|_| !model.single_battery))
+            cell(left, percent(left), earbud_in_case(left).filter(|_| !model.single_battery()))
         }),
         right: shown(BatterySlot::Right).then(|| {
-            cell(right, percent(right), earbud_in_case(right).filter(|_| !model.single_battery))
+            cell(right, percent(right), earbud_in_case(right).filter(|_| !model.single_battery()))
         }),
         case: shown(BatterySlot::Case).then(|| cell(case, case_percent, None)),
     }

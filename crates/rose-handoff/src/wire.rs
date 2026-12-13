@@ -35,8 +35,6 @@ pub(crate) enum Msg {
     },
     Roster(Roster),
     Held(Vec<Held>),
-    /// The receiver has been removed from the group.
-    Removed,
 
     /// B wants the headphone at `mac`.
     Claim {

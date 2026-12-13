@@ -19,12 +19,13 @@ use jni::objects::{
 };
 use jni::sys::{jint, jlong};
 use jni::{JNIEnv, JavaVM};
+use rose_proto::adv::manufacturer_hex;
 use rose_proto::{ModelSpec, Transport, codec_for};
 use rose_session::{FrameWriter, Link, Mac, TransportError, WriteFuture};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
-use crate::matching::{advert_hex, identify_device, identify_name};
+use crate::matching::{identify_device, identify_name};
 use crate::{Advert, AudioChange, Capabilities, DeviceId, Error, Result, Source};
 
 pub(crate) const CAPABILITIES: Capabilities =
@@ -225,7 +226,7 @@ pub(crate) async fn scan(duration: Duration) -> Result<Vec<Advert>> {
                 s.manufacturer.iter().map(|(id, d)| (*id, d.as_slice())).collect();
             Advert {
                 model: identify_device(s.name.as_deref(), &entries),
-                manufacturer_hex: advert_hex(&entries),
+                manufacturer_hex: manufacturer_hex(&entries),
                 device: DeviceId::from_address(s.address),
                 name: s.name,
                 rssi: Some(s.rssi),
