@@ -1,12 +1,6 @@
-//! RS Common V2 receive path: `DD HH [L T V…]… CS AA`.
+//! RS Common V2 receive path: stream reassembly and record decoding. The frame
+//! layout itself (`DD HH [L T V…]… CS AA`) is in [`super::wire`].
 //!
-//! * `L = 1 + len(V)`; a record is `L + 1` bytes. `AA` may occur inside `V`, so
-//!   frame ends are found by LTV walking plus checksum, never by splitting on
-//!   `AA`.
-//! * `CS` is either `sum(frame[0..n-2])` (whole frame) or `sum(frame[2..n-2])`
-//!   (LTV area only), both `& 0xFF`.
-//! * `L = 00` is RoseLink's compatibility case: the record's `V` extends to the
-//!   checksum. Unlike RoseLink we still verify `CS` for it.
 //! * Stream recovery is stricter than RoseLink's prefix/`AA` heuristic: the
 //!   buffer is searched from the first `DD` for a candidate that walks exactly
 //!   to its checksum; bytes in front of a later valid frame are reported as
@@ -17,14 +11,11 @@
 //! record; a record too short or misaligned for its tag is
 //! [`Event::Malformed`].
 
-use crate::families::sum8;
+use super::wire::{self, field};
 use crate::{
-    BatteryCell, BatterySlot, Event, Family, Gesture, ModelSpec, NoiseMode, PromptLanguage,
-    RsCommonV2Handler, Side, SpatialContent, SpatialMode, TouchSlot,
+    BatteryCell, BatterySlot, Event, Family, Gesture, ModelSpec, PromptLanguage, RsCommonV2Handler,
+    TouchSlot,
 };
-
-const HEAD: u8 = 0xdd;
-const TAIL: u8 = 0xaa;
 
 /// Upper bound for an unfinished frame. Real frames are a few dozen bytes.
 const MAX_BUFFER: usize = 4096;
@@ -43,7 +34,7 @@ impl Reassembler {
         self.buf.extend_from_slice(chunk);
         let mut events = Vec::new();
         loop {
-            match self.buf.iter().position(|&b| b == HEAD) {
+            match self.buf.iter().position(|&b| b == wire::RX_HEAD) {
                 None => {
                     if !self.buf.is_empty() {
                         events.push(Event::Malformed {
@@ -61,7 +52,7 @@ impl Reassembler {
                     });
                 }
             }
-            if let Some((len, records)) = frame_at(&self.buf) {
+            if let Some((len, records)) = wire::frame_at(&self.buf) {
                 for (start, end) in records {
                     decode_record(model, &self.buf[start..end], &mut events);
                 }
@@ -69,8 +60,8 @@ impl Reassembler {
                 continue;
             }
             let later = (1..self.buf.len())
-                .filter(|&p| self.buf[p] == HEAD)
-                .find(|&p| frame_at(&self.buf[p..]).is_some());
+                .filter(|&p| self.buf[p] == wire::RX_HEAD)
+                .find(|&p| wire::frame_at(&self.buf[p..]).is_some());
             if let Some(p) = later {
                 events.push(Event::Malformed {
                     raw: self.buf.drain(..p).collect(),
@@ -89,84 +80,11 @@ impl Reassembler {
     }
 }
 
-/// Finds the shortest prefix of `buf` (which starts with `DD`) that is a valid
-/// frame. Returns its length and the `(start, end)` range of each record
-/// (`L T V`, relative to `buf`).
-fn frame_at(buf: &[u8]) -> Option<(usize, Vec<(usize, usize)>)> {
-    (5..buf.len()).filter(|&i| buf[i] == TAIL).find_map(|i| {
-        let records = walk(&buf[..=i])?;
-        Some((i + 1, records))
-    })
-}
-
-/// Validates one complete candidate `DD HH … CS AA` and splits it into records.
-fn walk(frame: &[u8]) -> Option<Vec<(usize, usize)>> {
-    let n = frame.len();
-    if n < 6 || frame[0] != HEAD || frame[n - 1] != TAIL {
-        return None;
-    }
-    let cs = frame[n - 2];
-    if sum8(&frame[..n - 2]) != cs && sum8(&frame[2..n - 2]) != cs {
-        return None;
-    }
-    let stop = n - 2;
-    let mut records = Vec::new();
-    let mut pos = 2;
-    while pos < stop {
-        if stop - pos < 2 {
-            return None;
-        }
-        let len = frame[pos] as usize;
-        let end = if len == 0 { stop } else { pos + 1 + len };
-        if end > stop {
-            return None;
-        }
-        records.push((pos, end));
-        pos = end;
-    }
-    Some(records)
-}
-
 /// RoseLink parses `2B..2E`/`31` by `int.parse` of the hex text, so a byte
 /// whose hex digits are not both decimal (e.g. `0A`) fails and `12` reads 12.
 fn bcd(byte: u8) -> Option<u8> {
     let (hi, lo) = (byte >> 4, byte & 0x0f);
     (hi <= 9 && lo <= 9).then_some(hi * 10 + lo)
-}
-
-fn noise_mode(wire: u8) -> Option<NoiseMode> {
-    Some(match wire {
-        1 => NoiseMode::Anc,
-        2 => NoiseMode::Normal,
-        3 => NoiseMode::Transparency,
-        4 => NoiseMode::Wind,
-        5 => NoiseMode::AutoAnc,
-        6 => NoiseMode::DeepAnc,
-        7 => NoiseMode::DynamicAnc,
-        _ => return None,
-    })
-}
-
-fn touch_slot(id: u8) -> Option<TouchSlot> {
-    let side = match id >> 4 {
-        0 => Side::Left,
-        1 => Side::Right,
-        _ => return None,
-    };
-    let gesture = match id & 0x0f {
-        1 => Gesture::Single,
-        2 => Gesture::Double,
-        3 => Gesture::Triple,
-        4 => Gesture::Long,
-        _ => return None,
-    };
-    Some(TouchSlot { side, gesture })
-}
-
-/// Sign-magnitude: bit 7 is the sign, the low 7 bits the magnitude.
-fn sign_magnitude(byte: u8) -> i8 {
-    let magnitude = (byte & 0x7f) as i8;
-    if byte & 0x80 != 0 { -magnitude } else { magnitude }
 }
 
 /// Decodes one `L T V` record, appending zero or more events.
@@ -178,7 +96,7 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
     let single = || (v.len() == 1).then(|| v[0]);
 
     match t {
-        0x01 => {
+        field::TOUCH_ACTIONS => {
             if v.is_empty() || !v.len().is_multiple_of(2) {
                 out.push(malformed("touch bindings are not (id, action) pairs"));
                 return;
@@ -192,7 +110,7 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
             }
             let mut known: Vec<(TouchSlot, u8, u8)> = Vec::new();
             for &(id, action) in &actions {
-                match touch_slot(id) {
+                match wire::touch_slot(id) {
                     Some(slot) => known.push((slot, id, action)),
                     None => out.push(Event::Unknown { key: vec![t, id], raw: vec![id, action] }),
                 }
@@ -202,19 +120,23 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 out.push(Event::TouchActions(known.into_iter().map(|(s, _, a)| (s, a)).collect()));
             }
         }
-        0x07 | 0x08 => match single() {
+        field::TOUCH_ENABLED | field::EAR_DETECTION => match single() {
             None => out.push(malformed("expected 1 byte")),
             Some(b @ (0 | 1)) => {
                 let on = b == 0;
-                out.push(if t == 0x07 { Event::TouchEnabled(on) } else { Event::EarDetection(on) });
+                out.push(if t == field::TOUCH_ENABLED {
+                    Event::TouchEnabled(on)
+                } else {
+                    Event::EarDetection(on)
+                });
             }
             Some(_) => out.push(unknown()),
         },
-        0x09 => match single() {
+        field::NOISE_MODE => match single() {
             None => out.push(malformed("expected 1 byte")),
-            Some(b) => out.push(noise_mode(b).map_or_else(unknown, Event::NoiseMode)),
+            Some(b) => out.push(wire::noise_mode(b).map_or_else(unknown, Event::NoiseMode)),
         },
-        0x0c => {
+        field::BATTERY => {
             if v.len() < 3 {
                 out.push(malformed("battery needs 3 bytes"));
                 return;
@@ -224,7 +146,7 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 out.push(unknown());
             }
         }
-        0x0d => {
+        field::FIRMWARE => {
             if v.len() < 3 {
                 out.push(malformed("firmware needs 3 bytes"));
                 return;
@@ -238,16 +160,24 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 None => out.push(malformed("firmware byte is not decimal-digit hex")),
             }
         }
-        0x0e | 0x32 => match single() {
+        field::GAME_MODE | field::MULTIPOINT => match single() {
             None => out.push(malformed("expected 1 byte")),
             Some(b @ (0 | 1)) => {
                 let on = b == 1;
-                out.push(if t == 0x0e { Event::GameMode(on) } else { Event::Multipoint(on) });
+                out.push(if t == field::GAME_MODE {
+                    Event::GameMode(on)
+                } else {
+                    Event::Multipoint(on)
+                });
             }
             Some(_) => out.push(unknown()),
         },
-        0x2a => eq(model, rec, out),
-        0x2b | 0x2c | 0x2d | 0x2e | 0x31 => {
+        field::EQ => eq(model, rec, out),
+        field::AUDIO_MODE
+        | field::ANC_LEVEL
+        | field::TRANSPARENCY_LEVEL
+        | field::PROMPT_VOLUME
+        | field::PROMPT_LANGUAGE => {
             let Some(byte) = single() else {
                 out.push(malformed("expected 1 byte"));
                 return;
@@ -257,17 +187,16 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 return;
             };
             out.push(match t {
-                0x2b if matches!(
-                    model.family,
-                    Family::RsCommonV2(RsCommonV2Handler::SpeakFeel)
-                ) && !model.audio_modes.iter().any(|o| o.value == n) =>
+                field::AUDIO_MODE
+                    if matches!(model.family, Family::RsCommonV2(RsCommonV2Handler::SpeakFeel))
+                        && !model.audio_modes.iter().any(|o| o.value == n) =>
                 {
                     unknown()
                 }
-                0x2b => Event::AudioMode(n),
-                0x2c => Event::AncLevel(n),
-                0x2d => Event::TransparencyLevel(n),
-                0x2e => Event::PromptVolume(n),
+                field::AUDIO_MODE => Event::AudioMode(n),
+                field::ANC_LEVEL => Event::AncLevel(n),
+                field::TRANSPARENCY_LEVEL => Event::TransparencyLevel(n),
+                field::PROMPT_VOLUME => Event::PromptVolume(n),
                 _ => match n {
                     0 => Event::PromptLanguage(PromptLanguage::Chinese),
                     1 => Event::PromptLanguage(PromptLanguage::English),
@@ -275,7 +204,7 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 },
             });
         }
-        0x2f => {
+        field::FIND_DEVICE => {
             let Some(b) = single() else {
                 out.push(malformed("expected 1 byte"));
                 return;
@@ -294,7 +223,7 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
             };
             out.push(Event::FindStatus { left, right });
         }
-        0x36 => {
+        field::ANC_CYCLE => {
             if v.len() < 4 {
                 out.push(malformed("ANC cycle needs 4 flags"));
                 return;
@@ -303,35 +232,42 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 out.push(unknown());
                 return;
             }
-            let order =
-                [NoiseMode::Anc, NoiseMode::Wind, NoiseMode::Normal, NoiseMode::Transparency];
             out.push(Event::AncCycle(
-                order.iter().zip(&v[..4]).filter(|(_, f)| **f == 1).map(|(m, _)| *m).collect(),
+                wire::ANC_CYCLE_ORDER
+                    .iter()
+                    .zip(&v[..4])
+                    .filter(|(_, f)| **f == 1)
+                    .map(|(m, _)| *m)
+                    .collect(),
             ));
             if v.len() > 4 {
                 out.push(unknown());
             }
         }
-        0x3e => {
+        field::CUSTOM_EQ => {
             if v.is_empty() {
                 out.push(malformed("custom EQ has no gains"));
             } else {
-                out.push(Event::CustomEq(v.iter().map(|&b| sign_magnitude(b)).collect()));
+                out.push(Event::CustomEq(v.iter().map(|&b| wire::eq_gain(b)).collect()));
             }
         }
-        0x45 | 0x46 => match single() {
+        field::GAIN_LEVEL | field::HEARING_PROTECTION => match single() {
             None => out.push(malformed("expected 1 byte")),
-            Some(b) if b <= if t == 0x45 { 2 } else { 6 } => {
-                out.push(if t == 0x45 { Event::GainLevel(b) } else { Event::HearingProtection(b) });
+            Some(b) if b <= if t == field::GAIN_LEVEL { 2 } else { 6 } => {
+                out.push(if t == field::GAIN_LEVEL {
+                    Event::GainLevel(b)
+                } else {
+                    Event::HearingProtection(b)
+                });
             }
             Some(_) => out.push(unknown()),
         },
-        0x3b => match single() {
+        field::TAP_ENABLED => match single() {
             None => out.push(malformed("expected 1 byte")),
             Some(b @ (0 | 1)) => out.push(Event::TapEnabled(b == 1)),
             Some(_) => out.push(unknown()),
         },
-        0x3c => {
+        field::TAP_ACTIONS => {
             if v.is_empty() || !v.len().is_multiple_of(2) {
                 out.push(malformed("tap bindings are not (id, action) pairs"));
                 return;
@@ -346,7 +282,7 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
             actions.sort_by_key(|&(id, _)| id);
             let mut known = Vec::new();
             for (id, action) in actions {
-                match touch_slot(id)
+                match wire::touch_slot(id)
                     .filter(|s| matches!(s.gesture, Gesture::Double | Gesture::Triple))
                 {
                     Some(slot) => known.push((slot, action)),
@@ -357,7 +293,7 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 out.push(Event::TapActions(known));
             }
         }
-        0x49 => match *v {
+        field::INDEPENDENT_MIC => match *v {
             [active @ (0 | 1), mode @ (0 | 1)] => {
                 out.push(Event::IndependentMicActive(active == 1));
                 out.push(Event::IndependentMicMode(active == 1 && mode == 1));
@@ -365,28 +301,27 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
             [_, _] | [_, _, _, _] | [_, _, _, _, _, _] => out.push(unknown()),
             _ => out.push(malformed("independent mic expects 2, 4 or 6 bytes")),
         },
-        0x33 | 0x3a => match single() {
+        field::SPATIAL_AUDIO | field::EAR_ADAPTIVE => match single() {
             None => out.push(malformed("expected 1 byte")),
             Some(b @ (0 | 1)) => {
                 let on = b == 1;
-                out.push(if t == 0x33 { Event::SpatialAudio(on) } else { Event::EarAdaptive(on) });
+                out.push(if t == field::SPATIAL_AUDIO {
+                    Event::SpatialAudio(on)
+                } else {
+                    Event::EarAdaptive(on)
+                });
             }
             Some(_) => out.push(unknown()),
         },
-        0x38 => match single() {
+        field::SPATIAL_MODE => match single() {
             None => out.push(malformed("expected 1 byte")),
-            Some(0) => out.push(Event::SpatialMode(SpatialMode::Off)),
-            Some(1) => out.push(Event::SpatialMode(SpatialMode::HeadTracking)),
-            Some(2) => out.push(Event::SpatialMode(SpatialMode::Fixed)),
-            Some(_) => out.push(unknown()),
+            Some(b) => out.push(wire::spatial_mode(b).map_or_else(unknown, Event::SpatialMode)),
         },
-        0x3d => match single() {
+        field::SPATIAL_CONTENT => match single() {
             None => out.push(malformed("expected 1 byte")),
-            Some(0) => out.push(Event::SpatialContent(SpatialContent::Tv)),
-            Some(1) => out.push(Event::SpatialContent(SpatialContent::Music)),
-            Some(2) => out.push(Event::SpatialContent(SpatialContent::Movie)),
-            Some(3) => out.push(Event::SpatialContent(SpatialContent::Game)),
-            Some(_) => out.push(unknown()),
+            Some(b) => {
+                out.push(wire::spatial_content(b).map_or_else(unknown, Event::SpatialContent));
+            }
         },
         _ => out.push(unknown()),
     }
@@ -432,12 +367,8 @@ fn battery(model: &ModelSpec, left: u8, right: u8, case: u8) -> Event {
 fn eq(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
     let v = &rec[2..];
     match *v {
-        [wire] => out.push(Event::EqPreset(match wire {
-            0 => 1,
-            1 => 0,
-            other => other,
-        })),
-        [5, level] if level <= 4 => {
+        [byte] => out.push(Event::EqPreset(wire::eq_preset(byte))),
+        [wire::EQ_BASS_BOOST, level] if level <= 4 => {
             if model.eq_presets.iter().any(|o| o.value == 5) {
                 out.push(Event::EqPreset(5));
             }
@@ -445,7 +376,7 @@ fn eq(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
         }
         [preset, _] => {
             out.push(Event::EqPreset(preset));
-            out.push(Event::Unknown { key: vec![0x2a], raw: rec.to_vec() });
+            out.push(Event::Unknown { key: vec![field::EQ], raw: rec.to_vec() });
         }
         _ => out.push(Event::Malformed { raw: rec.to_vec(), reason: "EQ expects 1 or 2 bytes" }),
     }

@@ -10,7 +10,8 @@
 //!
 //! Wire format (receive): `?? (27|28) ?? LEN_HI LEN_LO TYPE …` (`total = 5 + LEN`).
 //! RoseLink 3.8.7 checks only byte 1 and never reads the length; this module
-//! needs `LEN` to cut a byte stream into frames.
+//! needs `LEN` to cut a byte stream into frames. Both formats and the command
+//! and type tables live in `wire`.
 //! Frames are reassembled across [`Codec::feed`] calls so byte-stream transports
 //! (RFCOMM/SPP) work identically to GATT notifications.
 //!
@@ -30,6 +31,7 @@ mod decode;
 mod encode;
 #[cfg(test)]
 mod tests;
+mod wire;
 
 use crate::{
     Capability, Codec, Command, EncodeError, Event, F8Handler, Frame, InitStep, ModelSpec,
@@ -41,62 +43,6 @@ const WRITE: &str = "0000ff16-0000-1000-8000-00805f9b34fb";
 const NOTIFY: &str = "0000ff17-0000-1000-8000-00805f9b34fb";
 /// RoseLink's default gap between writes (BleConnector on OHOS uses 350 ms).
 const WRITE_GAP_MS: u32 = 100;
-
-/// Query / notification types (byte5 of a frame, last byte of a query).
-pub(crate) mod tag {
-    pub const BATTERY: u8 = 0x01;
-    pub const FIRMWARE: u8 = 0x02;
-    pub const EQ: u8 = 0x04;
-    pub const KEYS: u8 = 0x05;
-    pub const GAME_MODE: u8 = 0x08;
-    pub const EAR_DETECTION: u8 = 0x09;
-    pub const EAR_LANGUAGE: u8 = 0x0A;
-    pub const AUDIO_MODE: u8 = 0x0B;
-    pub const NOISE_MODE: u8 = 0x0C;
-    pub const ANC_LEVEL: u8 = 0x11;
-    pub const TRANSPARENCY_LEVEL: u8 = 0x12;
-    pub const PROMPT_VOLUME: u8 = 0x13;
-    pub const TOUCH_SWITCH: u8 = 0x16;
-}
-
-impl F8Handler {
-    /// Query targets RoseLink's `sendInitCommands` sends, in order. AGATE,
-    /// AGATE X and CERAMICS use the 11-query `CeramicsDeviceConfig` target;
-    /// the other three share EXPLORER's 12-query target (one extra
-    /// `getEarLanguage`).
-    fn init_tags(self) -> &'static [u8] {
-        use tag::*;
-        match self {
-            Self::Agate => &[
-                BATTERY,
-                NOISE_MODE,
-                EQ,
-                GAME_MODE,
-                AUDIO_MODE,
-                FIRMWARE,
-                KEYS,
-                EAR_DETECTION,
-                PROMPT_VOLUME,
-                ANC_LEVEL,
-                TOUCH_SWITCH,
-            ],
-            Self::CeramicsX | Self::Explorer => &[
-                BATTERY,
-                NOISE_MODE,
-                EQ,
-                GAME_MODE,
-                AUDIO_MODE,
-                FIRMWARE,
-                KEYS,
-                EAR_DETECTION,
-                PROMPT_VOLUME,
-                ANC_LEVEL,
-                TOUCH_SWITCH,
-                EAR_LANGUAGE,
-            ],
-        }
-    }
-}
 
 struct F8Codec {
     model: &'static ModelSpec,
@@ -128,7 +74,7 @@ impl Codec for F8Codec {
         self.handler
             .init_tags()
             .iter()
-            .map(|&t| InitStep { frame: encode::query_frame(t), delay_ms: 0 })
+            .map(|&t| InitStep { frame: wire::query_frame(t), delay_ms: 0 })
             .collect()
     }
 

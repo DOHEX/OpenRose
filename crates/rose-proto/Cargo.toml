@@ -11,5 +11,9 @@ workspace = true
 
 [dependencies]
 
+[features]
+# The simulated headphones of each family (`sim`), for session, platform and hub tests.
+sim = []
+
 [dev-dependencies]
 toml = "1"

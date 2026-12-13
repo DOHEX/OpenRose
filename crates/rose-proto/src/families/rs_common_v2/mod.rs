@@ -26,23 +26,18 @@
 mod rx;
 #[cfg(test)]
 mod tests;
+mod wire;
 
 use crate::{
     Capability, Codec, Command, EncodeError, Event, FindTarget, Frame, Gesture, InitExtra,
-    InitStep, LocalTime, ModelSpec, NoiseMode, PromptLanguage, Side, SpatialContent, SpatialMode,
-    Transport,
+    InitStep, LocalTime, ModelSpec, PromptLanguage, Transport,
 };
+use wire::field;
 
 const SERVICE: &str = "000000fe-0000-1000-8000-00805f9b34fb";
 const WRITE_CHAR: &str = "000000f1-0000-1000-8000-00805f9b34fb";
 const NOTIFY_CHAR: &str = "000000f2-0000-1000-8000-00805f9b34fb";
 const WRITE_GAP_MS: u32 = 100;
-
-/// `getInfo` of RoseLink 3.8.0: used when the model has no per-panel list.
-const LEGACY_INFO_IDS: [u8; 29] = [
-    0x01, 0x07, 0x08, 0x09, 0x0c, 0x0d, 0x0e, 0x12, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x31, 0x32,
-    0x33, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3f, 0x45, 0x46, 0x49,
-];
 
 pub fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
     Box::new(RsCommonV2::new(model))
@@ -64,7 +59,7 @@ impl RsCommonV2 {
         bodies
             .iter()
             .map(|body| {
-                let frame = pack(self.seq, body);
+                let frame = wire::tx_frame(self.seq, body);
                 self.seq = self.seq.wrapping_add(1);
                 frame
             })
@@ -75,35 +70,29 @@ impl RsCommonV2 {
     fn bodies(command: &Command) -> Result<Vec<Vec<u8>>, EncodeError> {
         let one = |body: Vec<u8>| Ok(vec![body]);
         match command {
-            Command::SetNoiseMode(mode) => one(vec![0x09, noise_mode_wire(*mode)]),
+            Command::SetNoiseMode(mode) => {
+                one(vec![field::NOISE_MODE, wire::noise_mode_wire(*mode)])
+            }
             Command::SetAncLevel(level) => {
                 check_level(1..=5, *level, "ANC level")?;
-                one(vec![0x2c, *level])
+                one(vec![field::ANC_LEVEL, *level])
             }
             Command::SetTransparencyLevel(level) => {
                 check_level(1..=5, *level, "transparency level")?;
-                one(vec![0x2d, *level])
+                one(vec![field::TRANSPARENCY_LEVEL, *level])
             }
             Command::SetAncCycle(modes) => {
                 let mut flags = [0u8; 4];
                 for mode in modes {
-                    let slot = match mode {
-                        NoiseMode::Anc => 0,
-                        NoiseMode::Wind => 1,
-                        NoiseMode::Normal => 2,
-                        NoiseMode::Transparency => 3,
-                        _ => {
-                            return Err(EncodeError::InvalidValue(
-                                "mode cannot join the ANC cycle",
-                            ));
-                        }
+                    let Some(slot) = wire::ANC_CYCLE_ORDER.iter().position(|m| m == mode) else {
+                        return Err(EncodeError::InvalidValue("mode cannot join the ANC cycle"));
                     };
                     flags[slot] = 1;
                 }
-                one([&[0x36][..], &flags].concat())
+                one([&[field::ANC_CYCLE][..], &flags].concat())
             }
-            Command::SetEqPreset(value) => match eq_preset_wire(*value) {
-                Some(wire) => one(vec![0x2a, wire]),
+            Command::SetEqPreset(value) => match wire::eq_preset_wire(*value) {
+                Some(preset) => one(vec![field::EQ, preset]),
                 None if *value == 5 => Err(EncodeError::NoEncoding(
                     "EQ preset 5 (bass boost) is selected together with its level; use SetBassBoost",
                 )),
@@ -113,112 +102,85 @@ impl RsCommonV2 {
                 if gains.len() != 10 {
                     return Err(EncodeError::InvalidValue("custom EQ needs exactly 10 bands"));
                 }
-                let mut body = vec![0x3e];
+                let mut body = vec![field::CUSTOM_EQ];
                 for g in gains {
                     if !(-6..=6).contains(g) {
                         return Err(EncodeError::InvalidValue("custom EQ gain outside -6..=6 dB"));
                     }
-                    body.push(g.unsigned_abs() | if *g < 0 { 0x80 } else { 0 });
+                    body.push(wire::eq_gain_wire(*g));
                 }
-                Ok(vec![vec![0x2a, 0x04], body])
+                Ok(vec![vec![field::EQ, wire::EQ_CUSTOM], body])
             }
             Command::SetBassBoost(level) => {
                 if *level == 0 {
                     return Err(EncodeError::InvalidValue("bass boost level"));
                 }
-                one(vec![0x2a, 0x05, level - 1])
+                one(vec![field::EQ, wire::EQ_BASS_BOOST, level - 1])
             }
-            Command::SetGameMode(on) => one(vec![0x0e, u8::from(*on)]),
-            Command::SetMultipoint(on) => one(vec![0x32, u8::from(*on)]),
-            Command::SetAudioMode(value) => one(vec![0x2b, *value]),
-            Command::SetTouchEnabled(on) => one(vec![0x07, u8::from(!*on)]),
-            Command::SetEarDetection(on) => one(vec![0x08, u8::from(!*on)]),
+            Command::SetGameMode(on) => one(vec![field::GAME_MODE, u8::from(*on)]),
+            Command::SetMultipoint(on) => one(vec![field::MULTIPOINT, u8::from(*on)]),
+            Command::SetAudioMode(value) => one(vec![field::AUDIO_MODE, *value]),
+            Command::SetTouchEnabled(on) => one(vec![field::TOUCH_ENABLED, u8::from(!*on)]),
+            Command::SetEarDetection(on) => one(vec![field::EAR_DETECTION, u8::from(!*on)]),
             Command::SetTouchAction { slot, action } => {
-                let base = match slot.side {
-                    Side::Left => 0x00,
-                    Side::Right => 0x10,
-                };
-                let gesture = match slot.gesture {
-                    Gesture::Single => 1,
-                    Gesture::Double => 2,
-                    Gesture::Triple => 3,
-                    Gesture::Long => 4,
-                };
-                one(vec![0x01, base + gesture, *action])
+                one(vec![field::TOUCH_ACTIONS, wire::touch_slot_id(*slot), *action])
             }
             Command::SetPromptVolume(level) => {
                 check_level(0..=5, *level, "prompt volume")?;
-                one(vec![0x2e, *level])
+                one(vec![field::PROMPT_VOLUME, *level])
             }
             Command::SetPromptLanguage(language) => one(vec![
-                0x31,
+                field::PROMPT_LANGUAGE,
                 match language {
                     PromptLanguage::Chinese => 0,
                     PromptLanguage::English => 1,
                 },
             ]),
             Command::FindDevice(target) => {
-                let wire = match target {
+                let value = match target {
                     FindTarget::Left => 1,
                     FindTarget::Right => 2,
                     FindTarget::Both => 3,
                     FindTarget::Stop => 4,
                 };
-                one(vec![0x2f, wire])
+                one(vec![field::FIND_DEVICE, value])
             }
             Command::SetGainLevel(level) => {
                 if *level > 2 {
                     return Err(EncodeError::InvalidValue("gain level (0..=2)"));
                 }
-                one(vec![0x45, *level])
+                one(vec![field::GAIN_LEVEL, *level])
             }
             Command::SetHearingProtection(level) => {
                 if *level > 6 {
                     return Err(EncodeError::InvalidValue("hearing protection (0..=6)"));
                 }
-                one(vec![0x46, *level])
+                one(vec![field::HEARING_PROTECTION, *level])
             }
             Command::SetHideSearch(_) => {
                 Err(EncodeError::NoEncoding("hide search is not part of RS Common V2"))
             }
-            Command::SetSpatialAudio(on) => one(vec![0x33, u8::from(*on)]),
-            Command::SetSpatialMode(mode) => one(vec![
-                0x38,
-                match mode {
-                    SpatialMode::Off => 0,
-                    SpatialMode::HeadTracking => 1,
-                    SpatialMode::Fixed => 2,
-                },
-            ]),
-            Command::SetSpatialContent(content) => one(vec![
-                0x3d,
-                match content {
-                    SpatialContent::Tv => 0,
-                    SpatialContent::Music => 1,
-                    SpatialContent::Movie => 2,
-                    SpatialContent::Game => 3,
-                },
-            ]),
-            Command::SetEarAdaptive(on) => one(vec![0x3a, u8::from(*on)]),
-            Command::SetTapEnabled(on) => one(vec![0x3b, u8::from(*on)]),
-            Command::SetTapAction { slot, action } => {
-                let gesture = match slot.gesture {
-                    Gesture::Double => 2,
-                    Gesture::Triple => 3,
-                    _ => {
-                        return Err(EncodeError::InvalidValue(
-                            "tap supports double and triple only",
-                        ));
-                    }
-                };
-                let base = match slot.side {
-                    Side::Left => 0x00,
-                    Side::Right => 0x10,
-                };
-                one(vec![0x3c, base + gesture, *action])
+            Command::SetSpatialAudio(on) => one(vec![field::SPATIAL_AUDIO, u8::from(*on)]),
+            Command::SetSpatialMode(mode) => {
+                one(vec![field::SPATIAL_MODE, wire::spatial_mode_wire(*mode)])
             }
-            Command::SetIndependentMicActive(on) => one(vec![0x49, 0x00, u8::from(*on)]),
-            Command::SetIndependentMicMode(on) => one(vec![0x49, 0x01, u8::from(*on)]),
+            Command::SetSpatialContent(content) => {
+                one(vec![field::SPATIAL_CONTENT, wire::spatial_content_wire(*content)])
+            }
+            Command::SetEarAdaptive(on) => one(vec![field::EAR_ADAPTIVE, u8::from(*on)]),
+            Command::SetTapEnabled(on) => one(vec![field::TAP_ENABLED, u8::from(*on)]),
+            Command::SetTapAction { slot, action } => {
+                if !matches!(slot.gesture, Gesture::Double | Gesture::Triple) {
+                    return Err(EncodeError::InvalidValue("tap supports double and triple only"));
+                }
+                one(vec![field::TAP_ACTIONS, wire::touch_slot_id(*slot), *action])
+            }
+            Command::SetIndependentMicActive(on) => {
+                one(vec![field::INDEPENDENT_MIC, wire::MIC_ACTIVE, u8::from(*on)])
+            }
+            Command::SetIndependentMicMode(on) => {
+                one(vec![field::INDEPENDENT_MIC, wire::MIC_MODE, u8::from(*on)])
+            }
             Command::SyncTime(time) => one(time_body(time)?),
         }
     }
@@ -240,12 +202,7 @@ impl Codec for RsCommonV2 {
     }
 
     fn init_sequence(&mut self) -> Vec<InitStep> {
-        let ids: &[u8] = if self.model.init_query_ids.is_empty() {
-            &LEGACY_INFO_IDS
-        } else {
-            self.model.init_query_ids
-        };
-        let body = [&[0xfa][..], ids].concat();
+        let body = wire::query_body(wire::info_ids(self.model));
         let mut steps: Vec<InitStep> = self
             .pack(std::slice::from_ref(&body))
             .into_iter()
@@ -267,7 +224,7 @@ impl Codec for RsCommonV2 {
     fn query(&mut self, capabilities: &[Capability]) -> Result<Vec<Frame>, EncodeError> {
         let mut ids: Vec<u8> = Vec::new();
         for &capability in capabilities {
-            let field_ids = query_ids(capability);
+            let field_ids = wire::query_ids(capability);
             if field_ids.is_empty() {
                 return Err(EncodeError::NoEncoding("capability has no queryable field"));
             }
@@ -280,7 +237,7 @@ impl Codec for RsCommonV2 {
         if ids.is_empty() {
             return Err(EncodeError::NoEncoding("nothing to query"));
         }
-        Ok(self.pack(&[[&[0xfa][..], &ids].concat()]))
+        Ok(self.pack(&[wire::query_body(&ids)]))
     }
 
     fn feed(&mut self, chunk: &[u8]) -> Vec<Event> {
@@ -306,18 +263,17 @@ fn time_body(t: &LocalTime) -> Result<Vec<u8>, EncodeError> {
     if !valid {
         return Err(EncodeError::InvalidValue("local time out of range"));
     }
-    Ok(vec![0x35, century as u8, (t.year % 100) as u8, t.month, t.day, t.hour, t.minute, t.second])
-}
-
-/// `FF SS LL BODY CC AA`. `body` must be 1..=255 bytes.
-fn pack(seq: u8, body: &[u8]) -> Frame {
-    debug_assert!((1..=255).contains(&body.len()));
-    let mut frame = Vec::with_capacity(body.len() + 5);
-    frame.extend_from_slice(&[0xff, seq, body.len() as u8]);
-    frame.extend_from_slice(body);
-    frame.push(super::sum8(&frame));
-    frame.push(0xaa);
-    frame
+    let mut body = vec![field::TIME_SYNC];
+    body.extend_from_slice(&[
+        century as u8,
+        (t.year % 100) as u8,
+        t.month,
+        t.day,
+        t.hour,
+        t.minute,
+        t.second,
+    ]);
+    Ok(body)
 }
 
 fn check_level(
@@ -326,58 +282,4 @@ fn check_level(
     what: &'static str,
 ) -> Result<(), EncodeError> {
     if range.contains(&level) { Ok(()) } else { Err(EncodeError::InvalidValue(what)) }
-}
-
-fn noise_mode_wire(mode: NoiseMode) -> u8 {
-    match mode {
-        NoiseMode::Anc => 1,
-        NoiseMode::Normal => 2,
-        NoiseMode::Transparency => 3,
-        NoiseMode::Wind => 4,
-        NoiseMode::AutoAnc => 5,
-        NoiseMode::DeepAnc => 6,
-        NoiseMode::DynamicAnc => 7,
-    }
-}
-
-/// App EQ value → `2A` wire value. The two lists agree except that 0 (POP) and
-/// 1 (HIFI) are swapped. 5 (bass boost) has no standalone wire value.
-fn eq_preset_wire(value: u8) -> Option<u8> {
-    match value {
-        0 => Some(1),
-        1 => Some(0),
-        2 | 3 | 4 | 6 | 0xa0..=0xa4 => Some(value),
-        _ => None,
-    }
-}
-
-/// `FA` field IDs RoseLink's panels read for a capability
-/// (`3.8.6-model-delta.md`, `widget_model.dart` queryCommands).
-fn query_ids(capability: Capability) -> &'static [u8] {
-    match capability {
-        Capability::Battery => &[0x0c],
-        Capability::Firmware => &[0x0d],
-        Capability::NoiseMode => &[0x09],
-        Capability::AncLevel => &[0x2c],
-        Capability::TransparencyLevel => &[0x2d],
-        Capability::AncCycle => &[0x36],
-        Capability::EqPreset | Capability::BassBoost => &[0x2a],
-        Capability::CustomEq => &[0x3e],
-        Capability::GameMode => &[0x0e],
-        Capability::Multipoint => &[0x32],
-        Capability::AudioMode => &[0x2b],
-        Capability::TouchEnabled => &[0x07],
-        Capability::TouchActions => &[0x01],
-        Capability::EarDetection => &[0x08],
-        Capability::PromptVolume => &[0x2e],
-        Capability::PromptLanguage => &[0x31],
-        Capability::FindDevice => &[0x2f],
-        Capability::GainLevel => &[0x45],
-        Capability::HearingProtection => &[0x46],
-        Capability::SpatialAudio => &[0x33, 0x38, 0x3d],
-        Capability::EarAdaptive => &[0x3a],
-        Capability::TapControl => &[0x3b, 0x3c],
-        Capability::IndependentMic => &[0x49],
-        Capability::HideSearch | Capability::TimeSync => &[],
-    }
 }

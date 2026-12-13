@@ -9,6 +9,7 @@
 //!
 //! None of these are captures from hardware.
 
+use super::wire::{self, Checksum};
 use crate::adv::unhex;
 use crate::families::sum8;
 use crate::models::{
@@ -43,11 +44,8 @@ fn first(frames: Result<Vec<Vec<u8>>, EncodeError>) -> Vec<u8> {
 }
 
 fn dd_frame(ltvs: &[u8], whole_prefix: bool) -> Vec<u8> {
-    let mut frame = vec![0xdd, 0x00];
-    frame.extend_from_slice(ltvs);
-    frame.push(if whole_prefix { sum8(&frame) } else { sum8(ltvs) });
-    frame.push(0xaa);
-    frame
+    let checksum = if whole_prefix { Checksum::Whole } else { Checksum::Records };
+    wire::rx_frame(ltvs, checksum)
 }
 
 #[test]
@@ -865,4 +863,31 @@ fn independent_mic_snapshot_rx() {
     assert!(matches!(one(&SPEAKFEEL2, "05 49 01 02 03 04")[0], Event::Unknown { .. }));
     assert!(matches!(one(&SPEAKFEEL2, "04 49 01 02 03")[0], Event::Malformed { .. }));
     assert!(matches!(one(&SPEAKFEEL2, "03 49 02 01")[0], Event::Unknown { .. }));
+}
+
+#[test]
+fn tx_frames_parse_back_and_corrupt_ones_are_rejected() {
+    let mut c = codec(&I7);
+    let frames = c.encode(&Command::SetAncLevel(3)).unwrap();
+    assert_eq!(wire::parse_tx(&frames[0]), Some((0, &[0x2c, 0x03][..])));
+    let next = c.encode(&Command::SetAncLevel(4)).unwrap();
+    assert_eq!(wire::parse_tx(&next[0]).map(|(seq, _)| seq), Some(1));
+
+    let mut bad_sum = frames[0].clone();
+    bad_sum[3] ^= 0x01;
+    assert_eq!(wire::parse_tx(&bad_sum), None);
+    let mut bad_len = frames[0].clone();
+    bad_len[2] = 3;
+    assert_eq!(wire::parse_tx(&bad_len), None);
+    assert_eq!(wire::parse_tx(&frames[0][..frames[0].len() - 1]), None);
+    assert_eq!(wire::parse_tx(&[]), None);
+}
+
+#[test]
+fn built_records_feed_back_through_the_receive_path() {
+    let records = [wire::record(0x2c, &[0x03]), wire::record(0x0e, &[0x01])].concat();
+    for checksum in [Checksum::Whole, Checksum::Records] {
+        let events = codec(&I7).feed(&wire::rx_frame(&records, checksum));
+        assert_eq!(events, vec![Event::AncLevel(3), Event::GameMode(true)]);
+    }
 }

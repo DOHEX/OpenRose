@@ -38,67 +38,24 @@
 mod rx;
 #[cfg(test)]
 mod tests;
+mod wire;
+
+use wire::key;
 
 use crate::{
-    Capability, Codec, Command, EncodeError, Event, FindTarget, Frame, Gesture, InitExtra,
-    InitStep, ModelSpec, NoiseMode, PromptLanguage, Side, TouchSlot, Transport,
+    Capability, Codec, Command, EncodeError, Event, Frame, InitExtra, InitStep, ModelSpec,
+    TouchSlot, Transport,
 };
 
 pub fn codec(model: &'static ModelSpec) -> Box<dyn Codec> {
     Box::new(RsCommonCodec { model, rx: rx::Reassembler::default() })
 }
 
-const START: u8 = 0xFF;
-const END: u8 = 0xAA;
-
 const SERVICE: &str = "000000fe-0000-1000-8000-00805f9b34fb";
 const WRITE: &str = "000000f1-0000-1000-8000-00805f9b34fb";
 const NOTIFY: &str = "000000f2-0000-1000-8000-00805f9b34fb";
 /// RoseLink's default `gapAfterMs`.
 const WRITE_GAP_MS: u32 = 100;
-
-/// First BODY byte of a query: `FA <id>...`.
-const QUERY: u8 = 0xFA;
-/// IDs queried by `RsCommonSender.getInfo`, in wire order. `12` is queried but
-/// RoseLink never handles a reply tagged `12`.
-const GET_INFO_IDS: [u8; 14] =
-    [0x01, 0x07, 0x08, 0x09, 0x0C, 0x0D, 0x0E, 0x12, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x33];
-
-/// Command bytes (first BODY byte) of the setters, from RoseLink 3.8.7
-/// `RsCommonSender`. Blutter prints Dart Smi constants tagged (`r16 = 92` is
-/// `0x2E`); every byte here is the untagged value.
-mod cmd {
-    pub const TOUCH_KEY: u8 = 0x01;
-    /// Touch switch: `00` on / `01` off.
-    pub const TOUCH: u8 = 0x07;
-    /// Ear detection: `00` on / `01` off.
-    pub const EAR_DETECTION: u8 = 0x08;
-    pub const NOISE_MODE: u8 = 0x09;
-    /// Game mode: `01` on / `00` off.
-    pub const GAME: u8 = 0x0E;
-    pub const EQ: u8 = 0x2A;
-    /// Audio codec *and* multipoint (`04`).
-    pub const AUDIO: u8 = 0x2B;
-    pub const ANC_LEVEL: u8 = 0x2C;
-    pub const TRANS_LEVEL: u8 = 0x2D;
-    pub const PROMPT_VOLUME: u8 = 0x2E;
-    /// Prompt language (`00` Chinese / `01` English) and find device
-    /// (`01..04`) share the byte in RoseLink's sender.
-    pub const LANGUAGE: u8 = 0x2F;
-    pub const FIND: u8 = 0x2F;
-    /// `33 01` on / `33 00` off (setSpatialAudioSwitchOn/Off).
-    pub const SPATIAL_AUDIO: u8 = 0x33;
-    /// Setter and query ID of OpenLink's gain level (`45 00..02`).
-    pub const GAIN_LEVEL: u8 = 0x45;
-}
-
-/// App value RoseLink uses for OpenFeel's "multi-device" audio entry.
-const AUDIO_MULTI_DEVICE_APP: u8 = 7;
-/// Wire value of multipoint on / "multi-device".
-const AUDIO_MULTIPOINT_WIRE: u8 = 4;
-
-/// EQ app value ↔ wire byte. The mapping is its own inverse.
-const EQ_SWAP: [u8; 3] = [1, 0, 2];
 
 struct RsCommonCodec {
     model: &'static ModelSpec,
@@ -125,49 +82,21 @@ impl Body {
     }
 }
 
-fn frame(seq: u8, body: &[u8]) -> Frame {
-    debug_assert!(body.len() <= usize::from(u8::MAX));
-    let mut out = Vec::with_capacity(body.len() + 4);
-    out.push(START);
-    out.push(seq);
-    out.push(body.len() as u8);
-    out.extend_from_slice(body);
-    out.push(END);
-    out
-}
-
-fn query_frame(ids: &[u8]) -> Frame {
-    let mut body = Vec::with_capacity(ids.len() + 1);
-    body.push(QUERY);
-    body.extend_from_slice(ids);
-    frame(0, &body)
-}
-
 fn body(command: &Command) -> Result<Body, EncodeError> {
     match command {
-        Command::SetNoiseMode(mode) => {
-            let wire = match mode {
-                NoiseMode::Anc => 0x01,
-                NoiseMode::Normal => 0x02,
-                NoiseMode::Transparency => 0x03,
-                NoiseMode::Wind => 0x04,
-                NoiseMode::AutoAnc | NoiseMode::DeepAnc | NoiseMode::DynamicAnc => {
-                    return Err(EncodeError::InvalidValue(
-                        "noise mode does not exist in RS Common",
-                    ));
-                }
-            };
-            Ok(Body::two(cmd::NOISE_MODE, wire))
-        }
-        Command::SetAncLevel(level) => level_body(cmd::ANC_LEVEL, *level, "ANC level"),
+        Command::SetNoiseMode(mode) => match wire::noise_wire(*mode) {
+            Some(value) => Ok(Body::two(key::NOISE_MODE, value)),
+            None => Err(EncodeError::InvalidValue("noise mode does not exist in RS Common")),
+        },
+        Command::SetAncLevel(level) => level_body(key::ANC_LEVEL, *level, "ANC level"),
         Command::SetTransparencyLevel(level) => {
-            level_body(cmd::TRANS_LEVEL, *level, "transparency level")
+            level_body(key::TRANS_LEVEL, *level, "transparency level")
         }
         Command::SetAncCycle(_) => {
             Err(EncodeError::NoEncoding("ANC cycle (not part of RS Common)"))
         }
-        Command::SetEqPreset(preset) => match EQ_SWAP.get(usize::from(*preset)) {
-            Some(wire) => Ok(Body::two(cmd::EQ, *wire)),
+        Command::SetEqPreset(preset) => match wire::eq_wire(*preset) {
+            Some(value) => Ok(Body::two(key::EQ, value)),
             None => Err(EncodeError::InvalidValue("EQ preset has no RS Common wire value")),
         },
         Command::SetCustomEq(_) => {
@@ -176,41 +105,32 @@ fn body(command: &Command) -> Result<Body, EncodeError> {
         Command::SetBassBoost(_) => {
             Err(EncodeError::NoEncoding("bass boost (not part of RS Common)"))
         }
-        Command::SetGameMode(on) => Ok(Body::two(cmd::GAME, u8::from(*on))),
+        Command::SetGameMode(on) => Ok(Body::two(key::GAME, wire::switch_wire(key::GAME, *on))),
         Command::SetMultipoint(on) => {
-            let wire = if *on { AUDIO_MULTIPOINT_WIRE } else { 0 };
-            Ok(Body::two(cmd::AUDIO, wire))
+            let value = if *on { wire::AUDIO_MULTIPOINT_WIRE } else { 0 };
+            Ok(Body::two(key::AUDIO, value))
         }
-        Command::SetAudioMode(mode) => match *mode {
-            AUDIO_MULTI_DEVICE_APP => Ok(Body::two(cmd::AUDIO, AUDIO_MULTIPOINT_WIRE)),
-            0..=3 => Ok(Body::two(cmd::AUDIO, *mode)),
-            _ => Err(EncodeError::InvalidValue("audio mode has no RS Common wire value")),
+        Command::SetAudioMode(mode) => match wire::audio_wire(*mode) {
+            Some(value) => Ok(Body::two(key::AUDIO, value)),
+            None => Err(EncodeError::InvalidValue("audio mode has no RS Common wire value")),
         },
-        Command::SetTouchEnabled(on) => Ok(Body::two(cmd::TOUCH, u8::from(!*on))),
+        Command::SetTouchEnabled(on) => {
+            Ok(Body::two(key::TOUCH, wire::switch_wire(key::TOUCH, *on)))
+        }
         Command::SetTouchAction { slot, action } => touch_body(*slot, *action),
-        Command::SetEarDetection(on) => Ok(Body::two(cmd::EAR_DETECTION, u8::from(!*on))),
-        Command::SetPromptVolume(level) => level_body(cmd::PROMPT_VOLUME, *level, "prompt volume"),
+        Command::SetEarDetection(on) => {
+            Ok(Body::two(key::EAR_DETECTION, wire::switch_wire(key::EAR_DETECTION, *on)))
+        }
+        Command::SetPromptVolume(level) => level_body(key::PROMPT_VOLUME, *level, "prompt volume"),
         Command::SetPromptLanguage(language) => {
-            let wire = match language {
-                PromptLanguage::Chinese => 0x00,
-                PromptLanguage::English => 0x01,
-            };
-            Ok(Body::two(cmd::LANGUAGE, wire))
+            Ok(Body::two(key::LANGUAGE, wire::language_wire(*language)))
         }
-        Command::FindDevice(target) => {
-            let wire = match target {
-                FindTarget::Left => 0x01,
-                FindTarget::Right => 0x02,
-                FindTarget::Both => 0x03,
-                FindTarget::Stop => 0x04,
-            };
-            Ok(Body::two(cmd::FIND, wire))
-        }
+        Command::FindDevice(target) => Ok(Body::two(key::FIND, wire::find_wire(*target))),
         Command::SetGainLevel(level) => {
             if *level > 2 {
                 return Err(EncodeError::InvalidValue("gain level (0..=2)"));
             }
-            Ok(Body::two(cmd::GAIN_LEVEL, *level))
+            Ok(Body::two(key::GAIN_LEVEL, *level))
         }
         Command::SetHearingProtection(_) => {
             Err(EncodeError::NoEncoding("hearing protection (not part of RS Common)"))
@@ -218,7 +138,9 @@ fn body(command: &Command) -> Result<Body, EncodeError> {
         Command::SetHideSearch(_) => {
             Err(EncodeError::NoEncoding("hide search (not part of RS Common)"))
         }
-        Command::SetSpatialAudio(on) => Ok(Body::two(cmd::SPATIAL_AUDIO, u8::from(*on))),
+        Command::SetSpatialAudio(on) => {
+            Ok(Body::two(key::SPATIAL_AUDIO, wire::switch_wire(key::SPATIAL_AUDIO, *on)))
+        }
         Command::SetSpatialMode(_) | Command::SetSpatialContent(_) => {
             Err(EncodeError::NoEncoding("spatial mode/content (RS Common only has the switch)"))
         }
@@ -235,55 +157,21 @@ fn body(command: &Command) -> Result<Body, EncodeError> {
     }
 }
 
-/// `01 <slot> 0<action>`: left single/double/triple/long = 01/02/03/04,
-/// right = 11/12/13/14. RoseLink interpolates the action as a decimal string
-/// behind a literal `0`, so only 0..=9 keeps the frame well-formed.
+/// `01 <slot> 0<action>`. RoseLink interpolates the action as a decimal
+/// string behind a literal `0`, so only 0..=9 keeps the frame well-formed.
 fn touch_body(slot: TouchSlot, action: u8) -> Result<Body, EncodeError> {
     if action > 9 {
         return Err(EncodeError::InvalidValue("touch action needs more than one digit"));
     }
-    let base = match slot.side {
-        Side::Left => 0x01,
-        Side::Right => 0x11,
-    };
-    let offset = match slot.gesture {
-        Gesture::Single => 0,
-        Gesture::Double => 1,
-        Gesture::Triple => 2,
-        Gesture::Long => 3,
-    };
-    Ok(Body::three(cmd::TOUCH_KEY, base + offset, action))
+    Ok(Body::three(key::KEYS, wire::touch_slot_key(slot), action))
 }
 
 /// Query ID that makes the device report `capability`.
 fn query_id(capability: Capability) -> Result<u8, EncodeError> {
-    match capability {
-        Capability::Battery => Ok(0x0C),
-        Capability::Firmware => Ok(0x0D),
-        Capability::NoiseMode => Ok(0x09),
-        Capability::AncLevel => Ok(0x2C),
-        Capability::TransparencyLevel => Ok(0x2D),
-        Capability::EqPreset => Ok(0x2A),
-        Capability::GameMode => Ok(0x0E),
-        Capability::Multipoint | Capability::AudioMode => Ok(0x2B),
-        Capability::TouchEnabled => Ok(0x07),
-        Capability::TouchActions => Ok(0x01),
-        Capability::EarDetection => Ok(0x08),
-        Capability::PromptVolume => Ok(0x2E),
-        Capability::SpatialAudio => Ok(0x33),
-        Capability::GainLevel => Ok(cmd::GAIN_LEVEL),
-        Capability::PromptLanguage => Ok(0x31),
-        Capability::FindDevice => Err(EncodeError::NoEncoding("find device has no readback")),
-        Capability::AncCycle
-        | Capability::CustomEq
-        | Capability::BassBoost
-        | Capability::HearingProtection
-        | Capability::HideSearch
-        | Capability::EarAdaptive
-        | Capability::TapControl
-        | Capability::IndependentMic
-        | Capability::TimeSync => Err(EncodeError::NoEncoding("capability has no RS Common query")),
+    if capability == Capability::FindDevice {
+        return Err(EncodeError::NoEncoding("find device has no readback"));
     }
+    wire::report_key(capability).ok_or(EncodeError::NoEncoding("capability has no RS Common query"))
 }
 
 /// `<command> <level>` for the 1..=5 level setters. The wire byte is the UI
@@ -311,20 +199,20 @@ impl Codec for RsCommonCodec {
     }
 
     fn init_sequence(&mut self) -> Vec<InitStep> {
-        let get_info = InitStep { frame: query_frame(&GET_INFO_IDS), delay_ms: 0 };
+        let get_info = InitStep { frame: wire::query_frame(&wire::GET_INFO_IDS), delay_ms: 0 };
         let extra = match self.model.init_extra {
             InitExtra::None => return vec![get_info],
             InitExtra::Resend { ms } => {
-                InitStep { frame: query_frame(&GET_INFO_IDS), delay_ms: ms }
+                InitStep { frame: wire::query_frame(&wire::GET_INFO_IDS), delay_ms: ms }
             }
-            InitExtra::Query(ids) => InitStep { frame: query_frame(ids), delay_ms: 0 },
+            InitExtra::Query(ids) => InitStep { frame: wire::query_frame(ids), delay_ms: 0 },
             InitExtra::Frame(frame) => InitStep { frame: frame.to_vec(), delay_ms: 0 },
         };
         vec![get_info, extra]
     }
 
     fn encode(&mut self, command: &Command) -> Result<Vec<Frame>, EncodeError> {
-        Ok(vec![frame(0, body(command)?.as_slice())])
+        Ok(vec![wire::host_frame(0, body(command)?.as_slice())])
     }
 
     fn query(&mut self, capabilities: &[Capability]) -> Result<Vec<Frame>, EncodeError> {
@@ -338,7 +226,7 @@ impl Codec for RsCommonCodec {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        Ok(vec![query_frame(&ids)])
+        Ok(vec![wire::query_frame(&ids)])
     }
 
     fn feed(&mut self, chunk: &[u8]) -> Vec<Event> {

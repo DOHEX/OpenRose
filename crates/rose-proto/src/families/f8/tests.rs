@@ -6,6 +6,7 @@
 //! layout (byte1 27/28, byte5 type, values from byte7) and the byte indices
 //! RoseLink's `F8Receiver` slices; they are not hardware samples.
 
+use super::wire::{self, cmd, tag};
 use super::*;
 use crate::models::{AGATE, AGATE_X, CERAMICS, CERAMICS_X, CERAMICS_X_7034, EXPLORER};
 use crate::{
@@ -32,9 +33,9 @@ fn enc_err(model: &'static ModelSpec, command: Command) -> EncodeError {
 /// An F8 notification: `00 27 01 00 LEN tag 00 <payload from byte 7>`.
 /// Byte 6 is not described by the docs; `00` is a placeholder.
 fn rx(tag: u8, payload: &[u8]) -> Vec<u8> {
-    let mut f = vec![0x00, 0x27, 0x01, 0x00, (2 + payload.len()) as u8, tag, 0x00];
-    f.extend_from_slice(payload);
-    f
+    let mut body = vec![0x00];
+    body.extend_from_slice(payload);
+    wire::rx_frame(tag, &body)
 }
 
 fn feed(model: &'static ModelSpec, raw: &[u8]) -> Vec<Event> {
@@ -837,4 +838,33 @@ fn reset_keeps_the_codec_usable() {
     c.reset();
     assert_eq!(c.encode(&Command::SetGameMode(true)).unwrap(), before);
     assert_eq!(c.model().id, "EXPLORER");
+}
+
+#[test]
+fn query_tags_and_setter_commands_agree_with_the_wire_table() {
+    for capability in [C::Battery, C::GameMode, C::Multipoint, C::AudioMode, C::TouchActions] {
+        let t = wire::query_tag(capability).expect("queryable");
+        assert!(wire::reported_capabilities(t).any(|c| c == capability), "{capability:?}");
+        let frame = codec(&CERAMICS_X).query(&[capability]).unwrap().remove(0);
+        let parsed = wire::parse_tx(&frame).expect("a query is a transmit frame");
+        assert_eq!((parsed.command, parsed.data), (cmd::QUERY, &[t][..]));
+    }
+    assert_eq!(wire::query_tag(C::FindDevice), None);
+    assert_eq!(wire::reported_capabilities(tag::AUDIO_MODE).count(), 2);
+
+    let set = enc(&CERAMICS_X, Command::SetGameMode(true));
+    let parsed = wire::parse_tx(&set).expect("a setter is a transmit frame");
+    assert_eq!(wire::setter_capability(parsed.command), Some(C::GameMode));
+    assert_eq!(wire::setter_capability(cmd::QUERY), None);
+    assert_eq!(wire::parse_tx(&set[..set.len() - 1]), None);
+}
+
+#[test]
+fn touch_slot_codes_round_trip() {
+    for code in 1..=8 {
+        let slot = wire::touch_slot(code).expect("codes 1..=8 are slots");
+        assert_eq!(wire::touch_slot_code(slot), code);
+    }
+    assert_eq!(wire::touch_slot(0), None);
+    assert_eq!(wire::touch_slot(9), None);
 }

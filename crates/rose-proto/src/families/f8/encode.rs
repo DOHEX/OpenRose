@@ -1,45 +1,11 @@
 //! Semantic command → F8 frames.
 
-use super::{F8Handler, tag};
-use crate::{
-    Capability, Command, EncodeError, FindTarget, Frame, Gesture, NoiseMode, PromptLanguage, Side,
-    TouchSlot,
-};
+use super::F8Handler;
+use super::wire::{self, cmd, command_frame, query_frame, touch_slot_code};
+use crate::{Capability, Command, EncodeError, FindTarget, Frame, NoiseMode, PromptLanguage};
 
-const HDR: u8 = 0x00;
-/// `getKey` is the only frame with another first byte; do not normalize it.
-const HDR_GET_KEY: u8 = 0x02;
-
-const CMD_EQ: u8 = 0x20;
-const CMD_TOUCH_ACTION: u8 = 0x22;
-const CMD_GAME_MODE: u8 = 0x25;
-const CMD_EAR_DETECTION: u8 = 0x26;
-const CMD_QUERY: u8 = 0x27;
-const CMD_EAR_LANGUAGE: u8 = 0x29;
-const CMD_FIND: u8 = 0x2A;
-const CMD_AUDIO_MODE: u8 = 0x2B;
-const CMD_NOISE_MODE: u8 = 0x2C;
-const CMD_ANC_LEVEL: u8 = 0x30;
-const CMD_TRANSPARENCY_LEVEL: u8 = 0x31;
-const CMD_PROMPT_VOLUME: u8 = 0x32;
-const CMD_TOUCH_SWITCH: u8 = 0x33;
-
-/// `HDR0 CMD 01 00 LEN DATA…`. LEN is one byte; every known frame has LEN ≤ 3.
-fn frame(hdr: u8, cmd: u8, data: &[u8]) -> Frame {
-    let mut f = Vec::with_capacity(5 + data.len());
-    f.extend_from_slice(&[hdr, cmd, 0x01, 0x00, data.len() as u8]);
-    f.extend_from_slice(data);
-    f
-}
-
-fn command(cmd: u8, data: &[u8]) -> Vec<Frame> {
-    vec![frame(HDR, cmd, data)]
-}
-
-/// `00 27 01 00 01 <tag>` (`02 27 …` for the key-binding query).
-pub(super) fn query_frame(query_tag: u8) -> Frame {
-    let hdr = if query_tag == tag::KEYS { HDR_GET_KEY } else { HDR };
-    frame(hdr, CMD_QUERY, &[query_tag])
+fn command(code: u8, data: &[u8]) -> Vec<Frame> {
+    vec![command_frame(code, data)]
 }
 
 fn no_encoding(what: &'static str) -> Result<Vec<Frame>, EncodeError> {
@@ -63,24 +29,8 @@ fn level_wire(ui: u8) -> Result<u8, EncodeError> {
     }
 }
 
-fn level_command(cmd: u8, ui: u8) -> Result<Vec<Frame>, EncodeError> {
-    Ok(command(cmd, &[level_wire(ui)?]))
-}
-
-/// `SS` of the touch-binding template: left/right × single/double/triple/long
-/// are `01/02, 03/04, 05/06, 07/08`.
-fn touch_slot_code(slot: TouchSlot) -> u8 {
-    let gesture = match slot.gesture {
-        Gesture::Single => 0,
-        Gesture::Double => 1,
-        Gesture::Triple => 2,
-        Gesture::Long => 3,
-    };
-    let side = match slot.side {
-        Side::Left => 0,
-        Side::Right => 1,
-    };
-    2 * gesture + side + 1
+fn level_command(code: u8, ui: u8) -> Result<Vec<Frame>, EncodeError> {
+    Ok(command(code, &[level_wire(ui)?]))
 }
 
 /// RoseLink's EQ dispatch (`DeviceEqIntent::setEq`) is keyed on the option's
@@ -117,44 +67,46 @@ fn noise_wire(handler: F8Handler, mode: NoiseMode) -> Option<u8> {
     }
 }
 
-pub(super) fn encode(handler: F8Handler, cmd: &Command) -> Result<Vec<Frame>, EncodeError> {
-    match cmd {
+pub(super) fn encode(handler: F8Handler, request: &Command) -> Result<Vec<Frame>, EncodeError> {
+    match request {
         Command::SetNoiseMode(mode) => {
             let wire = noise_wire(handler, *mode).ok_or(EncodeError::NoEncoding("noise mode"))?;
-            Ok(command(CMD_NOISE_MODE, &[wire]))
+            Ok(command(cmd::NOISE_MODE, &[wire]))
         }
-        Command::SetAncLevel(ui) => level_command(CMD_ANC_LEVEL, *ui),
-        Command::SetTransparencyLevel(ui) => level_command(CMD_TRANSPARENCY_LEVEL, *ui),
+        Command::SetAncLevel(ui) => level_command(cmd::ANC_LEVEL, *ui),
+        Command::SetTransparencyLevel(ui) => level_command(cmd::TRANSPARENCY_LEVEL, *ui),
         Command::SetEqPreset(app) => {
             let wire = eq_wire(*app).ok_or(EncodeError::NoEncoding("EQ preset"))?;
-            Ok(command(CMD_EQ, &[0x00, wire]))
+            Ok(command(cmd::EQ, &[0x00, wire]))
         }
-        Command::SetGameMode(on) => Ok(command(CMD_GAME_MODE, &[flag(*on)])),
-        Command::SetMultipoint(on) => Ok(command(CMD_AUDIO_MODE, &[if *on { 0x00 } else { 0x02 }])),
+        Command::SetGameMode(on) => Ok(command(cmd::GAME_MODE, &[flag(*on)])),
+        Command::SetMultipoint(on) => {
+            Ok(command(cmd::AUDIO_MODE, &[if *on { 0x00 } else { 0x02 }]))
+        }
         Command::SetAudioMode(app) => {
             let wire = audio_wire(*app).ok_or(EncodeError::NoEncoding("audio mode"))?;
-            Ok(command(CMD_AUDIO_MODE, &[wire]))
+            Ok(command(cmd::AUDIO_MODE, &[wire]))
         }
-        Command::SetTouchEnabled(on) => Ok(command(CMD_TOUCH_SWITCH, &[flag(*on)])),
+        Command::SetTouchEnabled(on) => Ok(command(cmd::TOUCH_SWITCH, &[flag(*on)])),
         Command::SetTouchAction { slot, action } => {
             if *action > 9 {
                 return Err(EncodeError::InvalidValue("touch action"));
             }
-            Ok(command(CMD_TOUCH_ACTION, &[touch_slot_code(*slot), 0x01, *action]))
+            Ok(command(cmd::TOUCH_ACTION, &[touch_slot_code(*slot), 0x01, *action]))
         }
-        Command::SetEarDetection(on) => Ok(command(CMD_EAR_DETECTION, &[flag(*on)])),
+        Command::SetEarDetection(on) => Ok(command(cmd::EAR_DETECTION, &[flag(*on)])),
         Command::SetPromptVolume(level) => {
             if *level > 9 {
                 return Err(EncodeError::InvalidValue("prompt volume"));
             }
-            Ok(command(CMD_PROMPT_VOLUME, &[*level]))
+            Ok(command(cmd::PROMPT_VOLUME, &[*level]))
         }
         Command::SetPromptLanguage(language) => {
             let wire = match language {
                 PromptLanguage::Chinese => 0x00,
                 PromptLanguage::English => 0x01,
             };
-            Ok(command(CMD_EAR_LANGUAGE, &[wire]))
+            Ok(command(cmd::EAR_LANGUAGE, &[wire]))
         }
         Command::FindDevice(target) => {
             let wire = match target {
@@ -163,7 +115,7 @@ pub(super) fn encode(handler: F8Handler, cmd: &Command) -> Result<Vec<Frame>, En
                 FindTarget::Right => 0x02,
                 FindTarget::Both => 0x03,
             };
-            Ok(command(CMD_FIND, &[wire]))
+            Ok(command(cmd::FIND, &[wire]))
         }
         Command::SetAncCycle(_) => no_encoding("ANC cycle"),
         Command::SetCustomEq(_) => no_encoding("custom EQ"),
@@ -186,25 +138,10 @@ pub(super) fn encode(handler: F8Handler, cmd: &Command) -> Result<Vec<Frame>, En
 /// F8 has one query per notification type; capabilities sharing a type
 /// (`Multipoint` and `AudioMode` both read `0B`) produce one frame.
 fn query_tag(capability: Capability) -> Result<u8, EncodeError> {
-    Ok(match capability {
-        Capability::Battery => tag::BATTERY,
-        Capability::Firmware => tag::FIRMWARE,
-        Capability::NoiseMode => tag::NOISE_MODE,
-        Capability::AncLevel => tag::ANC_LEVEL,
-        Capability::TransparencyLevel => tag::TRANSPARENCY_LEVEL,
-        Capability::EqPreset => tag::EQ,
-        Capability::GameMode => tag::GAME_MODE,
-        Capability::Multipoint | Capability::AudioMode => tag::AUDIO_MODE,
-        Capability::TouchEnabled => tag::TOUCH_SWITCH,
-        Capability::TouchActions => tag::KEYS,
-        Capability::EarDetection => tag::EAR_DETECTION,
-        Capability::PromptVolume => tag::PROMPT_VOLUME,
-        Capability::PromptLanguage => tag::EAR_LANGUAGE,
-        Capability::FindDevice => {
-            return Err(EncodeError::NoEncoding("find device has no status query"));
-        }
-        _ => return Err(EncodeError::NoEncoding("capability has no F8 query")),
-    })
+    if capability == Capability::FindDevice {
+        return Err(EncodeError::NoEncoding("find device has no status query"));
+    }
+    wire::query_tag(capability).ok_or(EncodeError::NoEncoding("capability has no F8 query"))
 }
 
 pub(super) fn query(capabilities: &[Capability]) -> Result<Vec<Frame>, EncodeError> {

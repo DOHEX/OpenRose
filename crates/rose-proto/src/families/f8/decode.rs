@@ -6,9 +6,10 @@
 //! decoder reads them as hex bytes instead and reports unknown values as
 //! [`Event::Unknown`] rather than failing.
 
+use super::F8Handler;
 use super::encode::{audio_wire, eq_wire};
-use super::{F8Handler, tag};
-use crate::{BatteryCell, Event, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side, TouchSlot};
+use super::wire::{self, RX_TAG_AT, tag};
+use crate::{BatteryCell, Event, ModelSpec, NoiseMode, PromptLanguage, TouchSlot};
 
 /// Upper bound for an unfinished F8 frame. Real frames are a few dozen bytes.
 const MAX_BUFFER: usize = 4096;
@@ -35,8 +36,8 @@ impl Reassembler {
         self.buf.extend_from_slice(chunk);
         let mut events = Vec::new();
         loop {
-            let Some(pos) = find_header(&self.buf) else {
-                let keep = trailing_prefix(&self.buf);
+            let Some(pos) = wire::find_frame_start(&self.buf) else {
+                let keep = wire::trailing_prefix(&self.buf);
                 let discard = self.buf.len() - keep;
                 if discard > 0 {
                     events.push(malformed(
@@ -52,19 +53,20 @@ impl Reassembler {
                     "bytes before F8 frame start",
                 ));
             }
-            if self.buf.len() < 5 {
+            if self.buf.len() < wire::HEADER_LEN {
                 return events;
             }
-            let body_len = usize::from(u16::from_be_bytes([self.buf[3], self.buf[4]]));
-            if body_len == 0 || 5 + body_len > MAX_BUFFER {
-                let drop_len = find_header(&self.buf[1..]).map_or(5, |p| p + 1);
+            let body_len = wire::rx_body_len(&self.buf);
+            if body_len == 0 || wire::HEADER_LEN + body_len > MAX_BUFFER {
+                let drop_len =
+                    wire::find_frame_start(&self.buf[1..]).map_or(wire::HEADER_LEN, |p| p + 1);
                 events.push(malformed(
                     &self.buf.drain(..drop_len).collect::<Vec<_>>(),
                     "invalid F8 frame length",
                 ));
                 continue;
             }
-            let total = 5 + body_len;
+            let total = wire::HEADER_LEN + body_len;
             if self.buf.len() < total {
                 if self.buf.len() > MAX_BUFFER {
                     events.push(malformed(
@@ -80,25 +82,8 @@ impl Reassembler {
     }
 }
 
-/// RoseLink's only frame check (3.8.7 `F8Receiver.process`): byte 1 is `27` or `28`.
-fn is_door(b: u8) -> bool {
-    b == 0x27 || b == 0x28
-}
-
-/// Index of the first frame start: any byte followed by `27`/`28`. Bytes 0
-/// and 2 (`00|02`, `01` on the wire RoseLink sends) are not checked.
-fn find_header(buf: &[u8]) -> Option<usize> {
-    buf.windows(2).position(|w| is_door(w[1]))
-}
-
-/// How many trailing bytes could begin a frame across chunks: the last byte
-/// always can, since byte 0 is unchecked.
-fn trailing_prefix(buf: &[u8]) -> usize {
-    buf.len().min(1)
-}
-
 fn decode_one(model: &ModelSpec, handler: F8Handler, raw: &[u8]) -> Vec<Event> {
-    if raw.len() < 6 {
+    if raw.len() <= RX_TAG_AT {
         return vec![malformed(raw, "no notification type byte")];
     }
     let event = dispatch(model, handler, raw);
@@ -119,24 +104,14 @@ fn too_short(raw: &[u8]) -> Event {
 }
 
 fn unknown(raw: &[u8]) -> Event {
-    Event::Unknown { key: vec![raw[5]], raw: raw.to_vec() }
+    Event::Unknown { key: vec![raw[RX_TAG_AT]], raw: raw.to_vec() }
 }
 
 fn dispatch(model: &ModelSpec, handler: F8Handler, raw: &[u8]) -> Event {
-    let agate_thrower = matches!(
-        raw[5],
-        tag::EAR_DETECTION
-            | tag::EAR_LANGUAGE
-            | tag::NOISE_MODE
-            | tag::ANC_LEVEL
-            | tag::TRANSPARENCY_LEVEL
-            | tag::PROMPT_VOLUME
-            | tag::TOUCH_SWITCH
-    );
-    if handler == F8Handler::Agate && agate_thrower {
+    if handler.leaves_unhandled(raw[RX_TAG_AT]) {
         return unknown(raw);
     }
-    match raw[5] {
+    match raw[RX_TAG_AT] {
         tag::BATTERY => battery(handler, raw),
         tag::FIRMWARE => firmware(raw),
         tag::EQ => eq(model, raw),
@@ -152,7 +127,6 @@ fn dispatch(model: &ModelSpec, handler: F8Handler, raw: &[u8]) -> Event {
             Some(&v) => Event::PromptVolume(v),
             None => too_short(raw),
         },
-        tag::TOUCH_SWITCH if handler == F8Handler::CeramicsX => unknown(raw),
         tag::TOUCH_SWITCH => bool_byte7(raw, Event::TouchEnabled),
         _ => unknown(raw),
     }
@@ -222,44 +196,10 @@ fn eq(model: &ModelSpec, raw: &[u8]) -> Event {
     }
 }
 
-/// Key bindings. Each handler reads action codes from the low nibble of fixed
-/// bytes; slot assignment follows the order of RoseLink's index list and the
-/// transmit template's `SS` codes.
-///
-/// * `Agate`: 13+ bytes. Byte pairs (7,8) (9,10) (11,12) are the left/right
-///   single, double, long actions.
-/// * `CeramicsX` / `Explorer`: 31+ bytes. Eight 3-byte `SS 01 A` entries start
-///   at byte 7 in `SS` order 01..08, so the action sits at byte 9, 12, 15, …
-///   30 for slots left-single, right-single, left-double, right-double, …
-///
-/// An action above 9 (RoseLink parses a decimal digit) is not a known code.
+/// Key bindings at the positions of [`F8Handler::keys_layout`]. An action
+/// above 9 (RoseLink parses a decimal digit) is not a known code.
 fn keys(handler: F8Handler, raw: &[u8]) -> Event {
-    let (need, layout): (usize, &[(Side, Gesture, usize)]) = match handler {
-        F8Handler::Agate => (
-            13,
-            &[
-                (Side::Left, Gesture::Single, 7),
-                (Side::Left, Gesture::Double, 9),
-                (Side::Left, Gesture::Long, 11),
-                (Side::Right, Gesture::Single, 8),
-                (Side::Right, Gesture::Double, 10),
-                (Side::Right, Gesture::Long, 12),
-            ],
-        ),
-        F8Handler::CeramicsX | F8Handler::Explorer => (
-            31,
-            &[
-                (Side::Left, Gesture::Single, 9),
-                (Side::Left, Gesture::Double, 15),
-                (Side::Left, Gesture::Triple, 21),
-                (Side::Left, Gesture::Long, 27),
-                (Side::Right, Gesture::Single, 12),
-                (Side::Right, Gesture::Double, 18),
-                (Side::Right, Gesture::Triple, 24),
-                (Side::Right, Gesture::Long, 30),
-            ],
-        ),
-    };
+    let (need, layout) = handler.keys_layout();
     if raw.len() < need {
         return too_short(raw);
     }

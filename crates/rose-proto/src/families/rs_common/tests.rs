@@ -6,6 +6,7 @@
 //! documented character offsets; the tests assert those offsets on the hex
 //! string before decoding it.
 
+use super::wire;
 use crate::adv::{hex, unhex};
 use crate::models::{
     BUDSFREE, CAMBRIAN, CAMBRIAN_S, OPENFREE_0B0A0A0B as OPENFEEL_B,
@@ -485,9 +486,18 @@ fn eq_reports_are_swapped_back_to_app_values() {
 fn eq_report_round_trips_with_the_setter() {
     for app in 0..=2u8 {
         let tx = ok(&CAMBRIAN, Command::SetEqPreset(app));
-        let rx = [0xFF, 0x00, 0x02, tx[3], tx[4], 0xAA];
+        let rx = wire::device_frame(0, &tx[3..5]);
         assert_eq!(codec(&CAMBRIAN).feed(&rx), vec![Event::EqPreset(app)]);
     }
+}
+
+#[test]
+fn host_frames_parse_back_into_sequence_and_body() {
+    let frame = ok(&GENERIC, touch(right(Gesture::Long), 3));
+    assert_eq!(wire::parse_host_frame(&frame), Some((0, &frame[3..6])));
+    assert_eq!(wire::touch_slot(frame[4]), Some(right(Gesture::Long)));
+    assert_eq!(wire::parse_host_frame(&wire::device_frame(0, &frame[3..6])), None);
+    assert_eq!(wire::parse_host_frame(&frame[..frame.len() - 1]), None);
 }
 
 #[test]

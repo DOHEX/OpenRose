@@ -14,43 +14,9 @@
 //! offsets once the next frame arrives, like RoseLink reads any notification.
 //! Value nibbles are masked like RoseLink's single-character reads.
 
-use crate::{BatteryCell, Event, Gesture, ModelSpec, NoiseMode, Side, TouchSlot};
+use crate::{BatteryCell, Event, ModelSpec, TouchSlot};
 
-use super::END;
-
-/// `?? SS LL`: the smallest unframed segment that still has a tag at byte 3.
-const HEADER_LEN: usize = 3;
-
-mod tag {
-    pub const KEYS: u8 = 0x01;
-    pub const TOUCH: u8 = 0x07;
-    pub const EAR_DETECTION: u8 = 0x08;
-    pub const NOISE_MODE: u8 = 0x09;
-    pub const BATTERY: u8 = 0x0C;
-    pub const FIRMWARE: u8 = 0x0D;
-    pub const GAME: u8 = 0x0E;
-    pub const EQ: u8 = 0x2A;
-    pub const AUDIO: u8 = 0x2B;
-    pub const ANC_LEVEL: u8 = 0x2C;
-    pub const TRANS_LEVEL: u8 = 0x2D;
-    pub const PROMPT_VOLUME: u8 = 0x2E;
-    pub const SPATIAL_AUDIO: u8 = 0x33;
-    pub const GAIN_LEVEL: u8 = super::super::cmd::GAIN_LEVEL;
-}
-
-/// Payload byte indices (BODY byte 0 is the tag) of the key action nibbles, in
-/// RoseLink order: left single/double/triple, right single/double/triple.
-const KEY_ACTIONS: [(Side, Gesture, usize); 6] = [
-    (Side::Left, Gesture::Single, 1),
-    (Side::Left, Gesture::Double, 3),
-    (Side::Left, Gesture::Triple, 5),
-    (Side::Right, Gesture::Single, 11),
-    (Side::Right, Gesture::Double, 13),
-    (Side::Right, Gesture::Triple, 15),
-];
-/// Payload length that covers the left key group / all six actions.
-const KEYS_LEFT_LEN: usize = 6;
-const KEYS_ALL_LEN: usize = 16;
+use super::wire::{self, END, HEADER_LEN, KEY_ACTIONS, KEYS_ALL_LEN, KEYS_LEFT_LEN, key};
 
 /// Upper bound for an unfinished frame. Real frames are at most ~259 bytes.
 const MAX_BUFFER: usize = 4096;
@@ -72,12 +38,14 @@ impl Reassembler {
         self.buf.extend_from_slice(chunk);
         let mut events = Vec::new();
         loop {
-            if let Some(len) = frame_len(&self.buf) {
+            if let Some(len) = wire::frame_len(&self.buf) {
                 let raw: Vec<u8> = self.buf.drain(..len).collect();
-                decode_record(model, &raw[HEADER_LEN..len - 1], &raw, &mut events);
+                decode_record(model, wire::body(&raw, len), &raw, &mut events);
                 continue;
             }
-            if let Some(p) = (1..self.buf.len()).find(|&p| frame_len(&self.buf[p..]).is_some()) {
+            if let Some(p) =
+                (1..self.buf.len()).find(|&p| wire::frame_len(&self.buf[p..]).is_some())
+            {
                 let raw: Vec<u8> = self.buf.drain(..p).collect();
                 unframed(model, &raw, &mut events);
                 continue;
@@ -91,12 +59,6 @@ impl Reassembler {
             return events;
         }
     }
-}
-
-/// Length of the complete `?? SS LL BODY AA` frame at the start of `buf`.
-fn frame_len(buf: &[u8]) -> Option<usize> {
-    let len = HEADER_LEN + usize::from(*buf.get(2)?) + 1;
-    (buf.get(len - 1) == Some(&END)).then_some(len)
 }
 
 /// Bytes between frames, read the way RoseLink reads a whole notification:
@@ -140,14 +102,14 @@ fn decode_record(model: &ModelSpec, body: &[u8], raw: &[u8], out: &mut Vec<Event
     };
 
     match tag {
-        tag::KEYS => decode_keys(payload, raw, out),
-        tag::BATTERY => {
+        key::KEYS => decode_keys(payload, raw, out),
+        key::BATTERY => {
             if payload.len() < 3 {
                 return malformed(out, "battery record shorter than 3 bytes");
             }
             out.push(battery(model, payload));
         }
-        tag::FIRMWARE => {
+        key::FIRMWARE => {
             if payload.len() < 3 {
                 return malformed(out, "firmware record shorter than 3 bytes");
             }
@@ -156,17 +118,17 @@ fn decode_record(model: &ModelSpec, body: &[u8], raw: &[u8], out: &mut Vec<Event
                 format!("{} {} {}", payload[0] & 0x0F, payload[1] & 0x0F, payload[2] & 0x0F);
             out.push(Event::Firmware { raw: raw_version, display });
         }
-        tag::TOUCH
-        | tag::EAR_DETECTION
-        | tag::GAME
-        | tag::NOISE_MODE
-        | tag::EQ
-        | tag::AUDIO
-        | tag::ANC_LEVEL
-        | tag::TRANS_LEVEL
-        | tag::PROMPT_VOLUME
-        | tag::SPATIAL_AUDIO
-        | tag::GAIN_LEVEL => {
+        key::TOUCH
+        | key::EAR_DETECTION
+        | key::GAME
+        | key::NOISE_MODE
+        | key::EQ
+        | key::AUDIO
+        | key::ANC_LEVEL
+        | key::TRANS_LEVEL
+        | key::PROMPT_VOLUME
+        | key::SPATIAL_AUDIO
+        | key::GAIN_LEVEL => {
             let Some(nibble) = value_nibble(payload) else {
                 return malformed(out, "record without a value byte");
             };
@@ -181,23 +143,18 @@ fn decode_record(model: &ModelSpec, body: &[u8], raw: &[u8], out: &mut Vec<Event
 /// Decodes a one-nibble record; returns false when it carries no event.
 fn decode_value(model: &ModelSpec, tag: u8, nibble: u8, out: &mut Vec<Event>) -> bool {
     match tag {
-        tag::TOUCH => out.push(Event::TouchEnabled(nibble == 0)),
-        tag::EAR_DETECTION => out.push(Event::EarDetection(nibble == 0)),
-        tag::GAME => out.push(Event::GameMode(nibble == 1)),
-        tag::SPATIAL_AUDIO => out.push(Event::SpatialAudio(nibble == 1)),
-        tag::NOISE_MODE => {
-            let mode = match decimal(nibble) {
-                Some(1) => NoiseMode::Anc,
-                Some(2) => NoiseMode::Normal,
-                Some(3) => NoiseMode::Transparency,
-                Some(4) => NoiseMode::Wind,
-                _ => return false,
+        key::TOUCH => out.push(Event::TouchEnabled(wire::switch_is_on(tag, nibble))),
+        key::EAR_DETECTION => out.push(Event::EarDetection(wire::switch_is_on(tag, nibble))),
+        key::GAME => out.push(Event::GameMode(wire::switch_is_on(tag, nibble))),
+        key::SPATIAL_AUDIO => out.push(Event::SpatialAudio(wire::switch_is_on(tag, nibble))),
+        key::NOISE_MODE => {
+            let Some(mode) = decimal(nibble).and_then(wire::noise_mode) else {
+                return false;
             };
             out.push(Event::NoiseMode(mode));
         }
-        tag::EQ => {
-            let Some(&app) = decimal(nibble).and_then(|w| super::EQ_SWAP.get(usize::from(w)))
-            else {
+        key::EQ => {
+            let Some(app) = decimal(nibble).and_then(wire::eq_app) else {
                 return false;
             };
             if !model.eq_presets.iter().any(|o| o.value == app) {
@@ -205,11 +162,11 @@ fn decode_value(model: &ModelSpec, tag: u8, nibble: u8, out: &mut Vec<Event>) ->
             }
             out.push(Event::EqPreset(app));
         }
-        tag::AUDIO => return audio(model, nibble, out),
-        tag::ANC_LEVEL => return level(nibble, Event::AncLevel, out),
-        tag::TRANS_LEVEL => return level(nibble, Event::TransparencyLevel, out),
-        tag::PROMPT_VOLUME => return level(nibble, Event::PromptVolume, out),
-        tag::GAIN_LEVEL => match decimal(nibble) {
+        key::AUDIO => return audio(model, nibble, out),
+        key::ANC_LEVEL => return level(nibble, Event::AncLevel, out),
+        key::TRANS_LEVEL => return level(nibble, Event::TransparencyLevel, out),
+        key::PROMPT_VOLUME => return level(nibble, Event::PromptVolume, out),
+        key::GAIN_LEVEL => match decimal(nibble) {
             Some(v @ 0..=2) => out.push(Event::GainLevel(v)),
             _ => return false,
         },
@@ -232,19 +189,18 @@ fn level(nibble: u8, event: fn(u8) -> Event, out: &mut Vec<Event>) -> bool {
 /// also lists it as audio value 7); `0` is AAC/SBC with multipoint off; a codec
 /// the model offers (1..=3) implies multipoint off.
 fn audio(model: &ModelSpec, nibble: u8, out: &mut Vec<Event>) -> bool {
-    let Some(wire) = decimal(nibble) else {
+    let Some(value) = decimal(nibble) else {
         return false;
     };
-    let app =
-        if wire == super::AUDIO_MULTIPOINT_WIRE { super::AUDIO_MULTI_DEVICE_APP } else { wire };
+    let app = wire::audio_app(value);
     let offered = model.audio_modes.iter().any(|o| o.value == app);
     let before = out.len();
     if offered {
         out.push(Event::AudioMode(app));
     }
-    if wire == super::AUDIO_MULTIPOINT_WIRE {
+    if value == wire::AUDIO_MULTIPOINT_WIRE {
         out.push(Event::Multipoint(true));
-    } else if wire == 0 || offered {
+    } else if value == 0 || offered {
         out.push(Event::Multipoint(false));
     }
     out.len() > before
@@ -262,7 +218,7 @@ fn decode_keys(payload: &[u8], raw: &[u8], out: &mut Vec<Event>) {
             continue;
         };
         let Some(action) = decimal(byte & 0x0F) else {
-            out.push(Event::Unknown { key: vec![tag::KEYS], raw: raw.to_vec() });
+            out.push(Event::Unknown { key: vec![key::KEYS], raw: raw.to_vec() });
             return;
         };
         actions.push((TouchSlot { side, gesture }, action));
