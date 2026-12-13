@@ -110,7 +110,7 @@ site/                网站（Astro + Starlight）
 | Windows | NSH mixed | btleplug（WinRT）+ WinRT 已配对设备枚举；WinRT RFCOMM | [待验证] `KSPROPERTY_ONESHOT_RECONNECT` / `DISCONNECT` | 托盘 |
 | iOS | NSH | 未实现（计划 CoreBluetooth） | 不能 | 受限 |
 
-btleplug 选型见 `research/btleplug-desktop.md`；Linux、macOS、Windows 共用 `src/btle.rs`。iOS 可以完整控制耳机、查看流转状态、远程让其他设备释放耳机，但不能主动抢占音频。[待验证] i5 被释放后若自动回连最近使用的设备，iOS 也能作为流转目标。
+btleplug 的选型理由见 `adr/0009-btleplug-desktop.md`，它的限制和各平台钩子见 `research/btleplug-desktop.md`；Linux、macOS、Windows 共用 `src/btle.rs`。iOS 可以完整控制耳机、查看流转状态、远程让其他设备释放耳机，但不能主动抢占音频。[待验证] i5 被释放后若自动回连最近使用的设备，iOS 也能作为流转目标。
 
 ### 4.1 Android
 
@@ -463,6 +463,6 @@ sequenceDiagram
 
 未完成：
 
-- 平台：macOS、Windows、iOS 外壳的实机回归（4.3）；Windows 托盘与全局快捷键；iOS 控制通道；macOS 多个同型号耳机的手动关联界面；SPP 真机验证（Linux、macOS）。
+- 平台：macOS、Windows 的实机回归（清单见 `research/btleplug-desktop.md` 4 节）；Windows 托盘与全局快捷键；iOS 控制通道（`research/btleplug-desktop.md` 5 节）；macOS 多个同型号耳机的手动关联界面；SPP 真机验证（Linux、macOS）。
 - 流转：远程控制（7.4）；全局快捷键与融合设备中心入口（7.2）；自动流转与仲裁；iOS 的经典地址来源（4.3）。
 - HyperOS：「系统原生弹窗」连接提示（6.5）；伪装型号可选（5.2）；模块关闭后 xbt 是否残留状态（按设计不写文件，未实测）。

@@ -1,5 +1,5 @@
 //! BLE GATT through btleplug (CoreBluetooth) and the shared `btle` module,
-//! with the Apple hooks (docs/research/btleplug-desktop.md §3, §5):
+//! with the Apple hooks (docs/research/btleplug-desktop.md §1, §2):
 //! * one adapter for the process: btleplug starts a `CBCentralManager` and a
 //!   thread on every `adapters()` call (deviceplug/btleplug#500);
 //! * a power-on wait before each use;
