@@ -119,6 +119,8 @@ openrose/
   - HeadFeel 的寻机停止命令；
   - CERAMICS 的 ROCK 线值。
 - 遇到无法识别的字段时保留原始字节，作为 `Event::Unknown` 上报，不能丢弃。
+- 每个协议族目录下有一个 `wire` 模块，集中帧格式（主机帧与设备帧的构造和解析、校验和、序号、拆帧）和键表（各 Capability 的查询键与回报键、setter 键）；编解码器的 `encode`、`query`、握手和解码路由都从这里取值。
+- `sim` feature 下，`rose_proto::sim::SimHeadphone` 为任意已登记型号模拟耳机端：各族的 `sim` 模块用同一个 `wire` 模块解析主机帧、构造回包，值怎样存进记录、何时回空确认、回包顺序只写在模拟端，推测之处在各自的模块文档里说明一次。每个 Capability 可设为 `Normal`、`Silent`（setter 生效，但这项能力在 setter 之后和查询时都不回报）或 `Ignored`（setter 不改值，回报旧值）；一条记录承载多项能力时，其中任一项为 `Silent` 即整条按 `Silent` 处理，否则任一项为 `Ignored` 即按 `Ignored` 处理。模拟端与编解码器共用键表，键写错时往返测试发现不了；能独立发现这类错误的只有实机抓包测试（i5 初始化回包、SportFeel issue #17/#18 的帧）。
 
 以下线值以 RoseLink 3.8.7 为准；研究笔记在 `rose_reverse` 的 `docs/families/*.md`、`docs/models/*-protocol.md` 和 `analysis/`。
 
@@ -205,6 +207,8 @@ HeadFeel 的档位（`06 07`）和提示音量（`0E 06`）查询取自 RoseLink
 
 ### 3.3 rose-session：会话引擎
 
+- 会话核心 `Session`（`session.rs`）不做 I/O：每次输入都带调用方给出的时刻，核心不读时钟、不休眠，只报告下一个期限；它持有编解码器、发送队列和节流、握手与补查轮次、待确认写入及其 Write outcome、Values 折叠、`admit` 和固件门槛。`engine.rs` 是 tokio 驱动：在通知、请求、进行中的写入和下一个期限之间选择，发布核心持有的状态，转发日志，并按请求 id 回复。
+- 规则测试（`session/tests.rs`）直接驱动 `Session`，以 `rose_proto::sim` 的模拟耳机作设备，其中一项让每个型号写入它提供的每个 setter 值，都以 `Confirmed` 结束；`tests/session.rs` 只保留经过 `start` 的驱动层测试：i5 实机回包走到 `Loaded`、写入进行中仍处理请求、断线与关闭。
 - 一个 FIFO 发送队列。每条命令发出后，先等底层写入完成，再留出发送间隔（i5 是 100 ms）。"写入完成"和"设备确认"要分开建模。
 - 初始化序列由能力表决定。RS Common V2 使用按型号生成的 `FA` 查询；缺失的可见字段每 1800 ms 补查一次，最多四轮。
 - 连接状态分四级：链路已连接 → 已订阅通知 → 收到首个回包 → 各字段已加载。
@@ -342,9 +346,9 @@ pub struct Connected { pub device: DeviceId, pub model: &'static ModelSpec, pub 
 
 `fake` feature 下的 `Platform::fake(&FakeWorld)`（`crates/rose-platform/src/fake/`）：
 
-- **模拟耳机**（`fake/headphone.rs`）：扮演 ZT 族耳机端（i5、i3、HeadFeel），解析写入的帧，按真实格式回包（握手、电量、设置回读）；其他族 `open` 返回 `Error::Transport`。i5 的初值：电量 80/75/60、固件 125、降噪 ANC，其余取实机抓包值。推测的地方写在模块文档里：每个 setter 之后都回新值的报告（实机只抓到 EQ 和游戏模式的空确认，以及降噪切换时多出的一帧空 `06 02`）；HeadFeel 的回包都没有抓包依据。
+- **模拟耳机**（`rose_proto::sim`，见 3.2）：`open` 可以打开任意型号；`FakeHeadphone::behaving` 设定某项能力的 `Behavior`，用来让写入以 `mismatch` 或 `unconfirmed` 结束。i5 的初值：电量 80/75/60、固件 125、降噪 ANC，其余取实机抓包值。
 - **音频链路**：按 12.6 的实测行为建模：同一时刻只有一台主机持有，被占用时其他主机连接失败（`br-connection-busy`），持有方变化时通知离开和到达的两台主机。
-- **用途**：`tests/fake.rs` 用真实会话连模拟 i5 跑完握手和一次写入确认；`app/ext/openrose` 的 hub 测试用它跑扫描 → 连接 → 握手到 `Loaded` → 切换降噪 `Confirmed` → 断开。只有测试启用 `fake`（`[dev-dependencies]`），发布的 nshm 不带模拟后端；Sandbox 用纯 TS 的脚本场景调界面，不经过 `Platform`。`rose-handoff` 自己的 `Host` 假实现保留，它测的是流转节点，不经过 `Platform`。
+- **用途**：`tests/fake.rs` 用真实会话连各族的模拟耳机跑完握手，并在模拟 i5 上验证写入确认、`mismatch` 和 `unconfirmed`；`app/ext/openrose` 的 hub 测试用它跑扫描 → 连接 → 握手到 `Loaded` → 切换降噪 `Confirmed` → 断开。只有测试启用 `fake`（`[dev-dependencies]`），发布的 nshm 不带模拟后端；Sandbox 用纯 TS 的脚本场景调界面，不经过 `Platform`。`rose-handoff` 自己的 `Host` 假实现保留，它测的是流转节点，不经过 `Platform`。
 
 #### 迁移（2026-12-03 完成）
 

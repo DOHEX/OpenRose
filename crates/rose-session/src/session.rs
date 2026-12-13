@@ -8,6 +8,8 @@
 //! decided comes back as [`Output`]s and as the [`DeviceState`] it owns.
 
 mod apply;
+#[cfg(test)]
+mod tests;
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};

@@ -1,18 +1,20 @@
-//! Session behavior against an in-memory link and Tokio's paused clock.
+//! The session task through `start`: the live i5 capture end to end, and the
+//! driver's own behavior (requests served during a write, disconnect, close),
+//! against an in-memory link and Tokio's paused clock. The rules themselves are
+//! tested on the Session core.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use rose_proto::adv::{hex, unhex};
-use rose_proto::families::sum8;
+use rose_proto::adv::unhex;
 use rose_proto::models::by_id;
 use rose_proto::{Capability, Command, Gesture, ModelSpec, NoiseMode, Side, TouchSlot, codec_for};
 use rose_session::{
-    CommandError, FrameWriter, Link, LogEntry, Phase, SessionHandle, TouchSlotKey, TransportError,
+    CommandError, FrameWriter, Link, Phase, SessionHandle, TouchSlotKey, TransportError,
     WriteFuture, WriteOutcome, start,
 };
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep};
 
 type Writes = Arc<Mutex<Vec<(Instant, Vec<u8>)>>>;
@@ -34,8 +36,6 @@ impl FrameWriter for FakeWriter {
 struct Rig {
     model: &'static ModelSpec,
     handle: SessionHandle,
-    /// The receiver `start` returned.
-    log: broadcast::Receiver<LogEntry>,
     writes: Writes,
     script: Script,
     feed: mpsc::Sender<Vec<u8>>,
@@ -48,8 +48,8 @@ impl Rig {
         let script = Script::default();
         let (feed, notifications) = mpsc::channel(64);
         let writer = Box::new(FakeWriter { writes: writes.clone(), script: script.clone() });
-        let (handle, log) = start(model, Link { writer, notifications });
-        Self { model, handle, log, writes, script, feed }
+        let (handle, _log) = start(model, Link { writer, notifications });
+        Self { model, handle, writes, script, feed }
     }
 
     fn frames(&self) -> Vec<Vec<u8>> {
@@ -110,29 +110,12 @@ const I5_LIVE_RX: [&str; 15] = [
     "09ff0000010e030b000126",
 ];
 
-const I5_NOISE_ANC: &str = "09ff00000106020e000100000020";
-const I5_NOISE_NORMAL: &str = "09ff00000106020e000001000020";
-const I5_NOISE_WIND: &str = "09ff00000106020e000000010020";
-const I5_QUERY_NOISE: &str = "08ee00000006020a0008";
-
 async fn loaded_i5() -> Rig {
     let rig = Rig::new("EARFREE_I5");
     sleep(ms(2000)).await;
     rig.feed_all(&I5_LIVE_RX).await;
     assert_eq!(rig.phase(), Phase::Loaded);
     rig
-}
-
-#[tokio::test(start_paused = true)]
-async fn i5_handshake_frames_in_order_with_write_gaps() {
-    let rig = Rig::new("EARFREE_I5");
-    sleep(ms(2000)).await;
-    let expected: Vec<Vec<u8>> =
-        codec_for(rig.model).init_sequence().into_iter().map(|s| s.frame).collect();
-    assert_eq!(expected.len(), 13);
-    assert_eq!(rig.frames(), expected);
-    assert_gaps(&rig.times(), ms(100));
-    assert_eq!(rig.phase(), Phase::Handshaking);
 }
 
 #[tokio::test(start_paused = true)]
@@ -189,199 +172,6 @@ async fn i5_live_frames_reach_loaded_with_the_recorded_values() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn requery_asks_only_for_missing_and_stops_after_four_rounds() {
-    let rig = Rig::new("EARFREE_I5");
-    sleep(ms(2000)).await;
-    rig.feed_hex(I5_LIVE_RX[0]).await;
-
-    let model = rig.model;
-    let mut missing: Vec<Capability> = model
-        .capabilities
-        .iter()
-        .copied()
-        .filter(|c| !matches!(c, Capability::Battery | Capability::FindDevice))
-        .collect();
-    missing.sort_by_key(|c| format!("{c:?}"));
-    let round = codec_for(model).query(&missing).unwrap();
-    assert_eq!(round.len(), 12);
-
-    sleep(ms(8000)).await;
-    assert_eq!(rig.phase(), Phase::Responding);
-    let frames = rig.frames();
-    assert_eq!(frames.len(), 13 + 4 * 12);
-    for r in 0..4 {
-        let mut got = frames[13 + r * 12..13 + (r + 1) * 12].to_vec();
-        let mut want = round.clone();
-        got.sort();
-        want.sort();
-        assert_eq!(got, want, "round {r}");
-    }
-
-    sleep(Duration::from_secs(1)).await;
-    assert_eq!(rig.phase(), Phase::Loaded);
-    sleep(Duration::from_secs(30)).await;
-    assert_eq!(rig.frames().len(), 13 + 4 * 12);
-    assert_gaps(&rig.times(), ms(100));
-}
-
-#[tokio::test(start_paused = true)]
-async fn v2_i7_handshake_then_requery_of_missing_fields() {
-    let rig = Rig::new("EARFEEL_I7");
-    sleep(ms(500)).await;
-    let init = codec_for(rig.model).init_sequence();
-    assert_eq!(rig.frames(), init.iter().map(|s| s.frame.clone()).collect::<Vec<_>>());
-
-    rig.feed_hex(&dd_frame("04 0d 03 00 04 02 09 01")).await;
-    assert_eq!(rig.phase(), Phase::Responding);
-    {
-        let s = rig.handle.state().borrow().clone();
-        assert_eq!(s.values.firmware.unwrap().value.number, Some(304));
-        assert_eq!(s.values.noise_mode.unwrap().value, NoiseMode::Anc);
-    }
-
-    sleep(ms(1800)).await;
-    let frames = rig.frames();
-    assert_eq!(frames.len(), 2);
-    let body_len = frames[1][2] as usize;
-    let body = &frames[1][3..3 + body_len];
-    assert_eq!(body[0], 0xfa);
-    let ids = &body[1..];
-    assert!(ids.contains(&0x0c), "battery missing: {ids:02x?}");
-    assert!(ids.contains(&0x2a), "eq missing: {ids:02x?}");
-    assert!(!ids.contains(&0x0d), "firmware was reported: {ids:02x?}");
-    assert!(!ids.contains(&0x09), "noise mode was reported: {ids:02x?}");
-}
-
-/// `DD 00 <ltvs> CS AA` with the checksum over everything before it.
-fn dd_frame(ltvs: &str) -> String {
-    let mut f = vec![0xdd, 0x00];
-    f.extend(h(ltvs));
-    f.push(sum8(&f));
-    f.push(0xaa);
-    hex(&f)
-}
-
-#[tokio::test(start_paused = true)]
-async fn astro_x_gets_the_host_time_after_the_handshake() {
-    let rig = Rig::new("ASTROX");
-    sleep(ms(500)).await;
-    let frames = rig.frames();
-    assert_eq!(frames.len(), 2);
-    assert_eq!(frames[1][2], 0x08);
-    assert_eq!(frames[1][3], 0x35);
-    assert_gaps(&rig.times(), ms(100));
-}
-
-#[tokio::test(start_paused = true)]
-async fn set_noise_mode_confirmed_by_matching_report() {
-    let rig = loaded_i5().await;
-    let (outcome, ()) =
-        tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
-            sleep(ms(50)).await;
-            assert_eq!(rig.handle.state().borrow().pending, [Capability::NoiseMode]);
-            rig.feed.send(h(I5_NOISE_ANC)).await.unwrap();
-        });
-    assert_eq!(outcome, Ok(WriteOutcome::Confirmed));
-    let frames = rig.frames();
-    assert_eq!(frames.len(), 14);
-    assert_eq!(
-        frames[13],
-        codec_for(rig.model).encode(&Command::SetNoiseMode(NoiseMode::Anc)).unwrap()[0]
-    );
-    let s = rig.handle.state().borrow().clone();
-    assert!(s.pending.is_empty());
-    assert_eq!(s.values.noise_mode.unwrap().value, NoiseMode::Anc);
-}
-
-#[tokio::test(start_paused = true)]
-async fn set_noise_mode_mismatch_when_the_device_reports_another_mode() {
-    let rig = loaded_i5().await;
-    let (outcome, ()) =
-        tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
-            sleep(ms(50)).await;
-            rig.feed.send(h(I5_NOISE_NORMAL)).await.unwrap();
-        });
-    assert_eq!(outcome, Ok(WriteOutcome::Mismatch));
-    assert_eq!(rig.frames().len(), 14, "a report arrived, so no re-query");
-    assert_eq!(
-        rig.handle.state().borrow().values.noise_mode.as_ref().unwrap().value,
-        NoiseMode::Normal
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn set_noise_mode_unconfirmed_when_silent_with_exactly_one_requery() {
-    let rig = loaded_i5().await;
-    let t0 = Instant::now();
-    let outcome = rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)).await;
-    assert_eq!(outcome, Ok(WriteOutcome::Unconfirmed));
-    assert!(Instant::now() - t0 >= Duration::from_secs(2));
-    let frames = rig.frames();
-    assert_eq!(frames.len(), 15);
-    assert_eq!(frames[14], h(I5_QUERY_NOISE));
-    sleep(Duration::from_secs(30)).await;
-    assert_eq!(rig.frames().len(), 15, "the setter is never resent");
-    assert_eq!(
-        rig.handle.state().borrow().values.noise_mode.as_ref().unwrap().value,
-        NoiseMode::Wind
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_requery_answer_can_confirm_a_silent_write() {
-    let rig = loaded_i5().await;
-    let (outcome, ()) =
-        tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
-            sleep(ms(1500)).await;
-            assert_eq!(rig.frames().len(), 15);
-            rig.feed.send(h(I5_NOISE_ANC)).await.unwrap();
-        });
-    assert_eq!(outcome, Ok(WriteOutcome::Confirmed));
-}
-
-#[tokio::test(start_paused = true)]
-async fn commands_without_read_back_resolve_written_after_the_write() {
-    let rig = loaded_i5().await;
-    let t0 = Instant::now();
-    let outcome = rig.handle.send(Command::FindDevice(rose_proto::FindTarget::Stop)).await;
-    assert_eq!(outcome, Ok(WriteOutcome::Written));
-    assert!(Instant::now() - t0 < ms(100));
-    assert_eq!(rig.frames().len(), 14);
-}
-
-#[tokio::test(start_paused = true)]
-async fn unoffered_capabilities_and_values_are_rejected_without_a_frame() {
-    let rig = loaded_i5().await;
-    let outcome = rig.handle.send(Command::SetBassBoost(1)).await;
-    assert_eq!(outcome, Err(CommandError::NotOffered(Capability::BassBoost)));
-    let outcome = rig.handle.send(Command::SetPromptVolume(0)).await;
-    assert_eq!(outcome, Err(CommandError::NotAnOption(Capability::PromptVolume)));
-    assert_eq!(rig.frames().len(), 13);
-}
-
-#[tokio::test(start_paused = true)]
-async fn firmware_gate_uses_the_reported_version() {
-    let rig = Rig::new("EARFEEL_I7");
-    sleep(ms(500)).await;
-    let ask = || rig.handle.send(Command::SetPromptVolume(0));
-
-    assert_eq!(ask().await, Err(CommandError::Firmware { min_firmware: 304, current: None }));
-
-    rig.feed_hex(&dd_frame("04 0d 03 00 02")).await;
-    assert_eq!(ask().await, Err(CommandError::Firmware { min_firmware: 304, current: Some(302) }));
-    assert_eq!(rig.frames().len(), 1);
-
-    let other = tokio::time::timeout(ms(300), rig.handle.send(Command::SetPromptVolume(1))).await;
-    assert!(other.is_err(), "accepted and waiting for its report");
-    assert_eq!(rig.frames().len(), 2);
-
-    rig.feed_hex(&dd_frame("04 0d 03 00 04")).await;
-    let ok = tokio::time::timeout(ms(300), ask()).await;
-    assert!(ok.is_err(), "accepted and waiting for its report");
-    assert_eq!(rig.frames().len(), 3);
-}
-
-#[tokio::test(start_paused = true)]
 async fn concurrent_sends_are_written_in_order() {
     let rig = loaded_i5().await;
     let mut codec = codec_for(rig.model);
@@ -395,23 +185,6 @@ async fn concurrent_sends_are_written_in_order() {
     let frames = rig.frames();
     assert_eq!(&frames[13..15], [first, second]);
     assert_gaps(&rig.times(), ms(100));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_failed_write_fails_only_that_request() {
-    let rig = loaded_i5().await;
-    rig.script.lock().unwrap().push_back(Err(TransportError::Write("boom".into())));
-    let failed = rig.handle.send(Command::SetGameMode(true)).await;
-    assert_eq!(failed, Err(CommandError::Transport(TransportError::Write("boom".into()))));
-    assert_eq!(rig.phase(), Phase::Loaded);
-    assert!(rig.handle.state().borrow().pending.is_empty());
-
-    let (outcome, ()) =
-        tokio::join!(rig.handle.send(Command::SetNoiseMode(NoiseMode::Anc)), async {
-            sleep(ms(150)).await;
-            rig.feed.send(h(I5_NOISE_ANC)).await.unwrap();
-        });
-    assert_eq!(outcome, Ok(WriteOutcome::Confirmed));
 }
 
 #[tokio::test(start_paused = true)]
@@ -452,37 +225,4 @@ async fn close_ends_the_session_and_fails_queued_requests() {
     sleep(ms(10)).await;
     assert_eq!(rig.phase(), Phase::Closed);
     assert!(rig.frames().len() < 13);
-}
-
-#[tokio::test(start_paused = true)]
-async fn refresh_queries_every_readable_capability_and_resolves_when_written() {
-    let rig = loaded_i5().await;
-    rig.handle.refresh().await.unwrap();
-    let mut codec = codec_for(rig.model);
-    let readable: Vec<Capability> =
-        rig.model.capabilities.iter().copied().filter(|&c| codec.query(&[c]).is_ok()).collect();
-    let want = codec.query(&readable).unwrap();
-    assert_eq!(&rig.frames()[13..], want.as_slice());
-}
-
-#[tokio::test(start_paused = true)]
-async fn log_carries_tx_rx_and_undecoded() {
-    let mut rig = Rig::new("EARFREE_I5");
-    sleep(ms(2000)).await;
-    rig.feed_hex(I5_NOISE_WIND).await;
-    rig.feed_hex("09ff0000019999 0b00 00 1e").await;
-
-    let mut tx = 0;
-    let mut rx = Vec::new();
-    let mut undecoded = 0;
-    while let Ok(entry) = rig.log.try_recv() {
-        match entry {
-            LogEntry::Tx { .. } => tx += 1,
-            LogEntry::Rx { chunk, .. } => rx.push(chunk),
-            LogEntry::Undecoded { .. } => undecoded += 1,
-        }
-    }
-    assert_eq!(tx, 13);
-    assert_eq!(rx, [h(I5_NOISE_WIND), h("09ff00000199990b00001e")]);
-    assert_eq!(undecoded, 1);
 }
