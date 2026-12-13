@@ -32,19 +32,22 @@ flowchart TB
     PRO[rose-proto<br/>型号表 + F8 / ZT / RSC / RSCv2 编解码]
     SES[rose-session<br/>会话核心、发送队列、补查、写入确认]
     HO[rose-handoff<br/>iroh、配对、名册、流转]
-    PRO --> SES
-    SES --> HO
+    SES --> PRO
+    HO --> SES
   end
   PLAT[rose-platform<br/>Platform：扫描、控制通道、音频链路]
-  SES --> PLAT
-  HO --> PLAT
+  PLAT --> SES
   subgraph Shell["外壳"]
     DESK[NSH mixed<br/>macOS / Windows / Linux / iOS]
     AND[Android：nsh package APK<br/>NSH + nshm + Java 组件 aar]
   end
   DESK --> Core
+  DESK --> PLAT
   AND --> Core
+  AND --> PLAT
 ```
+
+箭头从依赖方指向被依赖方。rose-handoff 不依赖 rose-platform：流转经 app 的 `HubAudio`（7.5）使用 `Platform`。
 
 不变量：
 
@@ -79,7 +82,7 @@ site/                网站（Astro + Starlight）
 
 ### 3.2 编解码器
 
-每个协议族一个编解码器，`encode(Command) -> Frame`、`decode(&[u8]) -> Vec<Event>`，语义层类型与线值之间的映射来自型号表；帧格式与键表集中在各族的 `wire` 模块，`sim` 模块用同一份 `wire` 模拟耳机端。线值见 `protocol.md`；无法识别的值保留为 `Event::Unknown`（`adr/0004-keep-unknown-values.md`）。
+每个协议族一个编解码器（`Codec`）：`encode(&Command) -> Result<Vec<Frame>, EncodeError>`；`feed(&[u8]) -> Vec<Event>` 是带重组缓冲的流式分帧，另有 `transport`、`init_sequence`、`query` 和 `reset`。语义层类型与线值之间的映射来自型号表；帧格式与键表集中在各族的 `wire` 模块，`sim` 模块用同一份 `wire` 模拟耳机端。线值见 `protocol.md`；无法识别的值保留为 `Event::Unknown`（`adr/0004-keep-unknown-values.md`）。
 
 ### 3.3 rose-session：会话引擎
 
@@ -88,7 +91,7 @@ site/                网站（Astro + Starlight）
 - 一个 FIFO 发送队列：每条命令发出后先等底层写入完成，再留出发送间隔（i5 是 100 ms）。"写入完成"和"设备确认"分开建模。
 - 初始化序列由型号表决定；RS Common V2 使用按型号生成的 `FA` 查询。缺失的可见字段每 1800 ms 补查一次，最多四轮。
 - 写入：编码前依次检查型号是否提供该能力、写入值是否在型号的选项列表内（`admit`，由 `setting.rs` 的 Setting 表驱动）、固件门槛，编解码器只判断线格式能否表达该值。写入后 1 s 内等回包，没有就补查一次再等 1 s，结果为 `Confirmed` / `Mismatch` / `Unconfirmed`；设置命令不自动重发。
-- 连接状态分四级：链路已连接 → 已订阅通知 → 收到首个回包 → 各字段已加载。断线后清空队列。
+- 连接状态分两层：hub 的 `LinkState`（connecting → connected，结束为 lost 或 failed；`Platform::open` 一并完成连接、发现服务和订阅），以及会话的 `Phase`（`Handshaking` 已订阅、等首个回包 → `Responding` 收到回包 → `Loaded` 各字段已加载，结束为 `Closed`）。断线后清空队列。
 - 盒电量缓存（`ModelSpec::keeps_case_battery`）：RoseLink 的 RS Common V2、i3 / i5 和 RS Common（含单体 SWIFT、Cambrian）处理器在当前帧没有有效盒电量时显示本地缓存的盒电量；F8、HeadFeel 和单体 RS Common V2 整体替换快照。会话在回包缺少盒槽位或盒槽位没有百分比时沿用本会话上次的盒电量，本会话还没有时用 `start` 传入的 `saved_case`。保留的格子保持自己的 `at`，调用方看得出它比快照旧（`rose_reverse` `docs/families/rs-common-v2.md`「电池与仓缓存」、`analysis/3.8.7/zt-rx-audit.md` (e)）。
 - RoseLink 的盒电量缓存按设备持久化（`LocalStorage.saveCaseBattery` / `getCaseBattery`，带时间戳），跨连接保留。App 对应的是 `app/ext/openrose/src/case_battery.rs`：数据目录下的 `case-battery.json`，键为控制地址（小写），值为盒电量和保存时刻（Unix 秒）；快照里与快照同一时刻的盒电量变化时写入，连接时载入为 `saved_case`，`at` 按保存至今的时长回推。命令行不保存。
 
