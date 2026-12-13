@@ -203,6 +203,19 @@ test("a write that did not take offers a report once per setting", async () => {
   await app.waitFor("id:report-gameMode");
 });
 
+test("a noise mode the earbuds keep while both are in the case says so and offers no report", async () => {
+  const world = createWorld();
+  const inCase = (percent: number) => ({ percent, charging: true, inCase: true, raw: percent });
+  world.connectTo = { ...world.connectTo, values: { ...i5Values, battery: { left: inCase(80), right: inCase(81), case: null } } };
+  const { app } = await connected(world);
+  const held = await pressHolding(app, world, "role:tab[关闭]");
+  held.write.resolve({ result: "mismatch" });
+  await held.done;
+  await app.waitFor("id:write-noiseMode-mismatch");
+  expect(app.shows("text:耳机在充电盒里时不能切换降噪模式，取出后再试")).toBe(true);
+  expect(app.shows("id:report-noiseMode")).toBe(false);
+});
+
 test("closing an offered outcome declines it, and a confirmed write offers nothing", async () => {
   const { app, world } = await connected();
   let held = await pressHolding(app, world, "role:tab[关闭]");
@@ -1491,6 +1504,8 @@ test("the remote device page has only the settings the holder takes, and writes 
 
   await app.press("id:remote-claim");
   expect(await until(() => world.calls.handoffClaim === 1)).toBe(true);
+  await app.waitFor("id:home");
+  expect(app.shows("id:remote")).toBe(false);
 });
 
 test("a holder that is offline shows its name, no remote controls and only the claim button", async () => {

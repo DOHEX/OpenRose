@@ -413,6 +413,7 @@ sequenceDiagram
 ### 7.3 组网：iroh
 
 - **传输**：iroh 1.5（QUIC），预设 `presets::N0`。只凭公钥拨号：n0 的 DNS 发现和中继负责找路径，同一局域网内直连，跨网络时先尝试 NAT 打洞，失败再走中继。两台设备之间一条 QUIC 连接，每个对话（同步对话或一次 claim）是其中一条双向流，传带长度前缀的 JSON 消息（ALPN `openrose/handoff/2`）；只接受名册里主机的连接。对端会用同一条连接反向发起对话，所以出站连接同样接受对端的双向流。拨号不持有连接缓存的锁，离线成员的拨号不阻塞其他对话；对同一成员同时发起的两次拨号各建一条连接，缓存保留后建的一条。
+- **本地网络权限**：Android 17 起，targetSdk 37 的应用访问局域网地址（收发 UDP、TCP 连接）要有运行时权限 `ACCESS_LOCAL_NETWORK`，缺了系统直接丢包，iroh 的局域网直连没有回应，不报错。它在 `app/nsh.json` 的 `android.permissions` 里声明，与蓝牙同属 `NEARBY_DEVICES` 权限组；`nearby_devices_permission()` 在扫描、连接、配对和 claim 前与蓝牙权限一起申请，只在 API 37+ 上申请（更早的系统没有这个权限，一律答拒绝）。同组的蓝牙权限已授予时，安装后它仍是未授予，要申请一次，不弹窗。
 - **网络变化**：Android 不让原生代码看到网络变化，iroh 会一直用旧网络的 socket 和 DNS 服务器。`RoseHost` 注册默认网络回调，经 `handoff::network_changed` 调用 iroh 的 `Endpoint::network_change()`，同时关闭缓存的连接，下一次对话重新拨号（旧 QUIC 路径上的回复会丢失）。
 - **身份与配对**：每台设备一个 ed25519 密钥，公钥即设备 ID。配对用一次性票据，ALPN `openrose/pair/2`：发起方生成 `openrose-pair:<公钥><16 字节密钥>;r=<中继>;i=<地址>…`，有效 10 分钟，只能用一次；扫码方直接拨票据里的地址（不等 DNS 记录，没有外网的局域网也能配对），双方交换名字后各自把对方写进名册。票据带本机全部地址，有数百字符，所以只做扫码和粘贴，二维码用最低纠错级别 `EcLevel::L`。
 - **中继**：开发阶段用 n0 的公共中继，发布时自己部署 `iroh-relay`。

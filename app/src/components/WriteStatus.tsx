@@ -5,7 +5,7 @@ import { CircleCheck, CircleX, TriangleAlert, X } from "nsh-icon-lucide";
 import type { Cap } from "openrose";
 import { Button, IconButton, Spinner } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
-import { chooseProblemPrompt, offersReport, problemPromptOn, report, settleReport } from "../report";
+import { chooseProblemPrompt, offersReport, problemPromptOn, refusedInCase, report, settleReport } from "../report";
 import { useSource, type Source } from "../rose/source";
 import type { ShownReport } from "../rose/store";
 import { motion } from "../ui";
@@ -73,7 +73,8 @@ function ReportOffer(props: { cap: Cap; report: ShownReport; source: Source }) {
 }
 
 function Done(props: { cap: Cap; report: ShownReport; source: Source }) {
-  const look = () => results[props.report.result];
+  const inCase = refusedInCase(props.cap, props.report.result, props.source);
+  const look = () => (inCase ? results.unconfirmed : results[props.report.result]);
   const enter = createMotion({ enter: motion.enter.rise });
   const offered = offersReport(props.cap, props.report.result, props.source);
   return (
@@ -85,7 +86,9 @@ function Done(props: { cap: Cap; report: ShownReport; source: Source }) {
         class="flex-row items-center gap-2"
       >
         <Icon icon={look().icon} class={look().tone} />
-        <Text class="flex-1 text-xs text-muted-foreground">{outcomeText(props.report)}</Text>
+        <Text class="flex-1 text-xs text-muted-foreground">
+          {inCase ? t("write.noiseModeInCase") : outcomeText(props.report)}
+        </Text>
         <If when={props.report.result !== "confirmed"}>
           <IconButton
             variant="ghost"

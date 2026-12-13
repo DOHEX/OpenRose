@@ -58,8 +58,10 @@ export function followNav() {
     if (link === "idle") {
       showingDeviceSignal.set(false);
       deviceStack.popToRoot();
-    } else if ((link === "connecting" || link === "connected") && !untracked(showingDeviceSignal)) {
-      showingDeviceSignal.set(true);
+    } else if (link === "connecting" || link === "connected") {
+      if (!untracked(showingDeviceSignal)) showingDeviceSignal.set(true);
+      const remotePage = untracked(deviceStack.routes).find((route) => route.id === "remote");
+      if (remotePage) deviceStack.remove(remotePage);
     }
   });
 }

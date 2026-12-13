@@ -41,12 +41,12 @@ fn feed1(c: &mut Box<dyn Codec>, raw: &[u8]) -> Event {
     events.remove(0)
 }
 
-fn cell(raw: u8, charging: Option<bool>) -> Option<BatteryCell> {
+fn cell(raw: u8, in_case: Option<bool>) -> Option<BatteryCell> {
     Some(BatteryCell {
         raw,
         percent: (1..=100).contains(&raw).then_some(raw),
-        charging,
-        in_case: None,
+        charging: in_case,
+        in_case,
     })
 }
 
@@ -432,11 +432,11 @@ fn battery_slots_and_charging_flags() {
     let Event::Battery { left, right, .. } = feed1(&mut c, &odd) else { panic!() };
     assert_eq!(
         left,
-        Some(BatteryCell { raw: 0, percent: None, charging: Some(true), in_case: None })
+        Some(BatteryCell { raw: 0, percent: None, charging: Some(true), in_case: Some(true) })
     );
     assert_eq!(
         right,
-        Some(BatteryCell { raw: 101, percent: None, charging: Some(true), in_case: None })
+        Some(BatteryCell { raw: 101, percent: None, charging: Some(true), in_case: Some(true) })
     );
     assert_eq!(
         codec(&I3).feed(&raw),

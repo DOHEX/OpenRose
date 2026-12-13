@@ -129,7 +129,7 @@ impl Rose {
     pub async fn scan(duration_ms: Option<u32>) {
         let duration = Duration::from_millis(u64::from(duration_ms.unwrap_or(DEFAULT_SCAN_MS)));
         let hub = hub::hub();
-        match hub::bluetooth_permission().await {
+        match hub::nearby_devices_permission().await {
             Ok(()) => {
                 let _ = hub.run(hub.scan(duration)).await;
             }
@@ -141,7 +141,7 @@ impl Rose {
     /// reason when the device is unknown, unidentified or cannot be reached; `state` carries
     /// the same failure.
     pub async fn connect(address: String) -> Result<(), String> {
-        hub::bluetooth_permission().await?;
+        hub::nearby_devices_permission().await?;
         #[cfg(target_os = "android")]
         let _ = android::notification_permission().await;
         let hub = hub::hub();
@@ -300,6 +300,7 @@ impl Rose {
     /// Handoff: a pairing code for another device of the user to scan or paste
     /// (`openrose-pair:…`), with its QR matrix. Valid 10 minutes, for one device.
     pub async fn handoff_invite() -> Result<HandoffInvite, String> {
+        hub::nearby_devices_permission().await?;
         #[cfg(target_os = "android")]
         let _ = android::notification_permission().await;
         let hub = hub::hub();
@@ -309,6 +310,7 @@ impl Rose {
     /// Handoff: pairs with the device whose pairing code this is. Both devices are in the
     /// group afterwards (`state().handoff.peers`).
     pub async fn handoff_pair(code: String) -> Result<PeerView, String> {
+        hub::nearby_devices_permission().await?;
         #[cfg(target_os = "android")]
         let _ = android::notification_permission().await;
         let hub = hub::hub();
@@ -338,7 +340,7 @@ impl Rose {
     /// holding it releases it, then this one connects. Resolves when the move ended; how it
     /// went is `state().handoff.last` too. Rejects with the reason.
     pub async fn handoff_claim() -> Result<(), String> {
-        hub::bluetooth_permission().await?;
+        hub::nearby_devices_permission().await?;
         #[cfg(target_os = "android")]
         let _ = android::notification_permission().await;
         let hub = hub::hub();

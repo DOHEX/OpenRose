@@ -570,23 +570,32 @@ impl Drop for Settling {
 }
 
 /// Android 12+ asks for the nearby-devices permissions (with the activity in front)
-/// before Bluetooth is used; already granted, it answers without a prompt. On the
-/// engine thread: the TSX entry points ask before handing work to the hub.
+/// before Bluetooth or the local network is used: Bluetooth for the headphones, and
+/// on Android 17+ the local network for handoff's direct links to the group's other
+/// devices. One group, so one prompt; already granted, it answers without a prompt.
+/// Android 16 and older have no local network permission and always refuse it.
+/// On the engine thread: the TSX entry points ask before handing work to the hub.
 #[cfg(target_os = "android")]
-pub(crate) async fn bluetooth_permission() -> Result<(), String> {
+pub(crate) async fn nearby_devices_permission() -> Result<(), String> {
     use nsh::permissions::{Permission, request};
-    const NEEDED: [&str; 2] =
+    const BLUETOOTH: [&str; 2] =
         ["android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT"];
-    let answers = request(&NEEDED).await.map_err(|e| format!("Bluetooth permission: {e}"))?;
+    const LOCAL_NETWORK: &str = "android.permission.ACCESS_LOCAL_NETWORK";
+    const LOCAL_NETWORK_SINCE_API: u16 = 37;
+    let mut needed = BLUETOOTH.to_vec();
+    if os_version().0 >= LOCAL_NETWORK_SINCE_API {
+        needed.push(LOCAL_NETWORK);
+    }
+    let answers = request(&needed).await.map_err(|e| format!("Nearby devices permission: {e}"))?;
     if answers.iter().all(|a| *a == Permission::Granted) {
         Ok(())
     } else {
-        Err("the nearby devices (Bluetooth) permission was not granted".to_owned())
+        Err("the nearby devices permission was not granted".to_owned())
     }
 }
 
 #[cfg(not(target_os = "android"))]
-pub(crate) async fn bluetooth_permission() -> Result<(), String> {
+pub(crate) async fn nearby_devices_permission() -> Result<(), String> {
     Ok(())
 }
 

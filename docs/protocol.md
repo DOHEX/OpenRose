@@ -76,9 +76,10 @@ HeadFeel 的档位（`06 07`）和提示音量（`0E 06`）查询取自 RoseLink
 | 隐藏搜索（i3） | setter 发 `01` 表示开，上报却以 `00` 表示开（取反） |
 | 触控记录 | 左耳单击 / 双击 / 三击 / 长按，再右耳 |
 | 写入应答 | i5 收到设置后先回一帧 10 字节、与命令同 group/op、无数据的应答（如 `0281`、`0683`）。10 字节、校验和正确且 op 最高位为 1 的空帧解码为 `Event::Acknowledged`，其余保留为 `Unknown`；会话层不把应答当作状态 |
+| 入盒时的降噪写入 | i5 两只耳机都在盒里（`0101` 入盒标志置位）时，切到 wind / normal 的 `06 82` 照常回写入应答，随后 `06 02` 仍报原模式（ANC），会话判为 `mismatch`；取出后同样的写入生效 |
 | 空帧同步 | i5 切换降噪后多发一帧空 `06 02`（10 字节），长度字段与实际不符（例如写 14）：分块恰在第 10 字节结束，或其后紧跟下一个帧头时，按 10 字节帧接受。它常和完整噪声报告相邻甚至合进同一次读取；校验和错误的 10 字节分块不当作应答 |
 
-电量（`0101`，i3 / i5）：byte 13 / 14 是左右入盒标志，RoseLink 界面把它显示为充电图标，这里仍按充电显示（RoseLink 日志标为"入仓"，待定）。盒电量仅当 byte 15 在 `1..=100` 且至少一只耳机在盒中时才算当前值，编解码器只在这时报告盒槽位；否则 RoseLink（`EarfreeI5ReceiveHandler.batteryDataReceived`，i3 继承）显示本地缓存的盒电量，会话同样处理（`architecture.md` 3.3；`rose_reverse` `analysis/3.8.7/zt-rx-audit.md` (e)）。
+电量（`0101`，i3 / i5）：byte 13 / 14 是左右入盒标志（RoseLink 日志标为"入仓"），编解码器同时报为入盒和充电；RoseLink 界面把它显示为充电图标，这里也按充电显示。盒电量仅当 byte 15 在 `1..=100` 且至少一只耳机在盒中时才算当前值，编解码器只在这时报告盒槽位；否则 RoseLink（`EarfreeI5ReceiveHandler.batteryDataReceived`，i3 继承）显示本地缓存的盒电量，会话同样处理（`architecture.md` 3.3；`rose_reverse` `analysis/3.8.7/zt-rx-audit.md` (e)）。
 
 测试向量来源（均在 `rose_reverse`）：
 

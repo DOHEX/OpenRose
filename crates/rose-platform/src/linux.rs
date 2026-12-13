@@ -72,6 +72,10 @@ pub(crate) async fn link_down(p: &Peripheral, address: &str) {
 }
 
 const AUDIO_TIMEOUT: Duration = Duration::from_secs(35);
+/// How long the audio link may take to come up after the Classic bearer
+/// connected; Android waits as long for A2DP.
+const AUDIO_UP_TIMEOUT: Duration = Duration::from_secs(10);
+const AUDIO_UP_POLL: Duration = Duration::from_millis(100);
 
 pub(crate) async fn audio_connected(mac: Mac) -> Result<bool> {
     let address = mac.to_string();
@@ -88,7 +92,9 @@ pub(crate) async fn audio_connected(mac: Mac) -> Result<bool> {
 
 /// Connects the Classic bearer: BlueZ brings up every auto-connectable
 /// audio profile (A2DP, HFP). Without `Bearer.BREDR1` falls back to
-/// `Device1.Connect`.
+/// `Device1.Connect`. Done once the audio link is up: `Bearer.BREDR1.Connect`
+/// also succeeds when the headphone has lost this host's link key and the
+/// link drops at authentication.
 pub(crate) async fn connect_audio(mac: Mac) -> Result<()> {
     let address = mac.to_string();
     let address = address.as_str();
@@ -101,7 +107,15 @@ pub(crate) async fn connect_audio(mac: Mac) -> Result<()> {
     timeout(AUDIO_TIMEOUT, up)
         .await
         .map_err(|_| Error::Timeout("audio connect (35 s)"))?
-        .map_err(|e| bt("audio connect", e))
+        .map_err(|e| bt("audio connect", e))?;
+    let deadline = Instant::now() + AUDIO_UP_TIMEOUT;
+    while !audio_connected(mac).await? {
+        if Instant::now() >= deadline {
+            return Err(Error::Timeout("audio link up after connect (10 s)"));
+        }
+        sleep(AUDIO_UP_POLL).await;
+    }
+    Ok(())
 }
 
 /// Disconnects the Classic bearer, leaving an LE control link up. Without

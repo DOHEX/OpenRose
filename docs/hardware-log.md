@@ -17,6 +17,7 @@
 - **2026-11-30 · Linux 主机 / i5**：13 条初始化查询 2.3 s 内完成，进入 `Loaded`，无未解码回包。降噪 → ANC、EQ → ROCK、游戏模式 → 开，回读一致，用户确认 ANC 生效；恢复为抗风、HIFI、游戏关，均 `confirmed`。设置后先回 10 字节写入应答，切换降噪后多一帧长度字段写错的空 `0602`（`protocol.md` 4 节）。
 - **2026-11-30 · Linux 主机 / i5**：耳机出盒、手机断开后读到左 100%、右 100%、盒未上报，回包 `09ff00000101011100000164640000ffe4`。此前读不到是耳机未唤醒或被手机占用。
 - **2026-12-01 · 小米 14 / i5**：读取与 Linux 一致；降噪 关闭 → 降噪（档位 5）两次均显示"设备已报告新值"，用户耳听确认。
+- **2026-12-13 · 小米 14、Linux 主机 / i5 固件 125**：两只耳机在盒里充电时，从 ANC 切到 wind、normal 都是 `mismatch`：TX `08ee00000006820e00000001008d`（wind）后收到 `06 82` 写入应答，再查 `06 02` 回 `09ff00000106020e000100000020`（ANC），手机本地、电脑本地和远程控制三条路一样。取出耳机后用户在手机上切 wind、关闭均生效。
 - **2026-12-13 · 用户实测 / EarFeel-i5 固件 125**：耳机入盒时 RoseLink 显示盒电量，取出后盒电量保持；当时 OpenRose 取出后显示"未提供"，已改为沿用缓存（`architecture.md` 3.3）。
 - **控制连接独占**：i5 同时只接受一个 BLE 控制连接，被连上后不再广播。电脑上 i5 是 Trusted 的已配对设备时，耳机一出盒 BlueZ 就在广播窗口内自动连上 LE，手机的直连请求全部超时；断开电脑的 LE 后手机立即连通。手机的经典音频连接不妨碍 LE 控制连接（2026-12-01）。
 
@@ -152,6 +153,17 @@ F8、HeadFeel、RS Common V2 没有实机数据；待确认项标在 `protocol.m
 - Linux ← 手机：手机 309 ms 释放（暂停 1 ms、控制连接断开 6 ms、音频断开 309 ms）。手机 ← Linux：Linux 3033 ms 释放完成，手机 1692 ms 连上音频。
 - 合入 BlueZ 修复后两轮完整双向流转均到「加载完成」：手机 → Linux 5.83 s / 9.40 s，Linux → 手机 10.41 s / 15.50 s；Linux 释放后 10 s 内无 LE 自动回连，`Trusted`、`Paired` 保持。
 - macOS（Intel MacBook Pro，见下）、小米 14、Linux 主机三端入组同步并流转通过。
+
+### 本地网络权限（2026-12-13，小米 14 ↔ Linux 主机，同一 Wi‑Fi）
+
+- OpenRose `targetSdk=37`、未声明 `ACCESS_LOCAL_NETWORK` 时，手机扫码配对后 iroh 反复向电脑 `192.168.1.101` 发 QUIC Initial，电脑端 iroh debug 日志里没有任何来自 `192.168.1.100` 的包；同一时刻 `adb shell`（`com.android.shell` 持有该权限）用 `nc` 双向收发 UDP 都正常。电脑上的 ufw 拦入站 UDP、ShellCrash（TProxy，`192.168.0.0/16` 直连）把 n0 中继和 `dns.iroh.link` 接进代理（`tls handshake eof`），中继这条路两端都没连上，所以只剩局域网直连。
+- 只在 manifest 里声明后安装，`BLUETOOTH_CONNECT` 已授予，`ACCESS_LOCAL_NETWORK` 仍未授予；`nearby_devices_permission()` 申请后为 `granted=true`。之后配对一次成功：电脑收到 `192.168.1.100` 的直连，`pair/2` 以 `paired` 关闭，`handoff/2` 同步对话建立。
+
+### 远程控制与缺失链路密钥（2026-12-13，小米 14 ↔ Linux 主机，i5，BlueZ 5.88）
+
+- **远程控制**：电脑在远程设备页把降噪切到 ANC、EQ 切到 Rock，手机收到 `RemoteCommand` 后分别 105 ms、1.1 s 回 `Confirmed`，手机界面同步。持有方的控制会话没连上时（手机重装 APK 后，A2DP 一直连着，没有新的在场事件），电脑只显示「在 Xiaomi 14 上」，没有远程控制入口；手机点开耳机连上会话后入口出现。
+- **i5 丢了电脑的链路密钥**：`Device1.Connect` 报 `br-connection-key-missing`，而 `Bearer.BREDR1.Connect` 0.59 s 返回成功，之后 `BREDR1.Connected` 一直为 false，HFP `ext_connect` 报 `Permission denied (13)`。电脑据此回 `Done`，手机已释放（280 ms）不再回连，耳机两端都没有音频。删除旧记录、耳机进配对模式、用注册了 `NoInputNoOutput` 代理的 `bluetoothctl` 重新配对后恢复；耳机进配对模式会断开手机。
+- 重新配对后：手机 → 电脑 1.39 s（手机释放 277 ms），电脑 → 手机 3.52 s（电脑释放 2455 ms，手机连上 1062 ms）。
 
 ## macOS
 

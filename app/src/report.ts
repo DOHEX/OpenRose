@@ -33,10 +33,25 @@ export const chooseProblemPrompt = problemPromptOn.set;
 
 const keyOf = (cap: Cap, source: Source) => `${source.modelKey() ?? "?"}:${cap}`;
 
-/** Whether a write outcome offers a report: it did not take, the offer is on, and this pair has not had it. */
+/**
+ * A noise mode write answered with another mode while both earbuds were in the case: the i5 keeps its mode there
+ * (docs/protocol.md), so this is the headphones' rule, not a fault to report.
+ */
+export function refusedInCase(cap: Cap, result: WriteResult, source: Source = localSource): boolean {
+  const battery = source.values().battery;
+  return cap === "noiseMode" && result === "mismatch" && battery?.left?.inCase === true && battery?.right?.inCase === true;
+}
+
+/** Whether a write outcome offers a report: it did not take, for no known reason, the offer is on, and this pair has not had it. */
 export function offersReport(cap: Cap, result: WriteResult, source: Source = localSource): boolean {
   const failed = result === "mismatch" || result === "unconfirmed";
-  return failed && problemPromptOn() && !!source.model() && !handled().includes(keyOf(cap, source));
+  return (
+    failed &&
+    !refusedInCase(cap, result, source) &&
+    problemPromptOn() &&
+    !!source.model() &&
+    !handled().includes(keyOf(cap, source))
+  );
 }
 
 /** Retires the offer for this model and capability. */

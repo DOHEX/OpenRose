@@ -780,6 +780,9 @@ _version: 2
 "write.mismatch":
   zh: "设备报告了不同的值"
   en: "The device reported a different value"
+"write.noiseModeInCase":
+  zh: "耳机在充电盒里时不能切换降噪模式，取出后再试"
+  en: "The earbuds keep their noise mode while in the case; take them out and try again"
 "write.unconfirmed":
   zh: "已写入，设备没有回报"
   en: "Written, but the device didn't report back"

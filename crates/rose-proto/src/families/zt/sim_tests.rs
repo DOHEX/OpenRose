@@ -97,8 +97,8 @@ fn handshake_reports_every_capability_that_has_a_query() {
 fn i5_starts_with_the_documented_battery_firmware_and_noise_mode() {
     let (mut sim, mut codec) = rig("EARFREE_I5");
     let events = handshake(&mut sim, codec.as_mut());
-    let cell = |percent, charging| {
-        Some(BatteryCell { raw: percent, percent: Some(percent), charging, in_case: None })
+    let cell = |percent, in_case| {
+        Some(BatteryCell { raw: percent, percent: Some(percent), charging: in_case, in_case })
     };
     for expected in [
         Event::Battery {
