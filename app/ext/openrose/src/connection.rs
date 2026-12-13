@@ -29,6 +29,11 @@ impl Connection {
         self.device.as_ref()
     }
 
+    /// The device and model of the connection, kept once it is lost or failed.
+    pub(crate) fn target(&self) -> Option<(&DeviceId, &'static ModelSpec)> {
+        Some((self.device.as_ref()?, self.model?))
+    }
+
     /// Connecting or connected to `device`: the same control address, or the same Classic
     /// address.
     pub(crate) fn holds(&self, device: &DeviceId) -> bool {

@@ -34,7 +34,9 @@ pub type WriteFuture<'a> = Pin<Box<dyn Future<Output = Result<(), TransportError
 
 /// Writes one complete frame. Resolves when the platform reports the write
 /// done (GATT write response, or queued for write-without-response). That is
-/// "write complete", never "device applied".
+/// "write complete", never "device applied". It resolves within a bound the
+/// writer sets (5 s on every platform), with `TransportError::Write` past it:
+/// the session keeps no deadline of its own while a write is in flight.
 pub trait FrameWriter: Send + 'static {
     fn write<'a>(&'a mut self, frame: &'a [u8]) -> WriteFuture<'a>;
 }

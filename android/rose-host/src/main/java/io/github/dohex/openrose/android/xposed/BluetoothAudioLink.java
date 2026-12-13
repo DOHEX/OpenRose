@@ -147,8 +147,8 @@ final class BluetoothAudioLink {
         String address = intent.getStringExtra(RoseAudioLink.EXTRA_ADDRESS);
         boolean up = intent.getBooleanExtra(RoseAudioLink.EXTRA_CONNECT, false);
         if (address == null || !BluetoothWake.knows(known, address)) return RoseAudioLink.UNKNOWN_DEVICE;
-        BluetoothDevice device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice(address);
         try {
+            BluetoothDevice device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice(address);
             Object status;
             if (up) {
                 status = connect.invoke(adapterService, device);
@@ -165,7 +165,7 @@ final class BluetoothAudioLink {
             module.log(Log.INFO, RoseModule.TAG,
                     (up ? "connect " : "disconnect ") + address + ": " + code + (up ? "" : " (acl=" + aclDropped + ")"));
             return code;
-        } catch (ReflectiveOperationException e) {
+        } catch (ReflectiveOperationException | RuntimeException e) {
             module.log(Log.ERROR, RoseModule.TAG, "audio link of " + address, e);
             return RoseAudioLink.HOOK_FAILED;
         }

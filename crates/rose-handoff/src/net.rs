@@ -241,11 +241,13 @@ impl Net {
         }
     }
 
-    /// A live connection to `peer`: the cached one, or a new one.
+    /// A live connection to `peer`: the cached one, or a new one. The dial runs outside the
+    /// lock: an offline member's dial lasts until its caller's timeout, and would hold up every
+    /// other conversation behind it. Two concurrent dials to one peer both connect; the cache
+    /// keeps the later.
     async fn connection(&self, peer: PeerId, fresh: bool) -> Result<Connection, String> {
-        let mut conns = self.inner.conns.lock().await;
         if !fresh
-            && let Some(conn) = conns.get(&peer)
+            && let Some(conn) = self.inner.conns.lock().await.get(&peer)
             && conn.close_reason().is_none()
         {
             return Ok(conn.clone());
@@ -256,8 +258,7 @@ impl Net {
             .connect(endpoint_id(peer)?, HANDOFF_ALPN)
             .await
             .map_err(|e| format!("connect {peer}: {e}"))?;
-        conns.insert(peer, conn.clone());
-        drop(conns);
+        self.inner.conns.lock().await.insert(peer, conn.clone());
         tokio::spawn(serve_streams(self.inner.clone(), peer, conn.clone()));
         Ok(conn)
     }

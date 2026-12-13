@@ -37,6 +37,7 @@ const PROFILE_IFACE: &str = "org.bluez.Profile1";
 const DBUS_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_BUF_SIZE: usize = 1024;
 
 /// Deterministic D-Bus object path for a client `Profile1` handling `uuid`.
@@ -414,7 +415,11 @@ impl SppWriter {
 
 impl FrameWriter for SppWriter {
     fn write<'a>(&'a mut self, frame: &'a [u8]) -> WriteFuture<'a> {
-        Box::pin(self.write_all(frame))
+        Box::pin(async move {
+            timeout(WRITE_TIMEOUT, self.write_all(frame))
+                .await
+                .map_err(|_| TransportError::Write("SPP write timed out".into()))?
+        })
     }
 }
 

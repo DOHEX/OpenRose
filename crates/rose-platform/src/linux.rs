@@ -260,6 +260,9 @@ async fn bind(
 /// How long the first write waits for GATT over a new LE link before the writer rebinds.
 const FIRST_WRITE_WAIT: Duration = Duration::from_secs(3);
 
+/// The bound of one GATT write, as on the other platforms; BlueZ's own call waits 30 s.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+
 struct Writer {
     peripheral: Peripheral,
     address: String,
@@ -277,7 +280,9 @@ pub(crate) fn is_link_lost(e: &btleplug::Error) -> bool {
 
 impl Writer {
     async fn raw_write(&self, frame: &[u8]) -> btleplug::Result<()> {
-        btle::write(&self.peripheral, &self.write, frame).await
+        timeout(WRITE_TIMEOUT, btle::write(&self.peripheral, &self.write, frame))
+            .await
+            .unwrap_or(Err(btleplug::Error::TimedOut(WRITE_TIMEOUT)))
     }
 
     /// Reconnect, rebind and resubscribe after a first-write `NotConnected`.

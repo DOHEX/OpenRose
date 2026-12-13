@@ -13,15 +13,6 @@ import android.util.Log;
  * stops it from the hub's snapshots and draws its notification; it holds nothing itself.
  */
 public final class RoseService extends Service {
-    /** Main thread only. */
-    static boolean running;
-
-    @Override
-    public void onCreate() {
-        super.onCreate();
-        running = true;
-    }
-
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         try {
@@ -33,15 +24,10 @@ public final class RoseService extends Service {
             }
         } catch (RuntimeException e) {
             Log.w(RoseHost.TAG, "foreground service refused", e);
+            RoseHost.get().serviceRefused();
             stopSelf();
         }
         return START_NOT_STICKY;
-    }
-
-    @Override
-    public void onDestroy() {
-        running = false;
-        super.onDestroy();
     }
 
     @Override

@@ -126,8 +126,9 @@ pub struct Config {
     pub answer: Duration,
     /// Wait for the holder to release (pause and disconnect).
     pub release: Duration,
-    /// Wait for this host to connect. The holder waits this plus `answer`
-    /// for `Done` / `Failed`.
+    /// Wait for this host to connect. The holder waits this, `release` and
+    /// `answer` for `Done` / `Failed`: a claimer that failed to connect
+    /// releases before it says so.
     pub acquire: Duration,
     /// Wait for the holder to connect again after `Failed`.
     pub restore: Duration,

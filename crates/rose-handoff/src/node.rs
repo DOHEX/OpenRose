@@ -285,6 +285,7 @@ impl<H: Host, N: Network> Node<H, N> {
                     info!("sync {peer}: closed");
                     self.links.remove(&peer);
                     self.publish_view();
+                    self.dial_offline();
                 }
             }
             Internal::HandoffDone => self.busy = false,
@@ -703,7 +704,7 @@ async fn serve<H: Host, N: Network>(
     }
     info!("claim from {peer}: released {mac} in {} ms", ms(started.elapsed()));
     let answer = match send(&conv, Msg::Released).await {
-        true => timeout(c.acquire + c.answer, recv(&mut conv)).await.ok().flatten(),
+        true => timeout(c.acquire + c.release + c.answer, recv(&mut conv)).await.ok().flatten(),
         false => None,
     };
     if let Some(Msg::Done) = answer {

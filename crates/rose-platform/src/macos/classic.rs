@@ -35,6 +35,8 @@ const AUDIO_CONNECT_TIMEOUT: Duration = Duration::from_secs(25);
 const AUDIO_DISCONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const AUDIO_POLL: Duration = Duration::from_millis(150);
 const SPP_CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+/// Frees the session; the worker thread stays in `writeSync` until IOBluetooth returns.
+const SPP_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const RUNLOOP_SLICE_SECS: f64 = 0.05;
 const K_IO_RETURN_SUCCESS: c_int = 0;
 
@@ -591,7 +593,10 @@ impl FrameWriter for SppWriter {
             let (tx, rx) = oneshot::channel();
             w.send(Cmd::WriteSpp { id, data, reply: tx })
                 .map_err(|_| TransportError::Disconnected)?;
-            rx.await.map_err(|_| TransportError::Disconnected)?
+            timeout(SPP_WRITE_TIMEOUT, rx)
+                .await
+                .map_err(|_| TransportError::Write("SPP write timed out".into()))?
+                .map_err(|_| TransportError::Disconnected)?
         })
     }
 }

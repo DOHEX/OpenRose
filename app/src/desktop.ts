@@ -3,7 +3,7 @@ import { Application, isAvailable as isDesktopAvailable, Tray, Window, type Menu
 import { t } from "nsh/i18n";
 import { Headphones } from "nsh-icon-lucide";
 import type { Snapshot } from "openrose";
-import { formatHandoffEvent, handoffHeadphoneName } from "./rose/handoff";
+import { canClaimHandoff, formatHandoffEvent, handoffHeadphoneName } from "./rose/handoff";
 import { handoffClaim, handoffClaiming, model, state, synced } from "./rose/store";
 import { toggleTrayPanel } from "./pages/TrayPanel";
 
@@ -63,7 +63,7 @@ export function initDesktop(windowOpen: Signal<boolean>) {
     const connectedName = snap.link === "connected" ? (model()?.displayName ?? snap.modelKey ?? null) : null;
     const battery = connectedName ? batterySummary(snap) : null;
     const hpName = handoffHeadphoneName(h);
-    const claimable = hasPeers && h.headphone != null;
+    const claimable = canClaimHandoff(snap);
 
     const statusLine = connectedName ? (battery ? `${connectedName} · ${battery}` : connectedName) : null;
     const tooltip = statusLine ?? (hpName && hasPeers ? `${t("app.name")} · ${hpName}` : t("app.name"));

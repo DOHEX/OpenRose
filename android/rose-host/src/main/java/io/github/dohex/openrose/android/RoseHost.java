@@ -126,6 +126,12 @@ public final class RoseHost {
     private long updated;
     /** An update waits for {@link #MIN_UPDATE_MS} to pass. */
     private boolean updateQueued;
+    /**
+     * Whether {@link RoseService} was last asked to run. It starts and stops on changes of
+     * {@link #needsService} only: the service's own lifecycle trails the requests (a stop takes
+     * effect after queued snapshots), and each start posts the notification past the update limit.
+     */
+    private boolean serviceWanted;
     /** What {@link #reportBattery} last told the hub; null before it did. Main thread only. */
     private Boolean batteryRestricted;
     /**
@@ -221,7 +227,7 @@ public final class RoseHost {
         }
         if (active(link)) {
             if (!wasActive) notifications.cancel(ENDED_ID);
-            startService();
+            syncService();
             update(!wasActive);
         } else {
             if (wasActive && link.equals("failed")) showEnded();
@@ -229,13 +235,8 @@ public final class RoseHost {
                 String lost = address;
                 main.postDelayed(() -> endedAlone(lost), LOST_GRACE_MS);
             }
-            if (handoffStandby) {
-                startService();
-                update(wasActive);
-            } else {
-                shown = null;
-                app.stopService(new Intent(app, RoseService.class));
-            }
+            syncService();
+            if (handoffStandby) update(wasActive);
         }
         publishState();
     }
@@ -259,13 +260,8 @@ public final class RoseHost {
         handoffStandby = standby;
         handoffHeadphone = headphoneName;
         handoffClaiming = claiming;
-        if (needsService()) {
-            startService();
-            if (!active(link)) update(!wasStandby);
-        } else {
-            shown = null;
-            app.stopService(new Intent(app, RoseService.class));
-        }
+        syncService();
+        if (needsService() && !active(link)) update(!wasStandby);
         if (lastSeq > lastHandoffSeq && lastKind != null) {
             lastHandoffSeq = lastSeq;
             showHandoffEvent(lastKind, lastPeer, lastReleaseMs, lastConnectMs, lastOk, lastFailure);
@@ -344,7 +340,11 @@ public final class RoseHost {
             if (active(link)) return;
             apply("connecting", upper, modelKey, modelName, -1, -1, -1, 0, null);
             expecting = upper;
-            nativeConnect(upper, modelKey);
+            if (!nativeConnect(upper, modelKey)) {
+                Log.w(TAG, "companion " + upper + ": model " + modelKey + " is not in this version");
+                expecting = null;
+                apply("idle", null, null, null, -1, -1, -1, 0, null);
+            }
         });
     }
 
@@ -366,14 +366,28 @@ public final class RoseHost {
         });
     }
 
-    private void startService() {
-        if (RoseService.running) return;
+    /** Starts or stops {@link RoseService} when {@link #needsService} changed. */
+    private void syncService() {
+        boolean wanted = needsService();
+        if (wanted == serviceWanted) return;
+        serviceWanted = wanted;
         Intent intent = new Intent(app, RoseService.class);
+        if (!wanted) {
+            shown = null;
+            app.stopService(intent);
+            return;
+        }
         try {
             app.startForegroundService(intent);
         } catch (RuntimeException e) {
             Log.w(TAG, "foreground service not started", e);
+            serviceWanted = false;
         }
+    }
+
+    /** {@link RoseService} could not go to the foreground and stopped; the next snapshot asks again. */
+    void serviceRefused() {
+        serviceWanted = false;
     }
 
     /**
@@ -1049,7 +1063,7 @@ public final class RoseHost {
 
     private static native void nativeNetworkChanged();
 
-    private static native void nativeConnect(String address, String modelKey);
+    private static native boolean nativeConnect(String address, String modelKey);
 
     private static native void nativeDisconnect();
 

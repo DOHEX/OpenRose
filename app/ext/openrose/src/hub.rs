@@ -291,14 +291,18 @@ impl Hub {
         self.publish_scan(&mut inner);
     }
 
-    /// Connects to a device of the last scan and starts its session.
+    /// Connects to a device of the last scan, or again to the device of a lost or failed
+    /// connection (one the Android host or handoff made without a scan), and starts its session.
     pub(crate) async fn connect(&'static self, address: String) -> Result<(), String> {
         let (device, model) = {
             let inner = self.lock();
             match inner.scanned.iter().find(|(d, _)| d.control == address) {
-                None => return Err(format!("{address} is not in the last scan; scan first")),
-                Some((_, None)) => return Err(format!("{address} is not a registered ROSE model")),
                 Some((device, Some(model))) => (device.clone(), *model),
+                Some((_, None)) => return Err(format!("{address} is not a registered ROSE model")),
+                None => match inner.connection.target().filter(|(d, _)| d.control == address) {
+                    Some((device, model)) => (device.clone(), model),
+                    None => return Err(format!("{address} is not in the last scan; scan first")),
+                },
             }
         };
         self.connect_device(device, model).await
@@ -671,6 +675,26 @@ mod tests {
 
         hub.runtime.block_on(hub.disconnect());
         until(hub, |s| s.link == LinkState::Idle);
+    }
+
+    #[test]
+    fn reconnects_a_failed_connection_made_without_a_scan() {
+        static LATE: LazyLock<(rose_platform::FakeWorld, Hub)> = LazyLock::new(|| {
+            let world = rose_platform::FakeWorld::new();
+            let hub = Hub::new(Platform::fake(&world));
+            (world, hub)
+        });
+        let (world, hub): (_, &'static Hub) = (&LATE.0, &LATE.1);
+        let i5 = rose_proto::models::by_key("EARFREE_I5", None).unwrap();
+        let address = FAKE_I5.to_string();
+
+        let device = DeviceId::from_address(address.clone());
+        assert!(hub.runtime.block_on(hub.connect_device(device, i5)).is_err());
+        assert_eq!(hub.snapshot().link, LinkState::Failed);
+
+        world.add(rose_platform::FakeHeadphone::new(i5, FAKE_I5));
+        hub.runtime.block_on(hub.connect(address)).unwrap();
+        until(hub, |s| s.phase == Some(DevicePhase::Loaded));
     }
 
     #[test]

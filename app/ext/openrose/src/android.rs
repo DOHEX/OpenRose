@@ -213,26 +213,28 @@ fn noise_by_name(name: &str) -> Option<NoiseModeName> {
 }
 
 /// `RoseHost.nativeConnect(address, modelKey)`: connects a device the host remembers,
-/// with no scan first. The outcome arrives as snapshots.
+/// with no scan first. The outcome arrives as snapshots; false when no connect started
+/// (a model key this version's table no longer has), so no snapshot will follow.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeConnect(
     mut env: JNIEnv,
     _class: JClass,
     address: JString,
     model_key: JString,
-) {
+) -> jni::sys::jboolean {
     let read = |env: &mut JNIEnv, s: &JString| env.get_string(s).map(String::from);
     let (Ok(address), Ok(key)) = (read(&mut env, &address), read(&mut env, &model_key)) else {
         let _ = env.exception_clear();
-        return;
+        return jni::sys::JNI_FALSE;
     };
     let Some(model) = model_by_key(&key) else {
-        return;
+        return jni::sys::JNI_FALSE;
     };
     let hub = hub();
     hub.run(async move {
         let _ = hub.connect_model(address, model).await;
     });
+    jni::sys::JNI_TRUE
 }
 
 /// `RoseHost.nativeDisconnect()`.
