@@ -1,11 +1,12 @@
 //! One control session per connected headphone.
 //!
 //! [`start`] spawns the session task on the current Tokio runtime. The task
-//! owns the codec and the link: it sends the model's handshake, paces writes
-//! (`Transport::write_gap_ms` after each write completes, plus each
-//! `InitStep::delay_ms`), feeds notifications to the codec, folds events into
-//! [`DeviceState`], re-queries capabilities still missing every 1800 ms for at
-//! most 4 rounds, and confirms writes against later reports.
+//! owns the link and drives the sans-I/O session core, which owns the codec:
+//! it sends the model's handshake, paces writes (`Transport::write_gap_ms`
+//! after each write completes, plus each `InitStep::delay_ms`), feeds
+//! notifications to the codec, folds events into [`DeviceState`], re-queries
+//! capabilities still missing every 1800 ms for at most 4 rounds, and
+//! confirms writes against later reports.
 //!
 //! The session never resends a setter on its own, and never shows a written
 //! value as the device's state.
@@ -13,6 +14,7 @@
 mod engine;
 pub mod link;
 mod mac;
+mod session;
 mod setting;
 pub mod state;
 

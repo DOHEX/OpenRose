@@ -31,3 +31,7 @@ _Avoid_: current value, state
 **Write outcome**:
 How a write to a **Setting** ended, judged by the **Reported value** that follows: confirmed, mismatch or unconfirmed. A command that writes no **Setting**, such as finding the device, ends written.
 _Avoid_: write result, write status
+
+**Session**:
+One connection's control exchange with a headphone, from the handshake to the disconnect. It decides each write's **Write outcome**.
+_Avoid_: connection, link

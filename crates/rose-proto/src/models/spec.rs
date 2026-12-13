@@ -13,6 +13,16 @@ pub enum Family {
     RsCommonV2(RsCommonV2Handler),
 }
 
+impl Family {
+    /// Whether a battery report without a usable case level leaves the last
+    /// known case level in place. RoseLink's RS Common V2 receive handlers
+    /// show the cached case battery then (docs/architecture.md 3.3); the
+    /// other families replace the whole snapshot.
+    pub fn keeps_case_battery(self) -> bool {
+        matches!(self, Self::RsCommonV2(_))
+    }
+}
+
 /// The receive-handler group RoseLink binds to an F8 model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum F8Handler {

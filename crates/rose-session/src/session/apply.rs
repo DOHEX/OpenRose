@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use rose_proto::{Capability, Event, Family, ModelSpec};
+use rose_proto::{Capability, Event, ModelSpec};
 
 use crate::setting::{Setting, fold};
 use crate::state::{Battery, Firmware, Reported, Values};
@@ -33,7 +33,7 @@ pub(crate) fn apply_event(
         Event::Battery { left, right, case } => {
             let cell = |c: Option<_>| c.map(|value| Reported { value, at });
             let mut next = Battery { left: cell(*left), right: cell(*right), case: cell(*case) };
-            if matches!(model.family, Family::RsCommonV2(_))
+            if model.family.keeps_case_battery()
                 && !model.single_battery
                 && next.case.is_some_and(|c| c.value.percent.is_none())
                 && let Some(old) = values.battery.as_ref().and_then(|b| b.value.case)
