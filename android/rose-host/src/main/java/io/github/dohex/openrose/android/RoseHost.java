@@ -57,7 +57,7 @@ import java.util.Set;
  * <p>It also owns what Android keeps between processes: the model of each device that
  * connected (to connect it again with no scan when {@link RoseCompanionService} says it
  * appeared), the companion associations and the app's language. And it tells the hub whether
- * the battery saver may freeze the app (docs/architecture.md 11), each time an activity comes
+ * the battery saver may freeze the app (docs/architecture.md 4.1), each time an activity comes
  * to the front, so the answer is current when the user comes back from the battery settings.
  */
 public final class RoseHost {

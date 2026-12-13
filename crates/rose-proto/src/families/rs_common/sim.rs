@@ -3,7 +3,7 @@
 //! [`wire`].
 //!
 //! Evidence, from the SportFeel (firmware `0 1 2`, issues #17/#18, see
-//! `docs/architecture.md`):
+//! `docs/hardware-log.md`):
 //!
 //! * Notifications are `DD SS LL KEY VALUE.. AA` with `SS` rising by one per
 //!   frame.

@@ -1,6 +1,6 @@
 //! The fake backend through the `Platform` interface (`docs/architecture.md`
 //! 4.3): a real session against a simulated i5, and audio links shared by
-//! hosts like the i5 with multipoint off (12.6).
+//! hosts like the i5 with multipoint off (`docs/hardware-log.md`).
 
 use std::time::Duration;
 

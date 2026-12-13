@@ -12,8 +12,8 @@
 //! stale), then connects. The holder (A) answers `Releasing`, pauses, takes
 //! its link down and answers `Released`; B then connects. B reports `Done`,
 //! or `Failed`, in which case A connects again and answers `Restored`. With
-//! multipoint off the headphone refuses a second host (12.6), so B never
-//! connects before A has released.
+//! multipoint off the headphone refuses a second host
+//! (`docs/hardware-log.md`), so B never connects before A has released.
 //!
 //! The node is an actor: [`start`] returns a [`Handle`] to follow the
 //! [`GroupView`], change the roster, publish what this host holds and claim

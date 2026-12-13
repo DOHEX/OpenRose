@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 /**
  * Restarts the apps the LSPosed module is injected into (its scope), so they load the module
  * again: what force-stopping them in LSPosed's manager or rebooting does. For when a hot reload
- * did not take (docs/architecture.md 12.5). Ending another app's processes takes root, so the
+ * did not take (docs/architecture.md 5). Ending another app's processes takes root, so the
  * processes are killed through {@code su}; the system starts the persistent ones (Bluetooth,
  * SystemUI) again at once and the others when they are next needed. Off the main thread: su
  * waits for the user to grant root.

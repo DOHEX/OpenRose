@@ -1,9 +1,9 @@
 //! Groups of in-memory hosts (`docs/architecture.md` 7.4): roster sync,
 //! online state, holders, and handoff. The fake headphone behaves like the i5
-//! with multipoint off (12.6): one host at a time, and a connect from a second
-//! host fails while the first holds it. The fake network accepts a
-//! conversation only from hosts the receiving node named, like the iroh
-//! adapter, and can cut a host off.
+//! with multipoint off (`docs/hardware-log.md`): one host at a time, and a
+//! connect from a second host fails while the first holds it. The fake
+//! network accepts a conversation only from hosts the receiving node named,
+//! like the iroh adapter, and can cut a host off.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU8, Ordering};

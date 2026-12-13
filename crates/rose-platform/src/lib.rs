@@ -9,8 +9,9 @@
 //! Java stack through `RoseBle`); platforms without one report nothing in
 //! [`Capabilities`] and fail every call with [`Error::Unsupported`].
 //!
-//! Invariants: opening the control channel never brings up the Classic audio
-//! link (12.3); the audio link calls never touch the control channel (12.6).
+//! Invariants (`docs/adr/0008-control-link-without-audio.md`): opening the
+//! control channel never brings up the Classic audio link; the audio link
+//! calls never touch the control channel.
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod btle;
@@ -341,7 +342,7 @@ impl Platform {
     /// Brings up the headphone's Classic audio link to this host, leaving any
     /// LE control link alone. Fails while another host holds the audio link:
     /// with multipoint off the i5 does not answer a second host
-    /// (`docs/architecture.md` 12.6).
+    /// (`docs/hardware-log.md`, 流转).
     pub async fn connect_audio(&self, mac: Mac) -> Result<()> {
         self.0.connect_audio(mac).await
     }

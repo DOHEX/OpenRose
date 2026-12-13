@@ -41,7 +41,7 @@ OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端
 | `docs/` | 设计方案和实机验证记录 |
 | `site/` | 官网和用户文档（Astro + Starlight，见 [`site/`](site/)） |
 
-设计细节见 [`docs/architecture.md`](docs/architecture.md)，界面规范见 [`app/DESIGN.md`](app/DESIGN.md)。
+设计细节见 [`docs/architecture.md`](docs/architecture.md)（协议线值在 [`docs/protocol.md`](docs/protocol.md)，实机记录在 [`docs/hardware-log.md`](docs/hardware-log.md)，架构决策在 [`docs/adr/`](docs/adr/)），界面规范见 [`app/DESIGN.md`](app/DESIGN.md)。
 
 ## 开发
 

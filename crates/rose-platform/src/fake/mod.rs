@@ -1,8 +1,8 @@
 //! The fake backend (`docs/architecture.md` 4.3): simulated headphones
 //! ([`rose_proto::sim`]) that answer the session in their family's real wire
 //! format, and audio links that behave like the i5 with multipoint off
-//! (12.6): one host at a time, and a connect from a second host fails while
-//! the first holds it.
+//! (`docs/hardware-log.md`): one host at a time, and a connect from a second
+//! host fails while the first holds it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};

@@ -1,5 +1,5 @@
 //! A fake headphone that behaves like the i5 with multipoint off
-//! (docs/architecture.md 12.6): one host at a time, and a connect from a
+//! (docs/hardware-log.md, 流转): one host at a time, and a connect from a
 //! second host fails while the first holds it.
 
 #![allow(dead_code)]
