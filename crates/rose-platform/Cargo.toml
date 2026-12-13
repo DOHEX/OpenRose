@@ -16,7 +16,7 @@ tokio = { version = "1", features = ["sync", "time", "rt", "macros"] }
 
 [features]
 # `Platform::fake`: simulated headphones and audio links, for session and hub tests.
-fake = []
+fake = ["rose-proto/sim"]
 
 [dev-dependencies]
 # The crate's own tests always build the fake backend (`tests/fake.rs`).

@@ -13,8 +13,7 @@
 
 use super::wire::{self, field};
 use crate::{
-    BatteryCell, BatterySlot, Event, Family, Gesture, ModelSpec, PromptLanguage, RsCommonV2Handler,
-    TouchSlot,
+    BatteryCell, BatterySlot, Event, Family, Gesture, ModelSpec, RsCommonV2Handler, TouchSlot,
 };
 
 /// Upper bound for an unfinished frame. Real frames are a few dozen bytes.
@@ -197,11 +196,7 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 field::ANC_LEVEL => Event::AncLevel(n),
                 field::TRANSPARENCY_LEVEL => Event::TransparencyLevel(n),
                 field::PROMPT_VOLUME => Event::PromptVolume(n),
-                _ => match n {
-                    0 => Event::PromptLanguage(PromptLanguage::Chinese),
-                    1 => Event::PromptLanguage(PromptLanguage::English),
-                    _ => unknown(),
-                },
+                _ => wire::prompt_language(n).map_or_else(unknown, Event::PromptLanguage),
             });
         }
         field::FIND_DEVICE => {

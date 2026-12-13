@@ -36,6 +36,8 @@
 //! * touch actions, levels, prompt volume, gain: app value = wire byte.
 
 mod rx;
+#[cfg(feature = "sim")]
+pub(crate) mod sim;
 #[cfg(test)]
 mod tests;
 mod wire;

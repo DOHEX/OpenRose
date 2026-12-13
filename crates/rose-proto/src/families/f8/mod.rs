@@ -29,6 +29,8 @@
 
 mod decode;
 mod encode;
+#[cfg(feature = "sim")]
+pub(crate) mod sim;
 #[cfg(test)]
 mod tests;
 mod wire;

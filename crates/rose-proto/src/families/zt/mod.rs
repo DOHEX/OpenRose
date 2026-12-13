@@ -12,6 +12,8 @@
 //!
 //! Model quirks switch on the model's Sender class ([`ZtSender`]).
 
+#[cfg(feature = "sim")]
+pub(crate) mod sim;
 mod wire;
 
 use crate::{
@@ -695,5 +697,7 @@ impl Codec for ZtCodec {
     }
 }
 
+#[cfg(test)]
+mod sim_tests;
 #[cfg(test)]
 mod tests;

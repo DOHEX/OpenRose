@@ -14,6 +14,8 @@ pub mod adv;
 mod codec;
 pub mod families;
 pub mod models;
+#[cfg(feature = "sim")]
+pub mod sim;
 mod types;
 
 pub use codec::{Codec, EncodeError, Frame, InitStep, Transport, codec_for};

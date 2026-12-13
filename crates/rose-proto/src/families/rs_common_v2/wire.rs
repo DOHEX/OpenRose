@@ -18,7 +18,8 @@
 
 use crate::families::sum8;
 use crate::{
-    Capability, Frame, Gesture, ModelSpec, NoiseMode, Side, SpatialContent, SpatialMode, TouchSlot,
+    Capability, FindTarget, Frame, Gesture, ModelSpec, NoiseMode, PromptLanguage, Side,
+    SpatialContent, SpatialMode, TouchSlot,
 };
 
 pub(super) const TX_HEAD: u8 = 0xff;
@@ -149,6 +150,7 @@ pub(super) fn parse_tx(frame: &[u8]) -> Option<(u8, &[u8])> {
 #[derive(Clone, Copy)]
 pub(super) enum Checksum {
     Whole,
+    #[cfg(test)]
     Records,
 }
 
@@ -166,6 +168,7 @@ pub(super) fn rx_frame(records: &[u8], checksum: Checksum) -> Vec<u8> {
     frame.extend_from_slice(records);
     frame.push(match checksum {
         Checksum::Whole => sum8(&frame),
+        #[cfg(test)]
         Checksum::Records => sum8(records),
     });
     frame.push(TAIL);
@@ -336,4 +339,28 @@ pub(super) fn eq_gain_wire(gain: i8) -> u8 {
 pub(super) fn eq_gain(byte: u8) -> i8 {
     let magnitude = (byte & 0x7f) as i8;
     if byte & 0x80 != 0 { -magnitude } else { magnitude }
+}
+
+pub(super) fn find_target_wire(target: FindTarget) -> u8 {
+    match target {
+        FindTarget::Left => 1,
+        FindTarget::Right => 2,
+        FindTarget::Both => 3,
+        FindTarget::Stop => 4,
+    }
+}
+
+pub(super) fn prompt_language_wire(language: PromptLanguage) -> u8 {
+    match language {
+        PromptLanguage::Chinese => 0,
+        PromptLanguage::English => 1,
+    }
+}
+
+pub(super) fn prompt_language(wire: u8) -> Option<PromptLanguage> {
+    Some(match wire {
+        0 => PromptLanguage::Chinese,
+        1 => PromptLanguage::English,
+        _ => return None,
+    })
 }

@@ -1,15 +1,15 @@
-//! The fake backend (`docs/architecture.md` 4.3): simulated headphones that
-//! answer the session in their family's real wire format, and audio links
-//! that behave like the i5 with multipoint off (12.6): one host at a time,
-//! and a connect from a second host fails while the first holds it.
-
-pub(crate) mod headphone;
+//! The fake backend (`docs/architecture.md` 4.3): simulated headphones
+//! ([`rose_proto::sim`]) that answer the session in their family's real wire
+//! format, and audio links that behave like the i5 with multipoint off
+//! (12.6): one host at a time, and a connect from a second host fails while
+//! the first holds it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use rose_proto::ModelSpec;
+use rose_proto::sim::{Behavior, SimHeadphone};
+use rose_proto::{Capability, ModelSpec};
 use rose_session::{FrameWriter, Link, Mac, TransportError, WriteFuture};
 use tokio::sync::{broadcast, mpsc};
 
@@ -17,7 +17,6 @@ use crate::{
     Advert, AudioChange, Backend, BoxFuture, Capabilities, Close, DeviceHandle, DeviceId, Error,
     Result, Source,
 };
-use headphone::SimHeadphone;
 
 /// A headphone in a [`FakeWorld`].
 #[derive(Debug, Clone)]
@@ -29,6 +28,9 @@ pub struct FakeHeadphone {
     pub gatt_available: bool,
     /// Whether Classic SPP is reachable on this simulated headphone (default `true`).
     pub spp_available: bool,
+    /// How the simulated headphone treats these Capabilities; the rest behave
+    /// normally.
+    pub behaviors: Vec<(Capability, Behavior)>,
 }
 
 impl FakeHeadphone {
@@ -39,6 +41,7 @@ impl FakeHeadphone {
             name: format!("ROSE {}", model.display_name),
             gatt_available: true,
             spp_available: true,
+            behaviors: Vec::new(),
         }
     }
 
@@ -51,6 +54,12 @@ impl FakeHeadphone {
     /// Makes Classic SPP fail as a refused RFCOMM connection.
     pub fn without_spp(mut self) -> Self {
         self.spp_available = false;
+        self
+    }
+
+    /// Makes the simulated headphone treat `capability` as `behavior` says.
+    pub fn behaving(mut self, capability: Capability, behavior: Behavior) -> Self {
+        self.behaviors.push((capability, behavior));
         self
     }
 }
@@ -69,7 +78,7 @@ struct World {
 struct Placed {
     spec: FakeHeadphone,
     /// Shared by every control link to it, so state survives reconnects.
-    sim: Option<Arc<Mutex<SimHeadphone>>>,
+    sim: Arc<Mutex<SimHeadphone>>,
     /// The host holding the audio link.
     audio: Option<usize>,
 }
@@ -81,15 +90,13 @@ impl FakeWorld {
 
     /// Puts a headphone in the world, its audio link held by nobody.
     pub fn add(&self, headphone: FakeHeadphone) {
-        let sim = SimHeadphone::new(headphone.model).map(|s| Arc::new(Mutex::new(s)));
+        let mut sim = SimHeadphone::new(headphone.model);
+        for &(capability, behavior) in &headphone.behaviors {
+            sim.set(capability, behavior);
+        }
+        let sim = Arc::new(Mutex::new(sim));
         let placed = Placed { spec: headphone, sim, audio: None };
         self.lock().headphones.insert(placed.spec.mac, placed);
-    }
-
-    /// Whether the simulator speaks `model`'s protocol: [`Self::add`] takes any
-    /// model, but only these open.
-    pub fn simulates(model: &'static ModelSpec) -> bool {
-        SimHeadphone::new(model).is_some()
     }
 
     fn lock(&self) -> MutexGuard<'_, World> {
@@ -144,12 +151,7 @@ impl FakeHost {
             .and_then(|m| world.headphones.get(&m))
             .ok_or_else(|| Error::DeviceNotFound(device.control.clone()))?;
         reachable(&placed.spec)?;
-        let sim = placed.sim.clone().ok_or_else(|| {
-            Error::Transport(format!(
-                "the fake backend does not speak {:?} yet",
-                placed.spec.model.family
-            ))
-        })?;
+        let sim = placed.sim.clone();
         let (tx, notifications) = mpsc::channel(64);
         let tx = Arc::new(Mutex::new(Some(tx)));
         let writer = SimWriter { sim, tx: tx.clone() };

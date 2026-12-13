@@ -15,7 +15,7 @@ use crate::{Capability, FindTarget, Frame, Gesture, NoiseMode, PromptLanguage, S
 /// First byte of every host frame.
 const HOST_HEAD: u8 = 0xFF;
 /// First byte of a SportFeel notification (issue #17 capture).
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 const DEVICE_HEAD: u8 = 0xDD;
 pub(super) const END: u8 = 0xAA;
 /// `?? SS LL`: the bytes before BODY.
@@ -129,7 +129,7 @@ pub(super) fn host_frame(seq: u8, body: &[u8]) -> Frame {
 }
 
 /// `DD SS LL BODY AA`, as SportFeel sends it.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 pub(super) fn device_frame(seq: u8, body: &[u8]) -> Frame {
     frame(DEVICE_HEAD, seq, body)
 }
@@ -143,7 +143,7 @@ pub(super) fn query_frame(ids: &[u8]) -> Frame {
 }
 
 /// Sequence byte and BODY of a complete host frame; `None` for anything else.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 pub(super) fn parse_host_frame(frame: &[u8]) -> Option<(u8, &[u8])> {
     let len = frame_len(frame)?;
     (len == frame.len() && frame[0] == HOST_HEAD).then(|| (frame[1], body(frame, len)))
@@ -276,7 +276,7 @@ pub(super) fn touch_slot_key(slot: TouchSlot) -> u8 {
 }
 
 /// The slot whose byte in a setter is `slot_key`.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 pub(super) fn touch_slot(slot_key: u8) -> Option<TouchSlot> {
     let sides = [Side::Left, Side::Right];
     let gestures = [Gesture::Single, Gesture::Double, Gesture::Triple, Gesture::Long];

@@ -505,13 +505,13 @@ mod tests {
     #[cfg(feature = "fake")]
     #[tokio::test]
     async fn stream_link_drives_real_session_over_split_byte_stream() {
-        use crate::fake::headphone::SimHeadphone;
+        use rose_proto::sim::SimHeadphone;
 
         let (local, peer) = UnixStream::pair().unwrap();
         let (link, shutdown, reader) = stream_link(local.into(), None).unwrap();
 
         let hf = &rose_proto::models::by_id("HEADFREE")[0];
-        let mut sim = SimHeadphone::new(hf).expect("HeadFeel simulator");
+        let mut sim = SimHeadphone::new(hf);
 
         let device_task = tokio::task::spawn_blocking(move || {
             let mut peer = peer;

@@ -16,4 +16,6 @@ workspace = true
 sim = []
 
 [dev-dependencies]
+# The crate's own tests always build the simulated headphones.
+rose-proto = { path = ".", features = ["sim"] }
 toml = "1"

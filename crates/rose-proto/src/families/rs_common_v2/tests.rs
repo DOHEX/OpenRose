@@ -891,3 +891,568 @@ fn built_records_feed_back_through_the_receive_path() {
         assert_eq!(events, vec![Event::AncLevel(3), Event::GameMode(true)]);
     }
 }
+
+mod simulator {
+    use super::super::wire::{self, field};
+    use super::hex;
+    use crate::models::MODELS;
+    use crate::models::{EARFEEL_I7 as I7, OPENFEEL_MK2};
+    use crate::sim::{Behavior, SimHeadphone};
+    use crate::{
+        Capability as C, Codec, Command, Event, Family, FindTarget, Gesture, LocalTime, ModelSpec,
+        NoiseMode, PromptLanguage, Side, SpatialContent, SpatialMode, TouchSlot,
+    };
+
+    fn v2_models() -> impl Iterator<Item = &'static ModelSpec> {
+        MODELS.iter().filter(|m| matches!(m.family, Family::RsCommonV2(_)))
+    }
+
+    struct Rig {
+        sim: SimHeadphone,
+        codec: Box<dyn Codec>,
+    }
+
+    impl Rig {
+        fn new(model: &'static ModelSpec) -> Self {
+            Self { sim: SimHeadphone::new(model), codec: super::codec(model) }
+        }
+
+        fn send(&mut self, frames: &[Vec<u8>]) -> Vec<Event> {
+            let mut events = Vec::new();
+            for frame in frames {
+                for notification in self.sim.write(frame) {
+                    events.extend(self.codec.feed(&notification));
+                }
+            }
+            events
+        }
+
+        fn command(&mut self, command: &Command) -> Vec<Event> {
+            let frames = self.codec.encode(command).unwrap();
+            self.send(&frames)
+        }
+
+        fn query(&mut self, capabilities: &[C]) -> Vec<Event> {
+            let frames = self.codec.query(capabilities).unwrap();
+            self.send(&frames)
+        }
+
+        fn handshake(&mut self) -> Vec<Event> {
+            let frames: Vec<Vec<u8>> =
+                self.codec.init_sequence().into_iter().map(|step| step.frame).collect();
+            self.send(&frames)
+        }
+    }
+
+    fn readable(model: &ModelSpec) -> Vec<C> {
+        model
+            .capabilities
+            .iter()
+            .copied()
+            .filter(|&c| c != C::FindDevice && !wire::query_ids(c).is_empty())
+            .collect()
+    }
+
+    fn clean(events: &[Event]) -> bool {
+        events.iter().all(|e| !matches!(e, Event::Unknown { .. } | Event::Malformed { .. }))
+    }
+
+    fn reports(event: &Event, capability: C) -> bool {
+        matches!(
+            (capability, event),
+            (C::Battery, Event::Battery { .. })
+                | (C::Firmware, Event::Firmware { .. })
+                | (C::NoiseMode, Event::NoiseMode(_))
+                | (C::AncLevel, Event::AncLevel(_))
+                | (C::TransparencyLevel, Event::TransparencyLevel(_))
+                | (C::AncCycle, Event::AncCycle(_))
+                | (C::EqPreset, Event::EqPreset(_))
+                | (C::CustomEq, Event::CustomEq(_))
+                | (C::BassBoost, Event::BassBoost(_))
+                | (C::GameMode, Event::GameMode(_))
+                | (C::Multipoint, Event::Multipoint(_))
+                | (C::AudioMode, Event::AudioMode(_))
+                | (C::TouchEnabled, Event::TouchEnabled(_))
+                | (C::TouchActions, Event::TouchActions(_))
+                | (C::EarDetection, Event::EarDetection(_))
+                | (C::PromptVolume, Event::PromptVolume(_))
+                | (C::PromptLanguage, Event::PromptLanguage(_))
+                | (C::FindDevice, Event::FindStatus { .. })
+                | (C::GainLevel, Event::GainLevel(_))
+                | (C::HearingProtection, Event::HearingProtection(_))
+                | (C::SpatialAudio, Event::SpatialAudio(_))
+                | (C::SpatialAudio, Event::SpatialMode(_))
+                | (C::SpatialAudio, Event::SpatialContent(_))
+                | (C::EarAdaptive, Event::EarAdaptive(_))
+                | (C::TapControl, Event::TapEnabled(_))
+                | (C::TapControl, Event::TapActions(_))
+                | (C::IndependentMic, Event::IndependentMicActive(_))
+                | (C::IndependentMic, Event::IndependentMicMode(_))
+        )
+    }
+
+    fn capability_of(command: &Command) -> C {
+        match command {
+            Command::SetNoiseMode(_) => C::NoiseMode,
+            Command::SetAncLevel(_) => C::AncLevel,
+            Command::SetTransparencyLevel(_) => C::TransparencyLevel,
+            Command::SetAncCycle(_) => C::AncCycle,
+            Command::SetEqPreset(_) => C::EqPreset,
+            Command::SetCustomEq(_) => C::CustomEq,
+            Command::SetBassBoost(_) => C::BassBoost,
+            Command::SetGameMode(_) => C::GameMode,
+            Command::SetMultipoint(_) => C::Multipoint,
+            Command::SetAudioMode(_) => C::AudioMode,
+            Command::SetTouchEnabled(_) => C::TouchEnabled,
+            Command::SetTouchAction { .. } => C::TouchActions,
+            Command::SetEarDetection(_) => C::EarDetection,
+            Command::SetPromptVolume(_) => C::PromptVolume,
+            Command::SetPromptLanguage(_) => C::PromptLanguage,
+            Command::FindDevice(_) => C::FindDevice,
+            Command::SetGainLevel(_) => C::GainLevel,
+            Command::SetHearingProtection(_) => C::HearingProtection,
+            Command::SetHideSearch(_) => C::HideSearch,
+            Command::SetSpatialAudio(_)
+            | Command::SetSpatialMode(_)
+            | Command::SetSpatialContent(_) => C::SpatialAudio,
+            Command::SetEarAdaptive(_) => C::EarAdaptive,
+            Command::SetTapEnabled(_) | Command::SetTapAction { .. } => C::TapControl,
+            Command::SetIndependentMicActive(_) | Command::SetIndependentMicMode(_) => {
+                C::IndependentMic
+            }
+            Command::SyncTime(_) => C::TimeSync,
+        }
+    }
+
+    fn confirmed(command: &Command, events: &[Event]) -> bool {
+        let has = |event: Event| events.contains(&event);
+        let slot_bound = |slot: &TouchSlot, action: &u8| {
+            events.iter().any(|e| match e {
+                Event::TouchActions(list) | Event::TapActions(list) => {
+                    list.contains(&(*slot, *action))
+                }
+                _ => false,
+            })
+        };
+        match command {
+            Command::SetNoiseMode(m) => has(Event::NoiseMode(*m)),
+            Command::SetAncLevel(l) => has(Event::AncLevel(*l)),
+            Command::SetTransparencyLevel(l) => has(Event::TransparencyLevel(*l)),
+            Command::SetAncCycle(modes) => has(Event::AncCycle(
+                wire::ANC_CYCLE_ORDER.iter().filter(|m| modes.contains(m)).copied().collect(),
+            )),
+            Command::SetEqPreset(v) => has(Event::EqPreset(*v)),
+            Command::SetCustomEq(gains) => has(Event::CustomEq(gains.clone())),
+            Command::SetBassBoost(l) => has(Event::BassBoost(*l)),
+            Command::SetGameMode(on) => has(Event::GameMode(*on)),
+            Command::SetMultipoint(on) => has(Event::Multipoint(*on)),
+            Command::SetAudioMode(v) => has(Event::AudioMode(*v)),
+            Command::SetTouchEnabled(on) => has(Event::TouchEnabled(*on)),
+            Command::SetTouchAction { slot, action } | Command::SetTapAction { slot, action } => {
+                slot_bound(slot, action)
+            }
+            Command::SetEarDetection(on) => has(Event::EarDetection(*on)),
+            Command::SetPromptVolume(l) => has(Event::PromptVolume(*l)),
+            Command::SetPromptLanguage(l) => has(Event::PromptLanguage(*l)),
+            Command::FindDevice(target) => {
+                let (left, right) = match target {
+                    FindTarget::Left => (Some(true), None),
+                    FindTarget::Right => (None, Some(true)),
+                    FindTarget::Both => (Some(true), Some(true)),
+                    FindTarget::Stop => (Some(false), Some(false)),
+                };
+                has(Event::FindStatus { left, right })
+            }
+            Command::SetGainLevel(l) => has(Event::GainLevel(*l)),
+            Command::SetHearingProtection(l) => has(Event::HearingProtection(*l)),
+            Command::SetSpatialAudio(on) => has(Event::SpatialAudio(*on)),
+            Command::SetSpatialMode(m) => has(Event::SpatialMode(*m)),
+            Command::SetSpatialContent(c) => has(Event::SpatialContent(*c)),
+            Command::SetEarAdaptive(on) => has(Event::EarAdaptive(*on)),
+            Command::SetTapEnabled(on) => has(Event::TapEnabled(*on)),
+            Command::SetIndependentMicActive(on) => has(Event::IndependentMicActive(*on)),
+            Command::SetIndependentMicMode(on) => has(Event::IndependentMicMode(*on)),
+            Command::SetHideSearch(_) | Command::SyncTime(_) => false,
+        }
+    }
+
+    /// Mode is only reported on while the microphone is active.
+    fn prelude(rig: &mut Rig, command: &Command) {
+        if matches!(command, Command::SetIndependentMicMode(_)) {
+            rig.command(&Command::SetIndependentMicActive(true));
+        }
+    }
+
+    type Toggle = (C, fn(bool) -> Command);
+
+    /// Every command the model offers, with every value its lists name.
+    fn setters(m: &ModelSpec) -> Vec<Command> {
+        let mut c: Vec<Command> = Vec::new();
+        c.extend(m.noise_modes.iter().map(|&x| Command::SetNoiseMode(x)));
+        c.extend(m.anc_levels.iter().map(|&l| Command::SetAncLevel(l)));
+        c.extend(m.transparency_levels.iter().map(|&l| Command::SetTransparencyLevel(l)));
+        if m.has(C::AncCycle) {
+            let modes: Vec<NoiseMode> = m
+                .noise_modes
+                .iter()
+                .copied()
+                .filter(|n| wire::ANC_CYCLE_ORDER.contains(n))
+                .collect();
+            c.push(Command::SetAncCycle(modes[..1].to_vec()));
+            c.push(Command::SetAncCycle(modes));
+        }
+        c.extend(
+            m.eq_presets
+                .iter()
+                .filter(|o| o.value != wire::EQ_BASS_BOOST)
+                .map(|o| Command::SetEqPreset(o.value)),
+        );
+        if m.has(C::CustomEq) {
+            c.push(Command::SetCustomEq(vec![0, -1, 2, -6, -3, 5, 6, 0, 1, -1]));
+        }
+        c.extend(m.bass_boost_levels.iter().map(|&l| Command::SetBassBoost(l)));
+        c.extend(m.audio_modes.iter().map(|o| Command::SetAudioMode(o.value)));
+        let toggles: [Toggle; 9] = [
+            (C::GameMode, Command::SetGameMode),
+            (C::Multipoint, Command::SetMultipoint),
+            (C::TouchEnabled, Command::SetTouchEnabled),
+            (C::EarDetection, Command::SetEarDetection),
+            (C::SpatialAudio, Command::SetSpatialAudio),
+            (C::EarAdaptive, Command::SetEarAdaptive),
+            (C::TapControl, Command::SetTapEnabled),
+            (C::IndependentMic, Command::SetIndependentMicActive),
+            (C::IndependentMic, Command::SetIndependentMicMode),
+        ];
+        for (capability, command) in toggles {
+            if m.has(capability) {
+                c.extend([command(true), command(false)]);
+            }
+        }
+        for &slot in m.touch_slots {
+            c.extend(
+                m.touch_actions.iter().map(|o| Command::SetTouchAction { slot, action: o.value }),
+            );
+        }
+        c.extend(m.prompt_volume_levels.iter().map(|&l| Command::SetPromptVolume(l)));
+        if m.has(C::PromptLanguage) {
+            c.push(Command::SetPromptLanguage(PromptLanguage::Chinese));
+            c.push(Command::SetPromptLanguage(PromptLanguage::English));
+        }
+        c.extend(m.find_targets.iter().map(|&t| Command::FindDevice(t)));
+        if m.has(C::GainLevel) {
+            c.extend((0..=2).map(Command::SetGainLevel));
+        }
+        if m.has(C::HearingProtection) {
+            c.extend((0..=6).map(Command::SetHearingProtection));
+        }
+        if m.has(C::SpatialAudio) {
+            c.extend(
+                [SpatialMode::Off, SpatialMode::HeadTracking, SpatialMode::Fixed]
+                    .map(Command::SetSpatialMode),
+            );
+            c.extend(
+                [
+                    SpatialContent::Tv,
+                    SpatialContent::Music,
+                    SpatialContent::Movie,
+                    SpatialContent::Game,
+                ]
+                .map(Command::SetSpatialContent),
+            );
+        }
+        if m.has(C::TapControl) {
+            for side in [Side::Left, Side::Right] {
+                for gesture in [Gesture::Double, Gesture::Triple] {
+                    let slot = TouchSlot { side, gesture };
+                    c.extend(
+                        m.touch_actions
+                            .iter()
+                            .map(|o| Command::SetTapAction { slot, action: o.value }),
+                    );
+                }
+            }
+        }
+        c
+    }
+
+    fn universe() -> Vec<Command> {
+        let slot = TouchSlot { side: Side::Left, gesture: Gesture::Double };
+        let time = LocalTime { year: 2026, month: 11, day: 20, hour: 9, minute: 5, second: 8 };
+        vec![
+            Command::SetNoiseMode(NoiseMode::Anc),
+            Command::SetAncLevel(3),
+            Command::SetTransparencyLevel(3),
+            Command::SetAncCycle(vec![NoiseMode::Anc, NoiseMode::Normal]),
+            Command::SetEqPreset(2),
+            Command::SetCustomEq(vec![0; 10]),
+            Command::SetBassBoost(1),
+            Command::SetGameMode(true),
+            Command::SetMultipoint(true),
+            Command::SetAudioMode(1),
+            Command::SetTouchEnabled(false),
+            Command::SetTouchAction { slot, action: 0 },
+            Command::SetEarDetection(true),
+            Command::SetPromptVolume(3),
+            Command::SetPromptLanguage(PromptLanguage::English),
+            Command::FindDevice(FindTarget::Both),
+            Command::SetGainLevel(1),
+            Command::SetHearingProtection(1),
+            Command::SetSpatialAudio(true),
+            Command::SetSpatialMode(SpatialMode::Fixed),
+            Command::SetSpatialContent(SpatialContent::Game),
+            Command::SetEarAdaptive(true),
+            Command::SetTapEnabled(true),
+            Command::SetTapAction { slot, action: 0 },
+            Command::SetIndependentMicActive(true),
+            Command::SetIndependentMicMode(true),
+            Command::SyncTime(time),
+        ]
+    }
+
+    #[test]
+    fn handshake_reports_what_the_model_offers() {
+        for model in v2_models() {
+            let mut rig = Rig::new(model);
+            let events = rig.handshake();
+            assert!(clean(&events), "{}: {events:?}", model.id);
+            let asked = wire::info_ids(model);
+            for c in readable(model) {
+                let events = rig.query(&[c]);
+                assert!(clean(&events), "{} {c:?}: {events:?}", model.id);
+                assert!(events.iter().any(|e| reports(e, c)), "{} {c:?}: {events:?}", model.id);
+            }
+            let mut rig = Rig::new(model);
+            let handshake = rig.handshake();
+            for c in readable(model) {
+                if wire::query_ids(c).iter().all(|id| asked.contains(id)) {
+                    assert!(handshake.iter().any(|e| reports(e, c)), "{} {c:?}", model.id);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn accepted_setters_are_reported_and_then_queried() {
+        for model in v2_models() {
+            for command in setters(model) {
+                let mut rig = Rig::new(model);
+                prelude(&mut rig, &command);
+                let events = rig.command(&command);
+                assert!(clean(&events), "{} {command:?}: {events:?}", model.id);
+                assert!(confirmed(&command, &events), "{} {command:?}: {events:?}", model.id);
+                let capability = capability_of(&command);
+                if capability == C::FindDevice {
+                    continue;
+                }
+                let queried = rig.query(&[capability]);
+                assert!(confirmed(&command, &queried), "{} {command:?}: {queried:?}", model.id);
+            }
+        }
+    }
+
+    #[test]
+    fn silent_applies_the_setter_but_reports_nothing() {
+        for model in v2_models() {
+            for command in setters(model) {
+                let capability = capability_of(&command);
+                let mut rig = Rig::new(model);
+                prelude(&mut rig, &command);
+                rig.sim.set(capability, Behavior::Silent);
+                let events: Vec<Event> =
+                    rig.command(&command).into_iter().filter(|e| reports(e, capability)).collect();
+                assert!(events.is_empty(), "{} {command:?}: {events:?}", model.id);
+                if capability == C::FindDevice {
+                    continue;
+                }
+                let queried = rig.query(&[capability]);
+                assert!(queried.is_empty(), "{} {command:?}: {queried:?}", model.id);
+                rig.sim.set(capability, Behavior::Normal);
+                let queried = rig.query(&[capability]);
+                assert!(confirmed(&command, &queried), "{} {command:?}: {queried:?}", model.id);
+            }
+        }
+    }
+
+    #[test]
+    fn ignored_reports_the_old_value() {
+        for model in v2_models() {
+            for command in setters(model) {
+                let capability = capability_of(&command);
+                if capability == C::FindDevice {
+                    continue;
+                }
+                let mut rig = Rig::new(model);
+                prelude(&mut rig, &command);
+                let of_capability = |events: Vec<Event>| -> Vec<Event> {
+                    events.into_iter().filter(|e| reports(e, capability)).collect()
+                };
+                let before = of_capability(rig.query(&[capability]));
+                rig.sim.set(capability, Behavior::Ignored);
+                let reported = of_capability(rig.command(&command));
+                let after = of_capability(rig.query(&[capability]));
+                assert!(!reported.is_empty(), "{} {command:?}", model.id);
+                assert!(reported.iter().all(|e| before.contains(e)), "{} {command:?}", model.id);
+                assert_eq!(after, before, "{} {command:?}", model.id);
+            }
+        }
+    }
+
+    #[test]
+    fn find_is_only_reported_after_a_command_and_never_for_a_query() {
+        for model in v2_models().filter(|m| m.has(C::FindDevice)) {
+            let mut rig = Rig::new(model);
+            let query = [vec![wire::QUERY, field::FIND_DEVICE]];
+            let frames = [wire::tx_frame(0, &query[0])];
+            assert!(rig.send(&frames).is_empty(), "{}", model.id);
+            rig.sim.set(C::FindDevice, Behavior::Ignored);
+            let command = Command::FindDevice(model.find_targets[0]);
+            assert!(rig.command(&command).is_empty(), "{}", model.id);
+        }
+    }
+
+    #[test]
+    fn a_record_shared_by_two_capabilities_follows_the_strictest_behavior() {
+        let mut rig = Rig::new(&OPENFEEL_MK2);
+        rig.sim.set(C::EqPreset, Behavior::Silent);
+        let preset = Command::SetEqPreset(4);
+        assert!(rig.command(&preset).is_empty());
+        assert!(rig.query(&[C::BassBoost]).is_empty());
+
+        rig.sim.set(C::EqPreset, Behavior::Ignored);
+        rig.sim.set(C::BassBoost, Behavior::Silent);
+        assert!(rig.command(&Command::SetBassBoost(2)).is_empty());
+        rig.sim.set(C::EqPreset, Behavior::Normal);
+        rig.sim.set(C::BassBoost, Behavior::Normal);
+        let events = rig.query(&[C::BassBoost]);
+        assert_eq!(events, vec![Event::EqPreset(5), Event::BassBoost(2)]);
+
+        rig.sim.set(C::BassBoost, Behavior::Ignored);
+        let events = rig.command(&preset);
+        assert_eq!(events, vec![Event::EqPreset(5), Event::BassBoost(2)]);
+    }
+
+    #[test]
+    fn silence_drops_only_that_capabilitys_part_of_a_batch_query() {
+        let mut rig = Rig::new(&I7);
+        rig.sim.set(C::Battery, Behavior::Silent);
+        let events = rig.query(&[C::Battery, C::Firmware]);
+        assert!(matches!(events.as_slice(), [Event::Firmware { .. }]), "{events:?}");
+    }
+
+    fn corruptions(frame: &[u8]) -> Vec<Vec<u8>> {
+        let mut out: Vec<Vec<u8>> = (0..frame.len()).map(|len| frame[..len].to_vec()).collect();
+        for index in 0..frame.len() {
+            let mut flipped = frame.to_vec();
+            flipped[index] ^= 0x01;
+            out.push(flipped);
+        }
+        out.push([frame, &[0x00]].concat());
+        out.push([&[0x00], frame].concat());
+        out.push([frame, frame].concat());
+        out
+    }
+
+    fn untouched(model: &'static ModelSpec, frames: &[Vec<u8>]) {
+        let mut rig = Rig::new(model);
+        let capabilities = readable(model);
+        let before = rig.query(&capabilities);
+        for frame in frames {
+            let replies = rig.sim.write(frame);
+            assert!(replies.is_empty(), "{} {frame:02x?}: {replies:02x?}", model.id);
+        }
+        assert_eq!(rig.query(&capabilities), before, "{}", model.id);
+    }
+
+    #[test]
+    fn broken_frames_change_nothing() {
+        for model in v2_models() {
+            let mut codec = super::codec(model);
+            let mut valid: Vec<Vec<u8>> =
+                setters(model).iter().flat_map(|c| codec.encode(c).unwrap()).collect();
+            valid.extend(codec.query(&readable(model)).unwrap());
+            valid.extend(codec.init_sequence().into_iter().map(|step| step.frame));
+            let broken: Vec<Vec<u8>> = valid.iter().flat_map(|f| corruptions(f)).collect();
+            untouched(model, &broken);
+        }
+    }
+
+    #[test]
+    fn unknown_keys_and_unusable_values_change_nothing() {
+        use field::*;
+        let bodies: Vec<Vec<u8>> = vec![
+            vec![NOISE_MODE, 0],
+            vec![NOISE_MODE, 9],
+            vec![NOISE_MODE],
+            vec![ANC_LEVEL, 2],
+            vec![TRANSPARENCY_LEVEL, 4],
+            vec![PROMPT_VOLUME, 6],
+            vec![GAME_MODE, 2],
+            vec![GAME_MODE],
+            vec![GAME_MODE, 1, 1],
+            vec![MULTIPOINT, 2],
+            vec![TOUCH_ENABLED, 2],
+            vec![EAR_DETECTION, 0xff],
+            vec![EQ, 0x7f],
+            vec![EQ, 5],
+            vec![EQ, 5, 9],
+            vec![EQ, 4, 0],
+            vec![EQ],
+            vec![CUSTOM_EQ, 1, 2, 3],
+            vec![CUSTOM_EQ, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f],
+            vec![ANC_CYCLE, 1, 1, 1],
+            vec![ANC_CYCLE, 2, 0, 0, 0],
+            vec![AUDIO_MODE, 0x42],
+            vec![PROMPT_LANGUAGE, 2],
+            vec![TOUCH_ACTIONS, 0x55, 0],
+            vec![TOUCH_ACTIONS, 0x01],
+            vec![TOUCH_ACTIONS, 0x01, 0xee],
+            vec![TAP_ACTIONS, 0x01, 0],
+            vec![TAP_ACTIONS, 0x02, 0xee],
+            vec![GAIN_LEVEL, 3],
+            vec![HEARING_PROTECTION, 7],
+            vec![SPATIAL_MODE, 3],
+            vec![SPATIAL_CONTENT, 4],
+            vec![INDEPENDENT_MIC, 2, 1],
+            vec![INDEPENDENT_MIC, 0, 2],
+            vec![EAR_ADAPTIVE, 2],
+            vec![TAP_ENABLED, 2],
+            vec![FIND_DEVICE, 0],
+            vec![FIND_DEVICE, 5],
+            vec![FIND_DEVICE],
+            vec![0x12, 1],
+            vec![0x77, 1, 2, 3],
+            vec![0xfe],
+            vec![BATTERY, 1, 2, 3],
+            vec![FIRMWARE, 1, 2, 3],
+            vec![TIME_SYNC, 0x14, 0x1a, 0x0b, 0x14, 0x09, 0x05, 0x08],
+            vec![wire::QUERY],
+            vec![wire::QUERY, 0x12, 0x77],
+            vec![wire::QUERY, FIND_DEVICE],
+        ];
+        let mut frames: Vec<Vec<u8>> = bodies.iter().map(|body| wire::tx_frame(7, body)).collect();
+        frames.push(vec![0xff, 0x00, 0x00, 0xff, 0xaa]);
+        for model in v2_models() {
+            untouched(model, &frames);
+        }
+    }
+
+    #[test]
+    fn commands_of_capabilities_the_model_lacks_change_nothing() {
+        for model in v2_models() {
+            let mut codec = super::codec(model);
+            let frames: Vec<Vec<u8>> = universe()
+                .iter()
+                .filter(|c| !model.has(capability_of(c)))
+                .flat_map(|c| codec.encode(c).unwrap())
+                .collect();
+            untouched(model, &frames);
+        }
+    }
+
+    #[test]
+    fn documented_noise_mode_vector() {
+        let mut sim = SimHeadphone::new(&I7);
+        let replies = sim.write(&hex("ff 00 02 09 01 0b aa"));
+        assert_eq!(replies, vec![hex("dd 00 02 09 01 e9 aa")]);
+    }
+}

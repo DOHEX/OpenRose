@@ -23,7 +23,7 @@ use crate::{Capability, Frame, ZtSender};
 pub(super) type Key = (u8, u8);
 
 const HOST_HEAD: [u8; 5] = [0x08, 0xEE, 0x00, 0x00, 0x00];
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 const DEVICE_HEAD: [u8; 5] = [0x09, 0xFF, 0x00, 0x00, 0x01];
 
 /// First two bytes of every device frame, used to resynchronise a stream.
@@ -212,21 +212,21 @@ pub(super) fn host_frame(key: Key, payload: &[u8]) -> Frame {
 
 /// A device frame with a correct length field; with an empty payload it is an
 /// acknowledgement.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 pub(super) fn device_frame(key: Key, payload: &[u8]) -> Vec<u8> {
     build(DEVICE_HEAD, key, MIN_LEN + payload.len(), payload)
 }
 
 /// The header-only `06 02` an i5 sends on a noise-mode change: no payload but
 /// a length field that says 14.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 pub(super) fn i5_empty_noise_report() -> Vec<u8> {
     build(DEVICE_HEAD, NOISE_MODE, 14, &[])
 }
 
 /// Key and payload of a well-formed host frame: prefix, length field and
 /// checksum all valid.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 pub(super) fn parse_host_frame(frame: &[u8]) -> Option<(Key, &[u8])> {
     let (&sum, body) = frame.split_last()?;
     if !body.starts_with(&HOST_HEAD) || body.len() < HEADER_LEN {

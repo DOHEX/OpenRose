@@ -4,8 +4,11 @@
 
 use std::time::Duration;
 
-use rose_platform::{ActiveTransport, ControlTransport, Error, FakeHeadphone, FakeWorld, Platform};
-use rose_proto::{Command, NoiseMode};
+use rose_platform::{
+    ActiveTransport, ControlTransport, DeviceId, Error, FakeHeadphone, FakeWorld, Platform,
+};
+use rose_proto::sim::Behavior;
+use rose_proto::{Capability, Command, ModelSpec, NoiseMode};
 use rose_session::{Mac, Phase, WriteOutcome};
 use tokio::time::timeout;
 
@@ -77,13 +80,13 @@ async fn auto_falls_back_to_spp_and_explicit_spp_respects_model_support() {
     let platform = Platform::fake(&world);
     assert!(platform.capabilities().spp);
 
-    let i5_dev = rose_platform::DeviceId::from_address(MAC.to_string());
+    let i5_dev = DeviceId::from_address(MAC.to_string());
     assert!(matches!(
         platform.open_with(&i5_dev, i5, ControlTransport::Spp).await,
         Err(Error::Transport(_))
     ));
 
-    let hf_dev = rose_platform::DeviceId::from_address(HF_MAC.to_string());
+    let hf_dev = DeviceId::from_address(HF_MAC.to_string());
     assert!(matches!(
         platform.open_with(&hf_dev, hf, ControlTransport::Gatt).await,
         Err(Error::ServiceNotFound { .. })
@@ -114,7 +117,7 @@ async fn auto_reports_both_failures_and_keeps_the_gatt_error_where_spp_is_no_opt
     world.add(FakeHeadphone::new(hf, HF_MAC).without_gatt().without_spp());
     let platform = Platform::fake(&world);
 
-    let hf_dev = rose_platform::DeviceId::from_address(HF_MAC.to_string());
+    let hf_dev = DeviceId::from_address(HF_MAC.to_string());
     let Err(Error::Fallback { gatt, spp }) =
         platform.open_with(&hf_dev, hf, ControlTransport::Auto).await
     else {
@@ -123,9 +126,66 @@ async fn auto_reports_both_failures_and_keeps_the_gatt_error_where_spp_is_no_opt
     assert!(matches!(*gatt, Error::ServiceNotFound { .. }), "{gatt}");
     assert!(matches!(*spp, Error::Bluetooth(_)), "{spp}");
 
-    let i5_dev = rose_platform::DeviceId::from_address(MAC.to_string());
+    let i5_dev = DeviceId::from_address(MAC.to_string());
     assert!(matches!(
         platform.open_with(&i5_dev, i5, ControlTransport::Auto).await,
         Err(Error::ServiceNotFound { .. })
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_model_of_every_family_loads_through_the_fake_backend() {
+    let mut picked: Vec<&'static ModelSpec> = Vec::new();
+    for model in rose_proto::models::MODELS {
+        let family = std::mem::discriminant(&model.family);
+        if !picked.iter().any(|m| std::mem::discriminant(&m.family) == family) {
+            picked.push(model);
+        }
+    }
+    assert_eq!(picked.len(), 4, "one model per family");
+    let world = FakeWorld::new();
+    let platform = Platform::fake(&world);
+    for (i, &model) in picked.iter().enumerate() {
+        let mac = Mac([0xD1, 0x02, 0x03, 0x04, 0x20, i as u8]);
+        world.add(FakeHeadphone::new(model, mac));
+        let connected = platform.open(&DeviceId::from_address(mac.to_string()), model).await;
+        let connected = connected.unwrap_or_else(|e| panic!("{}: {e}", model.id));
+        let (session, _log) = rose_session::start(model, connected.link);
+        let mut state = session.state();
+        let loaded = timeout(Duration::from_secs(30), state.wait_for(|s| s.phase == Phase::Loaded))
+            .await
+            .expect("handshake finished")
+            .unwrap()
+            .clone();
+        assert!(loaded.values.battery.is_some(), "{}: battery", model.id);
+        if model.has(Capability::Firmware) {
+            assert!(loaded.values.firmware.is_some(), "{}: firmware", model.id);
+        }
+        connected.handle.disconnect().await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn writes_end_mismatched_or_unconfirmed_where_the_headphone_ignores_or_keeps_silent() {
+    let i5 = &rose_proto::models::by_id("EARFREE_I5")[0];
+    let world = FakeWorld::new();
+    world.add(
+        FakeHeadphone::new(i5, MAC)
+            .behaving(Capability::NoiseMode, Behavior::Ignored)
+            .behaving(Capability::GameMode, Behavior::Silent),
+    );
+    let platform = Platform::fake(&world);
+    let connected = platform.open(&DeviceId::from_address(MAC.to_string()), i5).await.unwrap();
+    let (session, _log) = rose_session::start(i5, connected.link);
+    let mut state = session.state();
+    timeout(Duration::from_secs(30), state.wait_for(|s| s.phase == Phase::Loaded))
+        .await
+        .expect("handshake finished")
+        .unwrap();
+
+    let ignored = session.send(Command::SetNoiseMode(NoiseMode::Transparency)).await;
+    assert_eq!(ignored, Ok(WriteOutcome::Mismatch));
+    let silent = session.send(Command::SetGameMode(false)).await;
+    assert_eq!(silent, Ok(WriteOutcome::Unconfirmed));
+    connected.handle.disconnect().await;
 }

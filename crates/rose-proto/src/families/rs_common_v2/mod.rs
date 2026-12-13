@@ -24,13 +24,15 @@
 //!   in [`BatteryCell::raw`].
 
 mod rx;
+#[cfg(feature = "sim")]
+pub(crate) mod sim;
 #[cfg(test)]
 mod tests;
 mod wire;
 
 use crate::{
-    Capability, Codec, Command, EncodeError, Event, FindTarget, Frame, Gesture, InitExtra,
-    InitStep, LocalTime, ModelSpec, PromptLanguage, Transport,
+    Capability, Codec, Command, EncodeError, Event, Frame, Gesture, InitExtra, InitStep, LocalTime,
+    ModelSpec, Transport,
 };
 use wire::field;
 
@@ -129,21 +131,11 @@ impl RsCommonV2 {
                 check_level(0..=5, *level, "prompt volume")?;
                 one(vec![field::PROMPT_VOLUME, *level])
             }
-            Command::SetPromptLanguage(language) => one(vec![
-                field::PROMPT_LANGUAGE,
-                match language {
-                    PromptLanguage::Chinese => 0,
-                    PromptLanguage::English => 1,
-                },
-            ]),
+            Command::SetPromptLanguage(language) => {
+                one(vec![field::PROMPT_LANGUAGE, wire::prompt_language_wire(*language)])
+            }
             Command::FindDevice(target) => {
-                let value = match target {
-                    FindTarget::Left => 1,
-                    FindTarget::Right => 2,
-                    FindTarget::Both => 3,
-                    FindTarget::Stop => 4,
-                };
-                one(vec![field::FIND_DEVICE, value])
+                one(vec![field::FIND_DEVICE, wire::find_target_wire(*target)])
             }
             Command::SetGainLevel(level) => {
                 if *level > 2 {

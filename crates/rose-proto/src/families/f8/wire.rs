@@ -80,14 +80,14 @@ pub(super) fn query_tag(capability: Capability) -> Option<u8> {
 }
 
 /// The Capabilities a notification of type `tag` reports.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 pub(super) fn reported_capabilities(tag: u8) -> impl Iterator<Item = Capability> {
     QUERIES.into_iter().filter(move |&(_, t)| t == tag).map(|(c, _)| c)
 }
 
 /// The Capability a setter command writes. `AUDIO_MODE` is shared by
 /// `AudioMode` and `Multipoint`; the codec decides which from the model.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 pub(super) fn setter_capability(command: u8) -> Option<Capability> {
     Some(match command {
         cmd::EQ => Capability::EqPreset,
@@ -126,7 +126,7 @@ pub(super) fn query_frame(kind: u8) -> Frame {
 }
 
 /// A transmit frame cut into its fields.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct TxFrame<'a> {
     pub hdr: u8,
@@ -136,7 +136,7 @@ pub(super) struct TxFrame<'a> {
 
 /// Cuts one complete transmit frame; `None` when bytes 2/3 are not `01 00` or
 /// LEN does not match the frame length.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 pub(super) fn parse_tx(frame: &[u8]) -> Option<TxFrame<'_>> {
     let [hdr, command, 0x01, 0x00, len, data @ ..] = frame else { return None };
     (data.len() == usize::from(*len)).then_some(TxFrame { hdr: *hdr, command: *command, data })
@@ -144,17 +144,17 @@ pub(super) fn parse_tx(frame: &[u8]) -> Option<TxFrame<'_>> {
 
 /// Byte 0 and byte 2 of a receive frame; RoseLink never checks them, so the
 /// values are the ones the documentation shows.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 const RX_BYTE0: u8 = 0x00;
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 const RX_BYTE2: u8 = 0x01;
 /// Byte 1 of the receive frames the documentation shows.
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 const RX_DOOR: u8 = 0x27;
 
 /// A receive frame: `00 27 01 LEN_HI LEN_LO TYPE BODY…`, where LEN counts the
 /// type byte and `body` (bytes from index 6).
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 pub(super) fn rx_frame(notification_tag: u8, body: &[u8]) -> Frame {
     let len = u16::try_from(1 + body.len()).expect("notification fits the 16-bit length");
     let mut f = Vec::with_capacity(HEADER_LEN + 1 + body.len());
@@ -302,7 +302,7 @@ pub(super) fn touch_slot_code(slot: TouchSlot) -> u8 {
 }
 
 /// The slot a touch-binding `SS` code addresses; the inverse of [`touch_slot_code`].
-#[cfg(any(test, feature = "sim"))]
+#[cfg(feature = "sim")]
 pub(super) fn touch_slot(code: u8) -> Option<TouchSlot> {
     let index = code.checked_sub(1).filter(|&i| i < 8)?;
     let gesture = match index / 2 {

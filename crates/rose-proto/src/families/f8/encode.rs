@@ -19,7 +19,7 @@ fn flag(on: bool) -> u8 {
 /// RoseLink UI level → wire value. `setAncLevel`/`setTransLevel` map UI
 /// `1/3/5` to `2/1/0` and pass every other value through; the template holds a
 /// single decimal digit, so only 0..=9 can be expressed.
-fn level_wire(ui: u8) -> Result<u8, EncodeError> {
+pub(super) fn level_wire(ui: u8) -> Result<u8, EncodeError> {
     match ui {
         1 => Ok(2),
         3 => Ok(1),
@@ -56,7 +56,7 @@ pub(super) fn audio_wire(app: u8) -> Option<u8> {
     }
 }
 
-fn noise_wire(handler: F8Handler, mode: NoiseMode) -> Option<u8> {
+pub(super) fn noise_wire(handler: F8Handler, mode: NoiseMode) -> Option<u8> {
     match mode {
         NoiseMode::Anc => Some(0x01),
         NoiseMode::Transparency => Some(0x02),
