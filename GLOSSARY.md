@@ -32,6 +32,10 @@ _Avoid_: current value, state
 How a write to a **Setting** ended, judged by the **Reported value** that follows: confirmed, mismatch or unconfirmed. A command that writes no **Setting**, such as finding the device, ends written.
 _Avoid_: write result, write status
 
+**Connection**:
+This host's hold on one headphone, from starting to connect until it is idle again; it is connecting, connected, lost or failed. A newer **Connection** replaces an older one, and each carries at most one **Session**.
+_Avoid_: link, attachment
+
 **Session**:
-One connection's control exchange with a headphone, from the handshake to the disconnect. It decides each write's **Write outcome**.
-_Avoid_: connection, link
+The control exchange of one **Connection**, from the handshake to the disconnect. It decides each write's **Write outcome**.
+_Avoid_: link

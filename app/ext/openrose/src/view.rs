@@ -9,7 +9,7 @@ use std::time::Instant;
 use nsh_core::prelude::*;
 use rose_proto::adv::hex;
 use rose_proto::{BatteryCell, ModelSpec, OptionValue};
-use rose_session::{Battery, DeviceState, Firmware, LogEntry, TouchSlotKey, Values};
+use rose_session::{Battery, Firmware, LogEntry, TouchSlotKey, Values};
 
 use crate::names::{
     BatterySlotName, Cap, DevicePhase, EarTypeName, FamilyName, FindTargetName, GestureName,
@@ -396,6 +396,18 @@ pub struct Snapshot {
     pub handoff: Option<HandoffView>,
 }
 
+/// What the platform host and handoff report, for [`Snapshot`]'s fields of the same names.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostFacts {
+    /// Addresses whose connection notification is on (Android: a companion association);
+    /// `None` where the platform has none.
+    pub(crate) companions: Option<Vec<String>>,
+    pub(crate) battery_restricted: Option<bool>,
+    pub(crate) lsposed: Option<bool>,
+    pub(crate) island: Option<bool>,
+    pub(crate) handoff: Option<HandoffView>,
+}
+
 /// Handoff on this host (`docs/architecture.md` 7).
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct HandoffView {
@@ -490,60 +502,6 @@ pub struct HandoffEventView {
     pub failure: Option<HandoffFailure>,
     /// `failed`: what went wrong, in English.
     pub message: Option<String>,
-}
-
-impl Snapshot {
-    /// The snapshot while the link is not up.
-    pub fn link_only(
-        rev: u32,
-        link: LinkState,
-        address: Option<&str>,
-        model: Option<&ModelSpec>,
-        error: Option<&str>,
-    ) -> Self {
-        Self {
-            rev,
-            link,
-            error: error.map(str::to_owned),
-            address: address.map(str::to_owned),
-            model_key: model.map(model_key),
-            transport: None,
-            phase: None,
-            values: ValuesView::default(),
-            pending: Vec::new(),
-            companion: None,
-            battery_restricted: None,
-            lsposed: None,
-            island: None,
-            handoff: None,
-        }
-    }
-
-    /// The snapshot of a running session.
-    pub fn of_session(
-        rev: u32,
-        link: LinkState,
-        address: Option<&str>,
-        error: Option<&str>,
-        state: &DeviceState,
-    ) -> Self {
-        Self {
-            rev,
-            link,
-            error: error.map(str::to_owned),
-            address: address.map(str::to_owned),
-            model_key: Some(model_key(state.model)),
-            transport: None,
-            phase: Some(state.phase.into()),
-            values: ValuesView::from(&state.values),
-            companion: None,
-            battery_restricted: None,
-            lsposed: None,
-            island: None,
-            handoff: None,
-            pending: state.pending.iter().map(|c| (*c).into()).collect(),
-        }
-    }
 }
 
 /// One device a scan found.

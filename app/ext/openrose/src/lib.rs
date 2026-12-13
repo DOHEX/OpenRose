@@ -16,6 +16,7 @@
 mod android;
 mod case_battery;
 mod command;
+mod connection;
 mod handoff;
 mod hub;
 mod names;

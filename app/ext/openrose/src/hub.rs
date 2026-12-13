@@ -14,7 +14,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use nsh_core::prelude::*;
-use rose_platform::{ActiveTransport, DeviceHandle, DeviceId, Platform};
+use rose_platform::{DeviceHandle, DeviceId, Platform};
 use rose_proto::ModelSpec;
 use rose_session::{CommandError, DeviceState, LogEntry, Phase, SessionHandle, WriteOutcome};
 use tokio::sync::{broadcast, watch};
@@ -22,9 +22,11 @@ use tokio::task::JoinHandle;
 
 use crate::case_battery;
 use crate::command::CommandArg;
-use crate::names::{LinkState, WriteResult};
+use crate::connection::Connection;
+use crate::names::WriteResult;
 use crate::view::{
-    HandoffView, LogLine, LogView, ScanDevice, ScanView, Snapshot, scan_model_key, seen_via,
+    HandoffView, HostFacts, LogLine, LogView, ScanDevice, ScanView, Snapshot, scan_model_key,
+    seen_via,
 };
 
 /// How many log lines the UI keeps.
@@ -36,16 +38,8 @@ struct Active {
 }
 
 struct Inner {
-    /// Bumped on every connect and disconnect; watchers of an older one stop reporting.
-    epoch: u64,
+    connection: Connection,
     snapshot_rev: u32,
-    link: LinkState,
-    error: Option<String>,
-    address: Option<String>,
-    device: Option<DeviceId>,
-    model: Option<&'static ModelSpec>,
-    transport: Option<ActiveTransport>,
-    last_state: Option<DeviceState>,
     active: Option<Active>,
     scan: ScanView,
     scanned: Vec<(DeviceId, Option<&'static ModelSpec>)>,
@@ -53,20 +47,7 @@ struct Inner {
     log_total: u32,
     log_rev: u32,
     log: VecDeque<LogLine>,
-    /// Addresses whose connection notification is on (Android: a companion association);
-    /// `None` where the platform has none.
-    companions: Option<Vec<String>>,
-    /// Whether the battery saver may freeze the app in the background (see
-    /// `Snapshot::battery_restricted`); `None` where the system does not.
-    battery_restricted: Option<bool>,
-    /// Whether OpenRose's LSPosed module is enabled (see `Snapshot::lsposed`); `None` off
-    /// Android.
-    lsposed: Option<bool>,
-    /// What the system shows of the connection notification beyond the plain one (see
-    /// `Snapshot::island`); `None` where nothing.
-    island: Option<bool>,
-    /// Handoff on this host, once it started (`crate::handoff`).
-    handoff: Option<HandoffView>,
+    facts: HostFacts,
 }
 
 pub(crate) struct Hub {
@@ -143,15 +124,8 @@ impl Hub {
             .build()
             .expect("the hub's runtime starts");
         let inner = Inner {
-            epoch: 0,
+            connection: Connection::default(),
             snapshot_rev: 0,
-            link: LinkState::Idle,
-            error: None,
-            address: None,
-            device: None,
-            model: None,
-            transport: None,
-            last_state: None,
             active: None,
             scan: ScanView::default(),
             scanned: Vec::new(),
@@ -159,16 +133,12 @@ impl Hub {
             log_total: 0,
             log_rev: 0,
             log: VecDeque::new(),
-            companions: None,
-            battery_restricted: None,
-            lsposed: None,
-            island: None,
-            handoff: None,
+            facts: HostFacts::default(),
         };
         Hub {
             runtime,
             platform,
-            snapshot: watch::Sender::new(compose_snapshot(&inner, 0)),
+            snapshot: watch::Sender::new(inner.connection.snapshot(0, &inner.facts)),
             scan: watch::Sender::new(inner.scan.clone()),
             log: watch::Sender::new(log_view(&inner)),
             connecting: watch::Sender::new(0),
@@ -202,7 +172,7 @@ impl Hub {
 
     /// The active (or connecting) device's full identity, including its Classic MAC when known.
     pub(crate) fn active_device(&self) -> Option<DeviceId> {
-        self.lock().device.clone()
+        self.lock().connection.device().cloned()
     }
 
     /// Every snapshot from now on, for Rust observers (the Android host).
@@ -223,7 +193,7 @@ impl Hub {
 
     fn publish_snapshot(&self, inner: &mut Inner) {
         inner.snapshot_rev += 1;
-        self.snapshot.send_replace(compose_snapshot(inner, inner.snapshot_rev));
+        self.snapshot.send_replace(inner.connection.snapshot(inner.snapshot_rev, &inner.facts));
     }
 
     fn publish_scan(&self, inner: &mut Inner) {
@@ -240,7 +210,7 @@ impl Hub {
     #[cfg(target_os = "android")]
     pub(crate) fn set_companions(&self, addresses: Vec<String>) {
         let mut inner = self.lock();
-        inner.companions = Some(addresses);
+        inner.facts.companions = Some(addresses);
         self.publish_snapshot(&mut inner);
     }
 
@@ -248,7 +218,7 @@ impl Hub {
     #[cfg(target_os = "android")]
     pub(crate) fn set_battery_restricted(&self, restricted: bool) {
         let mut inner = self.lock();
-        inner.battery_restricted = Some(restricted);
+        inner.facts.battery_restricted = Some(restricted);
         self.publish_snapshot(&mut inner);
     }
 
@@ -256,7 +226,7 @@ impl Hub {
     #[cfg(target_os = "android")]
     pub(crate) fn set_lsposed(&self, enabled: bool) {
         let mut inner = self.lock();
-        inner.lsposed = Some(enabled);
+        inner.facts.lsposed = Some(enabled);
         self.publish_snapshot(&mut inner);
     }
 
@@ -265,7 +235,7 @@ impl Hub {
     #[cfg(target_os = "android")]
     pub(crate) fn set_focus_protocol(&self, protocol: i32) {
         let mut inner = self.lock();
-        inner.island = match protocol {
+        inner.facts.island = match protocol {
             2 => Some(false),
             p if p >= 3 => Some(true),
             _ => None,
@@ -276,7 +246,7 @@ impl Hub {
     /// Handoff's state changed (`crate::handoff`).
     pub(crate) fn set_handoff(&self, view: HandoffView) {
         let mut inner = self.lock();
-        inner.handoff = Some(view);
+        inner.facts.handoff = Some(view);
         self.publish_snapshot(&mut inner);
     }
 
@@ -352,34 +322,19 @@ impl Hub {
         device: DeviceId,
         model: &'static ModelSpec,
     ) -> Result<(), String> {
-        {
-            let inner = self.lock();
-            let busy = matches!(inner.link, LinkState::Connecting | LinkState::Connected);
-            let same = inner.device.as_ref().is_some_and(|cur| {
-                cur.control.eq_ignore_ascii_case(&device.control)
-                    || (device.audio.is_some() && cur.audio == device.audio)
-            });
-            if busy && same {
-                return Ok(());
-            }
+        if self.lock().connection.holds(&device) {
+            return Ok(());
         }
         self.disconnect().await;
         let epoch = {
             let mut inner = self.lock();
-            inner.epoch += 1;
-            inner.link = LinkState::Connecting;
-            inner.error = None;
-            inner.address = Some(device.control.clone());
-            inner.device = Some(device.clone());
-            inner.model = Some(model);
-            inner.transport = None;
-            inner.last_state = None;
+            let epoch = inner.connection.begin(device.clone(), model);
             inner.log.clear();
             inner.log_total = 0;
             inner.log_start = Instant::now();
             self.publish_snapshot(&mut inner);
             self.publish_log(&mut inner);
-            inner.epoch
+            epoch
         };
 
         let settling = Settling::start(self);
@@ -394,12 +349,9 @@ impl Hub {
         tokio::spawn(watch_state(self, epoch, session.state()));
         tokio::spawn(watch_log(self, epoch, log));
 
-        let current = {
+        let superseded = {
             let mut inner = self.lock();
-            let current = inner.epoch == epoch;
-            if current {
-                inner.link = LinkState::Connected;
-                inner.transport = Some(transport);
+            if inner.connection.opened(epoch, transport) {
                 inner.active = Some(Active { session: session.clone(), handle });
                 self.publish_snapshot(&mut inner);
                 None
@@ -407,11 +359,11 @@ impl Hub {
                 Some(handle)
             }
         };
-        if current.is_none() {
-            crate::handoff::remember(&device, model);
-        }
-        match current {
-            None => Ok(()),
+        match superseded {
+            None => {
+                crate::handoff::remember(&device, model);
+                Ok(())
+            }
             Some(handle) => {
                 session.close().await;
                 handle.disconnect().await;
@@ -423,9 +375,7 @@ impl Hub {
 
     fn fail(&self, epoch: u64, message: String) -> Result<(), String> {
         let mut inner = self.lock();
-        if inner.epoch == epoch {
-            inner.link = LinkState::Failed;
-            inner.error = Some(message.clone());
+        if inner.connection.failed(epoch, message.clone()) {
             self.publish_snapshot(&mut inner);
         }
         Err(message)
@@ -435,16 +385,8 @@ impl Hub {
     pub(crate) async fn disconnect(&'static self) {
         let active = {
             let mut inner = self.lock();
-            inner.epoch += 1;
             let active = inner.active.take();
-            if active.is_some() || inner.link != LinkState::Idle {
-                inner.link = LinkState::Idle;
-                inner.error = None;
-                inner.address = None;
-                inner.device = None;
-                inner.model = None;
-                inner.transport = None;
-                inner.last_state = None;
+            if inner.connection.end() {
                 self.publish_snapshot(&mut inner);
             }
             active
@@ -482,17 +424,15 @@ impl Hub {
 
     fn on_state(&self, epoch: u64, state: DeviceState) {
         let battery = state.values.battery.clone();
-        let device = {
+        let keeper = {
             let mut inner = self.lock();
-            if inner.epoch != epoch {
+            if !inner.connection.reported(epoch, state) {
                 return;
             }
-            inner.last_state = Some(state);
             self.publish_snapshot(&mut inner);
-            let keeps = inner.model.is_some_and(ModelSpec::keeps_case_battery);
-            inner.device.as_ref().filter(|_| keeps).map(|d| d.control.clone())
+            inner.connection.case_keeper().map(str::to_owned)
         };
-        if let (Some(device), Some(battery)) = (device, battery) {
+        if let (Some(device), Some(battery)) = (keeper, battery) {
             case_battery::save(&device, &battery);
         }
     }
@@ -501,11 +441,9 @@ impl Hub {
     async fn on_session_end(&'static self, epoch: u64) {
         let handle = {
             let mut inner = self.lock();
-            if inner.epoch != epoch {
+            if !inner.connection.lost(epoch) {
                 return;
             }
-            inner.link = LinkState::Lost;
-            inner.error = Some("link closed".to_owned());
             let handle = inner.active.take().map(|a| a.handle);
             self.publish_snapshot(&mut inner);
             handle
@@ -517,7 +455,7 @@ impl Hub {
 
     fn on_log(&self, epoch: u64, entry: &LogEntry) {
         let mut inner = self.lock();
-        if inner.epoch != epoch {
+        if !inner.connection.current(epoch) {
             return;
         }
         inner.log_total += 1;
@@ -563,28 +501,6 @@ pub(crate) async fn bluetooth_permission() -> Result<(), String> {
 #[cfg(not(target_os = "android"))]
 pub(crate) async fn bluetooth_permission() -> Result<(), String> {
     Ok(())
-}
-
-fn compose_snapshot(inner: &Inner, rev: u32) -> Snapshot {
-    let (address, error) = (inner.address.as_deref(), inner.error.as_deref());
-    let mut snapshot = match (&inner.last_state, inner.link) {
-        (Some(state), LinkState::Connected | LinkState::Lost) => {
-            Snapshot::of_session(rev, inner.link, address, error, state)
-        }
-        _ => Snapshot::link_only(rev, inner.link, address, inner.model, error),
-    };
-    snapshot.transport = inner.transport.map(Into::into);
-    snapshot.companion = match (&inner.companions, address) {
-        (Some(companions), Some(address)) => {
-            Some(companions.iter().any(|c| c.eq_ignore_ascii_case(address)))
-        }
-        _ => None,
-    };
-    snapshot.battery_restricted = inner.battery_restricted;
-    snapshot.lsposed = inner.lsposed;
-    snapshot.island = inner.island;
-    snapshot.handoff = inner.handoff.clone();
-    snapshot
 }
 
 fn log_view(inner: &Inner) -> LogView {
@@ -703,7 +619,7 @@ async fn watch_log(hub: &'static Hub, epoch: u64, mut log: broadcast::Receiver<L
 mod tests {
     use super::*;
     use crate::command::CommandKind;
-    use crate::names::{DevicePhase, NoiseModeName};
+    use crate::names::{DevicePhase, LinkState, NoiseModeName};
     use std::sync::LazyLock;
 
     /// Waits up to 10 s for the snapshot to satisfy `done`.
@@ -773,13 +689,5 @@ mod tests {
             (firmware.result, firmware.min_firmware, firmware.current_firmware),
             (WriteResult::Firmware, Some(304), Some(125))
         );
-    }
-
-    #[test]
-    fn model_key_is_used_for_link_only_snapshots() {
-        let spec = rose_proto::models::by_key("EARFREE_I5", None).unwrap();
-        let snapshot = Snapshot::link_only(1, LinkState::Connecting, Some("AA"), Some(spec), None);
-        assert_eq!(snapshot.model_key.as_deref(), Some(crate::view::model_key(spec).as_str()));
-        assert!(snapshot.phase.is_none());
     }
 }
