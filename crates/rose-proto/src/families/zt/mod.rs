@@ -303,8 +303,9 @@ fn percent(raw: u8) -> Option<u8> {
     (1..=100).contains(&raw).then_some(raw)
 }
 
-/// `0101` (i3/i5): left byte 11, right byte 12, charging flags 13/14, case
-/// byte 15 (`FF` = no case data).
+/// `0101` (i3/i5): left byte 11, right byte 12, in-case flags 13/14 (RoseLink
+/// shows them as charging), case byte 15. The case slot is reported only when
+/// it is current: in `1..=100` with an earbud in the case (`FF` = no case data).
 fn battery_lrc(_: ZtSender, raw: &[u8]) -> Vec<Event> {
     let cell = |value: u8, charging: Option<bool>| BatteryCell {
         raw: value,
@@ -312,10 +313,12 @@ fn battery_lrc(_: ZtSender, raw: &[u8]) -> Vec<Event> {
         charging,
         in_case: None,
     };
+    let (left_in_case, right_in_case) = (raw[13] != 0, raw[14] != 0);
+    let case_current = percent(raw[15]).is_some() && (left_in_case || right_in_case);
     vec![Event::Battery {
-        left: Some(cell(raw[11], Some(raw[13] != 0))),
-        right: Some(cell(raw[12], Some(raw[14] != 0))),
-        case: (raw[15] != 0xFF).then(|| cell(raw[15], None)),
+        left: Some(cell(raw[11], Some(left_in_case))),
+        right: Some(cell(raw[12], Some(right_in_case))),
+        case: case_current.then(|| cell(raw[15], None)),
     }]
 }
 

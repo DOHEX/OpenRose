@@ -20,6 +20,7 @@ use rose_session::{CommandError, DeviceState, LogEntry, Phase, SessionHandle, Wr
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
+use crate::case_battery;
 use crate::command::CommandArg;
 use crate::names::{LinkState, WriteResult};
 use crate::view::{
@@ -388,7 +389,8 @@ impl Hub {
         };
         let rose_platform::Connected { transport, link, handle, .. } = connected;
 
-        let (session, log) = rose_session::start(model, link);
+        let saved_case = model.keeps_case_battery().then(|| case_battery::load(&device.control));
+        let (session, log) = rose_session::start(model, link, saved_case.flatten());
         tokio::spawn(watch_state(self, epoch, session.state()));
         tokio::spawn(watch_log(self, epoch, log));
 
@@ -479,12 +481,20 @@ impl Hub {
     }
 
     fn on_state(&self, epoch: u64, state: DeviceState) {
-        let mut inner = self.lock();
-        if inner.epoch != epoch {
-            return;
+        let battery = state.values.battery.clone();
+        let device = {
+            let mut inner = self.lock();
+            if inner.epoch != epoch {
+                return;
+            }
+            inner.last_state = Some(state);
+            self.publish_snapshot(&mut inner);
+            let keeps = inner.model.is_some_and(ModelSpec::keeps_case_battery);
+            inner.device.as_ref().filter(|_| keeps).map(|d| d.control.clone())
+        };
+        if let (Some(device), Some(battery)) = (device, battery) {
+            case_battery::save(&device, &battery);
         }
-        inner.last_state = Some(state);
-        self.publish_snapshot(&mut inner);
     }
 
     /// The session ended on its own: the link dropped.

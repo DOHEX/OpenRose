@@ -24,9 +24,9 @@ pub struct Reported<T> {
     pub at: Instant,
 }
 
-/// One battery report. Each cell carries when the device reported it: an RS
-/// Common V2 case cell kept from an earlier report keeps that report's `at`,
-/// older than the snapshot's.
+/// One battery report. Each cell carries when the device reported it: a case
+/// cell kept from an earlier report or session (`ModelSpec::keeps_case_battery`)
+/// keeps that report's `at`, older than the snapshot's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Battery {
     pub left: Option<Reported<BatteryCell>>,

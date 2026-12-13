@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use rose_proto::{Capability, Event, ModelSpec};
+use rose_proto::{BatteryCell, Capability, Event, ModelSpec};
 
 use crate::setting::{Setting, fold};
 use crate::state::{Battery, Firmware, Reported, Values};
@@ -23,21 +23,28 @@ fn firmware_number(display: &str) -> Option<u32> {
 
 /// Folds one report into `values`. Returns whether anything changed;
 /// `Acknowledged` / `Unknown` / `Malformed` never change values.
+/// `saved_case` is the case cell an earlier session saved, kept when this
+/// session has no known case level of its own yet.
 pub(crate) fn apply_event(
     model: &ModelSpec,
     values: &mut Values,
+    saved_case: Option<Reported<BatteryCell>>,
     event: &Event,
     at: Instant,
 ) -> bool {
     match event {
         Event::Battery { left, right, case } => {
             let cell = |c: Option<_>| c.map(|value| Reported { value, at });
+            let known = |c: &Reported<BatteryCell>| c.value.percent.is_some();
             let mut next = Battery { left: cell(*left), right: cell(*right), case: cell(*case) };
-            if model.family.keeps_case_battery()
-                && !model.single_battery
-                && next.case.is_some_and(|c| c.value.percent.is_none())
-                && let Some(old) = values.battery.as_ref().and_then(|b| b.value.case)
-                && old.value.percent.is_some()
+            if model.keeps_case_battery()
+                && !next.case.as_ref().is_some_and(known)
+                && let Some(old) = values
+                    .battery
+                    .as_ref()
+                    .and_then(|b| b.value.case)
+                    .filter(known)
+                    .or(saved_case.filter(known))
             {
                 next.case = Some(old);
             }
@@ -83,8 +90,9 @@ pub(crate) fn has_value(values: &Values, capability: Capability) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use rose_proto::models::{EARFEEL_I7, EARFREE_I5};
+    use rose_proto::models::{CERAMICS_X, EARFEEL_I7, EARFREE_I5, OPENFREE_0B0A0A0D, SWIFT};
     use rose_proto::{BatteryCell, Gesture, Side, TouchSlot};
+    use std::time::Duration;
 
     use super::*;
 
@@ -103,8 +111,8 @@ mod tests {
         let at = Instant::now();
         let l1 = slot(Side::Left, Gesture::Single);
         let r1 = slot(Side::Right, Gesture::Single);
-        apply_event(&m, &mut v, &Event::TouchActions(vec![(l1, 1), (r1, 2)]), at);
-        apply_event(&m, &mut v, &Event::TouchActions(vec![(r1, 5)]), at);
+        apply_event(&m, &mut v, None, &Event::TouchActions(vec![(l1, 1), (r1, 2)]), at);
+        apply_event(&m, &mut v, None, &Event::TouchActions(vec![(r1, 5)]), at);
         let map = &v.touch_actions.unwrap().value;
         assert_eq!(map[&l1.into()], 1);
         assert_eq!(map[&r1.into()], 5);
@@ -115,16 +123,13 @@ mod tests {
         let m = EARFREE_I5;
         let mut v = Values::default();
         let at = Instant::now();
-        apply_event(&m, &mut v, &Event::FindStatus { left: Some(true), right: Some(true) }, at);
-        apply_event(&m, &mut v, &Event::FindStatus { left: Some(false), right: None }, at);
+        let both = Event::FindStatus { left: Some(true), right: Some(true) };
+        apply_event(&m, &mut v, None, &both, at);
+        apply_event(&m, &mut v, None, &Event::FindStatus { left: Some(false), right: None }, at);
         assert!(!v.find_left.unwrap().value);
         assert!(v.find_right.unwrap().value);
-        assert!(!apply_event(
-            &m,
-            &mut Values::default(),
-            &Event::FindStatus { left: None, right: None },
-            at
-        ));
+        let neither = Event::FindStatus { left: None, right: None };
+        assert!(!apply_event(&m, &mut Values::default(), None, &neither, at));
     }
 
     #[test]
@@ -135,40 +140,61 @@ mod tests {
             [("125", Some(125)), ("304", Some(304)), ("1.2.5", None), ("", None)]
         {
             let mut v = Values::default();
-            apply_event(&m, &mut v, &Event::Firmware { raw: vec![], display: display.into() }, at);
+            let firmware = Event::Firmware { raw: vec![], display: display.into() };
+            apply_event(&m, &mut v, None, &firmware, at);
             assert_eq!(v.firmware.unwrap().value.number, number, "{display}");
         }
     }
 
     #[test]
-    fn v2_keeps_cached_case_cell_others_replace() {
-        let (t1, t2) = (Instant::now(), Instant::now() + std::time::Duration::from_secs(5));
-        let fresh = Event::Battery {
-            left: Some(cell(0x50, Some(80))),
-            right: Some(cell(0x50, Some(80))),
-            case: Some(cell(0x40, Some(64))),
+    fn case_cell_kept_where_roselink_keeps_it_others_replace() {
+        let (t0, t1, t2) = {
+            let t0 = Instant::now();
+            (t0, t0 + Duration::from_secs(5), t0 + Duration::from_secs(10))
         };
-        let stale = Event::Battery {
-            left: Some(cell(0x50, Some(79))),
-            right: Some(cell(0x50, Some(79))),
-            case: Some(cell(0x40, None)),
+        let battery = |percent, case: Option<BatteryCell>| Event::Battery {
+            left: Some(cell(0x50, Some(percent))),
+            right: Some(cell(0x50, Some(percent))),
+            case,
         };
-        let m = EARFEEL_I7;
-        let mut v = Values::default();
-        apply_event(&m, &mut v, &fresh, t1);
-        apply_event(&m, &mut v, &stale, t2);
-        let b = v.battery.unwrap();
-        assert_eq!(b.at, t2);
-        let left = b.value.left.unwrap();
-        assert_eq!((left.value.percent, left.at), (Some(79), t2));
-        let case = b.value.case.unwrap();
-        assert_eq!((case.value.percent, case.at), (Some(64), t1));
+        let fresh = battery(80, Some(cell(0x40, Some(64))));
+        let stale = battery(79, Some(cell(0x40, None)));
+        let missing = battery(79, None);
+        for (m, next) in [
+            (EARFEEL_I7, &stale),
+            (EARFREE_I5, &missing),
+            (OPENFREE_0B0A0A0D, &missing),
+            (SWIFT, &stale),
+        ] {
+            let mut v = Values::default();
+            apply_event(&m, &mut v, None, &fresh, t1);
+            apply_event(&m, &mut v, None, next, t2);
+            let b = v.battery.unwrap();
+            assert_eq!(b.at, t2, "{}", m.id);
+            let left = b.value.left.unwrap();
+            assert_eq!((left.value.percent, left.at), (Some(79), t2), "{}", m.id);
+            let case = b.value.case.unwrap();
+            assert_eq!((case.value.percent, case.at), (Some(64), t1), "{}", m.id);
+        }
 
-        let m = EARFREE_I5;
         let mut v = Values::default();
-        apply_event(&m, &mut v, &fresh, t1);
-        apply_event(&m, &mut v, &stale, t2);
+        apply_event(&CERAMICS_X, &mut v, None, &fresh, t1);
+        apply_event(&CERAMICS_X, &mut v, None, &stale, t2);
         let case = v.battery.unwrap().value.case.unwrap();
         assert_eq!((case.value.percent, case.at), (None, t2));
+
+        let saved = Some(Reported { value: cell(0x30, Some(48)), at: t0 });
+        let mut v = Values::default();
+        apply_event(&EARFREE_I5, &mut v, saved, &missing, t2);
+        let case = v.battery.unwrap().value.case.unwrap();
+        assert_eq!((case.value.percent, case.at), (Some(48), t0));
+        let mut v = Values::default();
+        apply_event(&EARFREE_I5, &mut v, saved, &fresh, t1);
+        apply_event(&EARFREE_I5, &mut v, saved, &missing, t2);
+        let case = v.battery.unwrap().value.case.unwrap();
+        assert_eq!((case.value.percent, case.at), (Some(64), t1));
+        let mut v = Values::default();
+        apply_event(&CERAMICS_X, &mut v, saved, &missing, t2);
+        assert_eq!(v.battery.unwrap().value.case, None);
     }
 }

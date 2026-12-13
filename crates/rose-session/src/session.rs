@@ -15,11 +15,12 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use rose_proto::{
-    Capability, Codec, Command, EncodeError, Event, Frame, LocalTime, ModelSpec, codec_for,
+    BatteryCell, Capability, Codec, Command, EncodeError, Event, Frame, LocalTime, ModelSpec,
+    codec_for,
 };
 
 use crate::setting::{admit, capability_of, compare, has_readback, threshold_value};
-use crate::state::{DeviceState, LogEntry, Phase, Values, WriteOutcome};
+use crate::state::{DeviceState, LogEntry, Phase, Reported, Values, WriteOutcome};
 use crate::{CommandError, link::TransportError};
 use apply::{apply_event, has_value};
 
@@ -130,6 +131,8 @@ pub(crate) struct Session {
     model: &'static ModelSpec,
     codec: Box<dyn Codec>,
     state: DeviceState,
+    /// The case cell an earlier session saved for this device.
+    saved_case: Option<Reported<BatteryCell>>,
     state_changed: bool,
     outputs: VecDeque<Output>,
     queue: VecDeque<Job>,
@@ -146,11 +149,18 @@ pub(crate) struct Session {
 
 impl Session {
     /// A session that has just connected at `now`, with the handshake queued.
-    /// `local_time` is what a time-syncing model is told the time is.
-    pub(crate) fn new(model: &'static ModelSpec, now: Instant, local_time: LocalTime) -> Self {
+    /// `local_time` is what a time-syncing model is told the time is;
+    /// `saved_case` is the case cell an earlier session saved for this device.
+    pub(crate) fn new(
+        model: &'static ModelSpec,
+        now: Instant,
+        local_time: LocalTime,
+        saved_case: Option<Reported<BatteryCell>>,
+    ) -> Self {
         let codec = codec_for(model);
         let mut session = Self {
             model,
+            saved_case,
             pacing: Pacing {
                 started: now,
                 last_write_done: None,
@@ -245,7 +255,8 @@ impl Session {
                 _ => {}
             }
             known = true;
-            let mut changed = apply_event(self.model, &mut self.state.values, &event, now);
+            let mut changed =
+                apply_event(self.model, &mut self.state.values, self.saved_case, &event, now);
             if self.state.phase == Phase::Handshaking {
                 self.state.phase = Phase::Responding;
                 changed = true;

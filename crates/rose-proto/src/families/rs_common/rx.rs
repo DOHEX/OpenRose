@@ -228,7 +228,8 @@ fn decode_keys(payload: &[u8], raw: &[u8], out: &mut Vec<Event>) {
 
 /// `0C`: left, right, case bytes. Left/right carry the in-case flag in bit 7 and the percentage in the low 7 bits; the case
 /// byte is the percentage itself. RoseLink accepts 1..=100 and shows `-`
-/// otherwise (`FF` = no case data).
+/// otherwise. A two-earbud model reports the case slot only when it is current:
+/// not `FF` (no case data) and an earbud is in the case.
 fn battery(model: &ModelSpec, payload: &[u8]) -> Event {
     let side = |raw: u8| {
         let percent = raw & 0x7F;
@@ -246,12 +247,14 @@ fn battery(model: &ModelSpec, payload: &[u8]) -> Event {
         in_case: None,
     };
     if model.single_battery {
-        Event::Battery { left: None, right: None, case: Some(case(payload[2])) }
-    } else {
-        Event::Battery {
-            left: Some(side(payload[0])),
-            right: Some(side(payload[1])),
-            case: Some(case(payload[2])),
-        }
+        return Event::Battery { left: None, right: None, case: Some(case(payload[2])) };
+    }
+    let (left, right) = (side(payload[0]), side(payload[1]));
+    let case_current =
+        payload[2] != 0xFF && (left.in_case == Some(true) || right.in_case == Some(true));
+    Event::Battery {
+        left: Some(left),
+        right: Some(right),
+        case: case_current.then(|| case(payload[2])),
     }
 }

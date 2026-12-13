@@ -286,7 +286,7 @@ async fn bring_up(t: &Target) -> Res<Up> {
     let rose_platform::Connected { transport, link, handle, .. } = connected;
 
     let t0 = Instant::now();
-    let (session, mut rx) = rose_session::start(model, link);
+    let (session, mut rx) = rose_session::start(model, link, None);
     let logs = Arc::new(Mutex::new(Vec::new()));
     let lagged = Arc::new(AtomicU64::new(0));
     let (sink, miss) = (logs.clone(), lagged.clone());

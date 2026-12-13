@@ -102,8 +102,8 @@ fn i5_starts_with_the_documented_battery_firmware_and_noise_mode() {
     };
     for expected in [
         Event::Battery {
-            left: cell(80, Some(false)),
-            right: cell(75, Some(false)),
+            left: cell(80, Some(true)),
+            right: cell(75, Some(true)),
             case: cell(60, None),
         },
         Event::Firmware { raw: vec![1, 2, 5], display: "125".into() },

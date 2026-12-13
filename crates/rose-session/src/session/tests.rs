@@ -89,7 +89,7 @@ impl Rig {
         let start = Instant::now();
         Self {
             model,
-            session: Session::new(model, start, LOCAL_TIME),
+            session: Session::new(model, start, LOCAL_TIME, None),
             sim: SimHeadphone::new(model),
             start,
             now: start,
@@ -740,6 +740,27 @@ fn v2_keeps_the_cached_case_cell_with_its_own_time_others_replace() {
     assert_eq!((left.value.raw, left.at), (0xff, second));
     let case = battery.value.case.unwrap();
     assert_eq!((case.value.percent, case.at), (Some(80), first));
+}
+
+#[test]
+fn i5_keeps_the_case_level_after_the_earbuds_leave_the_case() {
+    let zt_battery = |payload: &str| {
+        let mut f = h(&format!("09ff0000010101110000{payload}"));
+        f.push(sum8(&f));
+        f
+    };
+    let mut rig = Rig::new("EARFREE_I5");
+    let in_case = rig.now;
+    rig.feed(&zt_battery("0164620101 50"));
+    rig.now += Duration::from_secs(5);
+    let taken_out = rig.now;
+    rig.feed(&zt_battery("01646200 00 ff"));
+    let battery = rig.session.state().values.battery.clone().unwrap();
+    assert_eq!(battery.at, taken_out);
+    let left = battery.value.left.unwrap();
+    assert_eq!((left.value.charging, left.at), (Some(false), taken_out));
+    let case = battery.value.case.unwrap();
+    assert_eq!((case.value.percent, case.at), (Some(80), in_case));
 }
 
 #[test]

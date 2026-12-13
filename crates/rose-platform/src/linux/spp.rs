@@ -540,7 +540,7 @@ mod tests {
             }
         });
 
-        let (session, _log) = rose_session::start(hf, link);
+        let (session, _log) = rose_session::start(hf, link, None);
         let mut state = session.state();
         let loaded = timeout(
             Duration::from_secs(15),

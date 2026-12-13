@@ -24,8 +24,9 @@
 //!   the `0E 02` case; the `01 FE` frame is sent for queries only, and `SS`
 //!   starts at 0 with the `01 FE` frame first.
 //! * Battery of the other models: left 80 %, right 100 %, case 90 % when the
-//!   model has a case slot; a single-battery model reports 80 % in the case
-//!   byte. Firmware is `0 1 2` for every model.
+//!   model has a case slot, with the left earbud in the case then so the case
+//!   level is current; a single-battery model reports 80 % in the case byte.
+//!   Firmware is `0 1 2` for every model.
 //! * The key record has 16 payload bytes: a slot byte and the action in front
 //!   of each position of [`wire::KEY_ACTIONS`], zero elsewhere. Long-press slots
 //!   have no position in the report: the setter is accepted and not readable.
@@ -53,6 +54,7 @@ const FIRMWARE: [u8; 3] = [0, 1, 2];
 const BATTERY_LEFT: u8 = 0x50;
 const BATTERY_RIGHT: u8 = 0x64;
 const BATTERY_CASE: u8 = 0x5A;
+const IN_CASE: u8 = 0x80;
 const GAIN_LEVEL: u8 = 1;
 
 /// What a setter asks of a key the model has.
@@ -241,8 +243,10 @@ fn battery(model: &ModelSpec) -> Vec<u8> {
     if model.single_battery {
         return vec![0, 0, BATTERY_LEFT];
     }
-    let case = if model.battery_slots.contains(&BatterySlot::Case) { BATTERY_CASE } else { 0 };
-    vec![BATTERY_LEFT, BATTERY_RIGHT, case]
+    if model.battery_slots.contains(&BatterySlot::Case) {
+        return vec![BATTERY_LEFT | IN_CASE, BATTERY_RIGHT, BATTERY_CASE];
+    }
+    vec![BATTERY_LEFT, BATTERY_RIGHT, 0]
 }
 
 /// Every slot of the model starts on the first action of its list; the

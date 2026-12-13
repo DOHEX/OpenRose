@@ -48,7 +48,7 @@ impl Rig {
         let script = Script::default();
         let (feed, notifications) = mpsc::channel(64);
         let writer = Box::new(FakeWriter { writes: writes.clone(), script: script.clone() });
-        let (handle, _log) = start(model, Link { writer, notifications });
+        let (handle, _log) = start(model, Link { writer, notifications }, None);
         Self { model, handle, writes, script, feed }
     }
 

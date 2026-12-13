@@ -12,13 +12,13 @@ mod clock;
 
 use std::collections::HashMap;
 
-use rose_proto::ModelSpec;
+use rose_proto::{BatteryCell, ModelSpec};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until};
 
 use crate::link::{FrameWriter, Link, TransportError};
 use crate::session::{Output, Session};
-use crate::state::{DeviceState, LogEntry, WriteOutcome};
+use crate::state::{DeviceState, LogEntry, Reported, WriteOutcome};
 use crate::{CommandError, Request, SessionHandle};
 
 const LOG_CAPACITY: usize = 512;
@@ -46,9 +46,10 @@ async fn sleep_until_opt(deadline: Option<std::time::Instant>) {
 pub(crate) fn spawn(
     model: &'static ModelSpec,
     link: Link,
+    saved_case: Option<Reported<BatteryCell>>,
 ) -> (SessionHandle, broadcast::Receiver<LogEntry>) {
     let (requests_tx, requests_rx) = mpsc::channel(REQUEST_QUEUE);
-    let session = Session::new(model, std_now(), clock::local_now());
+    let session = Session::new(model, std_now(), clock::local_now(), saved_case);
     let (state_tx, state_rx) = watch::channel(session.state().clone());
     let (log_tx, log_rx) = broadcast::channel(LOG_CAPACITY);
     let engine = Engine {

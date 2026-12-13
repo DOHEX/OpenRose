@@ -159,6 +159,7 @@ HeadFeel 的档位（`06 07`）和提示音量（`0E 06`）查询取自 RoseLink
 - i5：`analysis/i5_live_read_2026-10-18.jsonl`（2026-10-18 的 i5 实机读取日志，TX / RX 行及解析字段）；`docs/families/zt.md`「初始化和读取」「合成 TX 示例」；`docs/models/earfeel-i5-protocol.md`；`tests/test_i5_protocol.py`（`A0` 用作高半字节哨兵；标志 0,0,1,0,1,0,0 → normal = True、wind = True）；`examples/i5_protocol.py` 的参考 `frame()` 生成期望帧。
 - i3：`docs/models/earfree-i3-protocol.md`「初始化」；HeadFeel：`docs/models/headfeel-protocol.md`「初始化」。
 - 电量向量：左 100 充电、右 50、盒 80；固件显示 `9A 0B 0C` → `[10, 11, 12]` → `"101112"`，第 12 字节忽略；`06 83 00`（游戏开）和 `02 81 02`（EQ ROCK）的应答帧用于空报告用例。
+- i3 / i5 电量（`0101`）：byte 13 / 14 是左右入盒标志，RoseLink 界面把它显示为充电图标。盒电量仅当 byte 15 在 `1..=100` 且至少一只耳机在盒中时才算当前值，编解码器只在这时报告盒槽位；否则 RoseLink（`EarfreeI5ReceiveHandler.batteryDataReceived`，i3 继承）显示本地缓存的盒电量，会话同样处理（3.3）（`rose_reverse` `analysis/3.8.7/zt-rx-audit.md` (e)）。实机（EarFeel-i5，固件 125，2026-12-13，用户实测）：耳机放入盒中时 RoseLink 显示盒电量，取出后盒电量保持；修改前 OpenRose 取出后显示"未提供"。
 
 #### F8 族
 
@@ -184,6 +185,7 @@ HeadFeel 的档位（`06 07`）和提示音量（`0E 06`）查询取自 RoseLink
 - 接收约定：
   - 开关极性：tag `07` / `08` 的值 `0` = 开（与写入 `07 00`、`08 00` 一致，RoseLink 向处理器传 `value == '0'`）；游戏模式和空间音频相反，`value == '1'` 为开。
   - 电量：BudsFree 左 `0xE4` = 标志位 + 100 %，右 `0x32` = 50 %，仓 `0xFF` = 无。只有左组放得下（RoseLink 会把其余报为 −2）；Cambrian、SWIFT 只有一个电量，放在盒字节里。
+  - 盒电量（3.8.7 `RsCommonReceiveHandler.batteryDataReceived`，`rose_reverse` `analysis/3.8.7/notes/condensed/rs_common_receive_handler.il.txt` 0xfb9580–0xfb974c）：盒字节 `FF` 时不更新；至少一只耳机入盒（左右字节 bit 7）时显示并 `saveCaseBattery`；否则显示 `-` 并 `getCaseBattery` 读本地缓存。双耳型号的编解码器只在入盒且非 `FF` 时报告盒槽位。SWIFT、Cambrian 的处理器（`swift_receive_handler`、`cambrian_receive_handler`）在单体电量不在 `1..=100` 时同样读缓存；BudsFree 的处理器不读写缓存，它也没有盒槽位。
   - 字符串型值：`input[9,14) = "10205"` 按 `value[0,1) value[2,3) value[4,5)` 切分，只读 RoseLink 读取的单字符 `11, 15, 19, 31, 35, 39`。
   - Cambrian 降噪：`1` = ANC、`2` = 关、`3` = 通透、`4` = 风噪（`docs/models/cambrian-protocol.md`）；EQ：线值 `0` → HIFI / BALANCE (1)，`1` → POP / BASS (0)，`2` → ROCK (2)（`docs/families/rs-common.md`）。
   - 音频 handler：Cambrian `0` = AAC/SBC（多点关）、`1` = LDAC（关）、`4` = 多点，`2/3` 忽略；OpenFeel `4` → mulDevice（app 7），`0b0a0a0c` 没有 LDAC，线值 `1` 保持 raw；只有多点的型号只上报开关。
@@ -213,7 +215,8 @@ HeadFeel 的档位（`06 07`）和提示音量（`0E 06`）查询取自 RoseLink
 - 初始化序列由能力表决定。RS Common V2 使用按型号生成的 `FA` 查询；缺失的可见字段每 1800 ms 补查一次，最多四轮。
 - 连接状态分四级：链路已连接 → 已订阅通知 → 收到首个回包 → 各字段已加载。
 - 断线后清空队列。设置命令不会自动重发。
-- RoseLink V2 在当前帧没有有效盒电量字节时显示缓存的盒电量，其他族整体替换快照。保留的格子保持自己的 `at`，使调用方看得出它比快照旧（`rose_reverse` `docs/families/rs-common-v2.md`「电池与仓缓存」）。
+- 盒电量缓存（`ModelSpec::keeps_case_battery`）：RoseLink 的 RS Common V2、i3 / i5 和 RS Common（含单体 SWIFT、Cambrian）处理器在当前帧没有有效盒电量时显示本地缓存的盒电量；F8、HeadFeel 和单体 RS Common V2 整体替换快照。会话在回包缺少盒槽位或盒槽位没有百分比时沿用本会话上次的盒电量，本会话还没有时用 `start` 传入的 `saved_case`。保留的格子保持自己的 `at`，使调用方看得出它比快照旧（`rose_reverse` `docs/families/rs-common-v2.md`「电池与仓缓存」、`analysis/3.8.7/zt-rx-audit.md` (e)）。
+- RoseLink 的缓存是按设备持久化的（`LocalStorage.saveCaseBattery` / `getCaseBattery`，带时间戳），跨连接保留。App 对应的是 `app/ext/openrose/src/case_battery.rs`：数据目录下的 `case-battery.json`，键为控制地址（小写），值为盒电量和保存时刻（Unix 秒）；快照里与快照同一时刻的盒电量变化时写入，连接时载入为 `saved_case`，`at` 按保存至今的时长回推。命令行不保存。
 
 ### 3.4 默认可用，按反馈修复
 
@@ -346,7 +349,7 @@ pub struct Connected { pub device: DeviceId, pub model: &'static ModelSpec, pub 
 
 `fake` feature 下的 `Platform::fake(&FakeWorld)`（`crates/rose-platform/src/fake/`）：
 
-- **模拟耳机**（`rose_proto::sim`，见 3.2）：`open` 可以打开任意型号；`FakeHeadphone::behaving` 设定某项能力的 `Behavior`，用来让写入以 `mismatch` 或 `unconfirmed` 结束。i5 的初值：电量 80/75/60、固件 125、降噪 ANC，其余取实机抓包值。
+- **模拟耳机**（`rose_proto::sim`，见 3.2）：`open` 可以打开任意型号；`FakeHeadphone::behaving` 设定某项能力的 `Behavior`，用来让写入以 `mismatch` 或 `unconfirmed` 结束。i5 的初值：电量 80/75/60（双耳在盒中）、固件 125、降噪 ANC，其余取实机抓包值。
 - **音频链路**：按 12.6 的实测行为建模：同一时刻只有一台主机持有，被占用时其他主机连接失败（`br-connection-busy`），持有方变化时通知离开和到达的两台主机。
 - **用途**：`tests/fake.rs` 用真实会话连各族的模拟耳机跑完握手，并在模拟 i5 上验证写入确认、`mismatch` 和 `unconfirmed`；`app/ext/openrose` 的 hub 测试用它跑扫描 → 连接 → 握手到 `Loaded` → 切换降噪 `Confirmed` → 断开。只有测试启用 `fake`（`[dev-dependencies]`），发布的 nshm 不带模拟后端；Sandbox 用纯 TS 的脚本场景调界面，不经过 `Platform`。`rose-handoff` 自己的 `Host` 假实现保留，它测的是流转节点，不经过 `Platform`。
 

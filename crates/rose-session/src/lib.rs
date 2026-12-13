@@ -20,7 +20,7 @@ pub mod state;
 
 use std::fmt;
 
-use rose_proto::{Capability, Command, EncodeError, ModelSpec};
+use rose_proto::{BatteryCell, Capability, Command, EncodeError, ModelSpec};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 pub use link::{FrameWriter, Link, TransportError, WriteFuture};
@@ -117,12 +117,17 @@ impl SessionHandle {
 /// Starts a session for `model` on `link`. Must be called inside a Tokio
 /// runtime.
 ///
+/// `saved_case` is the case cell an earlier session of this device left
+/// (see [`ModelSpec::keeps_case_battery`]); a battery report without a current
+/// case level shows it until the device reports one.
+///
 /// The returned receiver is the session's raw protocol log, subscribed before
 /// the task started, so it holds every entry from the first handshake frame
 /// on. It closes when the session ends.
 pub fn start(
     model: &'static ModelSpec,
     link: Link,
+    saved_case: Option<Reported<BatteryCell>>,
 ) -> (SessionHandle, broadcast::Receiver<LogEntry>) {
-    engine::spawn(model, link)
+    engine::spawn(model, link, saved_case)
 }

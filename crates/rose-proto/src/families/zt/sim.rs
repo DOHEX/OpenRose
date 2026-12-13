@@ -226,7 +226,7 @@ fn initial_value(sender: ZtSender, capability: Capability) -> Option<&'static [u
     let headfeel = sender == ZtSender::Zt231;
     Some(match capability {
         Capability::Battery if headfeel => &[80],
-        Capability::Battery => &[0, 1, 80, 75, 0, 0, 60],
+        Capability::Battery => &[0, 1, 80, 75, 1, 1, 60],
         Capability::Firmware if headfeel => &[1, 3, 0, 0],
         Capability::Firmware => &[1, 2, 5, 0],
         Capability::NoiseMode => &[1, 0, 0, 0],

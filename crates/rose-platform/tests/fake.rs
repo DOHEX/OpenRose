@@ -31,7 +31,7 @@ async fn a_session_loads_and_confirms_a_write_against_a_simulated_i5() {
 
     let connected = platform.open(&advert.device, model).await.unwrap();
     assert_eq!(connected.transport, ActiveTransport::Gatt);
-    let (session, _log) = rose_session::start(model, connected.link);
+    let (session, _log) = rose_session::start(model, connected.link, None);
     let mut state = session.state();
     let loaded =
         timeout(Duration::from_secs(30), state.wait_for(|s| s.phase == Phase::Loaded)).await;
@@ -94,7 +94,7 @@ async fn auto_falls_back_to_spp_and_explicit_spp_respects_model_support() {
 
     let connected = platform.open_with(&hf_dev, hf, ControlTransport::Auto).await.unwrap();
     assert_eq!(connected.transport, ActiveTransport::Spp);
-    let (session, _log) = rose_session::start(hf, connected.link);
+    let (session, _log) = rose_session::start(hf, connected.link, None);
     let mut state = session.state();
     let loaded = timeout(Duration::from_secs(30), state.wait_for(|s| s.phase == Phase::Loaded))
         .await
@@ -150,7 +150,7 @@ async fn a_model_of_every_family_loads_through_the_fake_backend() {
         world.add(FakeHeadphone::new(model, mac));
         let connected = platform.open(&DeviceId::from_address(mac.to_string()), model).await;
         let connected = connected.unwrap_or_else(|e| panic!("{}: {e}", model.id));
-        let (session, _log) = rose_session::start(model, connected.link);
+        let (session, _log) = rose_session::start(model, connected.link, None);
         let mut state = session.state();
         let loaded = timeout(Duration::from_secs(30), state.wait_for(|s| s.phase == Phase::Loaded))
             .await
@@ -176,7 +176,7 @@ async fn writes_end_mismatched_or_unconfirmed_where_the_headphone_ignores_or_kee
     );
     let platform = Platform::fake(&world);
     let connected = platform.open(&DeviceId::from_address(MAC.to_string()), i5).await.unwrap();
-    let (session, _log) = rose_session::start(i5, connected.link);
+    let (session, _log) = rose_session::start(i5, connected.link, None);
     let mut state = session.state();
     timeout(Duration::from_secs(30), state.wait_for(|s| s.phase == Phase::Loaded))
         .await

@@ -394,7 +394,31 @@ fn battery_with_left_right_and_case() {
                 charging: None,
                 in_case: Some(false)
             }),
-            case: Some(BatteryCell { raw: 0xFF, percent: None, charging: None, in_case: None }),
+            case: None,
+        }]
+    );
+    let in_case_with_level = "FF 00 04 0C E4 32 5A AA";
+    let Event::Battery { case, .. } = &feed(&OPENFEEL_D, in_case_with_level)[0] else { panic!() };
+    assert_eq!(
+        *case,
+        Some(BatteryCell { raw: 0x5A, percent: Some(90), charging: None, in_case: None })
+    );
+    assert_eq!(
+        feed(&OPENFEEL_D, "FF 00 04 0C 64 32 5A AA"),
+        vec![Event::Battery {
+            left: Some(BatteryCell {
+                raw: 0x64,
+                percent: Some(100),
+                charging: None,
+                in_case: Some(false)
+            }),
+            right: Some(BatteryCell {
+                raw: 0x32,
+                percent: Some(50),
+                charging: None,
+                in_case: Some(false)
+            }),
+            case: None,
         }]
     );
 }
@@ -433,7 +457,7 @@ fn battery_percentages_outside_1_to_100_are_unavailable() {
                 charging: None,
                 in_case: Some(false)
             }),
-            case: Some(BatteryCell { raw: 0x65, percent: None, charging: None, in_case: None }),
+            case: None,
         }]
     );
 }
@@ -708,7 +732,7 @@ fn any_head_byte_is_accepted() {
                     charging: None,
                     in_case: Some(false)
                 }),
-                case: Some(BatteryCell { raw: 0x00, percent: None, charging: None, in_case: None }),
+                case: None,
             },
             Event::Firmware { raw: vec![0x00, 0x01, 0x02], display: "0 1 2".into() },
             Event::Unknown { key: vec![0xFE], raw: bytes("DD 7C 01 FE AA") },

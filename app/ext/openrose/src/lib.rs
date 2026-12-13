@@ -14,6 +14,7 @@
 
 #[cfg(target_os = "android")]
 mod android;
+mod case_battery;
 mod command;
 mod handoff;
 mod hub;
@@ -115,6 +116,7 @@ impl Rose {
     pub async fn follow() {
         #[cfg(not(target_os = "android"))]
         if let Some(dir) = data_dir() {
+            case_battery::init(&dir);
             handoff::start(dir, handoff::desktop_name());
         }
         hub::follow().await;

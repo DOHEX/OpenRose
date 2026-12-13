@@ -423,6 +423,11 @@ fn battery_slots_and_charging_flags() {
         c.feed(&ff),
         [Event::Battery { left: cell(100, Some(true)), right: cell(50, Some(false)), case: None }]
     );
+    let out_of_case = rx(0x01, 0x01, &[0xAA, 0xBB, 0x64, 0x32, 0x00, 0x00, 0x50]);
+    assert_eq!(
+        c.feed(&out_of_case),
+        [Event::Battery { left: cell(100, Some(false)), right: cell(50, Some(false)), case: None }]
+    );
     let odd = rx(0x01, 0x01, &[0xAA, 0xBB, 0, 101, 0x01, 0x02, 0x50]);
     let Event::Battery { left, right, .. } = feed1(&mut c, &odd) else { panic!() };
     assert_eq!(

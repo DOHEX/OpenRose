@@ -91,7 +91,8 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeStar
 }
 
 /// `RoseHost.nativeStartHandoff(dir, name)`: once per process, with the app's files
-/// directory and the device's name, so handoff answers claims with no screen open.
+/// directory and the device's name, so handoff answers claims with no screen open. The
+/// saved case battery (`case_battery`) lives in the same directory.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeStartHandoff(
     mut env: JNIEnv,
@@ -104,6 +105,7 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeStar
         let _ = env.exception_clear();
         return;
     };
+    crate::case_battery::init(std::path::Path::new(&dir));
     crate::handoff::start(dir.into(), name);
 }
 
