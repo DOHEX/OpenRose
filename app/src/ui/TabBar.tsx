@@ -189,15 +189,39 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
   );
 }
 
+/**
+ * The docked tab's press and hover wash, as `group-` classes on the pill behind its icon (Material's navigation bar
+ * shape) rather than across the whole cell: the theme's ghost press tint, and its hover fill on an unselected tab.
+ */
+function pillWash(selected: boolean): string {
+  const pressed = String(feedback.press("ghost").activeStyle.backgroundColor ?? "").replace(/\s+/g, "_");
+  const hovered = selected ? "" : String(feedback.hoverStyle().backgroundColor ?? "").replace(/\s+/g, "_");
+  return [hovered && `group-hover:bg-[color:${hovered}]`, pressed && `group-active:bg-[color:${pressed}]`]
+    .filter(Boolean)
+    .join(" ");
+}
+
 function TabBarTab(props: { item: TabBarItem; floating: boolean; selected: boolean; onPress: () => void }) {
   const on = follow(() => (props.selected ? 1 : 0), motion.default);
   const off = on.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const press = feedback.press("ghost", { compact: true });
-  const tall = !props.floating && isMobileAvailable;
+  const docked = !props.floating;
+  const tall = docked && isMobileAvailable;
   const iconSize = props.floating || tall ? 24 : 16;
+  const icon = (
+    <View class={iconSize === 24 ? "size-6" : "size-4"}>
+      <View class="absolute" style={{ opacity: off }}>
+        <Icon icon={props.item.icon} size={iconSize} class="text-muted-foreground" />
+      </View>
+      <View class="absolute" style={{ opacity: on }}>
+        <Icon icon={props.item.icon} size={iconSize} class="text-primary" />
+      </View>
+    </View>
+  );
   return (
     <Tab
       testID={`tab-${props.item.id}`}
+      class={docked ? "group" : undefined}
       selected={props.selected}
       onPress={props.onPress}
       style={[
@@ -211,18 +235,20 @@ function TabBarTab(props: { item: TabBarItem; floating: boolean; selected: boole
         },
         press.transition,
       ]}
-      hoverStyle={props.selected ? undefined : feedback.hoverStyle()}
-      activeStyle={press.activeStyle}
+      hoverStyle={docked || props.selected ? undefined : feedback.hoverStyle()}
+      activeStyle={docked ? undefined : press.activeStyle}
       focusVisibleStyle={feedback.focusRing({ inset: true })}
     >
-      <View class={iconSize === 24 ? "size-6" : "size-4"}>
-        <View class="absolute" style={{ opacity: off }}>
-          <Icon icon={props.item.icon} size={iconSize} class="text-muted-foreground" />
+      {docked ? (
+        <View
+          class={`${tall ? "h-8 w-16" : "h-6 w-12"} items-center justify-center rounded-full ${pillWash(props.selected)}`}
+          style={motion.transition("background-color", "state")}
+        >
+          {icon}
         </View>
-        <View class="absolute" style={{ opacity: on }}>
-          <Icon icon={props.item.icon} size={iconSize} class="text-primary" />
-        </View>
-      </View>
+      ) : (
+        icon
+      )}
       <Text
         maxFontSizeMultiplier={1.2}
         style={{
