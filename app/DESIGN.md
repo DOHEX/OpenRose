@@ -133,7 +133,7 @@ Live screens: `nsh test .live/screens.test.tsx --target linux`, from `app/`, con
 | Sidebar / compact tab press & hover | `Pressable` / theme wash (`instant`, ease-out); app `TabBar` tabs: `feedback.press` scale, hover wash on desktop | Instant |
 | App `TabBar` selection moves | Icon and label cross from muted to `primary` (`motion.default`); floating: the selection pill glides natively to the tab; Android selection haptic | Instant |
 | Bottom bar hide / show on level-2 push | iOS: system `hidesBottomBarWhenPushed` slide with the push / pop, the pushed page filling the full height under it. Android floating: the capsule slides down 112pt and fades (`smooth` spring), then leaves layout; returns the same way. Docked (desktop compact, Android 贴底): the bar leaves at once | Floating: instant |
-| Page scroll reaches its top / bottom | Platform overscroll (`Scroll` `bounces` default). Android flings stop dead at the edge (NSH bug, longbridge/nsh#4400): wait for the fix rather than simulating a bounce in `Page` | Platform default |
+| Page scroll reaches its top / bottom | Platform overscroll (`Scroll` `bounces` default). Android flings overshoot the edge by 6dp and spring back on top of the stretch (NSH bug, fix in longbridge/nsh#5978): wait for it rather than simulating or suppressing a bounce in `Page` | Platform default |
 
 ### 外观 card
 
