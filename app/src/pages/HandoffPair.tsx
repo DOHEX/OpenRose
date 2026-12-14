@@ -48,7 +48,7 @@ function QrMatrix(props: { invite: HandoffInvite }) {
             const ox = (size.width - side) / 2;
             const oy = (size.height - side) / 2;
             const darkMode = colorScheme() === "dark";
-            const light = darkMode ? colors.foreground : colors.background;
+            const light = darkMode ? colors.foreground : colors.card;
             const dark = darkMode ? colors.background : colors.foreground;
             cx.fillStyle = light;
             cx.fillRect(0, 0, size.width, size.height);

@@ -1,7 +1,6 @@
 import { cleanup, host, mount, signal, UrlScheme } from "nsh";
 import { Window } from "nsh/desktop";
 import { selectTheme } from "shadcn-nsh/theme";
-import apple from "shadcn-nsh/themes/apple";
 import { AppShell } from "./src/components/AppShell";
 import { initDesktop, mainWindow } from "./src/desktop";
 import { initAppearance } from "./src/appearance";
@@ -13,8 +12,9 @@ import { initPrompt } from "./src/prompt";
 import { initReport } from "./src/report";
 import { QuickPanel } from "./src/pages/QuickPanel";
 import { follow, synced } from "./src/rose/store";
+import { theme } from "./src/theme";
 
-selectTheme(apple);
+selectTheme(theme);
 
 mount(() => {
   initAppearance();
