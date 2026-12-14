@@ -78,10 +78,11 @@ On macOS the hidden-style title bar is 44pt: the 14pt traffic lights are centere
 ### Theme (`src/theme.ts` + `shadcn-nsh/themes/apple`)
 
 `src/theme.ts` extends `shadcn-nsh`'s Apple theme (`defineTheme({ extends: apple.spec })`; `systemBlue` primary `#007AFF`,
-`continuous` corners, 0.5px hairline borders, Apple glass/surface tokens) onto the grouped ground: `background` is
+`continuous` corners, 0.5px hairline borders, Apple glass/surface tokens) with a 16pt container radius (cards and the
+`rounded-(--radius-lg)` tiles; the Apple theme inherits 12), onto the grouped ground: `background` is
 `systemGroupedBackground` (`#F2F2F7` / black) under `card`'s `secondarySystemGroupedBackground` (white / `#1C1C1E`), so
 cards, the page and the header read apart. `App.tsx` and `Sandbox.tsx` activate it with `selectTheme(theme)` at startup;
-`theme.json` is the build-time preset shown before that, with the same `background`.
+`theme.json` is the build-time preset shown before that, with the same `background` and `radius-lg`.
 
 ### UI Components (`shadcn-nsh` + minimal `src/ui/` helpers)
 
