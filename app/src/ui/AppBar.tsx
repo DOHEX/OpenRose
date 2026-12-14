@@ -3,7 +3,7 @@ import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { Icon } from "nsh-icon";
 import { ArrowLeft } from "nsh-icon-lucide";
 import { IconButton, TitleBar } from "shadcn-nsh";
-import { colors } from "shadcn-nsh/theme";
+import { colors, stroke } from "shadcn-nsh/theme";
 
 /**
  * A page's own title bar on the desktops and the web (`Screen` puts it in `NavPage`'s `header`): back, title, trailing
@@ -58,9 +58,11 @@ const barStyle = {
   minHeight: 44,
   flexShrink: 0,
   backgroundColor: colors.background,
-  borderBottomWidth: 0.5,
+  get borderBottomWidth() {
+    return stroke.hairline;
+  },
   borderBottomColor: colors.line,
-} as const;
+};
 
 /** `px-2`, plus the side insets. */
 const rowInsets = {
