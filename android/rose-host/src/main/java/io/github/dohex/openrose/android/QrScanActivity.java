@@ -453,9 +453,9 @@ public final class QrScanActivity extends Activity {
 
     /**
      * Translucent scrim with a centered square cutout and corner guides. The cutout settles in with a spring and the
-     * scrim fades in; while it waits the guides breathe; {@link #lock} springs them onto the decoded code in the system
-     * blue. With animations off (Developer options, Remove animations) everything rests and only the lock's color and
-     * haptic remain.
+     * scrim fades in; while it waits the guides draw in and out together, their arms unchanged; {@link #lock} springs
+     * them onto the decoded code in the system blue. With animations off (Developer options, Remove animations)
+     * everything rests and only the lock's color and haptic remain.
      */
     private static final class ViewfinderView extends View {
         private static final int LOCKED_COLOR = 0xFF0A84FF;
@@ -506,7 +506,7 @@ public final class QrScanActivity extends Activity {
             enterAnim.start();
             breathAnim = ValueAnimator.ofFloat(0f, 1f);
             breathAnim.setStartDelay(520);
-            breathAnim.setDuration(1100);
+            breathAnim.setDuration(1600);
             breathAnim.setRepeatMode(ValueAnimator.REVERSE);
             breathAnim.setRepeatCount(ValueAnimator.INFINITE);
             breathAnim.setInterpolator(new AccelerateDecelerateInterpolator());
@@ -592,9 +592,9 @@ public final class QrScanActivity extends Activity {
                 arm = 32f * dp - 8f * dp * Math.min(lock, 1f);
             } else {
                 frame.set(box);
-                float breathe = 3f * dp * breath;
+                float breathe = 4f * dp * breath;
                 frame.inset(breathe, breathe);
-                arm = 32f * dp - 8f * dp * breath;
+                arm = 32f * dp;
             }
             float shortSide = Math.min(frame.width(), frame.height());
             float radius = Math.min(boxRadius, shortSide * 0.12f);
