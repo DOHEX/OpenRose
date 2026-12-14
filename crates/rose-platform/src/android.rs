@@ -17,11 +17,12 @@ use std::time::Duration;
 use jni::objects::{
     GlobalRef, JByteArray, JClass, JIntArray, JObject, JObjectArray, JString, JValue,
 };
-use jni::sys::{jint, jlong};
+use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong};
 use jni::{JNIEnv, JavaVM};
 use rose_proto::adv::manufacturer_hex;
 use rose_proto::{ModelSpec, Transport, codec_for};
 use rose_session::{FrameWriter, Link, Mac, TransportError, WriteFuture};
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
@@ -309,20 +310,24 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseBle_onWritten(
     }
 }
 
-/// `RoseBle.onNotify(token, value)`.
+/// `RoseBle.onNotify(token, value)`: whether the chunk reached the session, or the link
+/// is already gone. `false` means the chunk was lost (the session stopped reading and
+/// its queue is full, or the value could not be read), so Java closes the connection
+/// rather than leave a gap in the byte stream.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_dohex_openrose_android_RoseBle_onNotify(
     env: JNIEnv,
     _class: JClass,
     token: jlong,
     value: JByteArray,
-) {
+) -> jboolean {
     let Ok(bytes) = env.convert_byte_array(&value) else {
         let _ = env.exception_clear();
-        return;
+        return JNI_FALSE;
     };
-    if let Some(c) = conns().get(&token) {
-        let _ = c.notify.try_send(bytes);
+    match conns().get(&token).map(|c| c.notify.try_send(bytes)) {
+        Some(Err(TrySendError::Full(_))) => JNI_FALSE,
+        _ => JNI_TRUE,
     }
 }
 

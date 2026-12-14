@@ -385,13 +385,20 @@ public final class RoseBle {
 
         @Override
         public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value) {
-            if (notifyUuid.equals(c.getUuid())) onNotify(token, value);
+            if (notifyUuid.equals(c.getUuid())) deliver(value);
         }
 
         @SuppressWarnings("deprecation")
         @Override
         public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
-            if (Build.VERSION.SDK_INT < 33 && notifyUuid.equals(c.getUuid())) onNotify(token, c.getValue());
+            if (Build.VERSION.SDK_INT < 33 && notifyUuid.equals(c.getUuid())) deliver(c.getValue());
+        }
+
+        /** Hands a notification to the session; a lost one would leave a gap in the stream, so it ends the link. */
+        private void deliver(byte[] value) {
+            if (onNotify(token, value)) return;
+            Log.w(TAG, "lost a notification (session queue full or value unreadable); closing connection " + token);
+            close();
         }
     }
 
@@ -401,7 +408,7 @@ public final class RoseBle {
 
     private static native void onWritten(long token, String error);
 
-    private static native void onNotify(long token, byte[] value);
+    private static native boolean onNotify(long token, byte[] value);
 
     private static native void onClosed(long token);
 }
