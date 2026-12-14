@@ -165,6 +165,12 @@ F8、HeadFeel、RS Common V2 没有实机数据；待确认项标在 `protocol.m
 - **i5 丢了电脑的链路密钥**：`Device1.Connect` 报 `br-connection-key-missing`，而 `Bearer.BREDR1.Connect` 0.59 s 返回成功，之后 `BREDR1.Connected` 一直为 false，HFP `ext_connect` 报 `Permission denied (13)`。电脑据此回 `Done`，手机已释放（280 ms）不再回连，耳机两端都没有音频。删除旧记录、耳机进配对模式、用注册了 `NoInputNoOutput` 代理的 `bluetoothctl` 重新配对后恢复；耳机进配对模式会断开手机。
 - 重新配对后：手机 → 电脑 1.39 s（手机释放 277 ms），电脑 → 手机 3.52 s（电脑释放 2455 ms，手机连上 1062 ms）。
 
+### 扫码页转屏（2026-12-14，小米 14）
+
+- 窗口设 `rotationAnimation = ROTATION_ANIMATION_SEAMLESS`（`dumpsys window` 显示 `rotAnim=SEAMLESS`）后转到 90°，录屏里 HyperOS 仍播放自己的旋转缩放动画；隐藏状态栏和导航栏、全屏后结果相同。在 Activity 的 manifest 上写 `android:rotationAnimation="seamless"`，窗口的 LayoutParams 里不会带上这个值。
+- 系统相机 `com.android.camera`（targetSdk 36）：`requestedOrientation=SCREEN_ORIENTATION_PORTRAIT`，内屏为 `SCREEN_ORIENTATION_SENSOR`；相机开着时把系统方向强制设为 90°，屏幕仍停在 `ROTATION_0`，图标由相机自己转。
+- 扫码页按同样方式改为手机锁竖屏、文字随方向传感器转动后，用户手持转到左右横屏：预览不动，"取消"、标题和提示转正，取景框位置和大小不变。
+
 ## macOS
 
 - **2026-12-03 · Intel MacBook Pro（i7-4770HQ，Broadcom `BCM_20703A1`），macOS 15.8.1 x86_64 / i5，CoreBluetooth UUID `9F4D1D71-…DA4F`**，迁移到 btleplug 之前的原生后端：

@@ -7,7 +7,9 @@ import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ImageFormat;
@@ -23,6 +25,7 @@ import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
+import android.hardware.display.DisplayManager;
 import android.media.Image;
 import android.media.ImageReader;
 import android.os.Build;
@@ -32,13 +35,16 @@ import android.os.HandlerThread;
 import android.util.Log;
 import android.util.Size;
 import android.util.TypedValue;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.OrientationEventListener;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -56,8 +62,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class QrScanActivity extends Activity {
     private TextureView preview;
     private ViewfinderView overlay;
-    private float previewScaleX = 1f;
-    private float previewScaleY = 1f;
+    private FrameLayout root;
+    private FrameLayout chrome;
+    private View topBar;
+    private View hint;
+    private OrientationEventListener orientationListener;
+    /** The system bars' insets on the window's top, right, bottom and left edges. */
+    private final int[] windowInsets = new int[4];
+    private boolean turnsChrome;
+    private int deviceRotation;
+    private int chromeRotation;
+    private final Matrix previewTransform = new Matrix();
     private final int[] qrCorners = new int[8];
     private CameraDevice camera;
     private CameraCaptureSession session;
@@ -67,6 +82,7 @@ public final class QrScanActivity extends Activity {
     private Size previewSize;
     private Size readerSize;
     private int sensorOrientation = 90;
+    private boolean frontFacing;
 
     private final AtomicBoolean delivered = new AtomicBoolean(false);
     private final AtomicBoolean decoding = new AtomicBoolean(false);
@@ -80,7 +96,7 @@ public final class QrScanActivity extends Activity {
         Context strings = host != null ? host.localizedStrings() : this;
         float dp = getResources().getDisplayMetrics().density;
 
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
         preview = new TextureView(this);
@@ -91,12 +107,17 @@ public final class QrScanActivity extends Activity {
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        chrome = new FrameLayout(this);
+        root.addView(chrome, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+
+        LinearLayout bar = new LinearLayout(this);
+        topBar = bar;
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
         int padH = Math.round(16 * dp);
         int padV = Math.round(12 * dp);
-        topBar.setPadding(padH, padV, padH, padV);
+        bar.setPadding(padH, padV, padH, padV);
 
         TextView close = new TextView(this);
         close.setText(strings.getString(R.string.rose_scan_cancel));
@@ -107,7 +128,7 @@ public final class QrScanActivity extends Activity {
         close.setMinHeight(Math.round(48 * dp));
         close.setPadding(Math.round(8 * dp), 0, Math.round(12 * dp), 0);
         close.setOnClickListener(v -> finish());
-        topBar.addView(close);
+        bar.addView(close);
 
         TextView title = new TextView(this);
         title.setText(strings.getString(R.string.rose_scan_title));
@@ -117,31 +138,149 @@ public final class QrScanActivity extends Activity {
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         titleLp.setMarginEnd(Math.round(56 * dp));
-        topBar.addView(title, titleLp);
-
-        topBar.setOnApplyWindowInsetsListener((v, insets) -> {
-            int top = Build.VERSION.SDK_INT >= 30
-                    ? insets.getInsets(android.view.WindowInsets.Type.statusBars()).top
-                    : insets.getSystemWindowInsetTop();
-            v.setPadding(padH, top + padV, padH, padV);
-            return insets;
-        });
-        root.addView(topBar, new FrameLayout.LayoutParams(
+        bar.addView(title, titleLp);
+        chrome.addView(bar, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
-        TextView hint = new TextView(this);
-        hint.setText(strings.getString(R.string.rose_scan_hint));
-        hint.setTextColor(0xE6FFFFFF);
-        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        hint.setGravity(Gravity.CENTER);
+        TextView hintText = new TextView(this);
+        hint = hintText;
+        hintText.setText(strings.getString(R.string.rose_scan_hint));
+        hintText.setTextColor(0xE6FFFFFF);
+        hintText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        hintText.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        hintLp.bottomMargin = Math.round(84 * dp);
+        hintLp.bottomMargin = Math.round(40 * dp);
         hintLp.leftMargin = Math.round(32 * dp);
         hintLp.rightMargin = Math.round(32 * dp);
-        root.addView(hint, hintLp);
+        chrome.addView(hintText, hintLp);
+
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                windowInsets[0] = bars.top;
+                windowInsets[1] = bars.right;
+                windowInsets[2] = bars.bottom;
+                windowInsets[3] = bars.left;
+            } else {
+                windowInsets[0] = insets.getSystemWindowInsetTop();
+                windowInsets[1] = insets.getSystemWindowInsetRight();
+                windowInsets[2] = insets.getSystemWindowInsetBottom();
+                windowInsets[3] = insets.getSystemWindowInsetLeft();
+            }
+            layoutChrome();
+            return insets;
+        });
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> layoutChrome());
+        chrome.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateClearance());
+
+        orientationListener = new OrientationEventListener(this) {
+            @Override
+            public void onOrientationChanged(int angle) {
+                onDeviceTurned(angle);
+            }
+        };
 
         setContentView(root);
+        applyOrientationPolicy();
+    }
+
+    /** After the system turns the window, the chrome fades in at its new place. */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyOrientationPolicy();
+        if (!ValueAnimator.areAnimatorsEnabled()) return;
+        chrome.setAlpha(0f);
+        chrome.animate().alpha(1f).setDuration(220).start();
+    }
+
+    /**
+     * Like the system camera: on a phone the window stays upright so the preview never moves, and the chrome turns with
+     * the device. Large screens (Android 16 and later ignore an app's orientation there) let the window turn instead.
+     */
+    private void applyOrientationPolicy() {
+        turnsChrome = getResources().getConfiguration().smallestScreenWidthDp < 600;
+        setRequestedOrientation(turnsChrome
+                ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        turnChrome(false);
+    }
+
+    /** Snaps the device's angle to a quarter turn, 15° past the halfway mark so a held tilt does not flicker. */
+    private void onDeviceTurned(int angle) {
+        if (angle == OrientationEventListener.ORIENTATION_UNKNOWN) return;
+        int off = Math.abs(angle - deviceRotation) % 360;
+        if (Math.min(off, 360 - off) < 60) return;
+        deviceRotation = (angle + 45) / 90 % 4 * 90;
+        turnChrome(true);
+    }
+
+    /** Turns the chrome upright for the user, fading it out and back in at its new place. */
+    private void turnChrome(boolean animate) {
+        int target = turnsChrome ? Math.floorMod(-deviceRotation - displayRotationDegrees(), 360) : 0;
+        if (target == chromeRotation) return;
+        chromeRotation = target;
+        if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
+            layoutChrome();
+            return;
+        }
+        chrome.animate().cancel();
+        chrome.animate().alpha(0f).setDuration(120).withEndAction(() -> {
+            layoutChrome();
+            chrome.animate().alpha(1f).setDuration(200).start();
+        }).start();
+    }
+
+    /**
+     * Sizes and turns the chrome so its top faces the user's up, padded by the system bars on the window edges each of
+     * its edges lies against.
+     */
+    private void layoutChrome() {
+        int w = root.getWidth();
+        int h = root.getHeight();
+        if (w == 0 || h == 0) return;
+        boolean sideways = chromeRotation % 180 != 0;
+        int width = sideways ? h : w;
+        int height = sideways ? w : h;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) chrome.getLayoutParams();
+        if (lp.width != width || lp.height != height) {
+            lp.width = width;
+            lp.height = height;
+            chrome.setLayoutParams(lp);
+        }
+        chrome.setRotation(chromeRotation);
+        int k = chromeRotation / 90;
+        chrome.setPadding(
+                windowInsets[(k + 3) % 4], windowInsets[k], windowInsets[(k + 1) % 4], windowInsets[(k + 2) % 4]);
+        updateClearance();
+    }
+
+    /**
+     * Hands the viewfinder the window area the title bar and the hint leave free. When the chrome turns with the device,
+     * that area clears the chrome against every window edge, so the viewfinder stays put as the chrome turns.
+     */
+    private void updateClearance() {
+        if (chrome.getHeight() == 0) return;
+        RectF free;
+        if (turnsChrome) {
+            float band = Math.max(
+                    topBar.getBottom() - chrome.getPaddingTop(),
+                    chrome.getHeight() - chrome.getPaddingBottom() - hint.getTop());
+            free = new RectF(
+                    windowInsets[3] + band,
+                    windowInsets[0] + band,
+                    root.getWidth() - windowInsets[1] - band,
+                    root.getHeight() - windowInsets[2] - band);
+        } else {
+            float[] corners = {0, topBar.getBottom(), chrome.getWidth(), hint.getTop()};
+            chrome.getMatrix().mapPoints(corners);
+            free = new RectF(
+                    Math.min(corners[0], corners[2]), Math.min(corners[1], corners[3]),
+                    Math.max(corners[0], corners[2]), Math.max(corners[1], corners[3]));
+            free.offset(chrome.getLeft(), chrome.getTop());
+        }
+        overlay.setFreeArea(free);
     }
 
     @Override
@@ -153,6 +292,8 @@ public final class QrScanActivity extends Activity {
             return;
         }
         startBackground();
+        getSystemService(DisplayManager.class).registerDisplayListener(displayListener, null);
+        if (orientationListener.canDetectOrientation()) orientationListener.enable();
         if (preview.isAvailable()) {
             openCamera(preview.getWidth(), preview.getHeight());
         } else {
@@ -162,6 +303,8 @@ public final class QrScanActivity extends Activity {
 
     @Override
     protected void onPause() {
+        getSystemService(DisplayManager.class).unregisterDisplayListener(displayListener);
+        orientationListener.disable();
         closeCamera();
         stopBackground();
         super.onPause();
@@ -218,6 +361,19 @@ public final class QrScanActivity extends Activity {
                 public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
             };
 
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override
+        public void onDisplayAdded(int displayId) {}
+
+        @Override
+        public void onDisplayRemoved(int displayId) {}
+
+        @Override
+        public void onDisplayChanged(int displayId) {
+            configureTransform(preview.getWidth(), preview.getHeight());
+        }
+    };
+
     private void openCamera(int viewWidth, int viewHeight) {
         CameraManager manager = getSystemService(CameraManager.class);
         if (manager == null) {
@@ -234,6 +390,8 @@ public final class QrScanActivity extends Activity {
             CameraCharacteristics chars = manager.getCameraCharacteristics(cameraId);
             Integer orient = chars.get(CameraCharacteristics.SENSOR_ORIENTATION);
             if (orient != null) sensorOrientation = orient;
+            Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
+            frontFacing = facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT;
             StreamConfigurationMap map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             if (map == null) {
                 finish();
@@ -282,39 +440,56 @@ public final class QrScanActivity extends Activity {
         return best;
     }
 
+    /** How far the display is turned from the device's natural orientation, in degrees. */
+    @SuppressWarnings("deprecation")
+    private int displayRotationDegrees() {
+        Display display = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+        switch (display.getRotation()) {
+            case Surface.ROTATION_90:
+                return 90;
+            case Surface.ROTATION_180:
+                return 180;
+            case Surface.ROTATION_270:
+                return 270;
+            default:
+                return 0;
+        }
+    }
+
+    /**
+     * Center-crops the preview to the view, upright on the screen as it is turned now. The camera hands the
+     * {@link TextureView} its frames upright for the device's natural orientation, stretched to the view; this undoes the
+     * stretch, scales the frame to cover the view, and turns it back by the display's rotation.
+     */
     private void configureTransform(int viewWidth, int viewHeight) {
         if (previewSize == null || viewWidth <= 0 || viewHeight <= 0) return;
-        boolean swapped = sensorOrientation == 90 || sensorOrientation == 270;
-        float bufW = swapped ? previewSize.getHeight() : previewSize.getWidth();
-        float bufH = swapped ? previewSize.getWidth() : previewSize.getHeight();
-        float viewRatio = (float) viewWidth / viewHeight;
-        float bufRatio = bufW / bufH;
-        float scaleX = 1f;
-        float scaleY = 1f;
-        if (bufRatio > viewRatio) {
-            scaleX = bufRatio / viewRatio;
-        } else {
-            scaleY = viewRatio / bufRatio;
-        }
-        previewScaleX = scaleX;
-        previewScaleY = scaleY;
-        Matrix matrix = new Matrix();
-        matrix.setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f);
-        preview.setTransform(matrix);
+        boolean sensorSideways = sensorOrientation % 180 != 0;
+        float naturalW = sensorSideways ? previewSize.getHeight() : previewSize.getWidth();
+        float naturalH = sensorSideways ? previewSize.getWidth() : previewSize.getHeight();
+        int display = displayRotationDegrees();
+        boolean displaySideways = display % 180 != 0;
+        float shownW = displaySideways ? naturalH : naturalW;
+        float shownH = displaySideways ? naturalW : naturalH;
+        float scale = Math.max(viewWidth / shownW, viewHeight / shownH);
+        float cx = viewWidth / 2f;
+        float cy = viewHeight / 2f;
+        previewTransform.setScale(naturalW * scale / viewWidth, naturalH * scale / viewHeight, cx, cy);
+        previewTransform.postRotate(-display, cx, cy);
+        preview.setTransform(previewTransform);
     }
 
     /**
      * The bounding box, in preview view pixels, of the corners {@code nativeDecodeQr} found in a frame: the frame turned
-     * upright by the sensor's orientation (the activity is portrait), stretched to the view, then cropped by the
-     * preview's center-crop scale.
+     * upright for the device's natural orientation by the sensor's orientation (and mirrored for a front camera, as its
+     * preview is), stretched to the view, then moved by the preview's transform.
      */
     private RectF frameToView(int[] corners, int frameW, int frameH) {
-        boolean swapped = sensorOrientation == 90 || sensorOrientation == 270;
-        float uprightW = swapped ? frameH : frameW;
-        float uprightH = swapped ? frameW : frameH;
+        boolean sensorSideways = sensorOrientation % 180 != 0;
+        float naturalW = sensorSideways ? frameH : frameW;
+        float naturalH = sensorSideways ? frameW : frameH;
         float vw = preview.getWidth();
         float vh = preview.getHeight();
-        RectF out = new RectF();
+        float[] points = new float[8];
         for (int i = 0; i < 4; i++) {
             float x = corners[2 * i];
             float y = corners[2 * i + 1];
@@ -337,11 +512,13 @@ public final class QrScanActivity extends Activity {
                     ux = x;
                     uy = y;
             }
-            float px = vw / 2f + (ux / uprightW * vw - vw / 2f) * previewScaleX;
-            float py = vh / 2f + (uy / uprightH * vh - vh / 2f) * previewScaleY;
-            if (i == 0) out.set(px, py, px, py);
-            else out.union(px, py);
+            if (frontFacing) ux = naturalW - ux;
+            points[2 * i] = ux / naturalW * vw;
+            points[2 * i + 1] = uy / naturalH * vh;
         }
+        previewTransform.mapPoints(points);
+        RectF out = new RectF(points[0], points[1], points[0], points[1]);
+        for (int i = 1; i < 4; i++) out.union(points[2 * i], points[2 * i + 1]);
         return out;
     }
 
@@ -478,6 +655,11 @@ public final class QrScanActivity extends Activity {
         private float breath;
         private float lock;
         private boolean locked;
+        private final RectF freeArea = new RectF();
+        private final RectF freeFrom = new RectF();
+        private final RectF freeShown = new RectF();
+        private float freeMove = 1f;
+        private ValueAnimator freeAnim;
         private ValueAnimator enterAnim;
         private ValueAnimator breathAnim;
         private ValueAnimator lockAnim;
@@ -519,10 +701,44 @@ public final class QrScanActivity extends Activity {
 
         @Override
         protected void onDetachedFromWindow() {
-            for (ValueAnimator a : new ValueAnimator[] {enterAnim, breathAnim, lockAnim}) {
+            for (ValueAnimator a : new ValueAnimator[] {enterAnim, breathAnim, lockAnim, freeAnim}) {
                 if (a != null) a.cancel();
             }
             super.onDetachedFromWindow();
+        }
+
+        /**
+         * Fits the cutout inside {@code area} (view pixels), the part the title and hint leave free; once shown, the
+         * cutout glides to its new place.
+         */
+        void setFreeArea(RectF area) {
+            if (area.equals(freeArea)) return;
+            boolean glide = animated && !freeArea.isEmpty() && isLaidOut();
+            shownFreeArea(freeShown);
+            freeFrom.set(freeShown);
+            freeArea.set(area);
+            if (freeAnim != null) freeAnim.cancel();
+            freeMove = glide ? 0f : 1f;
+            if (!glide) {
+                invalidate();
+                return;
+            }
+            freeAnim = ValueAnimator.ofFloat(0f, 1f);
+            freeAnim.setDuration(260);
+            freeAnim.setInterpolator(new DecelerateInterpolator());
+            freeAnim.addUpdateListener(a -> {
+                freeMove = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            freeAnim.start();
+        }
+
+        private void shownFreeArea(RectF out) {
+            out.set(
+                    freeFrom.left + (freeArea.left - freeFrom.left) * freeMove,
+                    freeFrom.top + (freeArea.top - freeFrom.top) * freeMove,
+                    freeFrom.right + (freeArea.right - freeFrom.right) * freeMove,
+                    freeFrom.bottom + (freeArea.bottom - freeFrom.bottom) * freeMove);
         }
 
         /** Springs the guides onto {@code target} (view pixels), turns them blue, then runs {@code done} after a beat. */
@@ -563,10 +779,13 @@ public final class QrScanActivity extends Activity {
         protected void onDraw(Canvas canvas) {
             int w = getWidth();
             int h = getHeight();
-            float side = Math.min(w, h) * 0.68f;
-            float left = (w - side) / 2f;
-            float top = (h - side) / 2f - 20f * dp;
-            box.set(left, top, left + side, top + side);
+            shownFreeArea(freeShown);
+            if (freeShown.isEmpty()) freeShown.set(0, 0, w, h);
+            float room = Math.min(freeShown.width(), freeShown.height()) - 32f * dp;
+            float side = Math.min(Math.min(w, h) * 0.68f, room);
+            float cx = freeShown.centerX();
+            float cy = freeShown.centerY();
+            box.set(cx - side / 2f, cy - side / 2f, cx + side / 2f, cy + side / 2f);
             float shown = Math.min(Math.max(enter, 0f), 1f);
             float grow = 1.12f - 0.12f * enter;
             float halfW = box.width() * grow / 2f;

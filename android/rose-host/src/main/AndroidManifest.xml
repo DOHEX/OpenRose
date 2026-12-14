@@ -114,7 +114,7 @@
         <activity
             android:name="io.github.dohex.openrose.android.QrScanActivity"
             android:exported="false"
-            android:screenOrientation="portrait"
-            android:theme="@style/Rose.Scanner" />
+            android:theme="@style/Rose.Scanner"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
     </application>
 </manifest>
