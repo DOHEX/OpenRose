@@ -12,7 +12,9 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use jni::objects::{GlobalRef, JByteBuffer, JClass, JObject, JObjectArray, JString, JValue};
+use jni::objects::{
+    GlobalRef, JByteBuffer, JClass, JIntArray, JObject, JObjectArray, JString, JValue,
+};
 use jni::sys::jint;
 use jni::{JNIEnv, JavaVM};
 use nsh_core::prelude::PropEnum;
@@ -589,8 +591,9 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeScan
     }
 }
 
-/// `QrScanActivity.nativeDecodeQr(ByteBuffer yPlane, int width, int height, int rowStride)`:
-/// decodes the first QR code in a direct Camera2 luma buffer, returning null if none found.
+/// `QrScanActivity.nativeDecodeQr(ByteBuffer yPlane, int width, int height, int rowStride, int[] corners)`:
+/// decodes the first QR code in a direct Camera2 luma buffer, returning null if none found; on a hit it writes the
+/// code's four corners in frame pixels into `corners` as `x0, y0, … x3, y3`.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_dohex_openrose_android_QrScanActivity_nativeDecodeQr<
     'local,
@@ -601,6 +604,7 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_QrScanActivity_nati
     width: jint,
     height: jint,
     row_stride: jint,
+    corners: JIntArray<'local>,
 ) -> JString<'local> {
     let (Ok(w), Ok(h), Ok(stride)) =
         (usize::try_from(width), usize::try_from(height), usize::try_from(row_stride))
@@ -619,9 +623,12 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_QrScanActivity_nati
     // SAFETY: Android's ImageReader Y plane ByteBuffer stays valid and pinned for the duration
     // of this synchronous JNI call inside `try (Image image = ...)`.
     let luma = unsafe { std::slice::from_raw_parts(ptr, cap) };
-    let Some(decoded) = crate::handoff::decode_qr_luma(luma, w, h, stride) else {
+    let Some((decoded, bounds)) = crate::handoff::decode_qr_luma(luma, w, h, stride) else {
         return JString::default();
     };
+    if env.set_int_array_region(&corners, 0, bounds.as_flattened()).is_err() {
+        let _ = env.exception_clear();
+    }
     env.new_string(decoded).unwrap_or_else(|_| {
         let _ = env.exception_clear();
         JString::default()

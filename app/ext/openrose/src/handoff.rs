@@ -750,14 +750,14 @@ impl Host for HubAudio {
 }
 
 /// Decodes the first QR code in an 8-bit grayscale (`Y` plane) buffer of `width x height`
-/// with `row_stride` bytes per row.
+/// with `row_stride` bytes per row: its text and its four corners in frame pixels, as `[x, y]`.
 #[cfg(any(target_os = "android", test))]
 pub(crate) fn decode_qr_luma(
     luma: &[u8],
     width: usize,
     height: usize,
     row_stride: usize,
-) -> Option<String> {
+) -> Option<(String, [[i32; 2]; 4])> {
     if width == 0 || height == 0 || row_stride < width {
         return None;
     }
@@ -769,7 +769,7 @@ pub(crate) fn decode_qr_luma(
         rqrr::PreparedImage::prepare_from_greyscale(width, height, |x, y| luma[y * row_stride + x]);
     for grid in img.detect_grids() {
         if let Ok((_, content)) = grid.decode() {
-            return Some(content);
+            return Some((content, grid.bounds.map(|p| [p.x, p.y])));
         }
     }
     None
@@ -807,8 +807,17 @@ mod tests {
                 }
             }
         }
-        let decoded = decode_qr_luma(&luma, side, side, row_stride);
-        assert_eq!(decoded.as_deref(), Some(ticket.as_str()));
+        let (content, corners) = decode_qr_luma(&luma, side, side, row_stride).expect("decoded");
+        assert_eq!(content, ticket);
+        let near = (quiet * scale) as i32;
+        let far = ((quiet + modules) * scale) as i32;
+        for expected in [[near, near], [far, near], [far, far], [near, far]] {
+            assert!(
+                corners.iter().any(|c| (c[0] - expected[0]).abs() <= scale as i32
+                    && (c[1] - expected[1]).abs() <= scale as i32),
+                "no corner near {expected:?} in {corners:?}"
+            );
+        }
     }
 
     #[test]
