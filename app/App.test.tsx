@@ -308,10 +308,10 @@ test("battery tells unavailable, invalid and zero apart", async () => {
   };
   const { app } = await connected(world);
   expect(app.shows("text:0%")).toBe(true);
-  expect(app.shows("text:电量低")).toBe(true);
   expect(app.shows("text:没有有效读数")).toBe(true);
   expect(app.shows("text:设备未提供")).toBe(true);
-  expect(app.accessibility("id:battery-left")?.label).toBe("左耳 0%");
+  expect(app.accessibility("id:battery-left")?.label).toBe("左耳 0% 电量低");
+  expect(app.accessibility("id:battery-right")?.label).toBe("右耳 没有有效读数");
   expect(app.accessibility("id:battery-case")?.label).toBe("充电盒 设备未提供");
 });
 

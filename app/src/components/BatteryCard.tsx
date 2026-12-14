@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
-import { BatteryCharging } from "nsh-icon-lucide";
+import { BatteryCharging, BatteryWarning } from "nsh-icon-lucide";
 import type { BatterySlotName, CellView } from "openrose";
 import { Card, CardContent, CardHeader, CardTitle, Progress, Separator, Skeleton } from "shadcn-nsh";
 import { useSource } from "../rose/source";
@@ -24,18 +24,24 @@ function cellState(cell: CellView | null | undefined, reportedAny: boolean): Cel
   return { kind: "level", percent: cell.percent, charging: cell.charging === true };
 }
 
-/** One battery slot: a number, a progress bar, and the reason when there is no number. 0% and "unavailable" never look alike. */
+/** One battery slot: a number with its status icon, a progress bar, and the reason when there is no number. 0% and "unavailable" never look alike. */
 function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean }) {
   const label = () => (props.single ? t("battery.single") : t(`battery.${props.slot}`));
   const level = () => (props.state.kind === "level" ? props.state : null);
   const low = () => (level()?.percent ?? 100) <= LOW_PERCENT;
+  const levelStatus = () => {
+    const l = level();
+    return l?.charging ? t("battery.charging") : low() ? t("battery.low") : null;
+  };
   const spoken = () => {
     const s = props.state;
-    return s.kind === "level"
-      ? `${label()} ${s.percent}%`
-      : s.kind === "loading"
-        ? `${label()} ${t("battery.loading")}`
-        : `${label()} ${t(`battery.${s.kind}`)}`;
+    if (s.kind === "level") {
+      const status = levelStatus();
+      return status ? `${label()} ${s.percent}% ${status}` : `${label()} ${s.percent}%`;
+    }
+    return s.kind === "loading"
+      ? `${label()} ${t("battery.loading")}`
+      : `${label()} ${t(`battery.${s.kind}`)}`;
   };
   return (
     <View
@@ -55,6 +61,14 @@ function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean 
           <If when={level()?.charging}>
             <Icon icon={BatteryCharging} class="text-success" />
           </If>
+          <If when={!level()?.charging && low()}>
+            <Icon icon={BatteryWarning} class="text-destructive" />
+          </If>
+          <If when={props.state.kind === "invalid" || props.state.kind === "notProvided"}>
+            <Text class="min-w-0 flex-1 text-xs text-muted-foreground">
+              {t(`battery.${props.state.kind as "invalid" | "notProvided"}`)}
+            </Text>
+          </If>
         </View>
       </If>
       <Progress
@@ -62,19 +76,6 @@ function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean 
         height={6}
         tone={level() ? (low() ? "destructive" : "primary") : "neutral"}
       />
-      <Text class="text-xs text-muted-foreground">
-        {props.state.kind === "level"
-          ? props.state.charging
-            ? t("battery.charging")
-            : low()
-              ? t("battery.low")
-              : " "
-          : props.state.kind === "loading"
-            ? " "
-            : props.state.kind === "invalid"
-              ? t("battery.invalid")
-              : t("battery.notProvided")}
-      </Text>
     </View>
   );
 }
