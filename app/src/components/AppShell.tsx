@@ -1,4 +1,4 @@
-import { cleanup, createAnimatedValue, effect, horizontalSizeClass, platform, reduceMotion, signal, Text, untracked, View, type JSX } from "nsh";
+import { cleanup, createAnimatedValue, effect, horizontalSizeClass, platform, reduceMotion, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
 import { isAvailable as isDesktopAvailable, titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { isAvailable as isMobileAvailable, TabBar as SystemTabBar, type TabBarItem as SystemTabBarItem } from "nsh/mobile";
@@ -16,6 +16,7 @@ import { animate, colors, motion, surface } from "shadcn-nsh/theme";
 import {
   activeStackDepth,
   activeTab,
+  closeScanPair,
   deviceStack,
   diagnosticsStack,
   selectTab,
@@ -32,12 +33,13 @@ import { DeviceListView } from "../pages/DeviceList";
 import { Diagnostics } from "../pages/Diagnostics";
 import { ScopeRestartButton } from "./ScopeRestart";
 import { HandoffPairPage } from "../pages/HandoffPair";
+import { ScanPairPage } from "../pages/ScanPair";
 import { HyperosSettingsPage } from "../pages/HyperosSettings";
 import { FindSettingsPage, SoundSettingsPage, TouchSettingsPage, WearSettingsPage } from "../pages/MoreSettings";
-import { handoffHeadphoneName } from "../rose/handoff";
+import { handoffHeadphoneName, pendingPairCode } from "../rose/handoff";
 import { RemoteDevicePage } from "../pages/RemoteDevice";
 import { model, state } from "../rose/store";
-import { bottomBarInset, Screen, TabBar } from "../ui";
+import { bottomBarInset, Screen, TabBar, type Orientation } from "../ui";
 import { PhaseBadge } from "./PhaseBadge";
 
 interface NavItem {
@@ -336,6 +338,18 @@ function SettingsStack() {
                 <HandoffPairPage />
               </Screen>
             );
+          case "scanPair":
+            return (
+              <Screen hidesBottomBarWhenPushed title={t("handoff.scanTitle")} orientations={untracked(heldOrientation)}>
+                <ScanPairPage
+                  onCode={(code) => {
+                    pendingPairCode.set(code);
+                    closeScanPair();
+                  }}
+                  onClose={closeScanPair}
+                />
+              </Screen>
+            );
           case "about":
             return (
               <Screen hidesBottomBarWhenPushed title={t("about.title")}>
@@ -434,4 +448,15 @@ export function AppShell() {
       </ResizablePanelGroup>
     </If>
   );
+}
+
+/**
+ * On a phone, the orientation the window has as a page opens, kept while it shows: the camera's preview does not turn
+ * under the user, and nothing turns on the way in or out (HyperOS animates every turn, `docs/hardware-log.md`). Larger
+ * windows turn as the app's other pages do.
+ */
+function heldOrientation(): Orientation[] | undefined {
+  const { width, height } = windowSize();
+  if (Math.min(width, height) >= 600) return undefined;
+  return width > height ? ["landscape"] : ["portrait"];
 }

@@ -24,6 +24,14 @@
       ]
     },
     {
+      "name": "nsh-scanner",
+      "version": "0.1.1",
+      "source": "crates.io",
+      "checksum": "sha256-224abd88a6f4149dfe822879d543c00f59c4c9bef257c985706b979898aaa8cf",
+      "dir": "nsh-scanner/0.1.1",
+      "module": "nsh-scanner"
+    },
+    {
       "name": "openrose",
       "version": "0.1.0",
       "path": "ext/openrose",

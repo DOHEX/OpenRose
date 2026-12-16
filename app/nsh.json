@@ -46,6 +46,7 @@
       "github": "aningdev/shadcn-nsh",
       "version": "^0.19.0"
     },
+    "nsh-scanner": "^0.1.1",
     "nsh-icon": "^0.2.4",
     "nsh-icon-lucide": "^0.2.4"
   },
@@ -62,13 +63,15 @@
   "ios": {
     "infoPlist": {
       "NSBluetoothAlwaysUsageDescription": "OpenRose uses Bluetooth to scan, connect, and control ROSE headphones.",
+      "NSCameraUsageDescription": "OpenRose scans the pairing QR code another device of yours shows.",
       "UIBackgroundModes": [
         "bluetooth-central"
       ]
     },
     "infoPlistStrings": {
       "zh-Hans": {
-        "NSBluetoothAlwaysUsageDescription": "OpenRose 需要蓝牙权限以扫描、连接并控制 ROSE 耳机。"
+        "NSBluetoothAlwaysUsageDescription": "OpenRose 需要蓝牙权限以扫描、连接并控制 ROSE 耳机。",
+        "NSCameraUsageDescription": "OpenRose 用相机扫描你另一台设备显示的配对二维码。"
       }
     }
   },

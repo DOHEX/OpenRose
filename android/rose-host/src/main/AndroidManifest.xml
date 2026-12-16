@@ -23,8 +23,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- In-app QR scanner for handoff pairing codes. -->
-    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Default-network changes, reported to handoff's iroh endpoint. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Companion: the system starts the app when an associated device connects, and lets it
@@ -55,9 +53,6 @@
         android:required="true" />
     <uses-feature
         android:name="android.software.companion_device_setup"
-        android:required="false" />
-    <uses-feature
-        android:name="android.hardware.camera"
         android:required="false" />
 
     <application>
@@ -110,11 +105,5 @@
             android:taskAffinity="${applicationId}.panel"
             android:theme="@style/Rose.Panel"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection" />
-
-        <activity
-            android:name="io.github.dohex.openrose.android.QrScanActivity"
-            android:exported="false"
-            android:theme="@style/Rose.Scanner"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
     </application>
 </manifest>

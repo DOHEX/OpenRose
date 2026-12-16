@@ -41,7 +41,4 @@
     <string name="rose_handoff_failed_connect">Couldn\'t connect the headphones here</string>
     <string name="rose_handoff_failed_audio">Couldn\'t read this device\'s Bluetooth audio state</string>
     <string name="rose_handoff_failed_other">Couldn\'t switch here</string>
-    <string name="rose_scan_title">Scan pairing code</string>
-    <string name="rose_scan_hint">Point the camera at the other device\'s QR code</string>
-    <string name="rose_scan_cancel">Cancel</string>
 </resources>

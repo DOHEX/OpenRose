@@ -43,8 +43,6 @@ qrcode = { version = "0.15", default-features = false, features = ["std"] }
 nsh-platform-android = { version = "=0.9.0", default-features = false }
 # The Java host (`android/rose-host`), at the version rose-platform and NSH use.
 jni = "0.21"
-# Decodes the pairing QR from the camera's luma frames (`decode_qr_luma`).
-rqrr = { version = "0.11", default-features = false }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 # The desktop's name in the handoff group (`desktop_name`).
@@ -53,5 +51,3 @@ gethostname = "1"
 [dev-dependencies]
 # Hub tests run the app's connect flow on simulated headphones.
 rose-platform = { path = "../../../crates/rose-platform", features = ["fake"] }
-# `decode_qr_luma`'s round-trip test on the host.
-rqrr = { version = "0.11", default-features = false }

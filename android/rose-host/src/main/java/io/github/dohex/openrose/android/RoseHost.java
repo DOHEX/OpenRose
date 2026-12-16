@@ -879,33 +879,6 @@ public final class RoseHost {
         return null;
     }
 
-    /** The localized resources Context for the language picked in the app. */
-    Context localizedStrings() {
-        return strings;
-    }
-
-    /** Opens {@link QrScanActivity} for handoff QR pairing, from Rust. Returns null or why it cannot. */
-    String openQrScanner() {
-        Intent intent = new Intent(app, QrScanActivity.class);
-        main.post(() -> {
-            Activity activity = resumed;
-            Context from = activity != null ? activity : app;
-            if (activity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try {
-                from.startActivity(intent);
-            } catch (RuntimeException e) {
-                Log.w(TAG, "failed to open QR scanner", e);
-                nativeScanResult(null);
-            }
-        });
-        return null;
-    }
-
-    /** Called by {@link QrScanActivity} with the decoded string, or null when cancelled. */
-    void onScanResult(String code) {
-        nativeScanResult(code);
-    }
-
     @RequiresApi(33)
     private static boolean same(AssociationInfo info, String address) {
         MacAddress mac = info.getDeviceMacAddress();
@@ -1081,5 +1054,4 @@ public final class RoseHost {
 
     private static native void nativeSetLsposed(boolean enabled);
 
-    private static native void nativeScanResult(String code);
 }

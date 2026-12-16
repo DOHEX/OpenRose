@@ -1,8 +1,9 @@
-import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, effect, platform, reduceMotion, resource, signal, Text, View } from "nsh";
+import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, effect, reduceMotion, resource, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { Check, CircleCheck, CircleX, Copy, RefreshCw, ScanQrCode } from "nsh-icon-lucide";
 import type { HandoffInvite, PeerView } from "openrose";
+import { Scanner } from "nsh-scanner";
 import {
   Alert,
   AlertDescription,
@@ -22,7 +23,8 @@ import {
 } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
 import { pendingPairCode } from "../rose/handoff";
-import { handoffInvite, handoffPair, handoffScanQr, state } from "../rose/store";
+import { openScanPair } from "../nav";
+import { handoffInvite, handoffPair, state } from "../rose/store";
 import { motion, Page, useCopied } from "../ui";
 
 const CODE_PREFIX = "openrose-pair:";
@@ -233,22 +235,12 @@ export function HandoffPairPage() {
     }
   };
 
-  const scanning = signal(false);
+  const canScan = resource(() => Scanner.available());
 
-  const scanCode = async () => {
-    if (scanning() || pairing()) return;
+  const scanCode = () => {
+    if (pairing()) return;
     clearCodeError();
-    scanning.set(true);
-    const res = await handoffScanQr();
-    if (!alive) return;
-    scanning.set(false);
-    if (res.error) {
-      rejectCode(res.error.includes("permission") ? t("handoff.cameraDenied") : t("handoff.scanFailed"));
-      return;
-    }
-    if (!res.code) return;
-    code.set(res.code.trim());
-    void submitPair();
+    openScanPair();
   };
 
   effect(() => {
@@ -349,18 +341,15 @@ export function HandoffPairPage() {
                 accessibilityLabel={t("handoff.codeLabel")}
                 testID="pair-code-input"
               />
-              <If when={platform.os === "android"}>
+              <If when={canScan() === true}>
                 <InputGroupAddon align="inline-end">
                   <InputGroupButton
                     size="icon-xs"
-                    pending={scanning()}
                     accessibilityLabel={t("handoff.scan")}
                     testID="pair-scan"
-                    onPress={() => void scanCode()}
+                    onPress={scanCode}
                   >
-                    <If when={!scanning()}>
-                      <Icon icon={ScanQrCode} size={20} class="text-muted-foreground" />
-                    </If>
+                    <Icon icon={ScanQrCode} size={20} class="text-muted-foreground" />
                   </InputGroupButton>
                 </InputGroupAddon>
               </If>

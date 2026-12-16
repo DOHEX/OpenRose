@@ -1,4 +1,7 @@
 import { platform, type JSX } from "nsh";
+
+/** The screen orientations a page allows while it shows, as `supportedOrientations` names them. */
+export type Orientation = "portrait" | "portrait-upside-down" | "landscape" | "landscape-left" | "landscape-right";
 import { t } from "nsh/i18n";
 import { NavPage } from "shadcn-nsh";
 import { colors, header } from "shadcn-nsh/theme";
@@ -14,6 +17,8 @@ export interface ScreenProps {
   onBackPress?: () => void;
   /** A pushed page: the system tab bar leaves with the push and returns with the pop (iOS and Android). */
   hidesBottomBarWhenPushed?: boolean;
+  /** The orientations the screen keeps while the page shows (iOS and Android); the app's own when left out. */
+  orientations?: Orientation[];
   children?: JSX.Element;
 }
 
@@ -41,6 +46,8 @@ export function Screen(props: ScreenProps) {
       hidesBottomBarWhenPushed={props.hidesBottomBarWhenPushed}
       popOnBack={props.popOnBack}
       onBackPress={props.onBackPress}
+      ios={props.orientations ? { supportedOrientations: props.orientations } : undefined}
+      android={props.orientations ? { supportedOrientations: props.orientations } : undefined}
       style={{ backgroundColor: colors.background }}
     >
       {props.children}

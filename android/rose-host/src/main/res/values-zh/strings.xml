@@ -41,7 +41,4 @@
     <string name="rose_handoff_failed_connect">本机未能连上耳机</string>
     <string name="rose_handoff_failed_audio">无法读取本机蓝牙音频状态</string>
     <string name="rose_handoff_failed_other">未能切到本机</string>
-    <string name="rose_scan_title">扫描配对码</string>
-    <string name="rose_scan_hint">将另一台设备的二维码放入框内</string>
-    <string name="rose_scan_cancel">取消</string>
 </resources>

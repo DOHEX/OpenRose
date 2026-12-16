@@ -320,14 +320,3 @@ export async function handoffForget(id: string): Promise<string | null> {
   }
 }
 
-/** Opens the mobile QR scanner and resolves with the decoded string, null on cancel, or an error message. */
-export async function handoffScanQr(): Promise<
-  { code: string | null; error: null } | { code: null; error: string }
-> {
-  try {
-    const code = await Rose.handoffScanQr();
-    return { code: code ?? null, error: null };
-  } catch (e) {
-    return { code: null, error: errorText(e) };
-  }
-}

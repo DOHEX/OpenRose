@@ -1309,7 +1309,7 @@ test("opening an openrose-pair URL navigates to Add device and pairs automatical
   expect(app.shows("text:已与 Xiaomi 14 配对")).toBe(true);
 });
 
-test("on Android the add device page scans a QR code and pairs automatically", async () => {
+test("the add device page scans a pairing QR code and pairs automatically", async () => {
   const world = createWorld();
   world.snapshot = {
     ...world.snapshot,
@@ -1324,9 +1324,58 @@ test("on Android the add device page scans a QR code and pairs automatically", a
   await app.waitFor("id:pair-scan");
 
   await app.press("id:pair-scan");
+  await app.waitFor("id:scan-hint");
+  await app.fake("nsh-scanner/camera", "show", [[{ rawValue: "openrose-pair:scanned-ticket" }]]);
   await app.waitFor("id:pair-result-ok");
-  expect(world.calls.handoffScanQr).toBe(1);
   expect(world.calls.handoffPair).toEqual(["openrose-pair:scanned-ticket"]);
+  expect(app.shows("id:scan-page")).toBe(false);
+});
+
+test("the scanner keeps scanning past a QR code that is no pairing code", async () => {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: { name: "Xiaomi 14", id: "host-phone", peers: [], claiming: false },
+  };
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "android", width: 820, height: 640 });
+  await app.waitFor("id:list");
+  await app.press("id:nav-settings");
+  await app.waitFor("id:handoff-add");
+  await app.press("id:handoff-add");
+  await app.waitFor("id:pair-scan");
+  await app.press("id:pair-scan");
+  await app.waitFor("id:scan-hint");
+
+  await app.fake("nsh-scanner/camera", "show", [[{ rawValue: "https://example.com" }]]);
+  await app.waitFor("id:scan-wrong-code");
+  expect(world.calls.handoffPair).toEqual([]);
+
+  await app.fake("nsh-scanner/camera", "show", [[{ rawValue: "openrose-pair:second-try" }]]);
+  await app.waitFor("id:pair-result-ok");
+  expect(world.calls.handoffPair).toEqual(["openrose-pair:second-try"]);
+});
+
+test("the scanner says when the camera is refused and leads back", async () => {
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: { name: "Xiaomi 14", id: "host-phone", peers: [], claiming: false },
+  };
+  const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "android", width: 820, height: 640 });
+  await app.waitFor("id:list");
+  await app.fake("nsh-scanner/camera", "access", ["denied"]);
+  await app.press("id:nav-settings");
+  await app.waitFor("id:handoff-add");
+  await app.press("id:handoff-add");
+  await app.waitFor("id:pair-scan");
+  await app.press("id:pair-scan");
+
+  await app.waitFor("text:需要相机权限才能扫码");
+  await app.press("id:scan-close");
+  await app.waitFor("id:pair-page");
+  expect(app.shows("id:scan-page")).toBe(false);
 });
 
 test("settings opens the about page with project links, credits, and open-link error handling", async () => {

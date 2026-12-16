@@ -1140,6 +1140,21 @@ _version: 2
 "handoff.scan":
   zh: "扫码"
   en: "Scan QR"
+"handoff.scanTitle":
+  zh: "扫描配对码"
+  en: "Scan pairing code"
+"handoff.scanHint":
+  zh: "将另一台设备的二维码放入框内"
+  en: "Point the camera at the other device's QR code"
+"handoff.scanCamera":
+  zh: "相机取景框"
+  en: "Camera viewfinder"
+"handoff.notPairCode":
+  zh: "这不是 OpenRose 配对码"
+  en: "That's not an OpenRose pairing code"
+"handoff.cameraBusy":
+  zh: "相机正被其他应用使用"
+  en: "Another app is using the camera"
 "handoff.cameraDenied":
   zh: "需要相机权限才能扫码"
   en: "Camera permission is needed to scan QR codes"

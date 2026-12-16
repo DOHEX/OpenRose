@@ -323,19 +323,6 @@ impl Rose {
         hub.run(handoff::forget(id)).await.unwrap_or_else(|e| Err(format!("forget task: {e}")))
     }
 
-    /// Handoff: opens the mobile camera QR scanner and resolves with the decoded pairing code,
-    /// or `None` if cancelled. Rejects on platforms without an in-app scanner or when camera
-    /// permission is denied.
-    pub async fn handoff_scan_qr() -> Result<Option<String>, String> {
-        #[cfg(target_os = "android")]
-        {
-            android::scan_qr().await
-        }
-        #[cfg(not(target_os = "android"))]
-        {
-            Err("QR scanning is only available on mobile".to_owned())
-        }
-    }
     /// Handoff: moves the headphone (`state().handoff.headphone`) to this device: the device
     /// holding it releases it, then this one connects. Resolves when the move ended; how it
     /// went is `state().handoff.last` too. Rejects with the reason.

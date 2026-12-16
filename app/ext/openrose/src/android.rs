@@ -10,15 +10,12 @@
 //! Java's methods are called on the object, never looked up by class name, so Rust threads
 //! need no class loader.
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
-use jni::objects::{
-    GlobalRef, JByteBuffer, JClass, JIntArray, JObject, JObjectArray, JString, JValue,
-};
+use jni::objects::{GlobalRef, JClass, JObject, JObjectArray, JString, JValue};
 use jni::sys::jint;
 use jni::{JNIEnv, JavaVM};
 use nsh_core::prelude::PropEnum;
-use tokio::sync::oneshot;
 
 use crate::command::{CommandArg, CommandKind, next_noise_mode};
 use crate::hub::{Hub, WriteReport, hub};
@@ -32,13 +29,11 @@ struct Host {
 
 static HOST: OnceLock<Host> = OnceLock::new();
 
-static SCAN_PENDING: Mutex<Option<oneshot::Sender<Option<String>>>> = Mutex::new(None);
 const ON_SNAPSHOT: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIIILjava/lang/String;)V";
 const ON_HANDOFF: &str =
     "(ZLjava/lang/String;ZILjava/lang/String;Ljava/lang/String;IIILjava/lang/String;)V";
 const SET_COMPANION: &str =
     "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;";
-const OPEN_QR_SCANNER: &str = "()Ljava/lang/String;";
 const OPEN_BATTERY_SETTINGS: &str = "()Ljava/lang/String;";
 const SET_LANGUAGE: &str = "(Ljava/lang/String;)V";
 const SET_PROMPT: &str = "(ZI)V";
@@ -532,105 +527,4 @@ pub(crate) async fn notification_permission() -> Result<(), String> {
     } else {
         Err("notifications are not allowed for OpenRose".to_owned())
     }
-}
-
-/// Requests Android CAMERA permission and opens `QrScanActivity`, resolving with the decoded
-/// QR string or `None` when the user cancels.
-pub(crate) async fn scan_qr() -> Result<Option<String>, String> {
-    use nsh::permissions::{Permission, request};
-    let answers = request(&["android.permission.CAMERA"])
-        .await
-        .map_err(|e| format!("camera permission: {e}"))?;
-    if !answers.iter().all(|a| *a == Permission::Granted) {
-        return Err("camera permission denied".to_owned());
-    }
-    let (tx, rx) = oneshot::channel();
-    {
-        let mut guard = SCAN_PENDING.lock().expect("scan channel mutex is never poisoned");
-        *guard = Some(tx);
-    }
-    let refused = with_host(|env, host| {
-        let answer = env.call_method(host, "openQrScanner", OPEN_QR_SCANNER, &[])?.l()?;
-        if answer.is_null() {
-            Ok(None)
-        } else {
-            Ok(Some(env.get_string(&JString::from(answer))?.into()))
-        }
-    })?;
-    if let Some(reason) = refused {
-        if let Ok(mut guard) = SCAN_PENDING.lock() {
-            let _ = guard.take();
-        }
-        return Err(reason);
-    }
-    Ok(rx.await.ok().flatten())
-}
-
-/// `RoseHost.nativeScanResult(String code)`: delivers the scanned QR string, or null on cancel.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeScanResult(
-    mut env: JNIEnv,
-    _class: JClass,
-    code: JString,
-) {
-    let value = if code.is_null() {
-        None
-    } else {
-        match env.get_string(&code) {
-            Ok(s) => Some(String::from(s)),
-            Err(_) => {
-                let _ = env.exception_clear();
-                None
-            }
-        }
-    };
-    if let Ok(mut guard) = SCAN_PENDING.lock()
-        && let Some(tx) = guard.take()
-    {
-        let _ = tx.send(value);
-    }
-}
-
-/// `QrScanActivity.nativeDecodeQr(ByteBuffer yPlane, int width, int height, int rowStride, int[] corners)`:
-/// decodes the first QR code in a direct Camera2 luma buffer, returning null if none found; on a hit it writes the
-/// code's four corners in frame pixels into `corners` as `x0, y0, … x3, y3`.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_dohex_openrose_android_QrScanActivity_nativeDecodeQr<
-    'local,
->(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    buffer: JByteBuffer<'local>,
-    width: jint,
-    height: jint,
-    row_stride: jint,
-    corners: JIntArray<'local>,
-) -> JString<'local> {
-    let (Ok(w), Ok(h), Ok(stride)) =
-        (usize::try_from(width), usize::try_from(height), usize::try_from(row_stride))
-    else {
-        return JString::default();
-    };
-    let (Ok(ptr), Ok(cap)) =
-        (env.get_direct_buffer_address(&buffer), env.get_direct_buffer_capacity(&buffer))
-    else {
-        let _ = env.exception_clear();
-        return JString::default();
-    };
-    if ptr.is_null() || cap == 0 {
-        return JString::default();
-    }
-    // SAFETY: Android's ImageReader Y plane ByteBuffer stays valid and pinned for the duration
-    // of this synchronous JNI call inside `try (Image image = ...)`.
-    let luma = unsafe { std::slice::from_raw_parts(ptr, cap) };
-    let Some((decoded, bounds)) = crate::handoff::decode_qr_luma(luma, w, h, stride) else {
-        return JString::default();
-    };
-    if env.set_int_array_region(&corners, 0, bounds.as_flattened()).is_err() {
-        let _ = env.exception_clear();
-    }
-    env.new_string(decoded).unwrap_or_else(|_| {
-        let _ = env.exception_clear();
-        JString::default()
-    })
 }

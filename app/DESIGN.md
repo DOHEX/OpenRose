@@ -52,7 +52,15 @@ On macOS the hidden-style title bar is 44pt: the 14pt traffic lights are centere
     device removes it from the whole group.
   - **添加设备 page:** this device's code as a QR code (`Canvas`, drawn from `Rose.handoffInvite`'s matrix) with
     `复制` and `刷新`, and a single-line `InputGroup` for another device's code (`粘贴`, `配对`, plus a trailing
-    `ScanQrCode` button on Android). When the other device pairs with the shown code, the page says so in place.
+    `ScanQrCode` button where `Scanner.available()` says a camera can scan). When the other device pairs with the shown
+    code, the page says so in place.
+  - **扫描配对码 page** (`pages/ScanPair.tsx`, `nsh-scanner`): the camera over the whole page, black until its picture
+    shows, a square guide (`ScanArea`, scrim outside, four white corners) and one line of hint under it. Only a
+    `openrose-pair:` code counts: it holds the frame, is outlined in `primary` where the held frame shows it, plays the
+    success haptic, and after a beat the page pops and the 添加设备 page pairs it. Another QR code swaps the hint to
+    `这不是 OpenRose 配对码` for a moment and scanning goes on. A camera error replaces the hint (denied, busy, failed)
+    and adds `返回`. On a phone (shorter window side < 600) the page keeps the orientation the window had as it opened
+    (`Screen` `orientations`), so nothing turns on the way in or out; larger windows turn as other pages do.
   - The QR code is drawn with dark modules on a light quiet zone in both appearances: scanners need that contrast.
   - Failures name what happened (`handoff.last.failure`), never the English details, which stay in the log.
   - **Remote control** (`docs/adr/0010-remote-control.md`). When another online device holds the headphone and sends its session (`handoff.headphone.remote`), the 流转 card adds a `远程控制` row under the claim row (the headphone's battery under it, a chevron) and a noise-mode quick switch; the row pushes the **remote device page** (`pages/RemoteDevice.tsx`). When the holder is offline (`holderOffline`) the card reads 在 X 上 · 离线 and offers `切到本机` only: no battery, no controls, no cached values.
@@ -211,7 +219,9 @@ Live screens: `nsh test .live/screens.test.tsx --target linux`, from `app/`, con
 | Code loading | A square `Skeleton` the size of the code, pulsing | Static |
 | Code arrives / `刷新` | The QR code rises 4pt and fades in over the skeleton's place (`motion.enter.rise`), keyed by the code | Instant |
 | `复制` → `已复制` (2 s, then back) | Glyph swap copy → check and label change, `base` (`Button` content swap) | Instant |
-| `配对` / QR scan running | `Button` / trailing `InputGroupButton` `pending` | Spinner rests |
+| `配对` running | `Button` `pending` | Spinner rests |
+| Scanner's camera picture shows | Scrim lightens from black to 60%; corners pop in (`motion.enter.swap`) | Corners appear |
+| Pairing code read | Corners leave; the code's outline pops in at its place in the held frame (`motion.enter.swap`), success haptic, page pops after 420 ms | Outline appears; same haptic and pop |
 | Code rejected before sending (not a pairing code) | The `InputGroup` shakes once (native `"shake"`) and edges in the danger tone | No shake, edge only |
 | Paired from the other side while the code shows | The code card's content swaps to the paired state, rising in (`motion.enter.rise`) | Instant |
 

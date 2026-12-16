@@ -18,7 +18,7 @@ export type DeviceRoute =
   | { id: "hyperos" };
 
 export type DiagnosticsRoute = { id: "root" };
-export type SettingsRoute = { id: "root" } | { id: "pair" } | { id: "about" };
+export type SettingsRoute = { id: "root" } | { id: "pair" } | { id: "scanPair" } | { id: "about" };
 
 const currentTab = signal<Tab>("device");
 const showingDeviceSignal = signal<boolean>(state().link === "connecting" || state().link === "connected");
@@ -114,4 +114,15 @@ export function pushSettings(route: Exclude<SettingsRoute, { id: "root" }>) {
 export function openPair() {
   currentTab.set("settings");
   if (settingsStack.routes().at(-1)?.id !== "pair") settingsStack.push({ id: "pair" });
+}
+
+/** Opens the pairing-code scanner over Add device. */
+export function openScanPair() {
+  currentTab.set("settings");
+  if (settingsStack.routes().at(-1)?.id !== "scanPair") settingsStack.push({ id: "scanPair" });
+}
+
+/** Leaves the pairing-code scanner, back to the page below it. */
+export function closeScanPair() {
+  if (settingsStack.routes().at(-1)?.id === "scanPair") settingsStack.pop();
 }

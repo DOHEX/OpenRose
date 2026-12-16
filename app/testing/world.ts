@@ -88,7 +88,6 @@ export interface World {
     handoffPair: string[];
     handoffForget: string[];
     handoffClaim: number;
-    handoffScanQr: number;
     restartScope: string[][];
     offAsWind: string[][];
   };
@@ -104,8 +103,6 @@ export interface World {
   handoffForgetAnswer: (id: string) => Promise<void> | void;
   /** What `Rose.handoffClaim` does. */
   handoffClaimAnswer: () => Promise<void> | void;
-  /** What `Rose.handoffScanQr` returns. */
-  handoffScanQrAnswer: () => Promise<string | null> | string | null;
   /** What `Rose.scopeApps` returns. */
   scopeApps: ScopeApp[];
   /** What `Rose.restartScope` resolves: rejecting with `nosu` stands for no su, with `denied` for su refusing. */
@@ -140,7 +137,6 @@ export function createWorld(): World {
       handoffPair: [],
       handoffForget: [],
       handoffClaim: 0,
-      handoffScanQr: 0,
       restartScope: [],
       offAsWind: [],
     },
@@ -178,7 +174,6 @@ export function createWorld(): World {
           : undefined,
       });
     },
-    handoffScanQrAnswer: () => "openrose-pair:scanned-ticket",
     scopeApps: [
       { package: "com.android.bluetooth", label: "蓝牙" },
       { package: "com.xiaomi.bluetooth", label: "小米蓝牙" },
@@ -269,10 +264,6 @@ export function stubs(world: World) {
       "Rose.handoffClaim": async () => {
         world.calls.handoffClaim++;
         await world.handoffClaimAnswer();
-      },
-      "Rose.handoffScanQr": async () => {
-        world.calls.handoffScanQr++;
-        return await world.handoffScanQrAnswer();
       },
     },
   };

@@ -749,77 +749,9 @@ impl Host for HubAudio {
     }
 }
 
-/// Decodes the first QR code in an 8-bit grayscale (`Y` plane) buffer of `width x height`
-/// with `row_stride` bytes per row: its text and its four corners in frame pixels, as `[x, y]`.
-#[cfg(any(target_os = "android", test))]
-pub(crate) fn decode_qr_luma(
-    luma: &[u8],
-    width: usize,
-    height: usize,
-    row_stride: usize,
-) -> Option<(String, [[i32; 2]; 4])> {
-    if width == 0 || height == 0 || row_stride < width {
-        return None;
-    }
-    let needed = (height - 1).checked_mul(row_stride)?.checked_add(width)?;
-    if luma.len() < needed {
-        return None;
-    }
-    let mut img =
-        rqrr::PreparedImage::prepare_from_greyscale(width, height, |x, y| luma[y * row_stride + x]);
-    for grid in img.detect_grids() {
-        if let Ok((_, content)) = grid.decode() {
-            return Some((content, grid.bounds.map(|p| [p.x, p.y])));
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Roster, Saved, VERSION, decode_qr_luma};
-    #[test]
-    fn generated_pairing_qr_round_trips_through_luma_decoder() {
-        let ticket = format!(
-            "openrose-pair:{};r=https://aps1-1.relay.n0.iroh-canary.iroh.link./;i=192.168.1.42:54321;i=[fe80::1]:54321",
-            "ab".repeat(48)
-        );
-        let qr = qrcode::QrCode::with_error_correction_level(&ticket, qrcode::EcLevel::L)
-            .expect("encode qr");
-        let quiet = 4usize;
-        let scale = 6usize;
-        let modules = qr.width();
-        let total = modules + quiet * 2;
-        let side = total * scale;
-        let row_stride = side + 16;
-        let mut luma = vec![255u8; side * row_stride];
-        for r in 0..modules {
-            for c in 0..modules {
-                if qr[(c, r)] != qrcode::Color::Dark {
-                    continue;
-                }
-                for dy in 0..scale {
-                    let y = (quiet + r) * scale + dy;
-                    for dx in 0..scale {
-                        let x = (quiet + c) * scale + dx;
-                        luma[y * row_stride + x] = 0;
-                    }
-                }
-            }
-        }
-        let (content, corners) = decode_qr_luma(&luma, side, side, row_stride).expect("decoded");
-        assert_eq!(content, ticket);
-        let near = (quiet * scale) as i32;
-        let far = ((quiet + modules) * scale) as i32;
-        for expected in [[near, near], [far, near], [far, far], [near, far]] {
-            assert!(
-                corners.iter().any(|c| (c[0] - expected[0]).abs() <= scale as i32
-                    && (c[1] - expected[1]).abs() <= scale as i32),
-                "no corner near {expected:?} in {corners:?}"
-            );
-        }
-    }
-
+    use super::{Roster, Saved, VERSION};
     #[test]
     fn saved_state_defaults_control_ids_for_existing_v2_files() {
         let json = serde_json::json!({
