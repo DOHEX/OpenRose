@@ -77,6 +77,8 @@ pub fn check(root: &Path) -> Result<()> {
     nsh_check.arg("check").current_dir(&app);
     let mut nsh_test = Command::new("nsh");
     nsh_test.arg("test").current_dir(&app);
+    let mut nsh_release = Command::new("nsh");
+    nsh_release.args(["build", "--release"]).current_dir(&app);
     let steps = [
         cargo(root, &["fmt", "--all", "--check"]),
         cargo(&ext, &["fmt", "--check"]),
@@ -117,6 +119,7 @@ pub fn check(root: &Path) -> Result<()> {
         cargo(&ext, &["test"]),
         nsh_check,
         nsh_test,
+        nsh_release,
     ];
     for mut step in steps {
         run(&mut step)?;

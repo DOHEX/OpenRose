@@ -1,5 +1,11 @@
 **/target/
-**/.nsh/
+**/.nsh/*
+!app/.nsh/rust/
+!app/.nsh/rust-describe/
+app/.nsh/rust/*
+app/.nsh/rust-describe/*
+!app/.nsh/rust/Cargo.lock
+!app/.nsh/rust-describe/Cargo.lock
 **/build/
 **/.gradle/
 local.properties
