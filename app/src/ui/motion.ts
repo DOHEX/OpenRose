@@ -32,3 +32,14 @@ export const enter = {
     easing: "easeOut",
   } satisfies MotionSpec,
 };
+
+/** A guide's corners drawing in toward its center and back, forever, once they have popped in. */
+export const breathe = (x: number, y: number) =>
+  ({
+    keyframes: { translateX: [0, x * distance.label], translateY: [0, y * distance.label] },
+    duration: 1600,
+    delay: 520,
+    easing: "easeInOut",
+    iterations: "infinite",
+    direction: "alternate",
+  }) satisfies MotionSpec;

@@ -220,7 +220,7 @@ Live screens: `nsh test .live/screens.test.tsx --target linux`, from `app/`, con
 | Code arrives / `刷新` | The QR code rises 4pt and fades in over the skeleton's place (`motion.enter.rise`), keyed by the code | Instant |
 | `复制` → `已复制` (2 s, then back) | Glyph swap copy → check and label change, `base` (`Button` content swap) | Instant |
 | `配对` running | `Button` `pending` | Spinner rests |
-| Scanner's camera picture shows | Scrim lightens from black to 60%; corners pop in (`motion.enter.swap`) | Corners appear |
+| Scanner's camera picture shows | Scrim lightens from black to 60%; corners pop in (`motion.enter.swap`), then breathe: all four draw 4pt toward the center and back, together, 1.6 s each way (`motion.breathe`) | Corners appear and rest |
 | Pairing code read | Corners leave; the code's outline pops in at its place in the held frame (`motion.enter.swap`), success haptic, page pops after 420 ms | Outline appears; same haptic and pop |
 | Code rejected before sending (not a pairing code) | The `InputGroup` shakes once (native `"shake"`) and edges in the danger tone | No shake, edge only |
 | Paired from the other side while the code shows | The code card's content swaps to the paired state, rising in (`motion.enter.rise`) | Instant |

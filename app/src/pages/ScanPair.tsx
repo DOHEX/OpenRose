@@ -130,21 +130,40 @@ export function ScanPairPage(props: { onCode: (code: string) => void; onClose: (
  * picture shows and step aside while a code is locked.
  */
 function Guide(props: { ready: boolean; locked: boolean }) {
-  const corners = createMotion({ enter: motion.enter.swap });
   return (
     <scanner.ScanArea
       class="pointer-events-none aspect-square w-[68%] max-w-[300px]"
       maskClass={props.ready ? "bg-black/60" : "bg-black"}
     >
       <If when={props.ready && !props.locked}>
-        <View class="absolute inset-0" style={corners.style} accessibilityElementsHidden>
-          <View class="absolute left-0 top-0 size-8 rounded-tl-(--radius-lg) border-l-4 border-t-4 border-white" />
-          <View class="absolute right-0 top-0 size-8 rounded-tr-(--radius-lg) border-r-4 border-t-4 border-white" />
-          <View class="absolute bottom-0 left-0 size-8 rounded-bl-(--radius-lg) border-b-4 border-l-4 border-white" />
-          <View class="absolute bottom-0 right-0 size-8 rounded-br-(--radius-lg) border-b-4 border-r-4 border-white" />
-        </View>
+        <Corners />
       </If>
     </scanner.ScanArea>
+  );
+}
+
+function Corners() {
+  const frame = createMotion({ enter: motion.enter.swap });
+  const corner = (x: number, y: number) => createMotion({ enter: motion.breathe(x, y) }).style;
+  return (
+    <View class="absolute inset-0" style={frame.style} accessibilityElementsHidden>
+      <View
+        class="absolute left-0 top-0 size-8 rounded-tl-(--radius-lg) border-l-4 border-t-4 border-white"
+        style={corner(1, 1)}
+      />
+      <View
+        class="absolute right-0 top-0 size-8 rounded-tr-(--radius-lg) border-r-4 border-t-4 border-white"
+        style={corner(-1, 1)}
+      />
+      <View
+        class="absolute bottom-0 left-0 size-8 rounded-bl-(--radius-lg) border-b-4 border-l-4 border-white"
+        style={corner(1, -1)}
+      />
+      <View
+        class="absolute bottom-0 right-0 size-8 rounded-br-(--radius-lg) border-b-4 border-r-4 border-white"
+        style={corner(-1, -1)}
+      />
+    </View>
   );
 }
 
