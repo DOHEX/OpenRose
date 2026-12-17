@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use nsh_core::prelude::*;
 use rose_handoff::{Executed, Outcome};
-use rose_platform::{DeviceHandle, DeviceId, Platform};
+use rose_platform::{ActiveTransport, ControlTransport, DeviceHandle, DeviceId, Platform, Trace};
 use rose_proto::ModelSpec;
 use rose_session::{CommandError, DeviceState, LogEntry, Mac, Phase, SessionHandle, WriteOutcome};
 use tokio::sync::{broadcast, watch};
@@ -162,7 +162,7 @@ impl Hub {
             log_total: 0,
             log_rev: 0,
             log: VecDeque::new(),
-            facts: HostFacts::default(),
+            facts: HostFacts { spp: platform.capabilities().spp, ..HostFacts::default() },
         };
         Hub {
             runtime,
@@ -323,18 +323,32 @@ impl Hub {
     /// Connects to a device of the last scan, or again to the device of a lost or failed
     /// connection (one the Android host or handoff made without a scan), and starts its session.
     pub(crate) async fn connect(&'static self, address: String) -> Result<(), String> {
-        let (device, model) = {
-            let inner = self.lock();
-            match inner.scanned.iter().find(|(d, _)| d.control == address) {
-                Some((device, Some(model))) => (device.clone(), *model),
-                Some((_, None)) => return Err(format!("{address} is not a registered ROSE model")),
-                None => match inner.connection.target().filter(|(d, _)| d.control == address) {
-                    Some((device, model)) => (device.clone(), model),
-                    None => return Err(format!("{address} is not in the last scan; scan first")),
-                },
-            }
-        };
+        let (device, model) = self.known(&address)?;
         self.connect_device(device, model).await
+    }
+
+    /// Connects again to a device [`Self::connect`] knows, over `transport` only, even when
+    /// connected to it now: the diagnostics page's reconnect over BLE or SPP, which leaves
+    /// both tries in the raw log.
+    pub(crate) async fn reconnect(
+        &'static self,
+        address: String,
+        transport: ControlTransport,
+    ) -> Result<(), String> {
+        let (device, model) = self.known(&address)?;
+        self.open_session(device, model, transport).await
+    }
+
+    fn known(&self, address: &str) -> Result<(DeviceId, &'static ModelSpec), String> {
+        let inner = self.lock();
+        match inner.scanned.iter().find(|(d, _)| d.control == address) {
+            Some((device, Some(model))) => Ok((device.clone(), *model)),
+            Some((_, None)) => Err(format!("{address} is not a registered ROSE model")),
+            None => match inner.connection.target().filter(|(d, _)| d.control == address) {
+                Some((device, model)) => Ok((device.clone(), model)),
+                None => Err(format!("{address} is not in the last scan; scan first")),
+            },
+        }
     }
 
     /// Connects to `address`, known to be `model`, and starts its session. Already
@@ -358,6 +372,15 @@ impl Hub {
         if self.lock().connection.holds(&device) {
             return Ok(());
         }
+        self.open_session(device, model, ControlTransport::Auto).await
+    }
+
+    async fn open_session(
+        &'static self,
+        device: DeviceId,
+        model: &'static ModelSpec,
+        transport: ControlTransport,
+    ) -> Result<(), String> {
         self.disconnect().await;
         let epoch = {
             let mut inner = self.lock();
@@ -371,7 +394,10 @@ impl Hub {
         };
 
         let settling = Settling::start(self);
-        let connected = match self.platform.open(&device, model).await {
+        let mut trace = Trace::default();
+        let opened = self.platform.open_traced(&device, model, transport, &mut trace).await;
+        self.note_link(epoch, &trace);
+        let connected = match opened {
             Ok(connected) => connected,
             Err(e) => return self.fail(epoch, e.to_string()),
         };
@@ -540,6 +566,27 @@ impl Hub {
         }
     }
 
+    /// Logs each transport `trace` tried, at the time it ended.
+    fn note_link(&self, epoch: u64, trace: &Trace) {
+        let mut inner = self.lock();
+        if !inner.connection.current(epoch) {
+            return;
+        }
+        for (at, note) in link_notes(trace) {
+            inner.log_total += 1;
+            let line = LogLine {
+                seq: inner.log_total,
+                at_ms: u32::try_from(at.as_millis()).unwrap_or(u32::MAX),
+                kind: LogKind::Link,
+                hex: String::new(),
+                note: Some(note),
+            };
+            inner.log.push_front(line);
+        }
+        inner.log.truncate(LOG_LINES);
+        self.publish_log(&mut inner);
+    }
+
     fn on_log(&self, epoch: u64, entry: &LogEntry) {
         let mut inner = self.lock();
         if !inner.connection.current(epoch) {
@@ -551,6 +598,35 @@ impl Hub {
         inner.log.truncate(LOG_LINES);
         self.publish_log(&mut inner);
     }
+}
+
+/// The raw log's notes on how the control channel opened: each try with the time it ended
+/// (counted from the first), and why the order was what it was.
+fn link_notes(trace: &Trace) -> Vec<(Duration, String)> {
+    let order = match trace.audio_connected {
+        Some(true) => " (audio link up: SPP first)",
+        Some(false) => " (audio link down: GATT first)",
+        None => "",
+    };
+    let mut ended = Duration::ZERO;
+    trace
+        .attempts
+        .iter()
+        .enumerate()
+        .map(|(i, attempt)| {
+            ended += attempt.took;
+            let transport = match attempt.transport {
+                ActiveTransport::Gatt => "GATT",
+                ActiveTransport::Spp => "SPP",
+            };
+            let took = attempt.took.as_millis();
+            let outcome = match &attempt.failure {
+                None => format!("{transport} connected in {took} ms"),
+                Some(e) => format!("{transport} failed after {took} ms: {e}"),
+            };
+            (ended, if i == 0 { format!("{outcome}{order}") } else { outcome })
+        })
+        .collect()
 }
 
 /// Counts a platform connect as in flight until dropped (see [`Hub::connecting`]).
@@ -715,7 +791,7 @@ async fn watch_log(hub: &'static Hub, epoch: u64, mut log: broadcast::Receiver<L
 mod tests {
     use super::*;
     use crate::command::CommandKind;
-    use crate::names::{DevicePhase, LinkState, NoiseModeName};
+    use crate::names::{DevicePhase, LinkState, NoiseModeName, TransportName};
     use std::sync::LazyLock;
 
     /// Waits up to 10 s for the snapshot to satisfy `done`.
@@ -823,6 +899,70 @@ mod tests {
         let lines = report.log.unwrap();
         assert_eq!(lines.len(), executed.log.len());
         assert_eq!(lines.first().map(|l| &l.hex), executed.log.last().map(|r| &r.hex));
+    }
+
+    #[test]
+    fn opens_spp_while_holding_the_audio_link_and_reconnects_over_the_transport_asked() {
+        const ZIRCON: Mac = Mac([0xD1, 0x02, 0x03, 0x04, 0x15, 0x01]);
+        static LISTENING: LazyLock<Hub> = LazyLock::new(|| {
+            let world = rose_platform::FakeWorld::new();
+            let zircon = rose_proto::models::by_key("ZIRCON", None).unwrap();
+            world.add(rose_platform::FakeHeadphone::new(zircon, ZIRCON));
+            Hub::new(Platform::fake(&world))
+        });
+        let hub: &'static Hub = &LISTENING;
+        let address = ZIRCON.to_string();
+        let link_notes = |hub: &Hub| -> Vec<String> {
+            let lines = hub.log_view().lines.into_iter();
+            lines.filter(|l| l.kind == LogKind::Link).filter_map(|l| l.note).collect()
+        };
+        hub.runtime.block_on(hub.platform().connect_audio(ZIRCON)).unwrap();
+        hub.runtime.block_on(hub.scan(Duration::from_millis(100)));
+
+        hub.runtime.block_on(hub.connect(address.clone())).unwrap();
+        let loaded = until(hub, |s| s.phase == Some(DevicePhase::Loaded));
+        assert_eq!(loaded.transport, Some(TransportName::Spp));
+        let notes = link_notes(hub);
+        assert!(
+            matches!(&notes[..], [n] if n.starts_with("SPP connected in ") && n.ends_with("(audio link up: SPP first)")),
+            "{notes:?}"
+        );
+
+        hub.runtime.block_on(hub.reconnect(address, ControlTransport::Gatt)).unwrap();
+        let loaded = until(hub, |s| s.phase == Some(DevicePhase::Loaded));
+        assert_eq!(loaded.transport, Some(TransportName::Gatt));
+        let notes = link_notes(hub);
+        assert!(matches!(&notes[..], [n] if n.starts_with("GATT connected in ")), "{notes:?}");
+    }
+
+    #[test]
+    fn link_notes_end_each_try_where_the_one_before_left_off() {
+        let trace = Trace {
+            audio_connected: Some(false),
+            attempts: vec![
+                rose_platform::Attempt {
+                    transport: ActiveTransport::Gatt,
+                    took: Duration::from_millis(20_000),
+                    failure: Some(rose_platform::Error::Timeout("LE connect (20 s)")),
+                },
+                rose_platform::Attempt {
+                    transport: ActiveTransport::Spp,
+                    took: Duration::from_millis(412),
+                    failure: None,
+                },
+            ],
+        };
+        assert_eq!(
+            link_notes(&trace),
+            [
+                (
+                    Duration::from_millis(20_000),
+                    "GATT failed after 20000 ms: timed out: LE connect (20 s) (audio link down: GATT first)"
+                        .to_owned()
+                ),
+                (Duration::from_millis(20_412), "SPP connected in 412 ms".to_owned()),
+            ]
+        );
     }
 
     #[test]

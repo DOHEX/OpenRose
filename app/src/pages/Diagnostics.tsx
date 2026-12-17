@@ -2,7 +2,7 @@ import { Clipboard, computed, List, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { Activity } from "nsh-icon-lucide";
-import type { LogKind, LogLine } from "openrose";
+import type { LogKind, LogLine, TransportName } from "openrose";
 import {
   Badge,
   Button,
@@ -30,7 +30,7 @@ import type { Tone } from "shadcn-nsh/theme";
 import { colors } from "shadcn-nsh/theme";
 import { selectTab, showingDevice } from "../nav";
 import { logLineText, report } from "../report";
-import { followLog, logState, model, reported, state } from "../rose/store";
+import { followLog, logState, model, reconnect, reported, state } from "../rose/store";
 import { cardRow, bottomBarInset, Page, useCopied } from "../ui";
 
 type View_ = "overview" | "log";
@@ -82,6 +82,9 @@ function Overview() {
           <KeyValueRow label={t("diag.model")} value={model()?.internalName ?? "—"} />
         </CardContent>
       </Card>
+      <If when={state().transports.length > 0}>
+        <Reconnect />
+      </If>
       <Card testID="report">
         <CardHeader>
           <CardTitle>{t("diag.report")}</CardTitle>
@@ -99,7 +102,50 @@ function Overview() {
   );
 }
 
-const kindTone: Record<LogKind, Tone> = { tx: "primary", rx: "neutral", undecoded: "warning", remote: "success" };
+/** Reconnecting over one transport, so that a report can carry how each one went. */
+function Reconnect() {
+  const busy = signal<TransportName | null>(null);
+  const press = async (transport: TransportName) => {
+    busy.set(transport);
+    try {
+      await reconnect(transport);
+    } finally {
+      busy.set(null);
+    }
+  };
+  return (
+    <Card testID="diag-reconnect">
+      <CardHeader>
+        <CardTitle>{t("diag.reconnect")}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Text class="text-sm text-muted-foreground">{t("diag.reconnectHint")}</Text>
+      </CardContent>
+      <CardFooter class="gap-2">
+        <Each of={state().transports}>
+          {(transport) => (
+            <Button
+              variant="outline"
+              testID={`diag-reconnect-${transport()}`}
+              disabled={busy() !== null}
+              onPress={() => void press(transport())}
+            >
+              {t(`diag.reconnectVia.${transport()}`)}
+            </Button>
+          )}
+        </Each>
+      </CardFooter>
+    </Card>
+  );
+}
+
+const kindTone: Record<LogKind, Tone> = {
+  tx: "primary",
+  rx: "neutral",
+  undecoded: "warning",
+  remote: "success",
+  link: "info",
+};
 
 function LogRow(props: { line: () => LogLine }) {
   return (

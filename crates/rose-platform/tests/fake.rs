@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use rose_platform::{
-    ActiveTransport, ControlTransport, DeviceId, Error, FakeHeadphone, FakeWorld, Platform,
+    ActiveTransport, ControlTransport, DeviceId, Error, FakeHeadphone, FakeWorld, Platform, Trace,
 };
 use rose_proto::sim::Behavior;
 use rose_proto::{Capability, Command, ModelSpec, NoiseMode};
@@ -105,6 +105,49 @@ async fn auto_falls_back_to_spp_and_explicit_spp_respects_model_support() {
     let explicit = platform.open_with(&hf_dev, hf, ControlTransport::Spp).await.unwrap();
     assert_eq!(explicit.transport, ActiveTransport::Spp);
     explicit.handle.disconnect().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn auto_opens_spp_first_while_this_host_holds_the_audio_link() {
+    const ZIRCON_MAC: Mac = Mac([0xD1, 0x02, 0x03, 0x04, 0x15, 0x01]);
+    const DEAF_MAC: Mac = Mac([0xD1, 0x02, 0x03, 0x04, 0x15, 0x02]);
+    let zircon = &rose_proto::models::by_id("ZIRCON")[0];
+    let world = FakeWorld::new();
+    world.add(FakeHeadphone::new(zircon, ZIRCON_MAC));
+    world.add(FakeHeadphone::new(zircon, DEAF_MAC).without_spp());
+    let platform = Platform::fake(&world);
+    let device = DeviceId::from_address(ZIRCON_MAC.to_string());
+
+    let mut idle = Trace::default();
+    let connected =
+        platform.open_traced(&device, zircon, ControlTransport::Auto, &mut idle).await.unwrap();
+    assert_eq!(connected.transport, ActiveTransport::Gatt, "no audio link: GATT first");
+    assert_eq!(idle.audio_connected, Some(false));
+    connected.handle.disconnect().await;
+
+    platform.connect_audio(ZIRCON_MAC).await.unwrap();
+    let mut listening = Trace::default();
+    let connected = platform
+        .open_traced(&device, zircon, ControlTransport::Auto, &mut listening)
+        .await
+        .unwrap();
+    assert_eq!(connected.transport, ActiveTransport::Spp);
+    assert_eq!(listening.audio_connected, Some(true));
+    let tried: Vec<_> =
+        listening.attempts.iter().map(|a| (a.transport, a.failure.is_none())).collect();
+    assert_eq!(tried, [(ActiveTransport::Spp, true)]);
+    connected.handle.disconnect().await;
+
+    platform.connect_audio(DEAF_MAC).await.unwrap();
+    let deaf = DeviceId::from_address(DEAF_MAC.to_string());
+    let mut refused = Trace::default();
+    let connected =
+        platform.open_traced(&deaf, zircon, ControlTransport::Auto, &mut refused).await.unwrap();
+    assert_eq!(connected.transport, ActiveTransport::Gatt, "SPP refused: GATT is the fallback");
+    let tried: Vec<_> =
+        refused.attempts.iter().map(|a| (a.transport, a.failure.is_none())).collect();
+    assert_eq!(tried, [(ActiveTransport::Spp, false), (ActiveTransport::Gatt, true)]);
+    connected.handle.disconnect().await;
 }
 
 #[tokio::test]

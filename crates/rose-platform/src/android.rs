@@ -1,6 +1,8 @@
 //! Android backend: the Bluetooth stack is Java's.
 //!
-//! `RoseBle` (android/rose-host) wraps `BluetoothLeScanner` and `BluetoothGatt`; this module
+//! `RoseBle` (android/rose-host) wraps `BluetoothLeScanner`, `BluetoothGatt` and, through
+//! `RoseSpp`, RFCOMM `BluetoothSocket`s; GATT and SPP channels share its tokens, callbacks
+//! and the [`Conn`] table here. This module
 //! calls its static methods over JNI and receives its callbacks (`RoseBle.on*`, exported
 //! below). `nsh package` links this crate into libnsh.so, where Java finds the callbacks.
 //!
@@ -30,15 +32,24 @@ use crate::matching::{identify_device, identify_name};
 use crate::{Advert, AudioChange, Capabilities, DeviceId, Error, Result, Source};
 
 pub(crate) const CAPABILITIES: Capabilities =
-    Capabilities { control: true, spp: false, audio_link: true, audio_changes: true };
+    Capabilities { control: true, spp: true, audio_link: true, audio_changes: true };
 
 const BLE_CLASS: &str = "io/github/dohex/openrose/android/RoseBle";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+const SPP_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// Android reports a write done through `onCharacteristicWrite`; a stack that never does
 /// fails the write instead of stalling the session.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
-/// Connect attempts: Android's first `connectGatt` often fails with status 133.
+/// Connect attempts: Android's first `connectGatt` often fails with status 133. A timeout
+/// is not retried: it already took [`CONNECT_TIMEOUT`], and `Platform` has the other
+/// transport to try.
 const CONNECT_ATTEMPTS: u32 = 3;
+/// RFCOMM connect attempts; RoseLink also tries twice.
+const SPP_ATTEMPTS: u32 = 2;
+const RETRY_PAUSE: Duration = Duration::from_millis(600);
+/// How long `audio_connected` waits for `RoseAudioLink`'s profile proxies, which bind just
+/// after a process the audio link's presence event started.
+const PROFILE_PROXY_WAIT: Duration = Duration::from_secs(1);
 
 struct Java {
     vm: JavaVM,
@@ -346,71 +357,124 @@ pub(crate) async fn open_gatt(
     model: &'static ModelSpec,
 ) -> Result<(Link, Handle)> {
     let transport = codec_for(model).transport();
+    let gatt = Channel { what: "connect", wait: CONNECT_TIMEOUT, timed_out: "LE connect (20 s)" };
+    retrying(CONNECT_ATTEMPTS, || {
+        gatt.open(|env, class, token| ask_gatt(env, class, token, &device.control, &transport))
+    })
+    .await
+}
+
+/// Over the Classic address: the one RFCOMM pages, and the audio link's.
+pub(crate) async fn open_spp(device: &DeviceId, spp_uuid: &'static str) -> Result<(Link, Handle)> {
+    let address = device.audio.map_or_else(|| device.control.clone(), |mac| mac.to_string());
+    let spp =
+        Channel { what: "SPP connect", wait: SPP_CONNECT_TIMEOUT, timed_out: "SPP connect (15 s)" };
+    retrying(SPP_ATTEMPTS, || {
+        spp.open(|env, class, token| {
+            let address = env.new_string(&address)?;
+            let uuid = env.new_string(spp_uuid)?;
+            let args = [JValue::Long(token), JValue::Object(&address), JValue::Object(&uuid)];
+            call_checked(
+                env,
+                class,
+                "connectSpp",
+                "(JLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                &args,
+            )
+        })
+    })
+    .await
+}
+
+/// Tries `open` up to `attempts` times, but gives up on a timeout.
+async fn retrying<F, Fut>(attempts: u32, mut open: F) -> Result<(Link, Handle)>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<(Link, Handle)>>,
+{
     let mut last = Error::Bluetooth("no connect attempt".into());
-    for attempt in 0..CONNECT_ATTEMPTS {
+    for attempt in 0..attempts {
         if attempt > 0 {
-            sleep(Duration::from_millis(600)).await;
+            sleep(RETRY_PAUSE).await;
         }
-        match connect_once(&device.control, &transport).await {
+        match open().await {
             Ok(connected) => return Ok(connected),
+            Err(e @ Error::Timeout(_)) => return Err(e),
             Err(e) => last = e,
         }
     }
     Err(last)
 }
 
-pub(crate) async fn open_spp(
-    _device: &DeviceId,
-    _spp_uuid: &'static str,
-) -> Result<(Link, Handle)> {
-    Err(Error::Unsupported)
+fn ask_gatt(
+    env: &mut JNIEnv,
+    class: &JClass,
+    token: jlong,
+    address: &str,
+    t: &Transport,
+) -> jni::errors::Result<Option<String>> {
+    let address = env.new_string(address)?;
+    let service = env.new_string(t.service)?;
+    let write = env.new_string(t.write)?;
+    let notify = env.new_string(t.notify)?;
+    call_checked(
+        env,
+        class,
+        "connect",
+        "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+        &[
+            JValue::Long(token),
+            JValue::Object(&address),
+            JValue::Object(&service),
+            JValue::Object(&write),
+            JValue::Object(&notify),
+        ],
+    )
 }
 
-async fn connect_once(address: &str, t: &Transport) -> Result<(Link, Handle)> {
-    let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
-    let (ready, ready_rx) = oneshot::channel();
-    let (notify, notifications) = mpsc::channel(64);
-    conns().insert(token, Conn { ready: Some(ready), written: None, notify });
-    let handle = Handle { token };
+/// How one kind of `RoseBle` channel opens.
+struct Channel {
+    /// Prefixes the reason Java refused to start.
+    what: &'static str,
+    /// For `onReady`.
+    wait: Duration,
+    timed_out: &'static str,
+}
 
-    let asked = with_env(|env, class| {
-        let address = env.new_string(address)?;
-        let service = env.new_string(t.service)?;
-        let write = env.new_string(t.write)?;
-        let notify = env.new_string(t.notify)?;
-        call_checked(
-            env,
-            class,
-            "connect",
-            "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
-            &[
-                JValue::Long(token),
-                JValue::Object(&address),
-                JValue::Object(&service),
-                JValue::Object(&write),
-                JValue::Object(&notify),
-            ],
-        )
-    });
-    match asked {
-        Ok(None) => {}
-        Ok(Some(e)) => {
-            conns().remove(&token);
-            return Err(Error::Bluetooth(format!("connect: {e}")));
-        }
-        Err(e) => {
-            conns().remove(&token);
-            return Err(e);
-        }
-    }
+impl Channel {
+    /// Registers a token, has `ask` start the Java side under it, and waits for `onReady`.
+    async fn open(
+        &self,
+        ask: impl FnOnce(&mut JNIEnv, &JClass, jlong) -> jni::errors::Result<Option<String>>,
+    ) -> Result<(Link, Handle)> {
+        let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
+        let (ready, ready_rx) = oneshot::channel();
+        let (notify, notifications) = mpsc::channel(64);
+        conns().insert(token, Conn { ready: Some(ready), written: None, notify });
+        let handle = Handle { token };
 
-    match timeout(CONNECT_TIMEOUT, ready_rx).await {
-        Ok(Ok(Ok(()))) => Ok((Link { writer: Box::new(Writer { token }), notifications }, handle)),
-        Ok(Ok(Err(e))) => Err(Error::Bluetooth(e)),
-        Ok(Err(_)) => Err(Error::Bluetooth("connection closed before it was ready".into())),
-        Err(_) => {
-            handle.close();
-            Err(Error::Timeout("LE connect (20 s)"))
+        match with_env(|env, class| ask(env, class, token)) {
+            Ok(None) => {}
+            Ok(Some(e)) => {
+                conns().remove(&token);
+                return Err(Error::Bluetooth(format!("{}: {e}", self.what)));
+            }
+            Err(e) => {
+                conns().remove(&token);
+                return Err(e);
+            }
+        }
+
+        match timeout(self.wait, ready_rx).await {
+            Ok(Ok(Ok(()))) => {
+                Ok((Link { writer: Box::new(Writer { token }), notifications }, handle))
+            }
+            Ok(Ok(Err(e))) => Err(Error::Bluetooth(e)),
+            Ok(Err(_)) => Err(Error::Bluetooth("connection closed before it was ready".into())),
+            Err(_) => {
+                handle.close();
+                Err(Error::Timeout(self.timed_out))
+            }
         }
     }
 }
@@ -534,7 +598,15 @@ async fn wait_audio(
 }
 
 pub(crate) async fn audio_connected(mac: Mac) -> Result<bool> {
-    Ok(audio_state(&mac.to_string())? != AUDIO_NONE)
+    let address = mac.to_string();
+    let deadline = Instant::now() + PROFILE_PROXY_WAIT;
+    loop {
+        match audio_state(&address) {
+            Ok(state) => return Ok(state != AUDIO_NONE),
+            Err(e) if Instant::now() >= deadline => return Err(e),
+            Err(_) => sleep(AUDIO_POLL).await,
+        }
+    }
 }
 
 /// Done once the media link (A2DP) is up; the call link may follow.

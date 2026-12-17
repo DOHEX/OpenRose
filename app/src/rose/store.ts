@@ -1,4 +1,4 @@
-import { computed, signal, type Accessor } from "nsh";
+import { computed, signal, untracked, type Accessor } from "nsh";
 import type {
   Cap,
   CommandArg,
@@ -8,6 +8,7 @@ import type {
   RemoteView,
   ScanView,
   Snapshot,
+  TransportName,
   ValuesView,
   WriteReport,
   WriteResult,
@@ -27,7 +28,7 @@ function settled<T>(value: T | Promise<T>, empty: T): T {
   firstReadPending = true;
   return empty;
 }
-const snapshot = signal<Snapshot>(settled(Rose.snapshot(), { rev: 0, link: "idle", values: {}, pending: [] }));
+const snapshot = signal<Snapshot>(settled(Rose.snapshot(), { rev: 0, link: "idle", values: {}, pending: [], transports: [] }));
 const scanView = signal<ScanView>(settled(Rose.scanResults(), { rev: 0, scanning: false, scans: 0, devices: [] }));
 const logView = signal<LogView>(settled(Rose.log(), { rev: 0, total: 0, lines: [] }));
 const firstRead = signal(!firstReadPending);
@@ -218,6 +219,19 @@ export async function connect(address: string) {
   clearWrites();
   try {
     await Rose.connect(address);
+  } catch {
+  } finally {
+    await resync();
+  }
+}
+
+/** Connects to the current device again over `transport` only (diagnostics); a failure is in `state().error`. */
+export async function reconnect(transport: TransportName) {
+  const address = untracked(snapshot).address;
+  if (!address) return;
+  clearWrites();
+  try {
+    await Rose.reconnect(address, transport);
   } catch {
   } finally {
     await resync();

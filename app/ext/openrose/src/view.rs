@@ -372,6 +372,9 @@ pub struct Snapshot {
     pub model_key: Option<String>,
     /// Which control transport the active connection uses (`gatt` or `spp`).
     pub transport: Option<TransportName>,
+    /// The transports this host can open the device with, for reconnecting over one
+    /// (`Rose.reconnect`); empty with no device.
+    pub transports: Vec<TransportName>,
     /// The session's phase, once a session runs.
     pub phase: Option<DevicePhase>,
     /// What the device reported.
@@ -399,6 +402,8 @@ pub struct Snapshot {
 /// What the platform host and handoff report, for [`Snapshot`]'s fields of the same names.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct HostFacts {
+    /// Whether this host's Bluetooth backend opens Classic SPP channels.
+    pub(crate) spp: bool,
     /// Addresses whose connection notification is on (Android: a companion association);
     /// `None` where the platform has none.
     pub(crate) companions: Option<Vec<String>>,
@@ -639,7 +644,7 @@ impl LogLine {
             LogKind::Tx => rose_handoff::LogKind::Tx,
             LogKind::Rx => rose_handoff::LogKind::Rx,
             LogKind::Undecoded => rose_handoff::LogKind::Undecoded,
-            LogKind::Remote => return None,
+            LogKind::Remote | LogKind::Link => return None,
         };
         let Self { at_ms, hex, note, .. } = self.clone();
         Some(rose_handoff::LogRecord { kind, at_ms, hex, note })

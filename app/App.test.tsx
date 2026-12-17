@@ -485,6 +485,36 @@ test("diagnostics: a problem report with the session's log, and the raw log with
   expect(app.shows("text:09ff00000101011100000164620000ffe2")).toBe(false);
 });
 
+test("diagnostics reconnects over the transport picked, and the raw log keeps each try", async () => {
+  const world = createWorld();
+  const slow = "GATT failed after 20000 ms: timed out: LE connect (20 s) (audio link down: GATT first)";
+  world.connectTo = { ...world.connectTo, transports: ["gatt", "spp"] };
+  world.log = { rev: 2, total: 1, lines: [logLine(1, "link", "", slow)] };
+  const { app } = await connected(world);
+  world.update({ link: "failed", phase: null, values: {}, error: "timed out: LE connect (20 s)" });
+  await app.press("id:refresh-button");
+  await app.waitFor("id:link-lost");
+  await app.press("id:nav-diagnostics");
+  await app.waitFor("id:diag-reconnect");
+  expect(app.shows("id:diag-reconnect-gatt >> text:用 BLE 重连")).toBe(true);
+  await app.press("id:diag-reconnect-spp");
+  await app.waitUntil(() => world.calls.reconnect.length === 1);
+  expect(world.calls.reconnect).toEqual([[I5_ADDRESS, "spp"]]);
+  await app.press("role:tab[原始报文]");
+  await app.waitFor("id:log");
+  expect(app.shows(`text:${slow}`)).toBe(true);
+});
+
+test("diagnostics offers no reconnect over SPP where the device has only BLE", async () => {
+  const world = createWorld();
+  world.connectTo = { ...world.connectTo, transports: ["gatt"] };
+  const { app } = await connected(world);
+  await app.press("id:nav-diagnostics");
+  await app.waitFor("id:diag-reconnect");
+  expect(app.shows("id:diag-reconnect-gatt")).toBe(true);
+  expect(app.shows("id:diag-reconnect-spp")).toBe(false);
+});
+
 test("diagnostics shows an empty state before connecting and links to the device tab", async () => {
   const { app } = await start();
   await app.waitFor("id:list");

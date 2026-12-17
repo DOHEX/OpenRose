@@ -58,7 +58,7 @@ export const i5Values: ValuesView = {
 };
 
 export function snapshotOf(rev: number, over: Partial<Snapshot> = {}): Snapshot {
-  return { rev, link: "idle", values: {}, pending: [], ...over };
+  return { rev, link: "idle", values: {}, pending: [], transports: [], ...over };
 }
 
 export interface PendingSend {
@@ -77,6 +77,7 @@ export interface World {
   calls: {
     scan: number;
     connect: string[];
+    reconnect: [string, string][];
     disconnect: number;
     refresh: number;
     send: CommandArg[];
@@ -126,6 +127,7 @@ export function createWorld(): World {
     calls: {
       scan: 0,
       connect: [],
+      reconnect: [],
       disconnect: 0,
       refresh: 0,
       send: [],
@@ -213,9 +215,13 @@ export function stubs(world: World) {
         world.calls.connect.push(address);
         world.update(world.connectTo);
       },
+      "Rose.reconnect": async (address: string, transport: string) => {
+        world.calls.reconnect.push([address, transport]);
+        world.update(world.connectTo);
+      },
       "Rose.disconnect": async () => {
         world.calls.disconnect++;
-        world.update({ link: "idle", address: null, modelKey: null, phase: null, values: {}, pending: [], error: null });
+        world.update({ link: "idle", address: null, modelKey: null, phase: null, values: {}, pending: [], transports: [], error: null });
       },
       "Rose.refresh": async () => {
         world.calls.refresh++;

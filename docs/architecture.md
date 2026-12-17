@@ -18,7 +18,7 @@ OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端
 |---|---|
 | 型号 | RoseLink 3.8.7 的 51 个耳机配置，生成 54 条 spec（`protocol.md` 1 节），含仅 3.8.0 有的 Magician。AURAMIC 麦克风和 USB Audio 设备不在范围内 |
 | 平台 | Android、iOS、Windows、macOS、Linux |
-| 控制通道 | 全部型号以 BLE GATT 为主通道；配置允许 SPP 的型号，SPP 作为备选 |
+| 控制通道 | BLE GATT 和经典 SPP；配置允许 SPP 的型号在本机连着耳机音频时先走 SPP，否则先走 GATT，另一个作备选（`adr/0011-spp-first-with-audio.md`） |
 | 实机覆盖 | EarFeel / EarFree i5（ZT，`Zt229Sender`）全面实测；SportFeel 有用户报告的实机日志；其余型号按用户报告修复（`adr/0003-live-by-default.md`） |
 | Android 增强 | HyperOS 4 + root + LSPosed；LSPosed 模块和应用打在同一个 APK 里 |
 | 流转 | 自研，局域网和跨网络都支持 |
@@ -123,7 +123,8 @@ APK 由 `nsh package --target android` 打出（`adr/0002-android-nsh-package.md
 - **JNI**：nshm 导出 `Java_…` 函数（`System.loadLibrary("nsh")` 后可用）；Rust 经 JNI 回调 Java 对象。`RoseInitProvider` 在进程启动时把 Context 交给 Rust，只有服务、没有 `NshView` 时后端也可用。
 - **会话的归属**：hub 有自己的进程级 tokio runtime，前台服务在没有任何界面时也能启动 Rust 核心。主界面和快捷面板是同一进程里各自的 `NshView`，读写服务启动的那一份会话。每个 `NshView` 调用一次 `Rose.follow()`，它在该引擎上一直运行，把 hub 的 `watch` 最新值推给本引擎的监听者：NSH 的 `spawn` 只能在异步模块方法或组件里调用，同步方法和 bundle 顶层都不行，所以由 `follow` 这个异步方法充当推送任务。
 - **`RoseHost`**：进程单例，接收每个快照；连接中 / 已连接时启动 `RoseService`（`connectedDevice` 前台服务），否则停止；画通知；记住"地址 → 型号"。最近快照字段只在主线程读写。后台启动前台服务可能被拒（没有豁免），会话在进程存活期间仍运行，只是没有通知；Android 14+ 没有「附近设备」权限时拒绝 `connectedDevice` 前台服务。
-- **BLE**（`RoseBle`）：scan response 携带名称，广播包携带厂商数据，同一地址的两类回调合并成一条结果。连接后先 `requestMtu(512)`，在 `onMtuChanged` 里再发现服务，顺序与 RoseLink 一致（MTU → 服务发现 → 订阅）。控制特征没有 CCCD 时直接 ready。每次连接 20 s 超时、最多 3 次；写入等 `onWritten`，5 s 超时。
+- **BLE**（`RoseBle`）：scan response 携带名称，广播包携带厂商数据，同一地址的两类回调合并成一条结果。连接后先 `requestMtu(512)`，在 `onMtuChanged` 里再发现服务，顺序与 RoseLink 一致（MTU → 服务发现 → 订阅）。控制特征没有 CCCD 时直接 ready。每次连接 20 s 超时、最多 3 次，超时不再重试（交给 `Platform` 换另一个通道）；写入等 `onWritten`，5 s 超时。
+- **SPP**（`RoseSpp`）：与 GATT 连接共用 `RoseBle` 的 token、回调和 Rust 端的连接表。要求已配对；用经典地址 `createRfcommSocketToServiceRecord(spp_uuid)`，连接和读取在每条通道自己的线程上阻塞，写入排在单线程 executor 上，写完回 `onWritten`，读到的块经 `onNotify` 交给会话，关闭 socket 结束两者。每次连接 15 s 超时、最多 2 次（RoseLink 也试 2 次）。`audio_connected` 最多等 1 s 让 `RoseAudioLink` 的 profile 代理绑定：被在场事件拉起的进程一启动就连接，这时代理还没就绪。[待验证] 没有支持 SPP 的耳机实测。
 - **音频链路**（`RoseAudioLink`）：状态来自 A2DP / HEADSET 的 profile 代理，区分 A2DP 已连、只连 HFP、都没连。连接和断开需要 `BLUETOOTH_PRIVILEGED`，交给 LSPosed 模块在 `com.android.bluetooth` 里执行（5 节）；协议栈立即受理请求、稍后才改变链路，所以 `connect_audio` 每 100 ms 轮询，等 A2DP 最多 10 s，`disconnect_audio` 等两路都断最多 5 s。暂停播放用 `AudioManager.dispatchMediaKeyEvent(KEYCODE_MEDIA_PAUSE)`；Android 自动把新连上的 A2DP 设备设为活动设备，`route_audio_output` 直接返回 true。
 - **在场事件**（`RoseCompanionService`）：HyperOS 4 对同一次连接同时调用旧的 `onDeviceAppeared` / `onDeviceDisappeared` 和新的 `onDevicePresenceEvent`，`RoseHost` 按地址去重：同一次在场只连接一次。`onDevicePresenceEvent` 只认经典链路的 `EVENT_BT_CONNECTED` / `EVENT_BT_DISCONNECTED`，因为 i5 一被连上就停止广播，"BLE 消失"会随自己的连接一起到来。API 36+ 在 BLE 广播出现时也调用旧回调，会抢走空闲耳机的 LE 控制连接，所以 API 36+ 只处理 `onDevicePresenceEvent`。
 - **省电冻结**（HyperOS）：只有前台服务的进程会被 GreezeManager 冻结（第 9 节）。"省电策略：无限制"就是 deviceidle 用户白名单，用公开的 `PowerManager.isIgnoringBatteryOptimizations` 判断，仅在 `Build.MANUFACTURER` 为 Xiaomi 时判断；伴随设备关联不会加入白名单。`RoseHost` 在进程启动和每个 Activity 回到前台时检测，变化时交给 hub（`Snapshot.batteryRestricted`）；受限时设备主页顶部显示引导，打开 `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`（HyperOS 上由安全中心直接打开本 App 的省电策略页）。
@@ -143,7 +144,7 @@ APK 由 `nsh package --target android` 打出（`adr/0002-android-nsh-package.md
 
 - **设备身份 `DeviceId { control, audio: Option<Mac> }`**：一个地址字符串不能同时充当 BLE 连接句柄、经典音频链路地址和流转里的设备标识，CoreBluetooth 只给本机私有的外设 UUID。`control` 是本机连接控制通道的句柄，`audio` 是经典蓝牙地址；对应不上时为 `None`，此时本机不能查询或控制音频链路，也不能参与流转。`Mac` 在 `rose-session`，`rose-platform` 和 `rose-handoff` 都依赖它。
 - **能力 `Capabilities { control, spp, audio_link, audio_changes }`**：构造后不变；缺的能力对应的方法返回 `Error::Unsupported`，调用方先查能力。
-- **传输策略只在 `Platform` 里**：`Backend` 只提供 `open_gatt` 和 `open_spp`。`ControlTransport::Auto` 先 GATT，GATT 失败且型号允许 SPP、后端支持时回退 SPP，两者都失败返回带两条错误的 `Error::Fallback`；`open_with` 允许 CLI / 测试显式指定 `Gatt` 或 `Spp`。本机后端和 fake 走同一套策略。
+- **传输策略只在 `Platform` 里**：`Backend` 只提供 `open_gatt` 和 `open_spp`。型号允许 SPP、后端支持时，`ControlTransport::Auto` 先问 `audio_connected`：本机持有音频链路就先 SPP 后 GATT，否则先 GATT 后 SPP（`adr/0011-spp-first-with-audio.md`）；两者都失败返回带两条错误的 `Error::Fallback`。型号不允许 SPP 时只走 GATT。`open_with` 允许 CLI / 测试 / 诊断页显式指定 `Gatt` 或 `Spp`；`open_traced` 另外交回 `Trace`（是否持有音频，每次尝试的通道、耗时和错误），hub 把它写进原始报文（`LogKind::Link`）。本机后端和 fake 走同一套策略。
 - **`audio_changes()`**：本机音频链路的变化，不论谁引起的；收到后再查 `audio_connected`。流转据此发布持有状态（7.4）。
 - **各平台的怪癖留在适配器里**：BlueZ 的 Bearer、`ServicesResolved` 等待和首帧重绑定，Android 的 status 133 重试，都不出现在接口上。
 
@@ -467,6 +468,6 @@ sequenceDiagram
 
 未完成：
 
-- 平台：macOS、Windows 的实机回归（清单见 `research/btleplug-desktop.md` 4 节）；Windows 托盘与全局快捷键；iOS 控制通道（`research/btleplug-desktop.md` 5 节）；macOS 多个同型号耳机的手动关联界面；SPP 真机验证（Linux、macOS）。
+- 平台：macOS、Windows 的实机回归（清单见 `research/btleplug-desktop.md` 4 节）；Windows 托盘与全局快捷键；iOS 控制通道（`research/btleplug-desktop.md` 5 节）；macOS 多个同型号耳机的手动关联界面；SPP 真机验证（Android、Linux、macOS、Windows）。
 - 流转：远程控制（7.4）；全局快捷键与融合设备中心入口（7.2）；自动流转与仲裁；iOS 的经典地址来源（4.3）。
 - HyperOS：「系统原生弹窗」连接提示（6.5）；伪装型号可选（5.2）；模块关闭后 xbt 是否残留状态（按设计不写文件，未实测）。

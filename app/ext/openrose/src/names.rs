@@ -198,6 +198,9 @@ pub enum LogKind {
     /// A command another device of the group had this session run; `note` names the device
     /// and the command.
     Remote,
+    /// One try at opening the control channel; `note` names the transport, how long it took
+    /// and how it ended.
+    Link,
 }
 
 /// Whether a scanned device was advertising or only known to the system.

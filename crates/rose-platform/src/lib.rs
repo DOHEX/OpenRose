@@ -103,8 +103,10 @@ pub struct Advert {
 /// Which control transport [`Platform::open_with`] should use.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ControlTransport {
-    /// BLE GATT first; falls back to Classic SPP when the model allows SPP
-    /// and this backend supports it.
+    /// Both, where the model allows SPP and this backend supports it, in
+    /// RoseLink's order: Classic SPP first while this host holds the
+    /// headphone's audio link, which SPP shares; BLE GATT first otherwise.
+    /// The other one is the fallback (`docs/architecture.md` 4.3).
     #[default]
     Auto,
     /// BLE GATT only.
@@ -118,6 +120,26 @@ pub enum ControlTransport {
 pub enum ActiveTransport {
     Gatt,
     Spp,
+}
+
+/// One transport [`Platform::open_traced`] tried.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attempt {
+    pub transport: ActiveTransport,
+    pub took: Duration,
+    /// Why it failed; `None` for the one that connected.
+    pub failure: Option<Error>,
+}
+
+/// How [`Platform::open_traced`] went about opening a control channel.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Trace {
+    /// Whether this host held the headphone's audio link when
+    /// [`ControlTransport::Auto`] chose the order; `None` when it did not
+    /// ask, or could not tell.
+    pub audio_connected: Option<bool>,
+    /// In the order tried.
+    pub attempts: Vec<Attempt>,
 }
 
 /// What a backend can do; fixed for its lifetime. A method whose capability
@@ -157,7 +179,7 @@ pub enum Error {
     Timeout(&'static str),
     /// Any other failure from the Bluetooth stack.
     Bluetooth(String),
-    /// [`ControlTransport::Auto`] tried BLE GATT, then Classic SPP, and both failed.
+    /// [`ControlTransport::Auto`] tried BLE GATT and Classic SPP, and both failed.
     Fallback {
         gatt: Box<Error>,
         spp: Box<Error>,
@@ -177,7 +199,7 @@ impl fmt::Display for Error {
             Self::Timeout(what) => write!(f, "timed out: {what}"),
             Self::Bluetooth(e) => f.write_str(e),
             Self::Fallback { gatt, spp } => {
-                write!(f, "GATT failed ({gatt}); SPP fallback failed ({spp})")
+                write!(f, "GATT failed ({gatt}); SPP failed ({spp})")
             }
         }
     }
@@ -274,9 +296,7 @@ impl Platform {
         self.0.scan(duration).await
     }
 
-    /// Opens `device`'s control channel using [`ControlTransport::Auto`]
-    /// (BLE GATT first, falling back to SPP when supported by the model and
-    /// backend).
+    /// Opens `device`'s control channel using [`ControlTransport::Auto`].
     pub async fn open(&self, device: &DeviceId, model: &'static ModelSpec) -> Result<Connected> {
         self.open_with(device, model, ControlTransport::Auto).await
     }
@@ -292,34 +312,80 @@ impl Platform {
         model: &'static ModelSpec,
         transport: ControlTransport,
     ) -> Result<Connected> {
-        let (link, handle, active) = match transport {
-            ControlTransport::Gatt => {
-                let (link, handle) = self.0.open_gatt(device, model).await?;
-                (link, handle, ActiveTransport::Gatt)
-            }
+        self.open_traced(device, model, transport, &mut Trace::default()).await
+    }
+
+    /// [`Self::open_with`], noting in `trace` what it asked and tried, for
+    /// the raw log.
+    pub async fn open_traced(
+        &self,
+        device: &DeviceId,
+        model: &'static ModelSpec,
+        transport: ControlTransport,
+        trace: &mut Trace,
+    ) -> Result<Connected> {
+        let order = match transport {
+            ControlTransport::Gatt => vec![ActiveTransport::Gatt],
             ControlTransport::Spp => {
-                let (link, handle) = self.0.open_spp(device, self.spp_uuid(model)?).await?;
-                (link, handle, ActiveTransport::Spp)
+                self.spp_uuid(model)?;
+                vec![ActiveTransport::Spp]
             }
-            ControlTransport::Auto => match self.0.open_gatt(device, model).await {
-                Ok((link, handle)) => (link, handle, ActiveTransport::Gatt),
-                Err(gatt) => {
-                    let Ok(uuid) = self.spp_uuid(model) else {
-                        return Err(gatt);
-                    };
-                    match self.0.open_spp(device, uuid).await {
-                        Ok((link, handle)) => (link, handle, ActiveTransport::Spp),
-                        Err(spp) => {
-                            return Err(Error::Fallback {
-                                gatt: Box::new(gatt),
-                                spp: Box::new(spp),
-                            });
-                        }
+            ControlTransport::Auto if self.spp_uuid(model).is_err() => vec![ActiveTransport::Gatt],
+            ControlTransport::Auto => {
+                trace.audio_connected = self.holds_audio(device).await;
+                if trace.audio_connected == Some(true) {
+                    vec![ActiveTransport::Spp, ActiveTransport::Gatt]
+                } else {
+                    vec![ActiveTransport::Gatt, ActiveTransport::Spp]
+                }
+            }
+        };
+        let (mut gatt, mut spp) = (None, None);
+        for active in order {
+            let started = tokio::time::Instant::now();
+            let opened = match active {
+                ActiveTransport::Gatt => self.0.open_gatt(device, model).await,
+                ActiveTransport::Spp => self.0.open_spp(device, self.spp_uuid(model)?).await,
+            };
+            let took = started.elapsed();
+            match opened {
+                Ok((link, handle)) => {
+                    trace.attempts.push(Attempt { transport: active, took, failure: None });
+                    return Ok(Connected {
+                        device: device.clone(),
+                        model,
+                        transport: active,
+                        link,
+                        handle,
+                    });
+                }
+                Err(e) => {
+                    trace.attempts.push(Attempt {
+                        transport: active,
+                        took,
+                        failure: Some(e.clone()),
+                    });
+                    match active {
+                        ActiveTransport::Gatt => gatt = Some(e),
+                        ActiveTransport::Spp => spp = Some(e),
                     }
                 }
-            },
-        };
-        Ok(Connected { device: device.clone(), model, transport: active, link, handle })
+            }
+        }
+        Err(match (gatt, spp) {
+            (Some(gatt), Some(spp)) => Error::Fallback { gatt: Box::new(gatt), spp: Box::new(spp) },
+            (Some(only), None) | (None, Some(only)) => only,
+            (None, None) => unreachable!("every order tries a transport"),
+        })
+    }
+
+    /// Whether this host holds `device`'s audio link; `None` when it cannot tell.
+    async fn holds_audio(&self, device: &DeviceId) -> Option<bool> {
+        let mac = device.audio?;
+        if !self.capabilities().audio_link {
+            return None;
+        }
+        self.audio_connected(mac).await.ok()
     }
 
     /// The SPP service `model` is controlled through, where this backend and

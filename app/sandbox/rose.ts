@@ -11,6 +11,7 @@ import {
   type PeerView,
   type ScanView,
   type Snapshot,
+  type TransportName,
   type ValuesView,
   type WriteReport,
   type WriteResult,
@@ -138,7 +139,7 @@ function fakeQr(seed: number, size = 29): boolean[] {
 export function createSandboxRose(first: Scene): { rose: typeof real; show(scene: Scene): void } {
   let scene = first;
   let rev = 1;
-  let snapshot: Snapshot = { rev, link: "idle", values: {}, pending: [] };
+  let snapshot: Snapshot = { rev, link: "idle", values: {}, pending: [], transports: [] };
   let scan: ScanView = { rev, scanning: false, scans: 0, devices: [] };
   let log: LogView = { rev, total: 0, lines: [] };
   const stateListeners = new Set<(s: Snapshot) => void>();
@@ -210,13 +211,14 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       address: ADDRESS,
       modelKey: scene.modelKey,
       pending: [] as Cap[],
+      transports: ["gatt", "spp"] as TransportName[],
       companion: null,
       handoff: handoffView(),
       lsposed: true,
     };
     switch (stage) {
       case "list":
-        return { link: "idle", values: {}, pending: [], handoff: handoffView() };
+        return { link: "idle", values: {}, pending: [], transports: [], handoff: handoffView() };
       case "connecting":
         return { ...device, link: "connecting", phase: null, values: {} };
       case "handshaking":
@@ -296,6 +298,17 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       for (const stage of ["connecting", "handshaking", "responding", "loaded"] as const) {
         if (epoch !== mine) return;
         setSnapshot(snapshotOf(stage));
+        await sleep(600);
+      }
+    },
+    reconnect: async (address: string, transport: TransportName) => {
+      if (address !== ADDRESS) throw new Error("this device is not identified");
+      const mine = ++epoch;
+      logSession();
+      addLog("link", "", `${transport === "spp" ? "SPP" : "GATT"} connected in 412 ms`);
+      for (const stage of ["connecting", "handshaking", "responding", "loaded"] as const) {
+        if (epoch !== mine) return;
+        setSnapshot({ ...snapshotOf(stage), transport });
         await sleep(600);
       }
     },

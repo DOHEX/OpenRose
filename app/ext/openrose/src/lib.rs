@@ -148,6 +148,21 @@ impl Rose {
         hub.run(hub.connect(address)).await.unwrap_or_else(|e| Err(format!("connect task: {e}")))
     }
 
+    /// Connects to the device again over `transport` only, one of `state().transports`, even
+    /// while connected to it: the diagnostics page's reconnect over BLE or SPP. The raw log
+    /// keeps how it went; `state` carries a failure as `connect` does.
+    pub async fn reconnect(address: String, transport: TransportName) -> Result<(), String> {
+        hub::nearby_devices_permission().await?;
+        let transport = match transport {
+            TransportName::Gatt => rose_platform::ControlTransport::Gatt,
+            TransportName::Spp => rose_platform::ControlTransport::Spp,
+        };
+        let hub = hub::hub();
+        hub.run(hub.reconnect(address, transport))
+            .await
+            .unwrap_or_else(|e| Err(format!("reconnect task: {e}")))
+    }
+
     /// Ends the session and disconnects the device. Does nothing when none is connected.
     pub async fn disconnect() {
         let hub = hub::hub();

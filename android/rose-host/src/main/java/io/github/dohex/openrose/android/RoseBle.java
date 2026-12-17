@@ -28,12 +28,22 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * BLE for the Rust backend (`rose-platform` `android.rs`). Rust calls the static methods from
+ * Bluetooth for the Rust backend (`rose-platform` `android.rs`): BLE scans, GATT control
+ * connections and, through {@link RoseSpp}, Classic SPP ones. Rust calls the static methods from
  * its own threads; they return {@code null} or the reason they failed, never throw. Results
- * come back through the native callbacks, on Binder threads. One GATT operation runs at a
- * time per connection: Rust writes one frame and waits for {@link #onWritten} before the next.
+ * come back through the native callbacks, on Binder or channel threads. One operation runs at a
+ * time per channel: Rust writes one frame and waits for {@link #onWritten} before the next.
  */
 public final class RoseBle {
+    /** A control channel under a token: a GATT connection or an SPP socket. */
+    interface Channel {
+        /** Starts writing one frame; {@link #onWritten} follows. Null, or why it did not start. */
+        String writeFrame(byte[] frame);
+
+        /** Disconnects; {@link #onClosed} follows once. */
+        void close();
+    }
+
     private static final String TAG = "OpenRoseBle";
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     /**
@@ -45,7 +55,7 @@ public final class RoseBle {
 
     private static Application context;
     private static ScanCallback scanCallback;
-    private static final Map<Long, Connection> connections = new ConcurrentHashMap<>();
+    private static final Map<Long, Channel> connections = new ConcurrentHashMap<>();
 
     private RoseBle() {}
 
@@ -200,10 +210,32 @@ public final class RoseBle {
         }
     }
 
+    /**
+     * Opens an RFCOMM channel to the paired device's SPP service {@code uuid};
+     * {@link #onReady} reports the outcome, and the channel then takes {@link #write} and
+     * {@link #disconnect} like a GATT connection.
+     */
+    static String connectSpp(long token, String address, String uuid) {
+        try {
+            BluetoothAdapter adapter = adapter();
+            if (adapter == null) return "no Bluetooth adapter";
+            if (!adapter.isEnabled()) return "Bluetooth is off";
+            BluetoothDevice device = adapter.getRemoteDevice(address);
+            connections.put(token, RoseSpp.open(token, adapter, device, UUID.fromString(uuid)));
+            return null;
+        } catch (IllegalStateException e) {
+            return e.getMessage();
+        } catch (SecurityException e) {
+            return failure("SPP connect permission", e);
+        } catch (Throwable t) {
+            return failure("SPP connect", t);
+        }
+    }
+
     /** Writes one frame; {@link #onWritten} reports when the stack is done with it. */
     static String write(long token, byte[] frame) {
-        Connection c = connections.get(token);
-        if (c == null || c.write == null) return "not connected";
+        Channel c = connections.get(token);
+        if (c == null) return "not connected";
         try {
             return c.writeFrame(frame);
         } catch (Throwable t) {
@@ -211,13 +243,18 @@ public final class RoseBle {
         }
     }
 
-    /** Disconnects and releases the connection; {@link #onClosed} follows once. */
+    /** Disconnects and releases the channel; {@link #onClosed} follows once. */
     static void disconnect(long token) {
-        Connection c = connections.get(token);
+        Channel c = connections.get(token);
         if (c != null) c.close();
     }
 
-    private static final class Connection extends BluetoothGattCallback {
+    /** Drops a closed channel. */
+    static void forget(long token) {
+        connections.remove(token);
+    }
+
+    private static final class Connection extends BluetoothGattCallback implements Channel {
         final long token;
         final UUID serviceUuid;
         final UUID writeUuid;
@@ -243,7 +280,8 @@ public final class RoseBle {
             close();
         }
 
-        synchronized void close() {
+        @Override
+        public synchronized void close() {
             if (closed) return;
             closed = true;
             connections.remove(token);
@@ -359,9 +397,11 @@ public final class RoseBle {
             onReady(token, null);
         }
 
+        @Override
         @SuppressWarnings("deprecation")
-        String writeFrame(byte[] frame) {
+        public String writeFrame(byte[] frame) {
             BluetoothGatt g = gatt;
+            if (write == null) return "not connected";
             int type = (write.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
                     ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                     : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
@@ -404,11 +444,11 @@ public final class RoseBle {
 
     private static native void onScan(String address, String name, int rssi, int[] ids, byte[][] data);
 
-    private static native void onReady(long token, String error);
+    static native void onReady(long token, String error);
 
-    private static native void onWritten(long token, String error);
+    static native void onWritten(long token, String error);
 
-    private static native boolean onNotify(long token, byte[] value);
+    static native boolean onNotify(long token, byte[] value);
 
-    private static native void onClosed(long token);
+    static native void onClosed(long token);
 }

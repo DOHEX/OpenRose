@@ -834,6 +834,18 @@ _version: 2
 "diag.transports.spp":
   zh: "经典 SPP"
   en: "Classic SPP"
+"diag.reconnect":
+  zh: "换通道重连"
+  en: "Reconnect over one transport"
+"diag.reconnectHint":
+  zh: "连不上或连得很慢时，分别用 BLE 和 SPP 各重连一次，再打开反馈表单：原始报文会记下每次尝试走了哪个通道、花了多久。"
+  en: "When it won't connect or connects slowly, reconnect once over BLE and once over SPP, then open the form: the raw log records which transport each try took and how long."
+"diag.reconnectVia.gatt":
+  zh: "用 BLE 重连"
+  en: "Reconnect over BLE"
+"diag.reconnectVia.spp":
+  zh: "用 SPP 重连"
+  en: "Reconnect over SPP"
 "diag.phase":
   zh: "阶段"
   en: "Phase"
@@ -1230,3 +1242,6 @@ _version: 2
 "log.remote":
   zh: "远程"
   en: "Remote"
+"log.link":
+  zh: "连接"
+  en: "Link"

@@ -9,7 +9,7 @@ use rose_platform::{ActiveTransport, DeviceId};
 use rose_proto::ModelSpec;
 use rose_session::DeviceState;
 
-use crate::names::LinkState;
+use crate::names::{LinkState, TransportName};
 use crate::view::{HostFacts, Snapshot, ValuesView, model_key};
 
 #[derive(Default)]
@@ -134,6 +134,10 @@ impl Connection {
             address,
             model_key: session.map(|state| state.model).or(self.model).map(model_key),
             transport: self.transport.map(Into::into),
+            transports: self
+                .model
+                .map(|model| reachable_over(model, facts.spp))
+                .unwrap_or_default(),
             phase: session.map(|state| state.phase.into()),
             values: session.map(|state| ValuesView::from(&state.values)).unwrap_or_default(),
             pending: session
@@ -145,6 +149,17 @@ impl Connection {
             handoff: facts.handoff.clone(),
         }
     }
+}
+
+/// The control transports this host can open `model` with: GATT always, SPP where this
+/// backend has it and the model allows it.
+fn reachable_over(model: &'static ModelSpec, spp: bool) -> Vec<TransportName> {
+    let allows_spp = rose_proto::codec_for(model).transport().spp_uuid.is_some();
+    let mut transports = vec![TransportName::Gatt];
+    if spp && allows_spp {
+        transports.push(TransportName::Spp);
+    }
+    transports
 }
 
 #[cfg(test)]
@@ -258,6 +273,22 @@ mod tests {
 
         assert!(connection.failed(epoch, "refused".to_owned()));
         assert!(!connection.holds(&device("AA:00:00:00:00:01")));
+    }
+
+    #[test]
+    fn offers_spp_only_where_the_backend_and_the_model_both_allow_it() {
+        let zircon = MODELS.iter().find(|m| m.id == "ZIRCON").unwrap();
+        let mut connection = Connection::default();
+        assert!(snapshot(&connection).transports.is_empty(), "no device, nothing to reconnect");
+
+        connection.begin(device("AA:00:00:00:00:01"), zircon);
+        let with_spp = HostFacts { spp: true, ..HostFacts::default() };
+        let both = vec![TransportName::Gatt, TransportName::Spp];
+        assert_eq!(connection.snapshot(1, &with_spp).transports, both);
+        assert_eq!(snapshot(&connection).transports, [TransportName::Gatt]);
+
+        connection.begin(device("AA:00:00:00:00:02"), i5());
+        assert_eq!(connection.snapshot(1, &with_spp).transports, [TransportName::Gatt]);
     }
 
     #[test]
