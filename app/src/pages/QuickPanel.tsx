@@ -47,7 +47,7 @@ export function QuickPanel() {
         side="bottom"
         detents={["medium", "large"]}
         scroll={false}
-        popupStyle={[edgeToEdge, blurred ? { backgroundColor: alpha(colors.card, BLURRED_FILL) } : null]}
+        style={[edgeToEdge, blurred ? { backgroundColor: alpha(colors.card, BLURRED_FILL) } : null]}
         backdropStyle={blurred ? { backgroundColor: alpha(colors.scrim, BLURRED_SCRIM) } : undefined}
         accessibilityLabel={t("panel.title")}
         testID="panel"

@@ -1,4 +1,4 @@
-# shadcn-nsh v0.18.1's packages/ui/locales/ui.yml, where a registry install would put it: its
+# shadcn-nsh v0.21.0's packages/ui/locales/ui.yml, where a registry install would put it: its
 # components read these keys with t("ui.…"). Trimmed to the app's languages (en, zh).
 # Refresh it from the new version when shadcn-nsh moves.
 _version: 2
@@ -21,6 +21,14 @@ ui.noResults:
   en: No results
   zh: 无结果
 
+ui.moveUp:
+  en: Move up
+  zh: 上移
+
+ui.moveDown:
+  en: Move down
+  zh: 下移
+
 ui.copy:
   en: Copy
   zh: 拷贝
@@ -40,102 +48,6 @@ ui.calendar.previousMonth:
 ui.calendar.nextMonth:
   en: Next month
   zh: 下个月
-
-ui.calendar.month1:
-  en: January
-  zh: 一月
-
-ui.calendar.monthShort1:
-  en: Jan
-  zh: 1月
-
-ui.calendar.month2:
-  en: February
-  zh: 二月
-
-ui.calendar.monthShort2:
-  en: Feb
-  zh: 2月
-
-ui.calendar.month3:
-  en: March
-  zh: 三月
-
-ui.calendar.monthShort3:
-  en: Mar
-  zh: 3月
-
-ui.calendar.month4:
-  en: April
-  zh: 四月
-
-ui.calendar.monthShort4:
-  en: Apr
-  zh: 4月
-
-ui.calendar.month5:
-  en: May
-  zh: 五月
-
-ui.calendar.monthShort5:
-  en: May
-  zh: 5月
-
-ui.calendar.month6:
-  en: June
-  zh: 六月
-
-ui.calendar.monthShort6:
-  en: Jun
-  zh: 6月
-
-ui.calendar.month7:
-  en: July
-  zh: 七月
-
-ui.calendar.monthShort7:
-  en: Jul
-  zh: 7月
-
-ui.calendar.month8:
-  en: August
-  zh: 八月
-
-ui.calendar.monthShort8:
-  en: Aug
-  zh: 8月
-
-ui.calendar.month9:
-  en: September
-  zh: 九月
-
-ui.calendar.monthShort9:
-  en: Sep
-  zh: 9月
-
-ui.calendar.month10:
-  en: October
-  zh: 十月
-
-ui.calendar.monthShort10:
-  en: Oct
-  zh: 10月
-
-ui.calendar.month11:
-  en: November
-  zh: 十一月
-
-ui.calendar.monthShort11:
-  en: Nov
-  zh: 11月
-
-ui.calendar.month12:
-  en: December
-  zh: 十二月
-
-ui.calendar.monthShort12:
-  en: Dec
-  zh: 12月
 
 ui.calendar.weekdayShort0:
   en: Su
@@ -317,6 +229,10 @@ ui.combobox.remove:
   en: Remove %{title}
   zh: 移除%{title}
 
+ui.combobox.loading:
+  en: Searching…
+  zh: 正在搜索…
+
 ui.combobox.placeholder:
   en: Select…
   zh: 选择…
@@ -481,9 +397,45 @@ ui.emojiPicker.toneDark:
   en: Dark skin tone
   zh: 深肤色
 
+ui.fileInput.files:
+  en: Files
+  zh: 文件
+
+ui.fileInput.chooseFile:
+  en: Choose file
+  zh: 选择文件
+
+ui.fileInput.chooseFiles:
+  en: Choose files
+  zh: 选择文件
+
+ui.fileInput.dropHere:
+  en: Drop files here
+  zh: 把文件拖到这里
+
+ui.fileInput.removeNamed:
+  en: Remove %{name}
+  zh: 移除%{name}
+
 ui.imageViewer.label:
   en: Image
   zh: 图片
+
+ui.imageViewer.resetZoom:
+  en: Reset zoom
+  zh: 重置缩放
+
+ui.imageViewer.zoomIn:
+  en: Zoom in
+  zh: 放大
+
+ui.imageViewer.zoomOut:
+  en: Zoom out
+  zh: 缩小
+
+ui.input.clear:
+  en: Clear
+  zh: 清除
 
 ui.messageScroller.toEnd:
   en: Scroll to end
@@ -496,6 +448,14 @@ ui.messageScroller.toStart:
 ui.navStack.back:
   en: Back
   zh: 返回
+
+ui.passwordInput.hide:
+  en: Hide password
+  zh: 隐藏密码
+
+ui.passwordInput.show:
+  en: Show password
+  zh: 显示密码
 
 ui.progress.stepLabel:
   en: "%{label}, %{state}"
@@ -513,6 +473,14 @@ ui.progress.stepDone:
   en: done
   zh: 已完成
 
+ui.rating.score:
+  en: "%{value} of %{total}"
+  zh: "%{total} 星中的第 %{value} 星"
+
+ui.rating.star:
+  en: "Star %{index} of %{total}"
+  zh: "第 %{index} 星，共 %{total} 星"
+
 ui.resizable.handle:
   en: Resize
   zh: 调整大小
@@ -525,13 +493,13 @@ ui.sheet.grabber:
   en: Resize sheet
   zh: 调整面板大小
 
-ui.splitView.hideSidebar:
-  en: Hide the sidebar
-  zh: 隐藏侧边栏
+ui.splitView.sidebar:
+  en: Sidebar
+  zh: 侧边栏
 
-ui.splitView.showSidebar:
-  en: Show the sidebar
-  zh: 显示侧边栏
+ui.toast.notifications:
+  en: Notifications
+  zh: 通知
 
 ui.titleBar.close:
   en: Close

@@ -29,7 +29,7 @@ test("the list scans on first show and identifies the model of each device", asy
   expect(app.shows("text:JBL Flip 6")).toBe(false);
   expect(app.shows("text:其他蓝牙设备 · 1")).toBe(true);
   await app.press("id:others-toggle");
-  expect(app.accessibility("id:others-toggle")?.selected).toBe(true);
+  expect(app.accessibility("id:others-toggle")?.expanded).toBe(true);
   expect(app.shows("text:JBL Flip 6")).toBe(true);
   expect(app.shows("text:未识别")).toBe(true);
   expect(app.enabled("id:device-AA:BB:CC:DD:EE:FF")).toBe(false);
@@ -588,7 +588,7 @@ test("with the module enabled, the device menu opens HyperOS integration, where 
   await app.press("id:device-menu-button");
   await app.press("id:menu-hyperos");
   await app.waitFor("id:sub-hyperos");
-  expect(app.shows("text:HyperOS 集成")).toBe(true);
+  expect(app.shows("id:hyperos-noise")).toBe(true);
   expect(app.accessibility("id:hyperos-off >> role:tab[关闭]")?.selected).toBe(true);
   await app.press("id:hyperos-off >> role:tab[风噪]");
   expect(await until(() => app.accessibility("id:hyperos-off >> role:tab[风噪]")?.selected === true)).toBe(true);
