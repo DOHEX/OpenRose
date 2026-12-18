@@ -1,17 +1,17 @@
 name: release
 
-# A tag `v<version>` (the version in app/nsh.json) builds every package and drafts a GitHub
-# release with them; publish the draft by hand. A version with a pre-release part
+# A tag `v<version>` (the version in app/nsh.json) builds every package (build.yml) and drafts
+# a GitHub release with them; publish the draft by hand. A version with a pre-release part
 # (`0.2.0-beta.1`) drafts a pre-release, which the website offers beside the newest stable one.
+# release-tag.yml pushes the tag when a release PR from release-prepare.yml merges; without the
+# RELEASE_TOKEN secret it starts this workflow on the tag by hand (workflow_dispatch), because a
+# tag pushed with GITHUB_TOKEN starts none. A tag pushed by hand starts it as well.
 # The notes come from packaging/release-notes.sh: the CHANGELOG.md section
 # `## [<version>] - YYYY-MM-DD`, the commits since the previous tag (since the previous stable
 # tag for a stable version: git-cliff, cliff.toml) and the download matrix.
-# A manual run (workflow_dispatch) builds the same packages as artifacts, one per file and not
-# zipped, versioned `<version>-dev.<run>.g<commit>`, and writes the notes to the run summary,
-# signing the APKs with the debug key without the secrets.
-#
-# Every package carries the build number `git rev-list --count HEAD` (CFBundleVersion, Android
-# versionCode), which grows along main without a bump; `cargo xtask android` counts the same.
+# A manual run on a branch builds the same packages as artifacts, one per file and not zipped,
+# versioned like the nightly (packaging/dev-version.sh: `<version>-dev.<count>+g<commit>`), and
+# writes the notes to the run summary, signing the APKs with the debug key without the secrets.
 #
 # Secrets for the Android release key (required on tags):
 #   ANDROID_KEYSTORE_BASE64    the keystore file, base64-encoded
@@ -25,17 +25,11 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: "Platforms to build: any of android, macos, linux, windows, comma separated"
+        description: "Platforms to build: any of android, macos, linux, windows, comma separated (a tag builds all)"
         default: "android,macos,linux,windows"
 
 permissions:
   contents: read
-
-env:
-  CARGO_TERM_COLOR: always
-  # nsh's `runner` profile (the app's release build) keeps the symbol table: about 8-9 MB of
-  # each desktop runner. Cargo's profile override strips it; the CLI's release profile already does.
-  CARGO_PROFILE_RUNNER_STRIP: "true"
 
 defaults:
   run:
@@ -51,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The build number counts the commits.
+          # The build number counts the commits; the dev version counts them since the latest tag.
           fetch-depth: 0
       - id: version
         run: |
@@ -66,7 +60,7 @@ jobs:
               exit 1
             fi
           else
-            version="$version-dev.$GITHUB_RUN_NUMBER.g${GITHUB_SHA::7}"
+            version=$(packaging/dev-version.sh)
           fi
           prerelease=false
           [[ "$version" == *-* ]] && prerelease=true
@@ -76,403 +70,21 @@ jobs:
             echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
 
-  android:
+  build:
     needs: version
-    if: github.event_name != 'workflow_dispatch' || contains(inputs.platforms, 'android')
-    # The image carries the Android SDK and NDK the checks already use.
-    runs-on: macos-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
-      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
-      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
-      # from main only: a tag run restores main's. The key carries .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          # Beside rust-toolchain.toml's arm64, which is all the checks lint.
-          target: armv7-linux-androideabi,x86_64-linux-android
-          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
-          build-warnings: warn
-          cache-key: android-${{ hashFiles('.mise.toml') }}
-          cache-workspaces: |
-            .
-            app/ext/openrose -> ../../target
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Release key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-        run: |
-          if [[ -z "$KEYSTORE_BASE64" ]]; then
-            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-              echo "::error::a release needs the ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS and ANDROID_KEYSTORE_PASSWORD secrets"
-              exit 1
-            fi
-            echo "::warning::no release keystore: the APKs are signed with the debug key"
-            exit 0
-          fi
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          echo "KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-      # One APK per ABI, then a universal one with all three; each build reuses the last's crates.
-      - name: Package
-        env:
-          NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          VERSION: ${{ needs.version.outputs.version }}
-          BUILD: ${{ needs.version.outputs.build }}
-        run: |
-          sign=()
-          if [[ -n "${KEYSTORE:-}" ]]; then
-            sign=(--keystore "$KEYSTORE" --key-alias "$KEY_ALIAS")
-          fi
-          mkdir -p dist
-          for pair in arm64:arm64-v8a arm32:armeabi-v7a x86_64:x86_64 universal:arm64-v8a,armeabi-v7a,x86_64; do
-            name=${pair%%:*}
-            abi=${pair#*:}
-            cargo xtask android --abi "$abi" --app-version "$VERSION" --build "$BUILD" "${sign[@]}"
-            mv app/.nsh/out/OpenRose.apk "dist/OpenRose-$VERSION-android-$name.apk"
-          done
-      # One artifact per package, uploaded as is (not zipped), so a test download takes only the file it needs.
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-android-arm64.apk
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-android-arm32.apk
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-android-x86_64.apk
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-android-universal.apk
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-
-  macos:
-    needs: version
-    if: github.event_name != 'workflow_dispatch' || contains(inputs.platforms, 'macos')
-    runs-on: macos-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
-      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
-      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
-      # from main only: a tag run restores main's. The key carries .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          target: x86_64-apple-darwin
-          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
-          build-warnings: warn
-          cache-key: macos-${{ hashFiles('.mise.toml') }}
-          cache-workspaces: |
-            .
-            app/ext/openrose -> ../../target
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
-      # Apple silicon, Intel, and one universal app of both; the universal build reuses the other two.
-      # nsh writes only the .app: each goes out as a zip and as a drag-to-Applications disk image.
-      - name: Package the app
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          BUILD: ${{ needs.version.outputs.build }}
-        run: |
-          mkdir -p dist
-          for arch in arm64 x86_64 universal; do
-            (cd app && nsh package --target macos --arch "$arch" --app-version "$VERSION" --build "$BUILD")
-            ditto -c -k --keepParent app/.nsh/out/OpenRose.app "dist/OpenRose-$VERSION-macos-$arch.zip"
-            stage=$RUNNER_TEMP/dmg-$arch
-            mkdir -p "$stage"
-            ditto app/.nsh/out/OpenRose.app "$stage/OpenRose.app"
-            ln -s /Applications "$stage/Applications"
-            # hdiutil now and then fails with "Resource busy" on the runners: try again.
-            for attempt in 1 2 3; do
-              hdiutil create -volname OpenRose -srcfolder "$stage" -fs HFS+ -format UDZO -ov \
-                "dist/OpenRose-$VERSION-macos-$arch.dmg" && break
-              [[ $attempt == 3 ]] && exit 1
-              sleep 5
-            done
-            rm -rf app/.nsh/out/OpenRose.app "$stage"
-          done
-      - name: Build the command line
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          OPENROSE_VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --release --locked -p openrose-cli --target "$target"
-          done
-          universal=$RUNNER_TEMP/universal
-          mkdir -p "$universal"
-          lipo -create -output "$universal/openrose" \
-            target/aarch64-apple-darwin/release/openrose target/x86_64-apple-darwin/release/openrose
-          tar -czf "dist/openrose-cli-$VERSION-macos-arm64.tar.gz" -C target/aarch64-apple-darwin/release openrose
-          tar -czf "dist/openrose-cli-$VERSION-macos-x86_64.tar.gz" -C target/x86_64-apple-darwin/release openrose
-          tar -czf "dist/openrose-cli-$VERSION-macos-universal.tar.gz" -C "$universal" openrose
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-arm64.zip
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-x86_64.zip
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-universal.zip
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-arm64.dmg
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-x86_64.dmg
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-macos-universal.dmg
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/openrose-cli-${{ needs.version.outputs.version }}-macos-arm64.tar.gz
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/openrose-cli-${{ needs.version.outputs.version }}-macos-x86_64.tar.gz
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/openrose-cli-${{ needs.version.outputs.version }}-macos-universal.tar.gz
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-
-  linux:
-    needs: version
-    if: github.event_name != 'workflow_dispatch' || contains(inputs.platforms, 'linux')
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            arch: x86_64
-            appimage: x86_64
-          - os: ubuntu-24.04-arm
-            arch: arm64
-            appimage: aarch64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
-      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
-      # from main only: a tag run restores main's. The key carries .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
-          build-warnings: warn
-          cache-key: linux-${{ matrix.arch }}-${{ hashFiles('.mise.toml') }}
-          cache-workspaces: |
-            .
-            app/ext/openrose -> ../../target
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
-      - name: Build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libdbus-1-dev pkg-config
-      # nsh writes the AppDir and leaves the AppImage itself to appimagetool. The runner has
-      # no FUSE, so the tool runs extracted.
-      - name: appimagetool
-        run: |
-          tool=$RUNNER_TEMP/appimagetool
-          curl -fsSL -o "$tool" "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${{ matrix.appimage }}.AppImage"
-          chmod +x "$tool"
-          echo "NSH_APPIMAGETOOL=$tool" >> "$GITHUB_ENV"
-          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
-      # The .tar.gz comes with every format; each run after the first reuses the build.
-      - name: Package the app
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          BUILD: ${{ needs.version.outputs.build }}
-        run: |
-          mkdir -p dist
-          out=app/.nsh/out
-          for format in appimage deb rpm; do
-            (cd app && nsh package --target linux --format "$format" --app-version "$VERSION" --build "$BUILD")
-          done
-          ls -la "$out"
-          cp "$out/OpenRose.tar.gz" "dist/OpenRose-$VERSION-linux-${{ matrix.arch }}.tar.gz"
-          for ext in AppImage deb rpm; do
-            files=("$out"/*."$ext")
-            if [[ ${#files[@]} -ne 1 || ! -f "${files[0]}" ]]; then
-              echo "::error::expected one .$ext in $out"
-              exit 1
-            fi
-            cp "${files[0]}" "dist/OpenRose-$VERSION-linux-${{ matrix.arch }}.$ext"
-          done
-      - name: Build the command line
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          OPENROSE_VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          cargo build --release --locked -p openrose-cli
-          tar -czf "dist/openrose-cli-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C target/release openrose
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.AppImage
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.deb
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.rpm
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/openrose-cli-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-
-  windows:
-    needs: version
-    if: github.event_name != 'workflow_dispatch' || contains(inputs.platforms, 'windows')
-    runs-on: windows-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
-      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
-      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
-      # from main only: a tag run restores main's. The key carries .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
-          build-warnings: warn
-          cache-key: windows-${{ hashFiles('.mise.toml') }}
-          cache-workspaces: |
-            .
-            app/ext/openrose -> ../../target
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
-      - name: Package the app
-        working-directory: app
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          BUILD: ${{ needs.version.outputs.build }}
-        run: nsh package --target windows --app-version "$VERSION" --build "$BUILD"
-      - name: Build the command line
-        env:
-          OPENROSE_VERSION: ${{ needs.version.outputs.version }}
-        run: cargo build --release --locked -p openrose-cli
-      - name: Collect
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          mkdir -p dist
-          ls -la app/.nsh/out
-          cp app/.nsh/out/OpenRose.zip "dist/OpenRose-$VERSION-windows-x86_64.zip"
-          7z a "dist/openrose-cli-$VERSION-windows-x86_64.zip" ./target/release/openrose.exe
-      - name: Installer
-        uses: Minionguyjpro/Inno-Setup-Action@36e43b836ce2c78d21787b1f7183caf85c60ba05 # v1.3.0
-        with:
-          path: packaging/windows/OpenRose.iss
-          # One argument per line: the action passes each line to ISCC as one.
-          options: |
-            /DAppVersion=${{ needs.version.outputs.version }}
-            /DSourceDir=${{ github.workspace }}\app\.nsh\out\OpenRose
-            /O${{ github.workspace }}\dist
-            /FOpenRose-${{ needs.version.outputs.version }}-windows-x86_64-setup
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-windows-x86_64-setup.exe
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/OpenRose-${{ needs.version.outputs.version }}-windows-x86_64.zip
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/openrose-cli-${{ needs.version.outputs.version }}-windows-x86_64.zip
-          archive: false
-          if-no-files-found: error
-          # A manual run is a test build; a tag run hands the files to the release job.
-          retention-days: 14
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.version.outputs.version }}
+      file-version: ${{ needs.version.outputs.version }}
+      build: ${{ needs.version.outputs.build }}
+      platforms: ${{ startsWith(github.ref, 'refs/tags/') && 'android,macos,linux,windows' || inputs.platforms }}
+      require-release-key: ${{ startsWith(github.ref, 'refs/tags/') }}
 
   # On a tag, drafts the release. On a manual run, only writes the notes it would
   # use to the run's summary (the [Unreleased] section standing in for the version's).
   release:
-    needs: [version, android, macos, linux, windows]
+    needs: [version, build]
     # A manual run may skip platforms; a tag builds them all, and any failure stops here.
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest

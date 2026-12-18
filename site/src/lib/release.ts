@@ -1,5 +1,6 @@
 const API = 'https://api.github.com/repos/DOHEX/OpenRose/releases?per_page=10';
 export const RELEASES_URL = 'https://github.com/DOHEX/OpenRose/releases';
+const NIGHTLY_TAG = 'nightly';
 
 export interface Asset {
   name: string;
@@ -31,7 +32,10 @@ interface Releases {
 
 let cached: Promise<Releases> | undefined;
 
-/** The published releases, newest first, fetched once per build; none when GitHub cannot be reached. */
+/**
+ * The published releases, newest first, fetched once per build; none when GitHub cannot be reached.
+ * The rolling `nightly` pre-release (.github/workflows/nightly.yml) is never offered.
+ */
 function releases(): Promise<Releases> {
   cached ??= (async () => {
     const none = { stable: null, beta: null };
@@ -48,7 +52,7 @@ function releases(): Promise<Releases> {
         console.warn(`[release] GitHub answered ${res.status}; linking to Releases instead`);
         return none;
       }
-      const list = ((await res.json()) as ApiRelease[]).filter((r) => !r.draft);
+      const list = ((await res.json()) as ApiRelease[]).filter((r) => !r.draft && r.tag_name !== NIGHTLY_TAG);
       const stable = list.findIndex((r) => !r.prerelease);
       const beta = list.findIndex((r) => r.prerelease);
       return {

@@ -10,7 +10,7 @@ use crate::Result;
 /// Builds `rose-host` with Gradle, then packages the APK that takes its AARs
 /// (`app/nsh.json` `android.libraries`). `nsh_args` go to `nsh package`
 /// (`--abi arm64-v8a`, `--run`, `--keystore …`). Without `--build`, the build
-/// number (`versionCode`) is the commit count, as release.yml's, so a local APK
+/// number (`versionCode`) is the commit count, as build.yml's, so a local APK
 /// installs over a released one.
 pub fn android(root: &Path, mut nsh_args: Vec<String>) -> Result<()> {
     let sdk = android_sdk()?;

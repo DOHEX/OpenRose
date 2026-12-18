@@ -1,7 +1,8 @@
 # git-cliff (https://git-cliff.org): the "变更" list of a GitHub release, from the
 # Conventional Commits since the previous tag. .github/workflows/release.yml runs
 # `git cliff --current` on a tag (`--unreleased` on a manual run) and
-# packaging/release-notes.sh puts the result under the CHANGELOG.md section.
+# packaging/release-notes.sh puts the result under the CHANGELOG.md section; nightly.yml's
+# notes are only its `--unreleased` list (the `nightly` tag does not match tag_pattern).
 # Only user-facing types are listed; chore, ci, docs, refactor and test are left out.
 
 [changelog]

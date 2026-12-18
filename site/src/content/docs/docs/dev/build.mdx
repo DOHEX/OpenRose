@@ -42,4 +42,16 @@ bun run check   # 类型检查
 bun run build   # 构建到 site/dist
 ```
 
-型号支持表读取 `fixtures/models.toml` 和 `app/locales/app.yml`，更新日志读取 `CHANGELOG.md`，下载区在构建时从 GitHub Releases 获取最新正式版；有比它更新的测试版时，下载区底部另给一个测试版链接。推送到 `main` 或发布 Release 后，GitHub Actions 会重新构建并部署。
+型号支持表读取 `fixtures/models.toml` 和 `app/locales/app.yml`，更新日志读取 `CHANGELOG.md`，下载区在构建时从 GitHub Releases 获取最新正式版；有比它更新的测试版时，下载区底部另给一个测试版链接（滚动更新的 nightly 不算）。推送到 `main` 或发布 Release 后，GitHub Actions 会重新构建并部署。
+
+## 发版
+
+在 GitHub Actions 里运行 **release-prepare**，填要发的版本号（正式版 `0.3.0`，测试版 `0.3.0-beta.1`），或者：
+
+```sh
+gh workflow run release-prepare.yml -f version=0.3.0
+```
+
+它会改好 `app/nsh.json` 的版本号，把 `CHANGELOG.md` 的 `[Unreleased]` 一节改成这个版本的一节（正式版会把它的各个测试版小节合并进来），然后开一个 `chore(release): <版本>` 的 PR。在 PR 里整理好更新记录再合并；合并后 `release-tag.yml` 会打 tag `v<版本>` 并运行 `release.yml`，构建全部安装包、起草 GitHub Release，检查后手动发布。
+
+每次推送到 `main`，`nightly.yml` 都会重新构建并替换 tag `nightly` 上的预发布版本，版本号形如 `0.2.0-beta.2-dev.7+g1a8fee9`，说明里只有上一个版本以来的提交。网站不会把它当成测试版提供。

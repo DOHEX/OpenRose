@@ -1,0 +1,104 @@
+name: release-prepare
+
+# The release button: run it by hand from main (Actions → release-prepare → Run workflow, or
+# `gh workflow run release-prepare.yml -f version=0.3.0`) with the version to release, `0.3.0`
+# or a beta `0.3.0-beta.1`. It sets app/nsh.json "version", turns CHANGELOG.md's
+# `## [Unreleased]` section into the version's, dated in China time
+# (packaging/release-changelog.py: a stable version folds its betas' sections into its own),
+# and opens the PR `chore(release): <version>` from the branch `release/v<version>`. Tidy the
+# section in that PR if needed, then squash-merge it: release-tag.yml tags the merge and runs
+# release.yml, which drafts the GitHub release.
+#
+# A PR opened with the default GITHUB_TOKEN starts no pull_request workflow, so its required
+# checks (check.yml, pr-title.yml) would never come. With the secret RELEASE_TOKEN (a
+# fine-grained personal access token for this repository with Contents and Pull requests
+# read/write) the branch and the PR are made with it and the checks start as on any PR.
+# Without it, the PR says to close and reopen it once, which starts them, and GitHub has to
+# allow Actions to open pull requests: Settings → Actions → General → Workflow permissions →
+# "Allow GitHub Actions to create and approve pull requests".
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to release: 0.3.0, or 0.3.0-beta.1 for a beta"
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      BRANCH: release/v${{ inputs.version }}
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+      HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tags, to refuse a version that is already released.
+          fetch-depth: 0
+          # The branch is pushed with it, so the PR's checks start.
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+      - name: Check the version
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::run this from main, not $GITHUB_REF"
+            exit 1
+          fi
+          number='(0|[1-9][0-9]*)'
+          if [[ ! "$VERSION" =~ ^$number\.$number\.$number(-beta\.$number)?$ ]]; then
+            echo "::error::'$VERSION' is neither X.Y.Z nor X.Y.Z-beta.N (e.g. 0.3.0, 0.3.0-beta.1)"
+            exit 1
+          fi
+          current=$(jq -r .version app/nsh.json)
+          if [[ "$VERSION" == "$current" ]]; then
+            echo "::error::app/nsh.json is already at $VERSION"
+            exit 1
+          fi
+          for tag in "v$VERSION" "v${VERSION%%-*}"; do
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              echo "::error::$tag is already released"
+              exit 1
+            fi
+          done
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            echo "::error::the branch $BRANCH already exists: merge or delete its PR first"
+            exit 1
+          fi
+      - name: Set the version and the changelog
+        run: |
+          sed -i -E "0,/^  \"version\": \"[^\"]*\",$/s//  \"version\": \"$VERSION\",/" app/nsh.json
+          if [[ "$(jq -r .version app/nsh.json)" != "$VERSION" ]]; then
+            echo "::error::could not set the version in app/nsh.json"
+            exit 1
+          fi
+          packaging/release-changelog.py "$VERSION" "$(TZ=Asia/Shanghai date +%F)"
+          git diff --stat
+      - name: Open the PR
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "chore(release): $VERSION"
+          git push origin "$BRANCH"
+          kind=release
+          [[ "$VERSION" == *-* ]] && kind=pre-release
+          checks=""
+          if [[ "$HAS_RELEASE_TOKEN" != true ]]; then
+            checks=$'\n\n**Close and reopen this PR once** to start its checks: a PR opened with GITHUB_TOKEN starts none (set the RELEASE_TOKEN secret to skip this, see release-prepare.yml).'
+            echo "::warning::no RELEASE_TOKEN secret: close and reopen the PR once to start its checks"
+          fi
+          gh pr create --base main --head "$BRANCH" --title "chore(release): $VERSION" --body "$(cat <<BODY
+          Sets app/nsh.json to \`$VERSION\` and dates its CHANGELOG.md section. Tidy that section here if it needs it, then squash-merge.$checks
+
+          After the merge, release-tag.yml pushes the tag \`v$VERSION\` and runs release.yml on it, which drafts the GitHub $kind. Publish the draft by hand.
+          BODY
+          )"

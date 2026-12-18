@@ -1,6 +1,6 @@
 //! `openrose --version`: the app's version (`app/nsh.json` `"version"`), so the CLI and the
-//! app it ships with never disagree. release.yml sets `OPENROSE_VERSION` instead, for the
-//! `-dev.<run>.g<commit>` version of a manual run.
+//! app it ships with never disagree. build.yml sets `OPENROSE_VERSION` instead, for the
+//! `-dev.<count>+g<commit>` version of a nightly or a manual run (packaging/dev-version.sh).
 
 use std::{env, fs};
 
