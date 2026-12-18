@@ -96,7 +96,7 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
       return;
     }
     if (!hide) present.set(true);
-    void animate(away, hide ? 1 : 0, { ...motion.default, spring: motion.springOf("smooth") }).then(({ finished }) => {
+    void animate(away, hide ? 1 : 0, { ...motion.base, spring: motion.springOf("smooth") }).then(({ finished }) => {
       if (finished && hide && props.hidden) present.set(false);
     });
   });
@@ -202,7 +202,7 @@ function pillWash(selected: boolean): string {
 }
 
 function TabBarTab(props: { item: TabBarItem; floating: boolean; selected: boolean; onPress: () => void }) {
-  const on = follow(() => (props.selected ? 1 : 0), motion.default);
+  const on = follow(() => (props.selected ? 1 : 0), motion.base);
   const off = on.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const press = feedback.press("ghost", { compact: true });
   const docked = !props.floating;
@@ -242,7 +242,7 @@ function TabBarTab(props: { item: TabBarItem; floating: boolean; selected: boole
       {docked ? (
         <View
           class={`${tall ? "h-8 w-16" : "h-6 w-12"} items-center justify-center rounded-full ${pillWash(props.selected)}`}
-          style={motion.transition("background-color", "state")}
+          style={motion.transition("background-color", "instant")}
         >
           {icon}
         </View>

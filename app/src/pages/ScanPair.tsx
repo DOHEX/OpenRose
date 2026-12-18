@@ -1,8 +1,7 @@
 import { cleanup, createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics, isAvailable as isMobileAvailable } from "nsh/mobile";
-import * as scanner from "nsh-scanner";
-import type { DetectedBarcode } from "nsh-scanner";
+import { ScanArea, ScannerView, type DetectedBarcode } from "nsh-scanner";
 import { Button } from "shadcn-nsh";
 import { motion } from "../ui";
 
@@ -88,7 +87,7 @@ export function ScanPairPage(props: { onCode: (code: string) => void; onClose: (
 
   return (
     <View testID="scan-page" class="flex-1 bg-black">
-      <scanner.ScannerView
+      <ScannerView
         testID="scan-camera"
         class="absolute inset-0 items-center justify-center pb-[calc(env(safe-area-inset-bottom)+96px)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-6"
         paused={held()}
@@ -104,7 +103,7 @@ export function ScanPairPage(props: { onCode: (code: string) => void; onClose: (
       >
         <Guide ready={ready()} locked={held()} />
         <If when={locked()}>{(code) => <LockedCode code={code()} />}</If>
-      </scanner.ScannerView>
+      </ScannerView>
       <View
         class="absolute inset-x-0 bottom-0 items-center gap-3 px-8 pb-[calc(env(safe-area-inset-bottom)+32px)]"
         accessibilityLiveRegion="polite"
@@ -131,14 +130,14 @@ export function ScanPairPage(props: { onCode: (code: string) => void; onClose: (
  */
 function Guide(props: { ready: boolean; locked: boolean }) {
   return (
-    <scanner.ScanArea
+    <ScanArea
       class="pointer-events-none aspect-square w-[68%] max-w-[300px]"
       maskClass={props.ready ? "bg-black/60" : "bg-black"}
     >
       <If when={props.ready && !props.locked}>
         <Corners />
       </If>
-    </scanner.ScanArea>
+    </ScanArea>
   );
 }
 

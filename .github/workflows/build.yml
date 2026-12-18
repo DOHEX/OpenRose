@@ -189,7 +189,7 @@ jobs:
         run: |
           mkdir -p dist
           for arch in arm64 x86_64 universal; do
-            (cd app && nsh package --target macos --arch "$arch" --app-version "$VERSION" --build "$BUILD")
+            (cd app && nsh package --target macos --arch "$arch" --sign - --app-version "$VERSION" --build "$BUILD")
             ditto -c -k --keepParent app/.nsh/out/OpenRose.app "dist/OpenRose-$FILE_VERSION-macos-$arch.zip"
             stage=$RUNNER_TEMP/dmg-$arch
             mkdir -p "$stage"

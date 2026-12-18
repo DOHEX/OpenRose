@@ -73,9 +73,12 @@ export function DeviceHeaderActions() {
       </If>
       <If when={hasHyperosPage()}>
         <Menu>
-          <MenuTrigger size="icon" variant="ghost" accessibilityLabel={t("menu.device")} testID="device-menu-button">
-            <Icon icon={Ellipsis} size={20} class="text-foreground" />
-          </MenuTrigger>
+          <MenuTrigger
+            icon={Ellipsis}
+            variant="ghost"
+            accessibilityLabel={t("menu.device")}
+            testID="device-menu-button"
+          />
           <MenuContent align="end" testID="device-menu">
             <MenuItem testID="menu-hyperos" onSelect={() => pushDevice({ id: "hyperos" })}>
               {t("menu.hyperos")}

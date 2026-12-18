@@ -85,7 +85,7 @@ On macOS the hidden-style title bar is 44pt: the 14pt traffic lights are centere
 
 ### Theme (`src/theme.ts` + `shadcn-nsh/themes/apple`)
 
-`src/theme.ts` extends `shadcn-nsh`'s Apple theme (`defineTheme({ extends: apple.spec })`; `systemBlue` primary `#007AFF`,
+`src/theme.ts` extends `shadcn-nsh`'s Apple theme (`defineTheme({ extends: apple.spec })`; follows the system accent color with `systemBlue` `#007AFF` fallback,
 `continuous` corners, 0.5px hairline borders, Apple glass/surface tokens) with a 16pt container radius (cards and the
 `rounded-(--radius-lg)` tiles; the Apple theme inherits 12), onto the grouped ground: `background` is
 `systemGroupedBackground` (`#F2F2F7` / black) under `card`'s `secondarySystemGroupedBackground` (white / `#1C1C1E`), so
@@ -139,10 +139,10 @@ Live screens: `nsh test .live/screens.test.tsx --target linux`, from `app/`, con
 
 | Change | Motion | Reduced motion |
 |---|---|---|
-| Top-level tab / sidebar switch | Cross-fade (`TabLayer`): the incoming tab's stack rises to the top and fades in over the outgoing one (`motion.default`), which stays put under it and leaves layout (`display: none`) once covered, keeping its pages. Sibling sections fade rather than slide (Design Guides) | Instant swap |
+| Top-level tab / sidebar switch | Cross-fade (`TabLayer`): the incoming tab's stack rises to the top and fades in over the outgoing one (`motion.base`), which stays put under it and leaves layout (`display: none`) once covered, keeping its pages. Sibling sections fade rather than slide (Design Guides) | Instant swap |
 | Push / pop inside `NavStack` | Platform-native `NavStack` transition | Platform default |
 | Sidebar / compact tab press & hover | `Pressable` / theme wash (`instant`, ease-out); app `TabBar` tabs: the theme's ghost press tint (no scale under the Apple theme), across the tab in `floating` and on the icon pill in `docked`, which fades in and out over `motion.state`; hover wash on desktop | Instant |
-| App `TabBar` selection moves | Icon and label cross from muted to `primary` (`motion.default`); floating: the selection pill glides natively to the tab; Android selection haptic | Instant |
+| App `TabBar` selection moves | Icon and label cross from muted to `primary` (`motion.base`); floating: the selection pill glides natively to the tab; Android selection haptic | Instant |
 | Bottom bar hide / show on level-2 push | iOS: system `hidesBottomBarWhenPushed` slide with the push / pop, the pushed page filling the full height under it. Android floating: the capsule slides down 112pt and fades (`smooth` spring), then leaves layout; returns the same way. Docked (desktop compact, Android 贴底): the bar leaves at once | Floating: instant |
 | Page scroll reaches its top / bottom | Platform overscroll (`Scroll` `bounces` default). Android flings overshoot the edge by 6dp and spring back on top of the stretch (NSH bug, fix in longbridge/nsh#5978): wait for it rather than simulating or suppressing a bounce in `Page` | Platform default |
 
