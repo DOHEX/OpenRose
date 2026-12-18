@@ -1,5 +1,5 @@
 ; The Windows installer around the directory `nsh package --target windows` writes.
-; .github/workflows/release.yml compiles it with
+; .github/workflows/build.yml compiles it with
 ;   ISCC /DAppVersion=<version> /DSourceDir=<app\.nsh\out\OpenRose> /O<dir> /F<name> OpenRose.iss
 
 #ifndef AppVersion

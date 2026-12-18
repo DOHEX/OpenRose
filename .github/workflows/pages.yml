@@ -3,7 +3,8 @@ name: pages
 # Builds site/ (Astro + Starlight) and deploys it to GitHub Pages at
 # https://dohex.github.io/OpenRose/. The site reads fixtures/validation.toml,
 # app/locales/app.yml and CHANGELOG.md, and fetches the latest release at build
-# time, so a published release redeploys it too.
+# time, so a published release redeploys it too (not the rolling `nightly` one, which the
+# site leaves out).
 
 on:
   push:
@@ -31,6 +32,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'release' || github.event.release.tag_name != 'nightly'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

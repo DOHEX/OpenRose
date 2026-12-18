@@ -42,4 +42,16 @@ bun run check   # type check
 bun run build   # build into site/dist
 ```
 
-The model table reads `fixtures/models.toml` and `app/locales/app.yml`, the changelog reads `CHANGELOG.md`, and the download section fetches the latest stable GitHub release at build time, with a link to a newer pre-release (a beta) below it when there is one. GitHub Actions rebuilds and deploys the site on every push to `main` and every published release.
+The model table reads `fixtures/models.toml` and `app/locales/app.yml`, the changelog reads `CHANGELOG.md`, and the download section fetches the latest stable GitHub release at build time, with a link to a newer pre-release (a beta, never the rolling nightly) below it when there is one. GitHub Actions rebuilds and deploys the site on every push to `main` and every published release.
+
+## Releasing
+
+Run **release-prepare** in GitHub Actions with the version to release (`0.3.0`, or `0.3.0-beta.1` for a beta), or:
+
+```sh
+gh workflow run release-prepare.yml -f version=0.3.0
+```
+
+It sets the version in `app/nsh.json`, turns the `[Unreleased]` section of `CHANGELOG.md` into the version's (a stable version folds its betas' sections in), and opens a `chore(release): <version>` PR. Tidy the changelog in that PR and merge it: `release-tag.yml` then tags `v<version>` and runs `release.yml`, which builds every package and drafts the GitHub release for you to check and publish.
+
+Every push to `main` makes `nightly.yml` rebuild the pre-release on the `nightly` tag, versioned like `0.2.0-dev.312+g1a8fee9`, with only the commits since the last release as its notes. The site never offers it as a beta.

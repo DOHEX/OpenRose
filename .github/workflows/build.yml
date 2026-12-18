@@ -1,0 +1,429 @@
+name: build
+
+# Every package of one version, as artifacts of the calling run: one per file, not zipped,
+# named `OpenRose-<file-version>-<platform>-<arch>.<ext>` and
+# `openrose-cli-<file-version>-<platform>-<arch>.<ext>`. release.yml calls it for a release or a
+# manual test build and nightly.yml for the rolling nightly; the caller publishes the files.
+# `version` goes into the apps and the CLI (`--app-version`, OPENROSE_VERSION); `file-version`
+# into the file names (the version, or `nightly` for links that stay the same).
+#
+# Every package carries the build number `git rev-list --count HEAD` (CFBundleVersion, Android
+# versionCode), which grows along main without a bump; `cargo xtask android` counts the same.
+#
+# The APKs are signed with the Android release key when its secrets are set (see release.yml),
+# and with the debug key otherwise, unless `require-release-key` makes that an error.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      file-version:
+        type: string
+        required: true
+      build:
+        type: string
+        required: true
+      platforms:
+        description: "Any of android, macos, linux, windows, comma separated"
+        type: string
+        default: "android,macos,linux,windows"
+      require-release-key:
+        type: boolean
+        default: false
+      # A manual run keeps its test build for a while; a release or nightly run only hands
+      # the files to its publishing job.
+      retention-days:
+        type: number
+        default: 14
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # nsh's `runner` profile (the app's release build) keeps the symbol table: about 8-9 MB of
+  # each desktop runner. Cargo's profile override strips it; the CLI's release profile already does.
+  CARGO_PROFILE_RUNNER_STRIP: "true"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  android:
+    if: contains(inputs.platforms, 'android')
+    # The image carries the Android SDK and NDK the checks already use.
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
+      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
+      # from main only, by the nightly builds: a release run restores main's. The key carries
+      # .mise.toml, the NSH version.
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          # Beside rust-toolchain.toml's arm64, which is all the checks lint.
+          target: armv7-linux-androideabi,x86_64-linux-android
+          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
+          build-warnings: warn
+          cache-key: android-${{ hashFiles('.mise.toml') }}
+          cache-workspaces: |
+            .
+            app/ext/openrose -> ../../target
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: jdx/mise-action@v5
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          REQUIRED: ${{ inputs.require-release-key }}
+        run: |
+          if [[ -z "$KEYSTORE_BASE64" ]]; then
+            if [[ "$REQUIRED" == true ]]; then
+              echo "::error::a release needs the ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS and ANDROID_KEYSTORE_PASSWORD secrets"
+              exit 1
+            fi
+            echo "::warning::no release keystore: the APKs are signed with the debug key"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+      # One APK per ABI, then a universal one with all three; each build reuses the last's crates.
+      - name: Package
+        env:
+          NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION: ${{ inputs.version }}
+          FILE_VERSION: ${{ inputs.file-version }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          sign=()
+          if [[ -n "${KEYSTORE:-}" ]]; then
+            sign=(--keystore "$KEYSTORE" --key-alias "$KEY_ALIAS")
+          fi
+          mkdir -p dist
+          for pair in arm64:arm64-v8a arm32:armeabi-v7a x86_64:x86_64 universal:arm64-v8a,armeabi-v7a,x86_64; do
+            name=${pair%%:*}
+            abi=${pair#*:}
+            cargo xtask android --abi "$abi" --app-version "$VERSION" --build "$BUILD" "${sign[@]}"
+            mv app/.nsh/out/OpenRose.apk "dist/OpenRose-$FILE_VERSION-android-$name.apk"
+          done
+      # One artifact per package, uploaded as is (not zipped), so a test download takes only the file it needs.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-android-arm64.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-android-arm32.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-android-x86_64.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-android-universal.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+
+  macos:
+    if: contains(inputs.platforms, 'macos')
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
+      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
+      # from main only, by the nightly builds: a release run restores main's. The key carries
+      # .mise.toml, the NSH version.
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          target: x86_64-apple-darwin
+          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
+          build-warnings: warn
+          cache-key: macos-${{ hashFiles('.mise.toml') }}
+          cache-workspaces: |
+            .
+            app/ext/openrose -> ../../target
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: jdx/mise-action@v5
+      # Apple silicon, Intel, and one universal app of both; the universal build reuses the other two.
+      # nsh writes only the .app: each goes out as a zip and as a drag-to-Applications disk image.
+      - name: Package the app
+        env:
+          VERSION: ${{ inputs.version }}
+          FILE_VERSION: ${{ inputs.file-version }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          mkdir -p dist
+          for arch in arm64 x86_64 universal; do
+            (cd app && nsh package --target macos --arch "$arch" --app-version "$VERSION" --build "$BUILD")
+            ditto -c -k --keepParent app/.nsh/out/OpenRose.app "dist/OpenRose-$FILE_VERSION-macos-$arch.zip"
+            stage=$RUNNER_TEMP/dmg-$arch
+            mkdir -p "$stage"
+            ditto app/.nsh/out/OpenRose.app "$stage/OpenRose.app"
+            ln -s /Applications "$stage/Applications"
+            # hdiutil now and then fails with "Resource busy" on the runners: try again.
+            for attempt in 1 2 3; do
+              hdiutil create -volname OpenRose -srcfolder "$stage" -fs HFS+ -format UDZO -ov \
+                "dist/OpenRose-$FILE_VERSION-macos-$arch.dmg" && break
+              [[ $attempt == 3 ]] && exit 1
+              sleep 5
+            done
+            rm -rf app/.nsh/out/OpenRose.app "$stage"
+          done
+      - name: Build the command line
+        env:
+          FILE_VERSION: ${{ inputs.file-version }}
+          OPENROSE_VERSION: ${{ inputs.version }}
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked -p openrose-cli --target "$target"
+          done
+          universal=$RUNNER_TEMP/universal
+          mkdir -p "$universal"
+          lipo -create -output "$universal/openrose" \
+            target/aarch64-apple-darwin/release/openrose target/x86_64-apple-darwin/release/openrose
+          tar -czf "dist/openrose-cli-$FILE_VERSION-macos-arm64.tar.gz" -C target/aarch64-apple-darwin/release openrose
+          tar -czf "dist/openrose-cli-$FILE_VERSION-macos-x86_64.tar.gz" -C target/x86_64-apple-darwin/release openrose
+          tar -czf "dist/openrose-cli-$FILE_VERSION-macos-universal.tar.gz" -C "$universal" openrose
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-macos-arm64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-macos-x86_64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-macos-universal.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-macos-arm64.dmg
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-macos-x86_64.dmg
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-macos-universal.dmg
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/openrose-cli-${{ inputs.file-version }}-macos-arm64.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/openrose-cli-${{ inputs.file-version }}-macos-x86_64.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/openrose-cli-${{ inputs.file-version }}-macos-universal.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+
+  linux:
+    if: contains(inputs.platforms, 'linux')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x86_64
+            appimage: x86_64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+            appimage: aarch64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
+      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
+      # from main only, by the nightly builds: a release run restores main's. The key carries
+      # .mise.toml, the NSH version.
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
+          build-warnings: warn
+          cache-key: linux-${{ matrix.arch }}-${{ hashFiles('.mise.toml') }}
+          cache-workspaces: |
+            .
+            app/ext/openrose -> ../../target
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: jdx/mise-action@v5
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libdbus-1-dev pkg-config
+      # nsh writes the AppDir and leaves the AppImage itself to appimagetool. The runner has
+      # no FUSE, so the tool runs extracted.
+      - name: appimagetool
+        run: |
+          tool=$RUNNER_TEMP/appimagetool
+          curl -fsSL -o "$tool" "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${{ matrix.appimage }}.AppImage"
+          chmod +x "$tool"
+          echo "NSH_APPIMAGETOOL=$tool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+      # The .tar.gz comes with every format; each run after the first reuses the build.
+      - name: Package the app
+        env:
+          VERSION: ${{ inputs.version }}
+          FILE_VERSION: ${{ inputs.file-version }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          mkdir -p dist
+          out=app/.nsh/out
+          for format in appimage deb rpm; do
+            (cd app && nsh package --target linux --format "$format" --app-version "$VERSION" --build "$BUILD")
+          done
+          ls -la "$out"
+          cp "$out/OpenRose.tar.gz" "dist/OpenRose-$FILE_VERSION-linux-${{ matrix.arch }}.tar.gz"
+          for ext in AppImage deb rpm; do
+            files=("$out"/*."$ext")
+            if [[ ${#files[@]} -ne 1 || ! -f "${files[0]}" ]]; then
+              echo "::error::expected one .$ext in $out"
+              exit 1
+            fi
+            cp "${files[0]}" "dist/OpenRose-$FILE_VERSION-linux-${{ matrix.arch }}.$ext"
+          done
+      - name: Build the command line
+        env:
+          FILE_VERSION: ${{ inputs.file-version }}
+          OPENROSE_VERSION: ${{ inputs.version }}
+        run: |
+          cargo build --release --locked -p openrose-cli
+          tar -czf "dist/openrose-cli-$FILE_VERSION-linux-${{ matrix.arch }}.tar.gz" -C target/release openrose
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-linux-${{ matrix.arch }}.AppImage
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-linux-${{ matrix.arch }}.deb
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-linux-${{ matrix.arch }}.rpm
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-linux-${{ matrix.arch }}.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/openrose-cli-${{ inputs.file-version }}-linux-${{ matrix.arch }}.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+
+  windows:
+    if: contains(inputs.platforms, 'windows')
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
+      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
+      # from main only, by the nightly builds: a release run restores main's. The key carries
+      # .mise.toml, the NSH version.
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
+          build-warnings: warn
+          cache-key: windows-${{ hashFiles('.mise.toml') }}
+          cache-workspaces: |
+            .
+            app/ext/openrose -> ../../target
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: jdx/mise-action@v5
+      - name: Package the app
+        working-directory: app
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+        run: nsh package --target windows --app-version "$VERSION" --build "$BUILD"
+      - name: Build the command line
+        env:
+          OPENROSE_VERSION: ${{ inputs.version }}
+        run: cargo build --release --locked -p openrose-cli
+      - name: Collect
+        env:
+          FILE_VERSION: ${{ inputs.file-version }}
+        run: |
+          mkdir -p dist
+          ls -la app/.nsh/out
+          cp app/.nsh/out/OpenRose.zip "dist/OpenRose-$FILE_VERSION-windows-x86_64.zip"
+          7z a "dist/openrose-cli-$FILE_VERSION-windows-x86_64.zip" ./target/release/openrose.exe
+      - name: Installer
+        uses: Minionguyjpro/Inno-Setup-Action@36e43b836ce2c78d21787b1f7183caf85c60ba05 # v1.3.0
+        with:
+          path: packaging/windows/OpenRose.iss
+          # One argument per line: the action passes each line to ISCC as one.
+          options: |
+            /DAppVersion=${{ inputs.version }}
+            /DSourceDir=${{ github.workspace }}\app\.nsh\out\OpenRose
+            /O${{ github.workspace }}\dist
+            /FOpenRose-${{ inputs.file-version }}-windows-x86_64-setup
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-windows-x86_64-setup.exe
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenRose-${{ inputs.file-version }}-windows-x86_64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/openrose-cli-${{ inputs.file-version }}-windows-x86_64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}

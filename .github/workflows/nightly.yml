@@ -1,0 +1,101 @@
+name: nightly
+
+# Every push to main rebuilds the one rolling pre-release on the tag `nightly`: the tag moves
+# to the pushed commit and the release is made again with the new packages (build.yml), so
+# its links stay the same (`releases/download/nightly/OpenRose-nightly-android-universal.apk`).
+# A newer push cancels the run of an older one. The apps and the CLI report the version
+# packaging/dev-version.sh gives (`0.2.0-dev.312+g1a8fee9`), which is also the release's
+# title (`OpenRose nightly <version>`), where the app's update check reads it. The notes
+# are only the commits since the latest v* tag, grouped by git-cliff (cliff.toml);
+# CHANGELOG.md is for releases.
+# The website leaves this pre-release out (site/src/lib/release.ts), and GitHub never marks it
+# the latest release. The APKs carry the Android release key when its secrets are set (see
+# release.yml), else the debug key.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The build number and the version count the commits.
+          fetch-depth: 0
+      - id: version
+        run: |
+          {
+            echo "version=$(packaging/dev-version.sh)"
+            echo "build=$(git rev-list --count HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.version.outputs.version }}
+      file-version: nightly
+      build: ${{ needs.version.outputs.build }}
+      retention-days: 1
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # git-cliff reads the commits and tags since the latest release.
+          fetch-depth: 0
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: git-cliff
+      # Every artifact is one package uploaded as is: keep the .zip packages zipped.
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+          skip-decompress: true
+      - name: Notes
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          git cliff --unreleased --strip all > notes.md
+          if [[ -z "$(tr -d '[:space:]' < notes.md)" ]]; then
+            echo "上一个版本之后还没有新功能、修复或性能改进。" > notes.md
+          fi
+          (cd dist && sha256sum * > SHA256SUMS)
+          { echo "## OpenRose nightly $VERSION"; echo; cat notes.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Replace the nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release delete nightly --yes
+          fi
+          git push --force origin "$GITHUB_SHA:refs/tags/nightly"
+          gh release create nightly dist/* \
+            --verify-tag \
+            --prerelease \
+            --latest=false \
+            --title "OpenRose nightly $VERSION" \
+            --notes-file notes.md
