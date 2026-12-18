@@ -126,6 +126,81 @@ _version: 2
 "feedback.promptOff":
   zh: "不再提示；仍可在诊断页报告问题"
   en: "Off; Diagnostics can still report a problem"
+"update.title":
+  zh: "更新"
+  en: "Updates"
+"update.auto":
+  zh: "自动检查更新"
+  en: "Check for updates"
+"update.autoHint":
+  zh: "打开应用时检查，每天最多一次，只向 GitHub 查询版本列表"
+  en: "On launch, at most once a day; only asks GitHub for the release list"
+"update.autoOffHint":
+  zh: "不再自动检查；仍可在下方手动检查"
+  en: "Off; you can still check below"
+"update.autoOn":
+  zh: "打开应用时会自动检查"
+  en: "Checked on launch"
+"update.autoOff":
+  zh: "自动检查已关闭"
+  en: "Automatic checks are off"
+"update.channel":
+  zh: "更新渠道"
+  en: "Update channel"
+"update.channel.stable":
+  zh: "正式版"
+  en: "Stable"
+"update.channel.beta":
+  zh: "测试版"
+  en: "Beta"
+"update.channel.nightly":
+  zh: "每日构建"
+  en: "Nightly"
+"update.channelHint.stable":
+  zh: "只提示正式版"
+  en: "Stable releases only"
+"update.channelHint.beta":
+  zh: "正式版和测试版；测试版可能还有问题"
+  en: "Stable and beta releases; betas may still have problems"
+"update.channelHint.nightly":
+  zh: "所有版本，包括每天自动构建的开发版，可能不稳定"
+  en: "Every release, nightly development builds included; they may be unstable"
+"update.current":
+  zh: "当前版本 %{version}"
+  en: "Version %{version}"
+"update.available":
+  zh: "新版本 %{version} 可用"
+  en: "Version %{version} is available"
+"update.channelNote.stable":
+  zh: "正式版，点“查看”打开下载页"
+  en: "Stable release. View opens its download page"
+"update.channelNote.beta":
+  zh: "测试版，点“查看”打开下载页"
+  en: "Beta release. View opens its download page"
+"update.channelNote.nightly":
+  zh: "每日构建，点“查看”打开下载页"
+  en: "Nightly build. View opens its download page"
+"update.check":
+  zh: "检查更新"
+  en: "Check now"
+"update.checking":
+  zh: "正在检查…"
+  en: "Checking…"
+"update.upToDate":
+  zh: "已是最新版本"
+  en: "You're up to date"
+"update.failed":
+  zh: "检查失败，请稍后再试"
+  en: "Couldn't check. Try again later"
+"update.open":
+  zh: "查看"
+  en: "View"
+"update.later":
+  zh: "稍后"
+  en: "Later"
+"update.copied":
+  zh: "打不开浏览器，下载页链接已复制，粘贴到浏览器里打开即可。"
+  en: "Couldn't open a browser; the page's link is copied. Paste it into one."
 "about.issues":
   zh: "问题反馈"
   en: "Report an issue"
