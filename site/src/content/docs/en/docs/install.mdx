@@ -98,6 +98,12 @@ sha256sum --check --ignore-missing SHA256SUMS
 shasum -a 256 --check --ignore-missing SHA256SUMS
 ```
 
+Releases after 0.2.0-beta.2 and the nightly also carry a GitHub build provenance attestation for each package, which shows that this repository's GitHub Actions built the file and that it has not changed since. With the [GitHub CLI](https://cli.github.com/) installed, run:
+
+```sh
+gh attestation verify <downloaded file> --repo DOHEX/OpenRose
+```
+
 ## Build from source
 
 iOS is source-only for now. See [Build from source](../dev/build/).
