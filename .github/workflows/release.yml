@@ -10,7 +10,7 @@ name: release
 # `## [<version>] - YYYY-MM-DD`, the commits since the previous tag (since the previous stable
 # tag for a stable version: git-cliff, cliff.toml) and the download matrix.
 # A manual run on a branch builds the same packages as artifacts, one per file and not zipped,
-# versioned like the nightly (packaging/dev-version.sh: `<version>-dev.<count>+g<commit>`), and
+# versioned like the nightly (packaging/dev-version.sh: `<next version>-dev.<count>+g<commit>`), and
 # writes the notes to the run summary, signing the APKs with the debug key without the secrets.
 #
 # Secrets for the Android release key (required on tags):

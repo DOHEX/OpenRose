@@ -6,7 +6,8 @@
 #
 # Usage: packaging/release-notes.sh <version> <dist dir> [changes.md]
 # A tag needs the section `## [<version>] - YYYY-MM-DD`. With NOTES_DRAFT=1 (a manual
-# workflow run) the `## [Unreleased]` section stands in when that one is missing.
+# workflow run) the `## [Unreleased]` section stands in when that one is missing, and a line
+# saying so when it is empty, so a test build's notes still come out.
 # Fails on a file in dist that the matrix does not list, so no package goes unlinked.
 set -euo pipefail
 
@@ -31,8 +32,11 @@ else
   exit 1
 fi
 if [[ -z "${body//[[:space:]]/}" ]]; then
-  echo "CHANGELOG.md: the section for $version is empty" >&2
-  exit 1
+  if [[ "${NOTES_DRAFT:-}" != 1 ]]; then
+    echo "CHANGELOG.md: the section for $version is empty" >&2
+    exit 1
+  fi
+  body="（CHANGELOG.md 的 [Unreleased] 还是空的。）"
 fi
 
 # One cell: "label file" pairs, each linked when dist has the file, joined by " · "; else "—".
