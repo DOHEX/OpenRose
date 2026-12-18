@@ -1,3 +1,6 @@
 [tools]
 # `nsh package` refuses a CLI other than the version of nsh-core in app/ext/openrose.
 "github:longbridge/nsh" = "0.9.0"
+# Git hooks (lefthook.yml) and the commit message check (cog.toml).
+lefthook = "2.3.3"
+cocogitto = "7.0.0"

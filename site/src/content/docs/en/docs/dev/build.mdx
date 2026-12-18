@@ -6,14 +6,16 @@ description: Set up a development environment, then build and check every part o
 ## Requirements
 
 - [rustup](https://rustup.rs): `rust-toolchain.toml` pins the compiler and targets.
-- [mise](https://mise.jdx.dev): `mise install` installs the `nsh` CLI version pinned in `.mise.toml`.
+- [mise](https://mise.jdx.dev): `mise install` installs the `nsh` CLI, `lefthook` and `cog` versions pinned in `.mise.toml`.
 - Android SDK and NDK, for Android clippy and packaging. They are looked up in Android Studio’s default location, or set `ANDROID_HOME`.
 
-The pre-commit format checks live in `.githooks/`; enable them once per clone:
+`lefthook.yml` defines the pre-commit rustfmt check; enable it once per clone:
 
 ```sh
-git config core.hooksPath .githooks
+lefthook install
 ```
+
+If you set `core.hooksPath` before, run `git config --unset core.hooksPath` first, or lefthook will not install.
 
 ## Common commands
 

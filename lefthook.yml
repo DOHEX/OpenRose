@@ -1,0 +1,10 @@
+# Git hooks (https://lefthook.dev), installed once per clone with `lefthook install`.
+# lefthook comes from .mise.toml. Commit messages are not checked here: main takes
+# squash merges only, and pr-title.yml checks the PR title that becomes the commit.
+pre-commit:
+  commands:
+    rustfmt:
+      glob: "**/*.rs"
+      run: cargo fmt --all --check && cargo fmt --manifest-path app/ext/openrose/Cargo.toml --check
+      fail_text: "rustfmt would change the sources; run cargo fmt (and in app/ext/openrose), then stage."
+
