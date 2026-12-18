@@ -42,6 +42,13 @@ on:
       retention-days:
         type: number
         default: 14
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
 
 permissions:
   contents: read
@@ -63,12 +70,14 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
       # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
       # from main only, by the nightly builds: a release run restores main's. The key carries
       # .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           # Beside rust-toolchain.toml's arm64, which is all the checks lint.
           target: armv7-linux-androideabi,x86_64-linux-android
@@ -79,12 +88,12 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
-      - uses: actions/setup-java@v6
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Release key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -122,25 +131,25 @@ jobs:
             mv app/.nsh/out/OpenRose.apk "dist/OpenRose-$FILE_VERSION-android-$name.apk"
           done
       # One artifact per package, uploaded as is (not zipped), so a test download takes only the file it needs.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-android-arm64.apk
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-android-arm32.apk
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-android-x86_64.apk
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-android-universal.apk
           archive: false
@@ -152,12 +161,14 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
       # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
       # from main only, by the nightly builds: a release run restores main's. The key carries
       # .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           target: x86_64-apple-darwin
           # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
@@ -167,7 +178,7 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       # Apple silicon, Intel, and one universal app of both; the universal build reuses the other two.
       # nsh writes only the .app: each goes out as a zip and as a drag-to-Applications disk image.
       - name: Package the app
@@ -208,55 +219,55 @@ jobs:
           tar -czf "dist/openrose-cli-$FILE_VERSION-macos-arm64.tar.gz" -C target/aarch64-apple-darwin/release openrose
           tar -czf "dist/openrose-cli-$FILE_VERSION-macos-x86_64.tar.gz" -C target/x86_64-apple-darwin/release openrose
           tar -czf "dist/openrose-cli-$FILE_VERSION-macos-universal.tar.gz" -C "$universal" openrose
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-macos-arm64.zip
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-macos-x86_64.zip
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-macos-universal.zip
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-macos-arm64.dmg
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-macos-x86_64.dmg
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-macos-universal.dmg
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/openrose-cli-${{ inputs.file-version }}-macos-arm64.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/openrose-cli-${{ inputs.file-version }}-macos-x86_64.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/openrose-cli-${{ inputs.file-version }}-macos-universal.tar.gz
           archive: false
@@ -278,12 +289,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
       # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
       # from main only, by the nightly builds: a release run restores main's. The key carries
       # .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
           build-warnings: warn
@@ -292,7 +305,7 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - name: Build dependencies
         run: |
           sudo apt-get update
@@ -335,31 +348,31 @@ jobs:
         run: |
           cargo build --release --locked -p openrose-cli
           tar -czf "dist/openrose-cli-$FILE_VERSION-linux-${{ matrix.arch }}.tar.gz" -C target/release openrose
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-linux-${{ matrix.arch }}.AppImage
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-linux-${{ matrix.arch }}.deb
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-linux-${{ matrix.arch }}.rpm
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-linux-${{ matrix.arch }}.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/openrose-cli-${{ inputs.file-version }}-linux-${{ matrix.arch }}.tar.gz
           archive: false
@@ -371,12 +384,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
       # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
       # from main only, by the nightly builds: a release run restores main's. The key carries
       # .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
           build-warnings: warn
@@ -385,7 +400,7 @@ jobs:
             .
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       # `nsh package --target windows` writes its Inno Setup script (app/.nsh/out/OpenRose.iss) and
       # compiles it to OpenRose-setup.exe only when Inno Setup 6 is installed.
       - name: Inno Setup
@@ -414,19 +429,19 @@ jobs:
           cp "$out/OpenRose.zip" "dist/OpenRose-$FILE_VERSION-windows-x86_64.zip"
           cp "$out/OpenRose-setup.exe" "dist/OpenRose-$FILE_VERSION-windows-x86_64-setup.exe"
           7z a "dist/openrose-cli-$FILE_VERSION-windows-x86_64.zip" ./target/release/openrose.exe
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-windows-x86_64-setup.exe
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-windows-x86_64.zip
           archive: false
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/openrose-cli-${{ inputs.file-version }}-windows-x86_64.zip
           archive: false

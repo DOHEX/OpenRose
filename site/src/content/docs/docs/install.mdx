@@ -98,6 +98,12 @@ sha256sum --check --ignore-missing SHA256SUMS
 shasum -a 256 --check --ignore-missing SHA256SUMS
 ```
 
+0.2.0-beta.2 之后的版本和 nightly，每个安装包还附带 GitHub 的构建来源证明，可以确认文件是本仓库的 GitHub Actions 构建的、之后没被改过。装了 [GitHub CLI](https://cli.github.com/) 的话运行：
+
+```sh
+gh attestation verify <下载的文件> --repo DOHEX/OpenRose
+```
+
 ## 从源码构建
 
 iOS 目前只能从源码构建。见[从源码构建](../dev/build/)。

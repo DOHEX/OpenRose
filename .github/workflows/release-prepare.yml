@@ -35,14 +35,17 @@ defaults:
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       VERSION: ${{ inputs.version }}
       BRANCH: release/v${{ inputs.version }}
       GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
       HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The push below uses these credentials.
+          persist-credentials: true
           # The tags, to refuse a version that is already released.
           fetch-depth: 0
           # The branch is pushed with it, so the PR's checks start.

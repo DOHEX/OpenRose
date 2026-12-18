@@ -1,17 +1,20 @@
 name: pages
 
 # Builds site/ (Astro + Starlight) and deploys it to GitHub Pages at
-# https://dohex.github.io/OpenRose/. The site reads fixtures/validation.toml,
+# https://dohex.github.io/OpenRose/. The site reads fixtures/models.toml,
 # app/locales/app.yml and CHANGELOG.md, and fetches the latest release at build
 # time, so a published release redeploys it too (not the rolling `nightly` one, which the
-# site leaves out).
+# site leaves out). The github-pages environment deploys from main only, so a release
+# starts this workflow again on main (workflow_dispatch, which GITHUB_TOKEN may start)
+# rather than deploying from its tag. One deployment runs at a time and is never cancelled;
+# a newer one waits for it.
 
 on:
   push:
     branches: [main]
     paths:
       - "site/**"
-      - "fixtures/validation.toml"
+      - "fixtures/models.toml"
       - "app/locales/app.yml"
       - "CHANGELOG.md"
       - ".github/workflows/pages.yml"
@@ -26,30 +29,45 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
+  redeploy:
+    if: github.event_name == 'release' && github.event.release.tag_name != 'nightly'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: gh workflow run pages.yml --ref "$DEFAULT_BRANCH"
+
   build:
-    if: github.event_name != 'release' || github.event.release.tag_name != 'nightly'
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: pages-build-${{ github.ref }}
+      cancel-in-progress: true
     defaults:
       run:
         working-directory: site
     steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: site/package.json
+          no-cache: true
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run build
         env:
           # Raises the API rate limit for the release lookup.
           GITHUB_TOKEN: ${{ github.token }}
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site/dist
 
@@ -57,6 +75,10 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write
@@ -65,4 +87,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

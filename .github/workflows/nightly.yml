@@ -1,8 +1,11 @@
 name: nightly
 
 # Every push to main rebuilds the one rolling pre-release on the tag `nightly`: the tag moves
-# to the pushed commit and the release is made again with the new packages (build.yml), so
-# its links stay the same (`releases/download/nightly/OpenRose-nightly-android-universal.apk`).
+# to the pushed commit and the release keeps its place while its packages (build.yml) are
+# replaced one by one, so its links stay the same and never 404
+# (`releases/download/nightly/OpenRose-nightly-android-universal.apk`). The title changes
+# last, once every package is in; a package a build no longer makes is deleted.
+# Each package carries a build provenance attestation (`gh attestation verify`).
 # A newer push cancels the run of an older one. The apps and the CLI report the version
 # packaging/dev-version.sh gives (`0.2.0-dev.179+g2add02e`: the version app/nsh.json is heading
 # for, so after a stable 0.3.0 it is 0.3.1-dev.N), which is also the release's
@@ -31,12 +34,14 @@ defaults:
 jobs:
   version:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
       build: ${{ steps.version.outputs.build }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # The build number and the version count the commits.
           fetch-depth: 0
       - id: version
@@ -49,7 +54,10 @@ jobs:
   build:
     needs: version
     uses: ./.github/workflows/build.yml
-    secrets: inherit
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
     with:
       version: ${{ needs.version.outputs.version }}
       file-version: nightly
@@ -59,18 +67,23 @@ jobs:
   publish:
     needs: [version, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The push below uses these credentials.
+          persist-credentials: true
           # git-cliff reads the commits and tags since the latest release.
           fetch-depth: 0
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: git-cliff
       # Every artifact is one package uploaded as is: keep the .zip packages zipped.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
@@ -85,18 +98,32 @@ jobs:
           fi
           (cd dist && sha256sum * > SHA256SUMS)
           { echo "## OpenRose nightly $VERSION"; echo; cat notes.md; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Replace the nightly release
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Update the nightly release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
+          TITLE: OpenRose nightly ${{ needs.version.outputs.version }}
         run: |
-          if gh release view nightly >/dev/null 2>&1; then
-            gh release delete nightly --yes
-          fi
           git push --force origin "$GITHUB_SHA:refs/tags/nightly"
-          gh release create nightly dist/* \
-            --verify-tag \
+          if ! gh release view nightly >/dev/null 2>&1; then
+            gh release create nightly dist/* \
+              --verify-tag \
+              --prerelease \
+              --latest=false \
+              --title "$TITLE" \
+              --notes-file notes.md
+            exit 0
+          fi
+          gh release upload nightly dist/* --clobber
+          gh release view nightly --json assets --jq '.assets[].name' | while read -r name; do
+            if [[ ! -e "dist/$name" ]]; then
+              gh release delete-asset nightly "$name" --yes
+            fi
+          done
+          gh release edit nightly \
             --prerelease \
             --latest=false \
-            --title "OpenRose nightly $VERSION" \
+            --title "$TITLE" \
             --notes-file notes.md
