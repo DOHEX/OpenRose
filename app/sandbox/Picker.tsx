@@ -4,6 +4,8 @@ import { Rose as real, type EarTypeName, type FamilyName } from "openrose";
 import { Command, CommandEmpty, Dialog, DialogContent } from "shadcn-nsh";
 import { chooseLanguage, languageChoice, languageChoices, type LanguageChoice } from "../src/i18n";
 import { clearWrite, remoteWrites } from "../src/rose/store";
+import { updateOffer } from "../src/update";
+import type { Offer } from "../src/version";
 import { firstScene, sandbox } from "./install";
 import { holders, outcomes, stages, type Holder, type Outcome, type Scene, type Stage } from "./rose";
 import { presets, type Preset } from "./values";
@@ -41,6 +43,22 @@ const holderLabels: Record<Holder, string> = {
 const languageLabels: Record<LanguageChoice, string> = { system: "跟随系统", zh: "中文", en: "English" };
 const schemeLabels: Record<Scheme, string> = { light: "浅色", dark: "深色", system: "跟随系统" };
 
+type UpdateScene = "none" | "stable" | "beta" | "nightly";
+const updateScenes: readonly UpdateScene[] = ["none", "stable", "beta", "nightly"];
+const updateLabels: Record<UpdateScene, string> = {
+  none: "没有新版本",
+  stable: "有新正式版",
+  beta: "有新测试版",
+  nightly: "有新每日构建",
+};
+const PAGE = "https://github.com/DOHEX/OpenRose/releases/tag/";
+const updateOffers: Record<UpdateScene, Offer | null> = {
+  none: null,
+  stable: { version: "9.0.0", channel: "stable", url: `${PAGE}v9.0.0`, publishedAt: "2099-01-01T00:00:00Z" },
+  beta: { version: "9.1.0-beta.1", channel: "beta", url: `${PAGE}v9.1.0-beta.1`, publishedAt: "2099-01-02T00:00:00Z" },
+  nightly: { version: "9.1.0-dev.42+g1a2b3c4", channel: "nightly", url: `${PAGE}nightly`, publishedAt: "2099-01-03T00:00:00Z" },
+};
+
 const familyOrder: readonly FamilyName[] = ["f8", "zt", "rsCommon", "rsCommonV2"];
 const models = real
   .models()
@@ -60,6 +78,7 @@ for (const m of models) nameCount.set(m.displayName, (nameCount.get(m.displayNam
 export function SandboxPicker() {
   const scene = signal<Scene>(firstScene);
   const scheme = signal<Scheme>("system");
+  const update = signal<UpdateScene>("none");
   const open = signal(false);
   const query = signal("");
   const setOpen = (next: boolean) => {
@@ -68,7 +87,7 @@ export function SandboxPicker() {
   };
   sandbox.show(firstScene);
   keymap.bind("mod+k", () => setOpen(!open()));
-  console.log(`sandbox: ${keymap.label("mod+k")} 打开选择器（型号、阶段、数值、写入结果、流转、语言、外观）`);
+  console.log(`sandbox: ${keymap.label("mod+k")} 打开选择器（型号、阶段、数值、写入结果、流转、语言、外观、更新）`);
 
   const items = (): CommandItem[] => {
     const now = scene();
@@ -90,6 +109,7 @@ export function SandboxPicker() {
       ...holders.map((h) => ({ id: `holder:${h}`, label: holderLabels[h], group: "流转", checked: h === now.holder })),
       ...languageChoices.map((l) => ({ id: `language:${l}`, label: languageLabels[l], group: "语言", checked: l === languageChoice() })),
       ...schemes.map((s) => ({ id: `scheme:${s}`, label: schemeLabels[s], group: "外观", checked: s === scheme() })),
+      ...updateScenes.map((u) => ({ id: `update:${u}`, label: updateLabels[u], group: "更新", checked: u === update() })),
     ];
   };
 
@@ -100,6 +120,11 @@ export function SandboxPicker() {
     open.set(false);
     if (kind === "language") {
       chooseLanguage(value as LanguageChoice);
+      return;
+    }
+    if (kind === "update") {
+      update.set(value as UpdateScene);
+      updateOffer.set(updateOffers[value as UpdateScene]);
       return;
     }
     if (kind === "scheme") {

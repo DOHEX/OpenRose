@@ -22,10 +22,18 @@ On macOS the hidden-style title bar is 44pt: the 14pt traffic lights are centere
   - **设备:** root switches between the scan list (when disconnected) and the connected device home (a `ModelView` from the model table: battery, noise control, EQ, connection & audio, a `更多设置` card, and a full-width destructive `断开连接` button at the end, above the firmware line). On touch screens pulling the home down reads every capability again (`重新读取`); the desktops have no pull, so their header carries a `重新读取` icon button instead. The header offers `切换设备` (pushes the scan list) and, only while the HyperOS integration page applies (see below), `⋯` with `HyperOS 集成…`; `更多设置` rows push capability-gated subpages (`触控与手势`, `声音与提示音`, `佩戴与麦克风`, `查找设备`).
   - **HyperOS 集成 page** (Android, `state().lsposed`, and a model whose `noiseModes` have both `normal` and `wind`; `src/hyperos.ts`): what Xiaomi's screens mean by their noise modes on this device (docs/architecture.md 5.2). Xiaomi has 关闭 / 降噪 / 通透; 「关闭」对应 picks 关闭 (normal, the default) or 风噪, kept per device address. These are the app's choices, not the device's settings: `Item` + `Choice`, never `Setting`, so no pending and no write outcome, and they take effect at once. Later HyperOS options (the disguised model, a device left undisguised, the system's own connection pop-up) belong on this page.
   - **诊断:** while a device session is active, 概览 (the link; 换通道重连, one button per transport this host can open the device with, for a one-off reconnect over BLE or SPP that the raw log records; and 报告问题, which opens the GitHub issue form filled from the session) and the raw TX/RX log, with a `连接` line for each try at opening the control channel; otherwise an empty state leading back to `设备`.
-  - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底 and, from API 33 where Android draws `glassEffect`, a 底栏模糊 switch (on by default); all in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), on Android, while the LSPosed module is enabled (`state().lsposed`), a 重启作用域 icon button in the header (`ScopeRestartButton`, see below), feedback (`FeedbackControl`: whether a setting that did not take offers a report, on by default, in `src/report.ts`, kept in `Storage`), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
+  - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, and on Android alone the tab bar style 悬浮 / 贴底 and, from API 33 where Android draws `glassEffect`, a 底栏模糊 switch (on by default); all in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), on Android, while the LSPosed module is enabled (`state().lsposed`), a 重启作用域 icon button in the header (`ScopeRestartButton`, see below), feedback (`FeedbackControl`: whether a setting that did not take offers a report, on by default, in `src/report.ts`, kept in `Storage`), updates (`UpdateControl`, see below), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
   - On Android also the 快捷面板, a `Sheet` the connection notification opens (`host.params.panel`: its own activity, the same session, no navigation chrome). From Android 12, where the system's cross-window blur is on, the activity blurs what is behind its window (`host.params.blur`); the panel then lays the theme's scrim at half strength and its card fill at 0.72 (the tab bar's glass floor) over the blur. No setting: without the blur it keeps the opaque card and full scrim. The header row carries the device name, the phase badge and a `secondary` `sm` 全部设置 button (opens the full app; read aloud as 打开完整设置), as 扫描设备 sits in the device list's header; the panel runs to the screen's bottom edge, its body scrolling under the gesture bar with the safe area as the body's last padding.
   - The panel's activity hosts the same bundle with `host.params.panel`: the root is the panel alone, on a transparent window, and it shows once the store holds Rust's state (at once with Rust).
   - On the desktops, a click on the tray icon opens the same 快捷面板 content (`QuickPanelContent`) in a `popup` window beside the icon (`src/pages/TrayPanel.tsx`): below macOS's menu bar, above Windows' taskbar, placed by the window manager on Linux. Escape or losing the focus closes it, as does a second click on the icon; 全部设置 closes it and brings up the main window. The tray's menu stays on the secondary click. The window is transparent and the panel wears the popup surface (overlay edge, popup corner). What shows through is the panel view's, following its round corners (a window `backdrop` would fill the square window): Liquid Glass (`glassEffect: "regular"`) on macOS 26 and later, as its menu bar popups are; the popover material behind the window on earlier macOS; on Windows 11 the system blur under the popover color at the glass floor (0.72); elsewhere the opaque overlay fill.
+- **Updates** (`docs/adr/0012-update-check.md`, `src/update.ts`, `src/version.ts`). Notify only: the app never
+  downloads or installs. At launch, at most once a day and while 自动检查更新 is on (default), it asks GitHub's
+  Releases API for DOHEX/OpenRose's releases; the 更新渠道 (正式版 by default, 测试版, 每日构建) says which it follows.
+  A newer release leads the 设备 tab's two roots (scan list and device home) with an `Alert` (`UpdateNotice`): the
+  version, its channel, `查看` (opens the release page; the clipboard takes the link where no browser opens it) and
+  `稍后` (closes it for that version; a newer one shows it again). The 更新 card in **设置** keeps the switch, the
+  channel (`Choice`), and a last row: 当前版本 with `检查更新` (pending while it runs, then 已是最新版本 / 检查失败), or
+  the offered version with `查看`. Turning the switch off forgets the offer; picking a channel checks again at once.
 - **Everything is driven by the model**, never by a model id: a control exists when `ModelView.capabilities` has it,
   its options are `ModelView`'s lists. The audio-mode / multipoint coupling notice follows
   `ModelView.audioMultipointCoupled` (`rose/model.ts`, `audioMultipointCoupled`).
@@ -123,7 +131,7 @@ zh and en are complete; the app follows the system's language (`src/i18n.ts`) un
 Ctrl+K (⌘K) opens a `Command` palette in a `Dialog`: the model (all of `Rose.models()`, grouped by family
 and form factor), the stage (scan list, connecting, handshaking, responding, loaded, lost, failed), the reported values
 (typical, low battery and charging, unreported), how writes end (confirmed, mismatch, unconfirmed, send failed), the
-handoff holder, the language and the appearance. Values come from each model's capabilities and option lists
+handoff holder, the language, the appearance and an update offer (none, or a newer stable, beta or nightly release: `update.ts`'s offer, so no check runs). Values come from each model's capabilities and option lists
 (`sandbox/values.ts`). The stand-in answers every call itself; only `Rose.model` and `Rose.models` reach the nshm (the
 model table), so the sandbox never touches Bluetooth or the app's handoff state.
 Development only: `App.tsx` never imports `sandbox/`, and its labels are not translated. Its connected snapshots count
@@ -236,6 +244,18 @@ The header's icon button opens a `Dialog` listing the scope's apps as checkboxes
 | 重启 confirmed | The checkboxes swap in place for rows with a `Spinner` (正在重启…), the button `pending`, the dialog not dismissable, until su answers (it may wait for the root prompt) and the system has had 2 s to start the apps again | Spinner rests |
 | Outcomes arrive | Each row's spinner and line swap in place to its outcome icon (`success`, `muted`, `warning`) and text; the footer becomes 完成; no motion | Same |
 | Restart could not run | The `Alert` appears above the list, the checkboxes return, no motion | Same |
+
+### Updates: notice and 更新 card
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Notice appears on the 设备 tab (a check found a newer release) | Rises 4pt and fades in (`motion.enter.rise`) | Instant |
+| `稍后` pressed | The notice leaves with no transition | Same |
+| `查看` → link copied (no browser) | The line under the title swaps its text in place | Same |
+| `检查更新` running | `Button` `pending`: spinner in the leading slot, then the row's line swaps its text | Spinner rests |
+| Check found a release | The row's title and line swap their text, `检查更新` becomes `查看`, no motion | Same |
+| Channel picked | `Tabs` sliding selection, `base`; the hint under 更新渠道 swaps its text | Instant |
+| 自动检查更新 toggled | `shadcn-nsh` `Switch`, `fast`; the hint swaps its text | Instant |
 
 ### About: 关于 page
 

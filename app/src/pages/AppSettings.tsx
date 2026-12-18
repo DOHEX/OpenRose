@@ -21,11 +21,12 @@ import { AppearanceControl } from "../components/AppearanceControl";
 import { FeedbackControl } from "../components/FeedbackControl";
 import { HandoffControl } from "../components/HandoffControl";
 import { NotifyControl } from "../components/NotifyControl";
+import { UpdateControl } from "../components/UpdateControl";
 import { chooseLanguage, languageChoice, languageChoices, languages } from "../i18n";
 import { pushSettings } from "../nav";
 import { cardRow, Page } from "../ui";
 
-/** App-wide settings: appearance, language, Android notification/background controls, handoff, feedback, and about info. */
+/** App-wide settings: appearance, language, Android notification/background controls, handoff, feedback, updates, and about info. */
 export function AppSettings() {
   return (
     <Page testID="settings">
@@ -69,6 +70,7 @@ export function AppSettings() {
       <NotifyControl />
       <HandoffControl />
       <FeedbackControl />
+      <UpdateControl />
       <Card testID="about">
         <CardContent>
           <Pressable

@@ -1665,3 +1665,94 @@ test("the diagnostics log shows a command another device sent as a remote line",
   await app.waitFor("text:Xiaomi 14: setNoiseMode");
   expect(app.shows("text:远程")).toBe(true);
 });
+
+const RELEASES = "GET https://api.github.com/repos/DOHEX/OpenRose/releases?per_page=30";
+const RELEASE_PAGE = "https://github.com/DOHEX/OpenRose/releases/tag/";
+
+function release(tag: string, prerelease: boolean, publishedAt: string) {
+  return { tag_name: tag, name: tag, draft: false, prerelease, html_url: RELEASE_PAGE + tag, published_at: publishedAt };
+}
+
+const futureReleases = [
+  release("v99.1.0-beta.1", true, "2099-02-01T00:00:00Z"),
+  release("v99.0.0", false, "2099-01-01T00:00:00Z"),
+  release("v0.0.1", false, "2020-01-01T00:00:00Z"),
+];
+
+async function startWithReleases(releases: unknown[], storage: Record<string, string> = {}) {
+  const asked = { count: 0 };
+  const app = await open("./App.tsx", {
+    locale: "zh",
+    modules: stubs(createWorld()),
+    platform: "linux",
+    width: 820,
+    height: 640,
+    storage,
+    network: {
+      [RELEASES]: () => {
+        asked.count++;
+        return { status: 200, body: releases };
+      },
+    },
+  });
+  return { app, asked };
+}
+
+test("a newer stable release leads the device tab; View opens its page and Later closes it for that version", async () => {
+  const { app, asked } = await startWithReleases(futureReleases);
+  await app.waitFor("id:update-notice");
+  expect(asked.count).toBe(1);
+  expect(app.shows("text:新版本 99.0.0 可用")).toBe(true);
+  await app.press("id:update-notice-open");
+  await app.waitUntil(() => app.openedUrls().length === 1);
+  expect(app.openedUrls()[0]).toBe(RELEASE_PAGE + "v99.0.0");
+  await app.press("id:update-notice-dismiss");
+  await app.waitFor("id:update-notice", { state: "gone" });
+  expect(app.storage().updateDismissed).toBe("99.0.0");
+  await app.press("id:nav-settings");
+  await app.waitFor("id:update-open");
+  expect(app.shows("text:新版本 99.0.0 可用")).toBe(true);
+});
+
+test("the launch check runs at most once a day and not at all when turned off", async () => {
+  const recent = await startWithReleases(futureReleases, { updateCheckedAt: String(Date.now() - 60_000) });
+  await recent.app.waitFor("id:list");
+  await recent.app.wait(500);
+  expect(recent.asked.count).toBe(0);
+  expect(recent.app.shows("id:update-notice")).toBe(false);
+
+  const off = await startWithReleases(futureReleases, { updateCheck: "off" });
+  await off.app.waitFor("id:list");
+  await off.app.wait(500);
+  expect(off.asked.count).toBe(0);
+  await off.app.press("id:nav-settings");
+  await off.app.waitFor("id:update");
+  expect(off.app.shows("text:不再自动检查；仍可在下方手动检查")).toBe(true);
+  await off.app.press("id:update-check");
+  await off.app.waitFor("id:update-open");
+  expect(off.asked.count).toBe(1);
+});
+
+test("following the beta channel checks again and offers the newer beta", async () => {
+  const { app, asked } = await startWithReleases(futureReleases);
+  await app.waitFor("id:update-notice");
+  await app.press("id:nav-settings");
+  await app.waitFor("id:update");
+  await app.press("role:tab[测试版]");
+  await app.waitUntil(() => asked.count === 2);
+  await app.waitFor("text:新版本 99.1.0-beta.1 可用");
+  expect(app.storage().updateChannel).toBe("beta");
+});
+
+test("the update card says when the app is up to date and when a check fails", async () => {
+  const { app } = await startWithReleases([release("v0.0.1", false, "2020-01-01T00:00:00Z")]);
+  await app.waitFor("id:list");
+  await app.press("id:nav-settings");
+  await app.waitFor("text:已是最新版本");
+  expect(app.shows("id:update-notice")).toBe(false);
+
+  const offline = await start();
+  await offline.app.waitFor("id:list");
+  await offline.app.press("id:nav-settings");
+  await offline.app.waitFor("text:检查失败，请稍后再试");
+});
