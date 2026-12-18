@@ -4,7 +4,8 @@ name: nightly
 # to the pushed commit and the release is made again with the new packages (build.yml), so
 # its links stay the same (`releases/download/nightly/OpenRose-nightly-android-universal.apk`).
 # A newer push cancels the run of an older one. The apps and the CLI report the version
-# packaging/dev-version.sh gives (`0.2.0-dev.312+g1a8fee9`), which is also the release's
+# packaging/dev-version.sh gives (`0.2.0-dev.179+g2add02e`: the version app/nsh.json is heading
+# for, so after a stable 0.3.0 it is 0.3.1-dev.N), which is also the release's
 # title (`OpenRose nightly <version>`), where the app's update check reads it. The notes
 # are only the commits since the latest v* tag, grouped by git-cliff (cliff.toml);
 # CHANGELOG.md is for releases.
