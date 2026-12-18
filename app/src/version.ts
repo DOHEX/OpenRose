@@ -42,15 +42,16 @@ function compareCore(a: Version, b: Version): number {
 }
 
 /**
- * Whether `candidate` is newer than `current`. Within one channel this is semver order. Across channels only the core
- * version decides, and a stable release also passes any prerelease of its own core: semver puts `dev` after `beta`, so
- * `0.3.0-dev.5` and `0.3.0-beta.1` say nothing about which build came later.
+ * Whether `candidate` is newer than `current`. Within one channel this is semver order. Across channels the core
+ * version decides first. At the same core a stable release passes any prerelease, and the nightly passes a beta,
+ * because the rolling nightly is rebuilt from main after every release commit; a beta never passes a nightly, since
+ * `0.3.0-beta.2` and an installed `0.3.0-dev.5` say nothing about which build came later.
  */
 export function isNewer(candidate: Version, current: Version): boolean {
   const core = compareCore(candidate, current);
   if (core !== 0) return core > 0;
   if (candidate.channel === current.channel) return candidate.pre > current.pre;
-  return candidate.channel === "stable";
+  return candidate.channel === "stable" || (candidate.channel === "nightly" && current.channel === "beta");
 }
 
 /** The fields of a GitHub release this check reads. */
