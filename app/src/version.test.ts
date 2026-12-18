@@ -15,7 +15,7 @@ function beta(version: string, publishedAt: string): Release {
 }
 
 function nightly(version: string, publishedAt: string): Release {
-  const name = `Nightly ${version}`;
+  const name = `OpenRose nightly ${version}`;
   return { tag_name: "nightly", name, draft: false, prerelease: true, html_url: PAGE + "nightly", published_at: publishedAt };
 }
 
@@ -39,8 +39,8 @@ test("within a channel the order is semver's, build metadata ignored", () => {
   expect(isNewer(v("0.3.0-dev.5+gaaaa"), v("0.3.0-dev.5+gbbbb"))).toBe(false);
 });
 
-test("across channels only the core version decides, and a stable release passes its own prereleases", () => {
-  expect(isNewer(v("0.3.0-dev.5"), v("0.3.0-beta.1"))).toBe(false);
+test("across channels the core decides, then stable passes both prereleases and the nightly passes a beta", () => {
+  expect(isNewer(v("0.3.0-dev.5"), v("0.3.0-beta.1"))).toBe(true);
   expect(isNewer(v("0.3.0-beta.1"), v("0.3.0-dev.5"))).toBe(false);
   expect(isNewer(v("0.3.0"), v("0.3.0-beta.4"))).toBe(true);
   expect(isNewer(v("0.3.0"), v("0.3.0-dev.40"))).toBe(true);
@@ -58,6 +58,7 @@ test("a release counts only when its tag, prerelease flag and page agree", () =>
   expect(releaseVersion({ ...stable("0.3.0", "x"), html_url: "https://example.com/v0.3.0" })).toBe(null);
   expect(releaseVersion({ ...nightly("0.3.0-dev.7", "x"), name: "Nightly", body: "" })).toBe(null);
   expect(releaseVersion({ ...nightly("0.3.0-dev.7", "x"), name: "Nightly", body: "Version: 0.3.0-dev.7+gabc" })?.version.pre).toBe(7);
+  expect(releaseVersion(nightly("0.2.0-dev.312+g1a8fee9", "x"))?.version.text).toBe("0.2.0-dev.312+g1a8fee9");
 });
 
 const releases: Release[] = [
@@ -81,7 +82,8 @@ test("nightly follows every channel and offers the latest published of the newer
   expect(pickOffer(releases, "0.2.0", "nightly")?.version).toBe("0.3.0-dev.12+gccc");
   expect(pickOffer(releases, "0.3.0-dev.11+gbbb", "nightly")?.version).toBe("0.3.0-dev.12+gccc");
   expect(pickOffer(releases, "0.3.0-dev.12+gccc", "nightly")).toBe(null);
-  expect(pickOffer(releases, "0.3.0-beta.1", "nightly")).toBe(null);
+  expect(pickOffer(releases, "0.3.0-beta.1", "nightly")?.version).toBe("0.3.0-dev.12+gccc");
+  expect(pickOffer(releases, "0.3.0-beta.1", "beta")).toBe(null);
 });
 
 test("a build with a version the channels do not use is offered nothing", () => {
