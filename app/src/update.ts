@@ -1,6 +1,7 @@
 import { appInfo, Clipboard, openUrl, signal } from "nsh";
 import { oneOf, onOff, persisted, type Codec } from "./persisted";
-import { channels, followed, isNewer, parseVersion, pickOffer, type Channel, type Offer } from "./version";
+import * as semver from "./version";
+import type { Channel, Offer } from "./version";
 
 /**
  * The update check (`docs/adr/0012-update-check.md`). At launch, at most once a day and only while the user leaves
@@ -25,9 +26,9 @@ const savedOffer: Codec<Offer | null> = {
     if (o === null) return null;
     if (typeof o !== "object") return undefined;
     const { version, channel, url, publishedAt } = o as Record<string, unknown>;
-    const ch = channels.find((c) => c === channel);
+    const ch = semver.channels.find((c) => c === channel);
     if (typeof version !== "string" || !ch || typeof url !== "string" || typeof publishedAt !== "string") return undefined;
-    if (parseVersion(version)?.channel !== ch || !url.startsWith("https://github.com/DOHEX/OpenRose/releases/")) {
+    if (semver.parseVersion(version)?.channel !== ch || !url.startsWith("https://github.com/DOHEX/OpenRose/releases/")) {
       return undefined;
     }
     return { version, channel: ch, url, publishedAt };
@@ -39,7 +40,7 @@ const savedOffer: Codec<Offer | null> = {
 export const updateCheckOn = persisted("updateCheck", onOff, true);
 
 /** The newest channel the user follows: stable by default; beta also follows stable, nightly all three. */
-export const updateChannel = persisted<Channel>("updateChannel", oneOf(channels), "stable");
+export const updateChannel = persisted<Channel>("updateChannel", oneOf(semver.channels), "stable");
 
 const checkedAt = persisted("updateCheckedAt", timestamp, 0);
 
@@ -60,10 +61,10 @@ const currentVersion = () => appInfo().version ?? null;
 function stillNewer(offer: Offer | null): boolean {
   const current = currentVersion();
   if (!offer || !current) return false;
-  const found = parseVersion(offer.version);
-  const installed = parseVersion(current);
+  const found = semver.parseVersion(offer.version);
+  const installed = semver.parseVersion(current);
   if (!found || !installed) return false;
-  return followed(updateChannel()).includes(found.channel) && isNewer(found, installed);
+  return semver.followed(updateChannel()).includes(found.channel) && semver.isNewer(found, installed);
 }
 
 /** Reads the choices and the offer kept from earlier checks, then checks if the last check is a day old. */
@@ -90,7 +91,7 @@ export async function checkForUpdate() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const releases: unknown = await response.json();
     if (!Array.isArray(releases)) throw new Error("not a list");
-    const offer = pickOffer(releases, current, updateChannel());
+    const offer = semver.pickOffer(releases, current, updateChannel());
     checkedAt.set(Date.now());
     updateOffer.set(offer);
     lastCheck.set(offer ? "found" : "upToDate");
