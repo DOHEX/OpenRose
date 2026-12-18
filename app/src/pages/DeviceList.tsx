@@ -187,7 +187,7 @@ export function DeviceListView() {
           <CardContent>
             <Pressable
               testID="others-toggle"
-              selected={showOthers()}
+              expanded={showOthers()}
               class="rounded-(--radius) px-2 py-2.5"
               onPress={() => showOthers.update((on) => !on)}
             >

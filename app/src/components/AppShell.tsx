@@ -140,7 +140,7 @@ function Sidebar() {
               <Pressable
                 testID={`nav-${item().id}`}
                 role="tab"
-                selected={selected()}
+                accessibilityState={{ selected: selected() }}
                 class="rounded-(--radius) px-2.5 py-2"
                 style={selected() ? { backgroundColor: colors.accent } : undefined}
                 onPress={() => selectTab(item().id)}
@@ -327,7 +327,7 @@ function SettingsStack() {
             return (
               <Screen
                 title={t("settings.title")}
-                trailing={platform.os === "android" ? <ScopeRestartButton /> : undefined}
+                trailing={platform.os === "android" && activeTab() === "settings" ? <ScopeRestartButton /> : undefined}
               >
                 <AppSettings />
               </Screen>
@@ -363,7 +363,7 @@ function SettingsStack() {
 }
 
 /**
- * One tab's stack, stacked over the others. The tab coming in rises to the top and fades in (`motion.default`) over
+ * One tab's stack, stacked over the others. The tab coming in rises to the top and fades in (`motion.base`) over
  * the one going out, which stays as it was under it and leaves layout (`display: none`) once covered, keeping its
  * pages' state. Reduced motion swaps at once.
  */
@@ -380,12 +380,12 @@ function TabLayer(props: { tab: Tab; children?: JSX.Element }) {
     if (on) {
       fade.set(0);
       present.set(true);
-      void animate(fade, 1, motion.default);
+      void animate(fade, 1, motion.base);
       return;
     }
     const id = setTimeout(() => {
       if (!untracked(active)) present.set(false);
-    }, reduceMotion() ? 0 : motion.default.duration);
+    }, reduceMotion() ? 0 : motion.base.duration);
     cleanup(() => clearTimeout(id));
   });
   return (
