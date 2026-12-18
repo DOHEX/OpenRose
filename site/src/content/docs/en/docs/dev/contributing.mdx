@@ -13,8 +13,8 @@ What OpenRose needs most is data from real headphones. Every setting of every mo
 
 ## Contribute code
 
-- Run `cargo xtask check` before committing, and enable the Git hooks with `lefthook install`. See [Build from source](../build/).
-- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), e.g. `fix(app): …`, `feat(handoff): …`; the Git hook and CI check them.
+- Run `cargo xtask check` before committing, and enable the rustfmt check with `lefthook install`. See [Build from source](../build/).
+- Send changes as a pull request. It is squash-merged, so its title becomes the commit on `main` and must follow [Conventional Commits](https://www.conventionalcommits.org/), e.g. `fix(app): …`, `feat(handoff): …`; CI checks it.
 - `android/rose-host` is Java 17, never Kotlin, and without `record`s: `nsh package` ships no Kotlin standard library and cannot dex `record` classes.
 - Check UI changes with `nsh run Sandbox.tsx`, which exercises every model and state without headphones.
 

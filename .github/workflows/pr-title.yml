@@ -1,0 +1,28 @@
+name: pr-title
+
+# main takes squash merges only, with the PR title as the commit message, so the title
+# is what git-cliff (cliff.toml) reads for the release notes. cog.toml: Conventional Commits.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: cocogitto
+      # The title reaches the shell as an environment variable, never as workflow syntax.
+      - run: cog verify "$PR_TITLE"
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}

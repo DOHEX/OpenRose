@@ -1,6 +1,6 @@
-# cocogitto (https://docs.cocogitto.io), used only to check commit messages: the
-# commit-msg hook in lefthook.yml runs `cog verify`, and check.yml runs
-# `cog check --from-latest-tag`. Releases, tags and the changelog stay with
-# release.yml and git-cliff (cliff.toml), so there are no bump or changelog settings.
+# cocogitto (https://docs.cocogitto.io), used only to check that a PR title is a
+# Conventional Commit: pr-title.yml runs `cog verify` on it, and a squash merge makes
+# it the commit on main. Releases, tags and the changelog stay with release.yml and
+# git-cliff (cliff.toml), so there are no bump or changelog settings.
 tag_prefix = "v"
 ignore_merge_commits = true

@@ -63,18 +63,3 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew :rose-host:assembleRelease :rose-host:lintRelease --console=plain
         working-directory: android
-
-  # cog.toml: every commit since the latest tag is a Conventional Commit, the format
-  # git-cliff builds the release notes from. The range starts at the tag `git describe`
-  # finds, because `cog check --from-latest-tag` skips the beta tags.
-  commits:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: jdx/mise-action@v5
-        with:
-          install_args: cocogitto
-      - run: cog check "$(git describe --tags --abbrev=0)..HEAD"
