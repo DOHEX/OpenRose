@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 # The version of a build that is not a release, on stdout:
-#   <app/nsh.json version>-dev.<commits since the latest v* tag>+g<short commit>
-# e.g. `0.2.0-beta.2-dev.7+g1a8fee9`. The commit is build metadata; the count orders the
-# builds of one version. With no v* tag yet, the count is every commit.
+#   <X.Y.Z of app/nsh.json "version">-dev.<git rev-list --count HEAD>+g<short commit>
+# e.g. `0.2.0-dev.312+g1a8fee9` while app/nsh.json says 0.2.0-beta.2. The pre-release part of
+# the version is dropped, so semver puts the build after that version's betas and before
+# 0.2.0 itself; the count is the build number, which only grows along main, so a later
+# nightly is always newer, as the app's update check compares them. The commit is build metadata.
 # Used by the nightly (nightly.yml) and by a manual test build (release.yml).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 version=$(jq -r .version app/nsh.json)
-range=HEAD
-if tag=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null); then
-  range="$tag..HEAD"
-fi
-echo "$version-dev.$(git rev-list --count "$range")+g$(git rev-parse --short=7 HEAD)"
+echo "${version%%-*}-dev.$(git rev-list --count HEAD)+g$(git rev-parse --short=7 HEAD)"

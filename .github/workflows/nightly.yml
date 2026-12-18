@@ -4,8 +4,10 @@ name: nightly
 # to the pushed commit and the release is made again with the new packages (build.yml), so
 # its links stay the same (`releases/download/nightly/OpenRose-nightly-android-universal.apk`).
 # A newer push cancels the run of an older one. The apps and the CLI report the version
-# packaging/dev-version.sh gives (`0.2.0-beta.2-dev.7+g1a8fee9`). The notes are only the
-# commits since the latest v* tag, grouped by git-cliff (cliff.toml); CHANGELOG.md is for releases.
+# packaging/dev-version.sh gives (`0.2.0-dev.312+g1a8fee9`), which is also the release's
+# title (`OpenRose nightly <version>`), where the app's update check reads it. The notes
+# are only the commits since the latest v* tag, grouped by git-cliff (cliff.toml);
+# CHANGELOG.md is for releases.
 # The website leaves this pre-release out (site/src/lib/release.ts), and GitHub never marks it
 # the latest release. The APKs carry the Android release key when its secrets are set (see
 # release.yml), else the debug key.
@@ -34,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The build number counts the commits; the version counts them since the latest tag.
+          # The build number and the version count the commits.
           fetch-depth: 0
       - id: version
         run: |

@@ -54,4 +54,4 @@ gh workflow run release-prepare.yml -f version=0.3.0
 
 It sets the version in `app/nsh.json`, turns the `[Unreleased]` section of `CHANGELOG.md` into the version's (a stable version folds its betas' sections in), and opens a `chore(release): <version>` PR. Tidy the changelog in that PR and merge it: `release-tag.yml` then tags `v<version>` and runs `release.yml`, which builds every package and drafts the GitHub release for you to check and publish.
 
-Every push to `main` makes `nightly.yml` rebuild the pre-release on the `nightly` tag, versioned like `0.2.0-beta.2-dev.7+g1a8fee9`, with only the commits since the last release as its notes. The site never offers it as a beta.
+Every push to `main` makes `nightly.yml` rebuild the pre-release on the `nightly` tag, versioned like `0.2.0-dev.312+g1a8fee9`, with only the commits since the last release as its notes. The site never offers it as a beta.

@@ -45,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The build number counts the commits; the dev version counts them since the latest tag.
+          # The build number and the dev version count the commits.
           fetch-depth: 0
       - id: version
         run: |

@@ -54,4 +54,4 @@ gh workflow run release-prepare.yml -f version=0.3.0
 
 它会改好 `app/nsh.json` 的版本号，把 `CHANGELOG.md` 的 `[Unreleased]` 一节改成这个版本的一节（正式版会把它的各个测试版小节合并进来），然后开一个 `chore(release): <版本>` 的 PR。在 PR 里整理好更新记录再合并；合并后 `release-tag.yml` 会打 tag `v<版本>` 并运行 `release.yml`，构建全部安装包、起草 GitHub Release，检查后手动发布。
 
-每次推送到 `main`，`nightly.yml` 都会重新构建并替换 tag `nightly` 上的预发布版本，版本号形如 `0.2.0-beta.2-dev.7+g1a8fee9`，说明里只有上一个版本以来的提交。网站不会把它当成测试版提供。
+每次推送到 `main`，`nightly.yml` 都会重新构建并替换 tag `nightly` 上的预发布版本，版本号形如 `0.2.0-dev.312+g1a8fee9`，说明里只有上一个版本以来的提交。网站不会把它当成测试版提供。
