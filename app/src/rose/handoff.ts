@@ -1,11 +1,31 @@
-import { signal } from "nsh";
 import { t } from "nsh/i18n";
 import type { HandoffEventView, HandoffView, ModelView, PeerView, Snapshot, ValuesView } from "openrose";
 import { modelFor } from "./model";
 
+let queuedPairCode: string | null = null;
+let pairCodeListener: ((code: string) => void) | null = null;
 
-/** A pairing code handed to the app via `openrose-pair:` URL scheme, consumed by `HandoffPairPage`. */
-export const pendingPairCode = signal<string | null>(null);
+/** Hands a pairing code from a URL scheme or scanner to `HandoffPairPage` (queued until it mounts). */
+export function deliverPairCode(code: string) {
+  if (pairCodeListener) {
+    pairCodeListener(code);
+  } else {
+    queuedPairCode = code;
+  }
+}
+
+/** Subscribes `HandoffPairPage` to delivered pairing codes, flushing any code queued before mount. */
+export function onPairCode(listener: (code: string) => void): () => void {
+  pairCodeListener = listener;
+  const queued = queuedPairCode;
+  if (queued !== null) {
+    queuedPairCode = null;
+    listener(queued);
+  }
+  return () => {
+    if (pairCodeListener === listener) pairCodeListener = null;
+  };
+}
 /** Display name of the headphone remembered for handoff, or null before one is known. */
 export function handoffHeadphoneName(handoff: HandoffView | null | undefined): string | null {
   const hp = handoff?.headphone;

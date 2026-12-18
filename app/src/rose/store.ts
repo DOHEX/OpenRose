@@ -36,8 +36,22 @@ const firstRead = signal(!firstReadPending);
 /** The store holds Rust's state: at once with Rust, after the first `resync` with a stand-in that answers later. */
 export const synced: Accessor<boolean> = firstRead;
 
+const snapshotListeners = new Set<(next: Snapshot, prev: Snapshot) => void>();
+
+/** Subscribes to accepted Rust snapshot updates; returns an unsubscribe function. */
+export function onSnapshot(listener: (next: Snapshot, prev: Snapshot) => void): () => void {
+  snapshotListeners.add(listener);
+  return () => {
+    snapshotListeners.delete(listener);
+  };
+}
+
 function applySnapshot(next: Snapshot) {
-  if (next.rev > snapshot().rev) snapshot.set(next);
+  const prev = untracked(snapshot);
+  if (next.rev > prev.rev) {
+    snapshot.set(next);
+    for (const listener of snapshotListeners) listener(next, prev);
+  }
 }
 function applyScan(next: ScanView) {
   if (next.rev > scanView().rev) scanView.set(next);

@@ -1,4 +1,4 @@
-import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, effect, reduceMotion, resource, signal, Text, View } from "nsh";
+import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, reduceMotion, resource, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { Check, CircleCheck, CircleX, Copy, RefreshCw, ScanQrCode } from "nsh-icon-lucide";
@@ -22,7 +22,7 @@ import {
   Skeleton,
 } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
-import { pendingPairCode } from "../rose/handoff";
+import { onPairCode } from "../rose/handoff";
 import { openScanPair } from "../nav";
 import { handoffInvite, handoffPair, state } from "../rose/store";
 import { motion, Page, useCopied } from "../ui";
@@ -243,13 +243,12 @@ export function HandoffPairPage() {
     openScanPair();
   };
 
-  effect(() => {
-    const incoming = pendingPairCode();
-    if (!incoming) return;
-    pendingPairCode.set(null);
-    code.set(incoming);
-    void submitPair();
-  });
+  cleanup(
+    onPairCode((incoming) => {
+      code.set(incoming);
+      void submitPair();
+    }),
+  );
 
   return (
     <Page testID="pair-page">

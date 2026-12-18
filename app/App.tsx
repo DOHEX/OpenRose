@@ -7,7 +7,7 @@ import { initAppearance } from "./src/appearance";
 import { initHyperos } from "./src/hyperos";
 import { initLanguage } from "./src/i18n";
 import { followNav, openPair } from "./src/nav";
-import { pendingPairCode } from "./src/rose/handoff";
+import { deliverPairCode } from "./src/rose/handoff";
 import { initPrompt } from "./src/prompt";
 import { initReport } from "./src/report";
 import { QuickPanel } from "./src/pages/QuickPanel";
@@ -30,7 +30,7 @@ mount(() => {
     const stopUrl = UrlScheme.on("open", ({ url }) => {
       const trimmed = url.trim();
       if (!trimmed.startsWith("openrose-pair:")) return;
-      pendingPairCode.set(trimmed);
+      deliverPairCode(trimmed);
       openPair();
     });
     cleanup(stopUrl);

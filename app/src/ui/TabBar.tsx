@@ -1,4 +1,4 @@
-import { createAnimatedValue, effect, signal, Text, View } from "nsh";
+import { createAnimatedValue, effect, linkedSignal, Text, untracked, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { Haptics, isAvailable as isMobileAvailable } from "nsh/mobile";
 import { Icon } from "nsh-icon";
@@ -88,14 +88,17 @@ export function TabBar<Id extends string>(props: TabBarProps<Id>) {
 function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> & { floating: boolean }) {
   const floating = props.floating;
   const away = createAnimatedValue(props.hidden ? 1 : 0);
-  const present = signal(!props.hidden);
+  let wasHidden = untracked(() => !!props.hidden);
+  const present = linkedSignal(() => {
+    const hide = !!props.hidden;
+    if (!floating) return !hide;
+    return !hide || !wasHidden;
+  });
   effect(() => {
     const hide = !!props.hidden;
-    if (!floating) {
-      present.set(!hide);
-      return;
-    }
-    if (!hide) present.set(true);
+    if (hide === wasHidden) return;
+    wasHidden = hide;
+    if (!floating) return;
     void animate(away, hide ? 1 : 0, { ...motion.base, spring: motion.springOf("smooth") }).then(({ finished }) => {
       if (finished && hide && props.hidden) present.set(false);
     });

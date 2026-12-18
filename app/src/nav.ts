@@ -1,6 +1,6 @@
-import { effect, signal, untracked, type Accessor } from "nsh";
+import { batch, cleanup, signal, untracked, type Accessor } from "nsh";
 import { createNavStack } from "shadcn-nsh";
-import { state } from "./rose/store";
+import { onSnapshot, state } from "./rose/store";
 
 /** The three top-level tabs. */
 export type Tab = "device" | "diagnostics" | "settings";
@@ -47,23 +47,27 @@ export function activeStackDepth(): number {
 
 /**
  * Synchronizes navigation with the Rust session link state.
- * Call once inside `mount()` so the effect lives inside the app's reactive root.
+ * Call once inside `mount()` so the subscription lives inside the app's reactive root.
  */
 export function followNav() {
-  let prevLink = state().link;
-  effect(() => {
-    const link = state().link;
-    if (link === prevLink) return;
-    prevLink = link;
-    if (link === "idle") {
-      showingDeviceSignal.set(false);
-      deviceStack.popToRoot();
-    } else if (link === "connecting" || link === "connected") {
-      if (!untracked(showingDeviceSignal)) showingDeviceSignal.set(true);
-      const remotePage = untracked(deviceStack.routes).find((route) => route.id === "remote");
-      if (remotePage) deviceStack.remove(remotePage);
-    }
-  });
+  let prevLink = untracked(state).link;
+  cleanup(
+    onSnapshot((next) => {
+      const link = next.link;
+      if (link === prevLink) return;
+      prevLink = link;
+      batch(() => {
+        if (link === "idle") {
+          showingDeviceSignal.set(false);
+          deviceStack.popToRoot();
+        } else if (link === "connecting" || link === "connected") {
+          if (!untracked(showingDeviceSignal)) showingDeviceSignal.set(true);
+          const remotePage = untracked(deviceStack.routes).find((route) => route.id === "remote");
+          if (remotePage) deviceStack.remove(remotePage);
+        }
+      });
+    }),
+  );
 }
 
 /** Switches to a top-level tab, or pops its stack back to root if already active. */
