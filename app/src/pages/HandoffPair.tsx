@@ -327,7 +327,7 @@ export function HandoffPairPage() {
             <InputGroup style={shaking() ? { transform: fieldShake.transform } : undefined}>
               <InputGroupInput
                 value={code()}
-                onChange={({ value }) => {
+                onValueChange={(value) => {
                   code.set(value);
                   clearCodeError();
                 }}
@@ -344,13 +344,11 @@ export function HandoffPairPage() {
               <If when={canScan() === true}>
                 <InputGroupAddon align="inline-end">
                   <InputGroupButton
-                    size="icon-xs"
+                    icon={ScanQrCode}
                     accessibilityLabel={t("handoff.scan")}
                     testID="pair-scan"
                     onPress={scanCode}
-                  >
-                    <Icon icon={ScanQrCode} size={20} class="text-muted-foreground" />
-                  </InputGroupButton>
+                  />
                 </InputGroupAddon>
               </If>
             </InputGroup>
