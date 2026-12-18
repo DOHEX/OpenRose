@@ -1,4 +1,4 @@
-import { cleanup, createAnimatedValue, effect, horizontalSizeClass, platform, reduceMotion, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
+import { cleanup, createAnimatedValue, effect, horizontalSizeClass, linkedSignal, platform, reduceMotion, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
 import { isAvailable as isDesktopAvailable, titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { isAvailable as isMobileAvailable, TabBar as SystemTabBar, type TabBarItem as SystemTabBarItem } from "nsh/mobile";
@@ -36,10 +36,10 @@ import { HandoffPairPage } from "../pages/HandoffPair";
 import { ScanPairPage } from "../pages/ScanPair";
 import { HyperosSettingsPage } from "../pages/HyperosSettings";
 import { FindSettingsPage, SoundSettingsPage, TouchSettingsPage, WearSettingsPage } from "../pages/MoreSettings";
-import { handoffHeadphoneName, pendingPairCode } from "../rose/handoff";
+import { deliverPairCode, handoffHeadphoneName } from "../rose/handoff";
 import { RemoteDevicePage } from "../pages/RemoteDevice";
 import { model, state } from "../rose/store";
-import { bottomBarInset, Screen, TabBar, type Orientation } from "../ui";
+import { Screen, setBottomBarInset, TabBar, type Orientation } from "../ui";
 import { PhaseBadge } from "./PhaseBadge";
 
 interface NavItem {
@@ -205,8 +205,8 @@ function BottomBar() {
     );
   }
   const height = signal(0);
-  effect(() => bottomBarInset.set(atRoot() ? height() : 0));
-  cleanup(() => bottomBarInset.set(0));
+  setBottomBarInset(() => (atRoot() ? height() : 0));
+  cleanup(() => setBottomBarInset(() => 0));
   return (
     <View
       class="absolute inset-x-0 bottom-0"
@@ -343,7 +343,7 @@ function SettingsStack() {
               <Screen hidesBottomBarWhenPushed title={t("handoff.scanTitle")} orientations={untracked(heldOrientation)}>
                 <ScanPairPage
                   onCode={(code) => {
-                    pendingPairCode.set(code);
+                    deliverPairCode(code);
                     closeScanPair();
                   }}
                   onClose={closeScanPair}
@@ -371,21 +371,21 @@ function TabLayer(props: { tab: Tab; children?: JSX.Element }) {
   const active = () => activeTab() === props.tab;
   const initial = untracked(active);
   const fade = createAnimatedValue(initial ? 1 : 0);
-  const present = signal(initial);
   let shown = initial;
+  const present = linkedSignal(() => active() || (shown && !reduceMotion()));
   effect(() => {
     const on = active();
     if (on === shown) return;
     shown = on;
     if (on) {
       fade.set(0);
-      present.set(true);
       void animate(fade, 1, motion.base);
       return;
     }
+    if (reduceMotion()) return;
     const id = setTimeout(() => {
       if (!untracked(active)) present.set(false);
-    }, reduceMotion() ? 0 : motion.base.duration);
+    }, motion.base.duration);
     cleanup(() => clearTimeout(id));
   });
   return (

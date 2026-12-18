@@ -1,10 +1,17 @@
-import { horizontalSizeClass, platform, Scroll, signal, View, type JSX } from "nsh";
+import { computed, horizontalSizeClass, platform, Scroll, signal, View, type JSX } from "nsh";
+
+const bottomBarSource = signal<{ read: () => number }>({ read: () => 0 });
 
 /**
  * The height of a bar floating over the bottom of the pages (the system tab bar, which covers the bottom safe area),
  * set by the app shell; 0 while none shows.
  */
-export const bottomBarInset = signal(0);
+export const bottomBarInset = computed(() => bottomBarSource().read());
+
+/** Registers the reactive height of the floating bottom bar. */
+export function setBottomBarInset(read: () => number) {
+  bottomBarSource.set({ read });
+}
 
 /**
  * The scrolling body of a screen: one scroll owner, content in a readable column that stays centred in wide windows.
