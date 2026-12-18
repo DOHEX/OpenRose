@@ -9,6 +9,11 @@ name: build
 #
 # Every package carries the build number `git rev-list --count HEAD` (CFBundleVersion, Android
 # versionCode), which grows along main without a bump; `cargo xtask android` counts the same.
+# The full version goes where a format takes any text: Android versionName, CFBundleShortVersionString,
+# the AppImage and AppStream version, the Windows product version and installed version. Where it
+# takes numbers only, the version's X.Y.Z and the build: OpenRose.exe's file version (0.2.0.179).
+# nsh writes the deb and rpm version with `~` for `-` (0.2.0~dev.179+g2add02e),
+# so dpkg and rpm sort a pre-release before its version, as semver does.
 #
 # The APKs are signed with the Android release key when its secrets are set (see release.yml),
 # and with the debug key otherwise, unless `require-release-key` makes that an error.
@@ -381,6 +386,10 @@ jobs:
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: jdx/mise-action@v5
+      # `nsh package --target windows` writes its Inno Setup script (app/.nsh/out/OpenRose.iss) and
+      # compiles it to OpenRose-setup.exe only when Inno Setup 6 is installed.
+      - name: Inno Setup
+        run: choco install innosetup --no-progress -y
       - name: Package the app
         working-directory: app
         env:
@@ -396,19 +405,15 @@ jobs:
           FILE_VERSION: ${{ inputs.file-version }}
         run: |
           mkdir -p dist
-          ls -la app/.nsh/out
-          cp app/.nsh/out/OpenRose.zip "dist/OpenRose-$FILE_VERSION-windows-x86_64.zip"
+          out=app/.nsh/out
+          ls -la "$out"
+          if [[ ! -f "$out/OpenRose-setup.exe" ]]; then
+            echo "::error::nsh wrote no OpenRose-setup.exe: is Inno Setup 6 installed?"
+            exit 1
+          fi
+          cp "$out/OpenRose.zip" "dist/OpenRose-$FILE_VERSION-windows-x86_64.zip"
+          cp "$out/OpenRose-setup.exe" "dist/OpenRose-$FILE_VERSION-windows-x86_64-setup.exe"
           7z a "dist/openrose-cli-$FILE_VERSION-windows-x86_64.zip" ./target/release/openrose.exe
-      - name: Installer
-        uses: Minionguyjpro/Inno-Setup-Action@36e43b836ce2c78d21787b1f7183caf85c60ba05 # v1.3.0
-        with:
-          path: packaging/windows/OpenRose.iss
-          # One argument per line: the action passes each line to ISCC as one.
-          options: |
-            /DAppVersion=${{ inputs.version }}
-            /DSourceDir=${{ github.workspace }}\app\.nsh\out\OpenRose
-            /O${{ github.workspace }}\dist
-            /FOpenRose-${{ inputs.file-version }}-windows-x86_64-setup
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-windows-x86_64-setup.exe
