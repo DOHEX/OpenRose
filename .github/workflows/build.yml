@@ -386,6 +386,10 @@ jobs:
             app/ext/openrose -> ../../target
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: jdx/mise-action@v5
+      # `nsh package --target windows` writes its Inno Setup script (app/.nsh/out/OpenRose.iss) and
+      # compiles it to OpenRose-setup.exe only when Inno Setup 6 is installed.
+      - name: Inno Setup
+        run: choco install innosetup --no-progress -y
       - name: Package the app
         working-directory: app
         env:
@@ -401,19 +405,15 @@ jobs:
           FILE_VERSION: ${{ inputs.file-version }}
         run: |
           mkdir -p dist
-          ls -la app/.nsh/out
-          cp app/.nsh/out/OpenRose.zip "dist/OpenRose-$FILE_VERSION-windows-x86_64.zip"
+          out=app/.nsh/out
+          ls -la "$out"
+          if [[ ! -f "$out/OpenRose-setup.exe" ]]; then
+            echo "::error::nsh wrote no OpenRose-setup.exe: is Inno Setup 6 installed?"
+            exit 1
+          fi
+          cp "$out/OpenRose.zip" "dist/OpenRose-$FILE_VERSION-windows-x86_64.zip"
+          cp "$out/OpenRose-setup.exe" "dist/OpenRose-$FILE_VERSION-windows-x86_64-setup.exe"
           7z a "dist/openrose-cli-$FILE_VERSION-windows-x86_64.zip" ./target/release/openrose.exe
-      - name: Installer
-        uses: Minionguyjpro/Inno-Setup-Action@36e43b836ce2c78d21787b1f7183caf85c60ba05 # v1.3.0
-        with:
-          path: packaging/windows/OpenRose.iss
-          # One argument per line: the action passes each line to ISCC as one.
-          options: |
-            /DAppVersion=${{ inputs.version }}
-            /DSourceDir=${{ github.workspace }}\app\.nsh\out\OpenRose
-            /O${{ github.workspace }}\dist
-            /FOpenRose-${{ inputs.file-version }}-windows-x86_64-setup
       - uses: actions/upload-artifact@v7
         with:
           path: dist/OpenRose-${{ inputs.file-version }}-windows-x86_64-setup.exe
