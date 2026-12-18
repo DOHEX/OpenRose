@@ -36,6 +36,15 @@
       "schemes": [
         "https"
       ]
+    },
+    "network": {
+      "http": [
+        {
+          "host": "api.github.com",
+          "methods": ["GET"],
+          "pathPrefix": "/repos/DOHEX/OpenRose/releases"
+        }
+      ]
     }
   },
   "dependencies": {

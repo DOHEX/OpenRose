@@ -22,6 +22,7 @@ import { ConnectionControl } from "../components/ConnectionControl";
 import { EqControl } from "../components/EqControl";
 import { NoiseControl } from "../components/NoiseControl";
 import { PhaseBadge } from "../components/PhaseBadge";
+import { UpdateNotice } from "../components/UpdateNotice";
 import { hasHyperosPage } from "../hyperos";
 import { leaveDevice, pushDevice } from "../nav";
 import { connect, disconnect, model, progress, refresh, reported, state } from "../rose/store";
@@ -114,6 +115,7 @@ export function DeviceHome() {
           </AlertDescription>
         </Alert>
       </If>
+      <UpdateNotice />
       <BackgroundGuide />
       <BatteryCard />
       <NoiseControl />
