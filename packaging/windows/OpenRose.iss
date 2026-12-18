@@ -1,15 +1,9 @@
 ; The Windows installer around the directory `nsh package --target windows` writes.
 ; .github/workflows/build.yml compiles it with
-;   ISCC /DAppVersion=<version> /DFileVersion=<X.Y.Z.build> /DSourceDir=<app\.nsh\out\OpenRose> /O<dir> /F<name> OpenRose.iss
-; AppVersion is the full version (0.3.0-beta.1, 0.3.1-dev.200+g1a2b3c4), which Windows shows as the
-; installed version; FileVersion is the numbers only that the setup program's version resource
-; takes, as nsh writes into OpenRose.exe: the version's X.Y.Z and the build number.
+;   ISCC /DAppVersion=<version> /DSourceDir=<app\.nsh\out\OpenRose> /O<dir> /F<name> OpenRose.iss
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
-#endif
-#ifndef FileVersion
-  #define FileVersion "0.0.0.0"
 #endif
 #ifndef SourceDir
   #error Pass /DSourceDir=<the packaged OpenRose directory>
@@ -21,8 +15,6 @@ AppId={{3B47DC49-125C-4DA6-8D6B-A8835CCA7AF5}
 AppName=OpenRose
 AppVersion={#AppVersion}
 AppVerName=OpenRose {#AppVersion}
-VersionInfoVersion={#FileVersion}
-VersionInfoProductTextVersion={#AppVersion}
 AppPublisher=OpenRose
 AppPublisherURL=https://github.com/DOHEX/OpenRose
 AppSupportURL=https://github.com/DOHEX/OpenRose/issues
