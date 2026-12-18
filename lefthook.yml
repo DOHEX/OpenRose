@@ -1,0 +1,14 @@
+# Git hooks (https://lefthook.dev), installed once per clone with `lefthook install`.
+# lefthook and cog come from .mise.toml; check.yml runs the same commit check in CI.
+pre-commit:
+  commands:
+    rustfmt:
+      glob: "**/*.rs"
+      run: cargo fmt --all --check && cargo fmt --manifest-path app/ext/openrose/Cargo.toml --check
+      fail_text: "rustfmt would change the sources; run cargo fmt (and in app/ext/openrose), then stage."
+
+commit-msg:
+  commands:
+    conventional:
+      run: cog verify --ignore-merge-commits --file {1}
+      fail_text: "write the message as `type(scope): description`, see Conventional Commits in AGENTS.md."

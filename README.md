@@ -48,10 +48,10 @@ OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端
 需要：
 
 - [rustup](https://rustup.rs)：编译器版本和 targets 由 `rust-toolchain.toml` 固定。
-- [mise](https://mise.jdx.dev)：`mise install` 安装 `.mise.toml` 固定版本的 `nsh` CLI。
+- [mise](https://mise.jdx.dev)：`mise install` 安装 `.mise.toml` 固定版本的 `nsh` CLI、`lefthook` 和 `cog`。
 - Android SDK 和 NDK：用于 Android 的 clippy 和打包。默认在 Android Studio 的安装位置查找，也可以设置 `ANDROID_HOME`。
 
-提交前的格式检查放在 `.githooks/`，每个克隆启用一次：`git config core.hooksPath .githooks`。
+Git hook 由 `lefthook.yml` 定义：提交前检查 rustfmt，提交信息用 `cog` 检查是否符合 Conventional Commits。每个克隆启用一次：`lefthook install`（以前设置过 `core.hooksPath` 的话，先运行 `git config --unset core.hooksPath`）。
 
 常用命令：
 
