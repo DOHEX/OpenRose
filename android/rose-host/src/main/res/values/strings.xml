@@ -9,7 +9,7 @@
     <string name="rose_failed">Couldn\'t connect</string>
     <string name="rose_left">L %1$d%%</string>
     <string name="rose_right">R %1$d%%</string>
-    <string name="rose_case">Case %1$d%%</string>
+    <string name="rose_case">C %1$d%%</string>
     <string name="rose_noise_anc">ANC</string>
     <string name="rose_noise_normal">Noise control off</string>
     <string name="rose_noise_transparency">Transparency</string>
@@ -18,6 +18,7 @@
     <string name="rose_noise_deep_anc">Deep ANC</string>
     <string name="rose_noise_dynamic_anc">Dynamic ANC</string>
     <string name="rose_action_noise">Switch noise mode</string>
+    <string name="rose_focus_action_noise">Mode</string>
     <string name="rose_side_left">L</string>
     <string name="rose_side_right">R</string>
     <string name="rose_action_claim">Switch here</string>
