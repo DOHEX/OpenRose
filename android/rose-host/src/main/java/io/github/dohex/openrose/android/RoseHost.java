@@ -409,6 +409,7 @@ public final class RoseHost {
         focus.lowest = lowest();
         if (link.equals("connected") && noise != null) {
             focus.noiseAction = noiseAction();
+            focus.noiseActionTitle = strings.getString(R.string.rose_focus_action_noise);
             b.addAction(focus.noiseAction);
         }
         if (prompt()) {

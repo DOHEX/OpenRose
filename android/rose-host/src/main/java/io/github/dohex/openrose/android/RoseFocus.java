@@ -50,6 +50,8 @@ final class RoseFocus {
         int islandTimeout;
         /** The noise button, or null. */
         Notification.Action noiseAction;
+        /** The short label on the focus card's button, or null to use the action's title. */
+        String noiseActionTitle;
     }
 
     /** {@code notification_focus_protocol}: 0 none, 2 focus notification (HyperOS 2), 3 island; once per process. */
@@ -105,10 +107,13 @@ final class RoseFocus {
                         .put("pic", PIC_DARK)
                         .put("picDark", PIC_LIGHT));
         if (content.noiseAction != null) {
+            String actionTitle = content.noiseActionTitle != null
+                    ? content.noiseActionTitle
+                    : content.noiseAction.title.toString();
             v2.put("actions", new JSONArray().put(new JSONObject()
                     .put("type", 2)
                     .put("action", ACTION_NOISE)
-                    .put("actionTitle", content.noiseAction.title.toString())
+                    .put("actionTitle", actionTitle)
                     .put("actionTitleColor", "#FF000000")
                     .put("actionTitleColorDark", "#FFFFFFFF")));
         }
