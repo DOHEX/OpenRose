@@ -9,7 +9,7 @@ description: Set up a development environment, then build and check every part o
 - [mise](https://mise.jdx.dev): `mise install` installs the `nsh` CLI, `lefthook` and `cog` versions pinned in `.mise.toml`.
 - Android SDK and NDK, for Android clippy and packaging. They are looked up in Android Studio’s default location, or set `ANDROID_HOME`.
 
-`lefthook.yml` defines the pre-commit rustfmt check; enable it once per clone:
+`lefthook.yml` defines the pre-commit rustfmt and comment checks (`cargo xtask comments`); enable them once per clone:
 
 ```sh
 lefthook install

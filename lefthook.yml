@@ -7,4 +7,7 @@ pre-commit:
       glob: "**/*.rs"
       run: cargo fmt --all --check && cargo fmt --manifest-path app/ext/openrose/Cargo.toml --check
       fail_text: "rustfmt would change the sources; run cargo fmt (and in app/ext/openrose), then stage."
+    comments:
+      run: cargo -q xtask comments
+      fail_text: "the comment ratchet failed: move the comment's knowledge out (/delete-comment), or lower the baseline with cargo xtask comments --update, then stage."
 

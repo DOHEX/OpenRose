@@ -13,7 +13,7 @@ OpenRose 最缺的是真机数据。i5 以外的型号，设置默认全部可�
 
 ## 提交代码
 
-- 提交前运行 `cargo xtask check`，并用 `lefthook install` 启用 rustfmt 检查。见[从源码构建](../build/)。
+- 提交前运行 `cargo xtask check`，并用 `lefthook install` 启用 rustfmt 检查和注释检查。见[从源码构建](../build/)。
 - 改动通过 PR 提交，只用 squash 合并，PR 标题会成为 `main` 上的提交信息。标题使用 [Conventional Commits](https://www.conventionalcommits.org/) 格式，例如 `fix(app): …`、`feat(handoff): …`，CI 会检查。
 - `android/rose-host` 用 Java 17 编写，不用 Kotlin：`nsh package` 不打包 Kotlin 标准库。
 - 界面改动可以先用 `nsh run Sandbox.tsx` 在没有耳机的情况下检查各型号和各种状态。
