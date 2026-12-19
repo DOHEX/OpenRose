@@ -8,7 +8,7 @@ const ID = "tray-panel";
 const SIZE: Size = { width: 360, height: 520 };
 
 /**
- * The panel's fill over Windows' blur, which only blurs: the theme's glass floor, as the blurred tab bar's (`TabBar`).
+ * The panel's fill over Windows' blur, which only blurs: the theme's glass floor.
  * macOS's glass and materials tint themselves for the appearance, as the system's menus and popovers wear them, so there
  * the panel has no fill of its own.
  */

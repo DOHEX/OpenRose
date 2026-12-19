@@ -10,10 +10,10 @@ export const tabBarStyles = ["floating", "docked"] as const;
 export type TabBarStyle = (typeof tabBarStyles)[number];
 
 /**
- * Whether Android blurs what is behind a view (`backdropFilter`): from API 31 (Android 12), where `RenderEffect` came.
- * Below it a translucent bar would show the content's edges unblurred, so the bar stays opaque and the switch is not offered.
+ * Whether Android draws the theme's `glass` material (`glassEffect`): from API 33 (Android 13), where AGSL came.
+ * Below it `surface("glass")` stays opaque, so the bar keeps its solid fill and the switch is not offered.
  */
-export const tabBarBlurAvailable = platform.os === "android" && Number(platform.version) >= 31;
+export const tabBarBlurAvailable = platform.os === "android" && Number(platform.version) >= 33;
 
 /** The color mode the user picked; the system's by default. */
 export const colorMode = persisted<ColorMode>("colorMode", oneOf(colorModes), "system", { apply: setColorScheme });

@@ -125,7 +125,7 @@ export function QuickPanelContent(props: { onOpenApp: () => void }) {
   );
 }
 
-/** The panel's fill over the window blur: the theme's glass floor, as the blurred tab bar's (`TabBar`). */
+/** The panel's fill over the window blur: the theme's glass floor. */
 const BLURRED_FILL = 0.72;
 
 /** How much of the theme's scrim stays over the window blur: the blur already sets the panel apart. */

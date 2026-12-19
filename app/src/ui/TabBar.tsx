@@ -2,7 +2,7 @@ import { createAnimatedValue, effect, linkedSignal, Text, untracked, View } from
 import { Tab, Tabs } from "nsh/base";
 import { Haptics, isAvailable as isMobileAvailable } from "nsh/mobile";
 import { Icon } from "nsh-icon";
-import { alpha, animate, colors, feedback, follow, motion, rounded, stroke, surface } from "shadcn-nsh/theme";
+import { animate, colors, feedback, follow, motion, rounded, stroke, surface } from "shadcn-nsh/theme";
 
 /** One top-level section of the bar. */
 export interface TabBarItem<Id extends string = string> {
@@ -24,9 +24,8 @@ export interface TabBarProps<Id extends string> {
    */
   variant?: "docked" | "floating";
   /**
-   * The overlay surface's blur of the content behind (`backdropFilter`) under a thinner fill of its color
-   * (`BLURRED_FILL`), in either look; else an opaque fill. Only where the platform draws the blur: without it, the
-   * content's edges would show through.
+   * The theme's `glass` material (`glassEffect`), in either look; else an opaque fill. Only where the platform draws
+   * glass (Android 13+): below it, the bar keeps its solid fill.
    */
   blur?: boolean;
   /** Out of sight (a pushed page): `docked` leaves at once, `floating` slides down and fades. */
@@ -42,12 +41,6 @@ const CAPSULE_PAD = 4;
 
 /** How far the floating bar travels as it leaves: its height and the gap under it, clear of the gesture bar. */
 const FLOAT_TRAVEL = CAPSULE + 48;
-
-/**
- * How opaque the blurred bar's fill is. The overlay surface's own 0.88 let the blur barely show under a bar; 0.72 is the
- * floor the theme's glass recipe keeps for a fill over a blur, so labels stay legible over any content.
- */
-const BLURRED_FILL = 0.72;
 
 /**
  * The app's bottom tab bar, drawn from the theme so it matches the pages on every platform it is used on. A change of
@@ -141,10 +134,14 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
           display: present() ? "flex" : "none",
           ...(props.blur
             ? {
-                backgroundColor: alpha(colors.popover, BLURRED_FILL),
-                backdropFilter: surface("overlay").style.backdropFilter,
+                backgroundColor: "transparent",
+                glassEffect: surface("glass").style.glassEffect,
+                glassTintColor: surface("glass").style.glassTintColor,
               }
-            : { backgroundColor: surface("chrome").style.backgroundColor ?? colors.background }),
+            : {
+                backgroundColor: surface("chrome").style.backgroundColor ?? colors.background,
+                glassEffect: "none",
+              }),
           borderTopWidth: stroke.hairline,
           borderTopColor: colors.line,
           paddingBottom: "env(safe-area-inset-bottom)",
@@ -171,12 +168,12 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
     >
       <View
         testID={props.testID && `${props.testID}-capsule`}
-        {...surface("overlay").platformProps}
+        {...(props.blur ? surface("glass").platformProps : surface("overlay").platformProps)}
         style={[
-          surface("overlay").style,
+          props.blur ? surface("glass").style : surface("overlay").style,
           props.blur
-            ? { backgroundColor: alpha(colors.popover, BLURRED_FILL) }
-            : { backgroundColor: colors.card, backdropFilter: "none" },
+            ? { backgroundColor: "transparent" }
+            : { backgroundColor: colors.card, glassEffect: "none" },
           {
             width: "100%",
             maxWidth: 420,

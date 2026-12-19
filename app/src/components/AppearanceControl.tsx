@@ -32,8 +32,8 @@ import { Choice } from "./Choice";
 
 /**
  * The appearance settings: the color mode (the system's, light or dark), and on Android the bottom tab bar's look
- * (floating or docked) and, where Android blurs (API 31+), whether the bar is translucent over a blur. iOS keeps the
- * system's tab bar and the desktops a docked one, so those rows are Android's alone.
+ * (floating or docked) and, where Android draws `glassEffect` (API 33+), whether the bar wears the theme's glass
+ * material. iOS keeps the system's tab bar and the desktops a docked one, so those rows are Android's alone.
  */
 export function AppearanceControl() {
   return (

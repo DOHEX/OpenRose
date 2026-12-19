@@ -184,8 +184,8 @@ function Sidebar() {
 /**
  * The bottom tab bar at compact widths, under the root pages only. iOS: the system `UITabBar` floats over the stacks
  * and slides away with a push (`hidesBottomBarWhenPushed`). Android: the app's bar over the stacks in the look the user
- * picked (`tabBarStyle`: the floating capsule, which slides down on a push, by default); Material's system bar ignores
- * the theme. Desktops: the app's docked strip under the stacks.
+ * picked (`tabBarStyle`: the floating capsule, which slides down on a push, by default, or the docked strip). Desktops:
+ * the app's docked strip under the stacks.
  * Over the stacks, root pages pad their scroll end by the bar's height (`bottomBarInset`), since NSH leaves the
  * content's safe area as it is.
  */
@@ -432,8 +432,10 @@ function CompactShell() {
 }
 
 /**
- * Adaptive application shell. Regular widths (≥600pt): a resizable sidebar (220pt default, 180–320pt) beside the tabs.
- * Compact widths: the tab stacks over a bottom tab bar.
+ * Adaptive application shell. Regular widths (≥600pt): a resizable sidebar (220pt default, 180–320pt) beside the tabs
+ * via `ResizablePanelGroup` rather than `SplitView` (the sidebar is a flat tab list without a `NavStack`, and keeping
+ * every tab's stack mounted for cross-fading does not fit `SplitView`'s single-stack detail column on iOS or its
+ * sidebar toolbar on Android). Compact widths: the tab stacks over a bottom tab bar.
  */
 export function AppShell() {
   return (
