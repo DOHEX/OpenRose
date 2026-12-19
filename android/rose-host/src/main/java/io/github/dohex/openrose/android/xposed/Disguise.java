@@ -67,13 +67,13 @@ final class Disguise {
     /** The connected disguised device, or null with none. */
     RoseDisguise.State state() {
         RoseDisguise.State s = state;
-        return s != null && covers(s.address) ? s : null;
+        return s != null && covers(s.address()) ? s : null;
     }
 
     /** The state of this device, or null when it is not the connected one. */
     RoseDisguise.State state(String address) {
         RoseDisguise.State s = state();
-        return s != null && s.address.equals(address) ? s : null;
+        return s != null && s.address().equals(address) ? s : null;
     }
 
     /** Runs {@code watcher} after each change the app publishes, on the framework's thread. */

@@ -90,13 +90,6 @@
             android:name="io.github.dohex.openrose.android.RoseNotificationReceiver"
             android:exported="false" />
 
-        <!-- The LSPosed framework hands its service here (libxposed API 102), when the module is enabled. -->
-        <provider
-            android:name="io.github.dohex.openrose.android.RoseXposedProvider"
-            android:authorities="${applicationId}.XposedService"
-            android:exported="true"
-            tools:ignore="ExportedContentProvider" />
-
         <activity
             android:name="io.github.dohex.openrose.android.QuickPanelActivity"
             android:exported="false"

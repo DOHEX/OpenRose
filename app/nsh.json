@@ -80,7 +80,8 @@
     "permissions": ["android.permission.ACCESS_LOCAL_NETWORK"],
     "libraries": [
       "../android/rose-host/build/outputs/aar/rose-host-release.aar",
-      "../android/rose-host/build/outputs/aar/libxposed-interface.aar"
+      "../android/rose-host/build/outputs/aar/libxposed-interface.aar",
+      "../android/rose-host/build/outputs/aar/libxposed-service.aar"
     ]
   }
 }
