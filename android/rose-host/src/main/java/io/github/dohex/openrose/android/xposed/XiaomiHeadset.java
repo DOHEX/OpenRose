@@ -123,7 +123,7 @@ final class XiaomiHeadset {
             case "BATTERY_LEVEL_CACHED_CONFIG":
                 return state == null ? "" : state.battery();
             case "ANC_CACHED_CONFIG":
-                return state == null || state.noise < 0 ? "" : String.valueOf(state.noise);
+                return state == null || state.noise() < 0 ? "" : String.valueOf(state.noise());
             case "ANC_LEVEL_CACHED_CONFIG":
                 return ANC_LEVELS;
             default:
@@ -140,11 +140,11 @@ final class XiaomiHeadset {
             Object handler = service == null ? null : workHandler.get(service);
             if (handler == null) return;
             Method callbackAll = handler.getClass().getMethod("callbackAll", String.class, String.class);
-            String level = state.noise < 0 ? "" : ANC_LEVELS.split(";")[state.noise];
-            callbackAll.invoke(handler, state.address, state.battery() + ",,,,," + level + ",,,,,,,,");
-            if (state.noise >= 0) {
-                callbackAll.invoke(handler, "FIRST_INFOS" + state.address,
-                        state.noise + "|" + ANC_LEVELS + "|" + state.battery() + "|");
+            String level = state.noise() < 0 ? "" : ANC_LEVELS.split(";")[state.noise()];
+            callbackAll.invoke(handler, state.address(), state.battery() + ",,,,," + level + ",,,,,,,,");
+            if (state.noise() >= 0) {
+                callbackAll.invoke(handler, "FIRST_INFOS" + state.address(),
+                        state.noise() + "|" + ANC_LEVELS + "|" + state.battery() + "|");
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
             module.log(Log.WARN, RoseModule.TAG, "headset state not pushed", e);

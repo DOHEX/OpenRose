@@ -28,19 +28,17 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
-import android.os.RemoteException;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 import androidx.annotation.RequiresApi;
-import io.github.libxposed.service.IXposedService;
+import io.github.libxposed.service.XposedService;
+import io.github.libxposed.service.XposedServiceHelper;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -138,7 +136,7 @@ public final class RoseHost {
      * The LSPosed framework's service, while the module is enabled. Set on the main thread;
      * {@link #scopeApps} reads it from a Rust thread.
      */
-    private volatile IXposedService xposed;
+    private volatile XposedService xposed;
     /** The disguise state last published for the hooks ({@link RoseDisguise#STATE}). Main thread only. */
     private String published;
     /** {@link #OFF_AS_WIND}, as kept. Main thread only. */
@@ -176,6 +174,17 @@ public final class RoseHost {
         instance.reportCompanions();
         instance.reportBattery();
         nativeSetLsposed(instance.xposed != null);
+        XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
+            @Override
+            public void onServiceBind(XposedService service) {
+                instance.xposedBound(service);
+            }
+
+            @Override
+            public void onServiceDied(XposedService service) {
+                instance.xposedDied(service);
+            }
+        });
         nativeSetFocus(RoseFocus.protocol(app));
         nativeStartHandoff(app.getFilesDir().getAbsolutePath(), deviceName(app));
         app.getSystemService(ConnectivityManager.class)
@@ -898,25 +907,25 @@ public final class RoseHost {
     }
 
     /**
-     * The LSPosed framework handed its service ({@link RoseXposedProvider}), which it does at
+     * The LSPosed framework handed its service ({@link XposedServiceHelper}), which it does at
      * process start when the module is enabled.
      */
-    void xposedBound(IXposedService service) {
+    private void xposedBound(XposedService service) {
         main.post(() -> {
-            try {
-                service.asBinder().linkToDeath(() -> main.post(() -> {
-                    if (xposed != service) return;
-                    xposed = null;
-                    nativeSetLsposed(false);
-                }), 0);
-            } catch (RemoteException e) {
-                return;
-            }
+            Log.i(TAG, "LSPosed service received");
             xposed = service;
             nativeSetLsposed(true);
             published = null;
             publishKnown();
             publishState();
+        });
+    }
+
+    private void xposedDied(XposedService service) {
+        main.post(() -> {
+            if (xposed != service) return;
+            xposed = null;
+            nativeSetLsposed(false);
         });
     }
 
@@ -943,14 +952,27 @@ public final class RoseHost {
      * for, and those they disguise as a Xiaomi headset ({@link RoseDisguise}).
      */
     private void publishKnown() {
-        HashSet<String> addresses = new HashSet<>(models.getAll().keySet());
-        HashMap<String, Object> wake = new HashMap<>();
-        wake.put(RoseWakeReceiver.ADDRESSES, addresses);
-        if (publish(RoseWakeReceiver.PREFS, wake)) Log.i(TAG, "LSPosed hooks wake for " + addresses);
-        HashMap<String, Object> disguise = new HashMap<>();
-        disguise.put(RoseDisguise.ADDRESSES, addresses);
-        disguise.put(RoseDisguise.DEVICE_ID, RoseDisguise.DEFAULT_DEVICE_ID);
-        publish(RoseDisguise.PREFS, disguise);
+        XposedService service = xposed;
+        if (service == null) return;
+        Set<String> addresses = new HashSet<>(models.getAll().keySet());
+        try {
+            SharedPreferences wake = service.getRemotePreferences(RoseWakeReceiver.PREFS);
+            if (!addresses.equals(wake.getStringSet(RoseWakeReceiver.ADDRESSES, null))) {
+                wake.edit().putStringSet(RoseWakeReceiver.ADDRESSES, addresses).apply();
+                Log.i(TAG, "LSPosed hooks wake for " + addresses);
+            }
+            SharedPreferences disguise = service.getRemotePreferences(RoseDisguise.PREFS);
+            boolean addrChanged = !addresses.equals(disguise.getStringSet(RoseDisguise.ADDRESSES, null));
+            boolean idChanged = !RoseDisguise.DEFAULT_DEVICE_ID.equals(disguise.getString(RoseDisguise.DEVICE_ID, null));
+            if (addrChanged || idChanged) {
+                SharedPreferences.Editor editor = disguise.edit();
+                if (addrChanged) editor.putStringSet(RoseDisguise.ADDRESSES, addresses);
+                if (idChanged) editor.putString(RoseDisguise.DEVICE_ID, RoseDisguise.DEFAULT_DEVICE_ID);
+                editor.apply();
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "LSPosed remote preferences", e);
+        }
     }
 
     /**
@@ -963,36 +985,16 @@ public final class RoseHost {
                 RoseDisguise.xiaomiBattery(right, (charging & 2) != 0),
                 RoseDisguise.xiaomiBattery(box, (charging & 4) != 0),
                 RoseDisguise.xiaomiNoise(noise, offIsWind(address))).encode();
-        if (xposed == null || state.equals(published)) return;
-        HashMap<String, Object> put = new HashMap<>();
-        put.put(RoseDisguise.STATE, state);
-        publish(RoseDisguise.PREFS, put);
-        published = state;
-    }
-
-    /**
-     * Writes the values in {@code put} that differ from the hooks' remote preferences of
-     * {@code group}, the diff libxposed's {@code RemotePreferences} commits; true when it wrote any.
-     */
-    private boolean publish(String group, HashMap<String, Object> put) {
-        if (xposed == null) return false;
+        XposedService service = xposed;
+        if (service == null || state.equals(published)) return;
         try {
-            Bundle current = xposed.requestRemotePreferences(group);
-            Object map = current == null ? null : current.getSerializable("map");
-            if (map instanceof Map) {
-                Map<?, ?> now = (Map<?, ?>) map;
-                put.entrySet().removeIf(e -> e.getValue().equals(now.get(e.getKey())));
+            SharedPreferences disguise = service.getRemotePreferences(RoseDisguise.PREFS);
+            if (!state.equals(disguise.getString(RoseDisguise.STATE, null))) {
+                disguise.edit().putString(RoseDisguise.STATE, state).apply();
             }
-            if (put.isEmpty()) return false;
-            Bundle diff = new Bundle();
-            diff.putBoolean("clear", false);
-            diff.putSerializable("delete", new HashSet<String>());
-            diff.putSerializable("put", put);
-            xposed.updateRemotePreferences(group, diff);
-            return true;
-        } catch (RemoteException | RuntimeException e) {
+            published = state;
+        } catch (RuntimeException e) {
             Log.w(TAG, "LSPosed remote preferences", e);
-            return false;
         }
     }
 

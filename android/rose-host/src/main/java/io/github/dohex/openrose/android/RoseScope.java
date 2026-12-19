@@ -3,9 +3,8 @@ package io.github.dohex.openrose.android;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.os.RemoteException;
 import android.util.Log;
-import io.github.libxposed.service.IXposedService;
+import io.github.libxposed.service.XposedService;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -60,12 +59,12 @@ final class RoseScope {
      * (the user may have changed it), else the module's static one. A label is null where the
      * package is not visible to the app.
      */
-    static String[] apps(Context app, IXposedService xposed) {
+    static String[] apps(Context app, XposedService xposed) {
         List<String> packages = null;
         if (xposed != null) {
             try {
                 packages = xposed.getScope();
-            } catch (RemoteException | RuntimeException e) {
+            } catch (RuntimeException e) {
                 Log.w(TAG, "LSPosed scope", e);
             }
         }

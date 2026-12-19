@@ -76,20 +76,13 @@ public final class RoseDisguise {
         return Math.min(percent, 100) | (charging ? 0x80 : 0);
     }
 
-    /** The connected device as the hooks see it. Battery slots are Xiaomi bytes. */
-    public static final class State {
-        /** Upper case, as {@code BluetoothDevice.getAddress()} has it. */
-        public final String address;
-        public final int left, right, box;
-        /** A Xiaomi noise mode. */
-        public final int noise;
-
-        public State(String address, int left, int right, int box, int noise) {
-            this.address = address.toUpperCase(Locale.ROOT);
-            this.left = left;
-            this.right = right;
-            this.box = box;
-            this.noise = noise;
+    /**
+     * The connected device as the hooks see it: upper-case {@code address} (as
+     * {@code BluetoothDevice.getAddress()} has it), Xiaomi battery bytes, and a Xiaomi noise mode.
+     */
+    public record State(String address, int left, int right, int box, int noise) {
+        public State {
+            address = address.toUpperCase(Locale.ROOT);
         }
 
         public String encode() {

@@ -90,14 +90,14 @@ final class MilinkHeadset {
             BluetoothDevice device = (BluetoothDevice) chain.getArg(0);
             if (!disguise.covers(device)) return chain.proceed();
             RoseDisguise.State state = disguise.state(device.getAddress());
-            return state == null ? RoseDisguise.XIAOMI_UNKNOWN : state.noise;
+            return state == null ? RoseDisguise.XIAOMI_UNKNOWN : state.noise();
         });
         hook(module, controller.getDeclaredMethod("getHeadsetPropertyBlock", BluetoothDevice.class), chain -> {
             BluetoothDevice device = (BluetoothDevice) chain.getArg(0);
             if (!disguise.covers(device)) return chain.proceed();
             RoseDisguise.State state = disguise.state(device.getAddress());
             if (state == null) return FAILED;
-            batteryChange.invoke(chain.getThisObject(), device, new int[] {state.left, state.right, state.box});
+            batteryChange.invoke(chain.getThisObject(), device, new int[] {state.left(), state.right(), state.box()});
             return DONE;
         });
         hook(module, controller.getDeclaredMethod("setAncStateBlock", BluetoothDevice.class, int.class), chain -> {
@@ -130,9 +130,9 @@ final class MilinkHeadset {
     private static void report(RoseDisguise.State state, Object callbacks, Method onBattery, Method onNoise)
             throws ReflectiveOperationException {
         if (state == null) return;
-        BluetoothDevice device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice(state.address);
-        onBattery.invoke(callbacks, device, new int[] {state.left, state.right, state.box});
-        if (state.noise >= 0) onNoise.invoke(callbacks, device, state.noise);
+        BluetoothDevice device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice(state.address());
+        onBattery.invoke(callbacks, device, new int[] {state.left(), state.right(), state.box()});
+        if (state.noise() >= 0) onNoise.invoke(callbacks, device, state.noise());
     }
 
     private static Context anyContext(Set<Object> managers, Field context) throws IllegalAccessException {
