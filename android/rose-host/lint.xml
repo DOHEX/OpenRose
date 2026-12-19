@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <lint>
-    <!-- The LSPosed hooks run inside system processes of HyperOS: they reach those processes'
-         private classes by reflection and call the framework of the Android release they hook. -->
     <issue id="PrivateApi">
         <ignore path="src/main/java/io/github/dohex/openrose/android/xposed" />
     </issue>
@@ -11,9 +9,7 @@
     <issue id="InlinedApi">
         <ignore path="src/main/java/io/github/dohex/openrose/android/xposed" />
     </issue>
-    <!-- OpenRose ships APKs outside Google Play: no language splits, no Play policy. -->
     <issue id="AppBundleLocaleChanges" severity="ignore" />
     <issue id="BatteryLife" severity="ignore" />
-    <!-- Dependabot raises the Gradle and plugin versions. -->
     <issue id="AndroidGradlePluginVersion" severity="ignore" />
 </lint>

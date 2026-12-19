@@ -30,7 +30,6 @@ const abs = (path: string) => new URL(url(path), Astro.site).href;
     <meta property="og:url" content={new URL(Astro.url.pathname, Astro.site).href} />
     <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
-    <!-- The same key as Starlight, so the docs and these pages share one theme choice. -->
     <script is:inline>
       (() => {
         const saved = localStorage.getItem('starlight-theme');

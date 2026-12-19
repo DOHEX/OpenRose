@@ -1,23 +1,13 @@
 #!/usr/bin/env bash
-# The GitHub release notes of one version, on stdout:
-#   1. its CHANGELOG.md section, written by hand (highlights, verification, known issues);
-#   2. the commits since the previous tag, grouped by git-cliff (cliff.toml), when given;
-#   3. the download matrix, built from the files in the dist directory, with install hints.
-#
-# Usage: packaging/release-notes.sh <version> <dist dir> [changes.md]
-# A tag needs the section `## [<version>] - YYYY-MM-DD`. With NOTES_DRAFT=1 (a manual
-# workflow run) the `## [Unreleased]` section stands in when that one is missing, and a line
-# saying so when it is empty, so a test build's notes still come out.
-# Fails on a file in dist that the matrix does not list, so no package goes unlinked.
 set -euo pipefail
 
-version=$1
-dist=$2
+usage="usage: packaging/release-notes.sh <version> <dist dir> [changes.md]"
+version=${1:?$usage}
+dist=${2:?$usage}
 changes=${3:-}
 repo=${GITHUB_REPOSITORY:-DOHEX/OpenRose}
 base="https://github.com/$repo/releases/download/v$version"
 
-# Prints the body of the section whose heading line is exactly $1.
 section() {
   awk -v h="$1" '$0 == h { on = 1; next } on && /^## \[/ { exit } on { print }' CHANGELOG.md
 }
@@ -39,7 +29,6 @@ if [[ -z "${body//[[:space:]]/}" ]]; then
   body="（CHANGELOG.md 的 [Unreleased] 还是空的。）"
 fi
 
-# One cell: "label file" pairs, each linked when dist has the file, joined by " · "; else "—".
 cell() {
   local out=""
   while (($# >= 2)); do
@@ -52,7 +41,6 @@ cell() {
 }
 
 v=$version
-# A pre-release (`0.2.0-beta.1`) says so first, and points to the stable one.
 if [[ "$version" == *-* ]]; then
   cat <<EOF
 > [!NOTE]
@@ -67,7 +55,6 @@ if [[ -n "$changes" && -s "$changes" ]]; then
   printf '\n'
 fi
 
-# Rows are platforms, columns processor architectures.
 rows=""
 row() { rows+="| $1 | $2 | $3 | $4 | $5 |"$'\n'; }
 row "**Android**" \
