@@ -923,29 +923,29 @@ test("on Android the tab bar style switches between the floating capsule and the
   expect(reopened.shows("id:tab-bar-capsule")).toBe(false);
 });
 
-test("on Android 12 and later the tab bar blur switch turns the bar opaque in both looks, and is kept", async () => {
-  const android12 = { platform: { name: "android", os: "android", version: "31", idiom: "phone", desktop: false } };
+test("on Android 13 and later the tab bar blur switch toggles glass material in both looks, and is kept", async () => {
+  const android13 = { platform: { name: "android", os: "android", version: "33", idiom: "phone", desktop: false } };
   const phone = { platform: "android" as const, width: 400, height: 800 };
-  const app = await open("./App.tsx", { locale: "zh", modules: { ...stubs(createWorld()), nsh: android12 }, ...phone });
+  const app = await open("./App.tsx", { locale: "zh", modules: { ...stubs(createWorld()), nsh: android13 }, ...phone });
   await app.waitFor("id:list");
-  const blurred = app.viewStyle("id:tab-bar-capsule")!.backgroundColor;
+  expect(app.viewStyle("id:tab-bar-capsule")!.backgroundColor).toBeUndefined();
   await app.press("id:tab-settings");
   await app.waitFor("id:tab-bar-blur");
 
   await app.press("id:tab-bar-blur-switch");
-  await app.waitUntil(() => app.viewStyle("id:tab-bar-capsule")!.backgroundColor !== blurred);
+  await app.waitUntil(() => app.viewStyle("id:tab-bar-capsule")!.backgroundColor !== undefined);
   expect(app.storage().tabBarBlur).toBe("off");
   const opaque = app.viewStyle("id:tab-bar-capsule")!.backgroundColor;
 
   await app.press("role:tab[贴底]");
   await app.waitUntil(() => !app.shows("id:tab-bar-capsule"));
-  const solidStrip = app.viewStyle("id:tab-bar")!.backgroundColor;
+  expect(app.viewStyle("id:tab-bar")!.backgroundColor).toBeDefined();
   await app.press("id:tab-bar-blur-switch");
-  await app.waitUntil(() => app.viewStyle("id:tab-bar")!.backgroundColor !== solidStrip);
+  await app.waitUntil(() => app.viewStyle("id:tab-bar")!.backgroundColor === undefined);
   expect(app.storage().tabBarBlur).toBe("on");
 
   const reopened = await open("./App.tsx", { locale: "zh",
-    modules: { ...stubs(createWorld()), nsh: android12 },
+    modules: { ...stubs(createWorld()), nsh: android13 },
     ...phone,
     storage: { tabBarBlur: "off" },
   });
