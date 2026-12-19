@@ -1,8 +1,11 @@
-//! The comment ratchet: source code carries no `//` or `/* */` comments. Doc
-//! comments (`///`, `//!`, `/** */`, `/*! */`), `// SAFETY:` proofs, tool
-//! directives and generated files are exempt. Files that still hold
-//! comments are listed in [`BASELINE`] with their comment line counts; a count
-//! may only fall, and the baseline must follow it down.
+//! The comment ratchet: source code carries no comments. That bans `//` and
+//! `/* */` in Rust, TypeScript, JavaScript, Java, Kotlin script, Astro and CSS
+//! (CSS has no `//`), `#` in shell and Python, and `<!-- -->` in XML, HTML,
+//! SVG and Astro templates. Doc comments (`///`, `//!`, `/** */`, `/*! */`
+//! outside CSS), shebangs, `// SAFETY:` proofs, tool directives and generated
+//! files are exempt. Files that still hold comments are listed in [`BASELINE`]
+//! with their comment line counts; a count may only fall, and the baseline
+//! must follow it down.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -15,25 +18,59 @@ use crate::Result;
 /// Per-file comment line counts the ratchet allows, relative to the repository root.
 pub const BASELINE: &str = "xtask/comment-baseline.txt";
 
-const EXTENSIONS: &[&str] = &["rs", "ts", "tsx", "js", "mjs", "java", "kts", "astro"];
 const SKIPPED_DIRS: &[&str] = &[".agents/", ".claude/"];
-const DIRECTIVES: &[&str] = &["SAFETY:", "@ts-", "eslint-", "biome-ignore", "prettier-ignore"];
+const DIRECTIVES: &[&str] = &[
+    "SAFETY:",
+    "@ts-",
+    "eslint-",
+    "biome-ignore",
+    "prettier-ignore",
+    "shellcheck ",
+    "noqa",
+    "type: ignore",
+];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Lang {
     Rust,
     Kotlin,
     Script,
+    Astro,
+    Css,
+    Markup,
+    Shell,
+    Python,
 }
 
 impl Lang {
     fn of(path: &str) -> Option<Self> {
-        let ext = path.rsplit_once('.')?.1;
-        EXTENSIONS.contains(&ext).then_some(match ext {
+        Some(match path.rsplit_once('.')?.1 {
             "rs" => Self::Rust,
             "kts" => Self::Kotlin,
-            _ => Self::Script,
+            "ts" | "tsx" | "js" | "mjs" | "java" => Self::Script,
+            "astro" => Self::Astro,
+            "css" => Self::Css,
+            "xml" | "html" | "svg" => Self::Markup,
+            "sh" => Self::Shell,
+            "py" => Self::Python,
+            _ => return None,
         })
+    }
+
+    const fn nests_block_comments(self) -> bool {
+        matches!(self, Self::Rust | Self::Kotlin)
+    }
+
+    const fn has_line_comments(self) -> bool {
+        !matches!(self, Self::Css)
+    }
+
+    const fn has_doc_comments(self) -> bool {
+        !matches!(self, Self::Css)
+    }
+
+    const fn has_template_strings(self) -> bool {
+        matches!(self, Self::Script | Self::Astro)
     }
 }
 
@@ -188,20 +225,60 @@ fn shrunk(baseline: &BTreeMap<String, usize>, current: &BTreeMap<String, usize>)
 
 /// Every banned comment in `source`.
 fn comments(source: &str, lang: Lang) -> Vec<Comment> {
+    match lang {
+        Lang::Markup => markup_comments(source),
+        Lang::Shell | Lang::Python => hash_comments(source, lang),
+        Lang::Rust | Lang::Kotlin | Lang::Script | Lang::Astro | Lang::Css => {
+            slash_comments(source, lang)
+        }
+    }
+}
+
+/// The comment spanning `source[start..end]`.
+fn span(source: &str, start: usize, end: usize) -> Comment {
+    let line_of = |i: usize| 1 + source.as_bytes()[..i].iter().filter(|&&c| c == b'\n').count();
+    let before = source[..start].rsplit('\n').next().unwrap_or("");
+    let after = source[end..].split('\n').next().unwrap_or("");
+    Comment {
+        first: line_of(start),
+        last: line_of(end.saturating_sub(1).max(start)),
+        own_lines: before.trim().is_empty() && after.trim().is_empty(),
+        text: source[start..end].to_owned(),
+    }
+}
+
+fn is_directive(body: &str) -> bool {
+    DIRECTIVES.iter().any(|d| body.trim_start().starts_with(d))
+}
+
+fn line_end(source: &str, i: usize) -> usize {
+    source[i..].find('\n').map_or(source.len(), |n| i + n)
+}
+
+fn markup_end(source: &str, start: usize) -> usize {
+    source[start + 4..].find("-->").map_or(source.len(), |n| start + 4 + n + 3)
+}
+
+fn markup_comments(source: &str) -> Vec<Comment> {
+    let mut found = Vec::new();
+    let mut from = 0;
+    while let Some(n) = source[from..].find("<!--") {
+        let start = from + n;
+        from = markup_end(source, start);
+        found.push(span(source, start, from));
+    }
+    found
+}
+
+fn slash_comments(source: &str, lang: Lang) -> Vec<Comment> {
     let b = source.as_bytes();
-    let line_of = |i: usize| 1 + b[..i].iter().filter(|&&c| c == b'\n').count();
-    let own = |start: usize, end: usize| {
-        let before = source[..start].rsplit('\n').next().unwrap_or("");
-        let after = source[end..].split('\n').next().unwrap_or("");
-        before.trim().is_empty() && after.trim().is_empty()
-    };
     let mut found = Vec::new();
     let mut directive_end = None;
     let mut i = 0;
     while i < b.len() {
         match b[i] {
-            b'/' if b.get(i + 1) == Some(&b'/') => {
-                let end = source[i..].find('\n').map_or(b.len(), |n| i + n);
+            b'/' if b.get(i + 1) == Some(&b'/') && lang.has_line_comments() => {
+                let end = line_end(source, i);
                 let text = &source[i..end];
                 let doc = (text.starts_with("///") && !text.starts_with("////"))
                     || text.starts_with("//!");
@@ -209,22 +286,20 @@ fn comments(source: &str, lang: Lang) -> Vec<Comment> {
                     let gap = &source[e..i];
                     gap.trim().is_empty() && gap.matches('\n').count() == 1
                 });
-                let directive =
-                    continues || DIRECTIVES.iter().any(|d| text[2..].trim_start().starts_with(d));
+                let directive = continues || is_directive(&text[2..]);
                 directive_end = directive.then_some(end);
                 if !doc && !directive {
-                    let line = line_of(i);
-                    found.push(Comment {
-                        first: line,
-                        last: line,
-                        own_lines: own(i, end),
-                        text: text.to_owned(),
-                    });
+                    found.push(span(source, i, end));
                 }
                 i = end;
             }
+            b'<' if lang == Lang::Astro && source[i..].starts_with("<!--") => {
+                let end = markup_end(source, i);
+                found.push(span(source, i, end));
+                i = end;
+            }
             b'/' if b.get(i + 1) == Some(&b'*') => {
-                let nests = lang != Lang::Script;
+                let nests = lang.nests_block_comments();
                 let mut depth = 1;
                 let mut j = i + 2;
                 while j < b.len() && depth > 0 {
@@ -239,21 +314,17 @@ fn comments(source: &str, lang: Lang) -> Vec<Comment> {
                     }
                 }
                 let text = &source[i..j];
-                let doc = (text.starts_with("/**") && !text.starts_with("/**/"))
-                    || text.starts_with("/*!");
+                let doc = lang.has_doc_comments()
+                    && ((text.starts_with("/**") && !text.starts_with("/**/"))
+                        || text.starts_with("/*!"));
                 if !doc {
-                    found.push(Comment {
-                        first: line_of(i),
-                        last: line_of(j.saturating_sub(1).max(i)),
-                        own_lines: own(i, j),
-                        text: text.to_owned(),
-                    });
+                    found.push(span(source, i, j));
                 }
                 i = j;
             }
             b'\\' => i += 2,
             b'"' => i = skip_quoted(b, i, b'"', lang == Lang::Rust),
-            b'`' if lang == Lang::Script => i = skip_quoted(b, i, b'`', true),
+            b'`' if lang.has_template_strings() => i = skip_quoted(b, i, b'`', true),
             b'\'' if lang == Lang::Rust => i = skip_rust_quote(source, i),
             b'\'' => i = skip_quoted(b, i, b'\'', false),
             b'r' if lang == Lang::Rust && raw_string_start(b, i) => i = skip_raw_string(b, i),
@@ -261,6 +332,114 @@ fn comments(source: &str, lang: Lang) -> Vec<Comment> {
         }
     }
     found
+}
+
+/// `#` comments in shell or Python. A shebang on the first line is exempt.
+/// Shell starts a comment only where a word starts, and skips heredoc bodies.
+fn hash_comments(source: &str, lang: Lang) -> Vec<Comment> {
+    let b = source.as_bytes();
+    let shell = lang == Lang::Shell;
+    let mut found = Vec::new();
+    let mut heredocs = Vec::new();
+    let mut i = if source.starts_with("#!") { line_end(source, 0) } else { 0 };
+    while i < b.len() {
+        match b[i] {
+            b'#' if !shell || starts_shell_word(b, i) => {
+                let end = line_end(source, i);
+                if !is_directive(&source[i + 1..end]) {
+                    found.push(span(source, i, end));
+                }
+                i = end;
+            }
+            b'\\' => i += 2,
+            b'\n' => {
+                i += 1;
+                for (tag, strip_tabs) in heredocs.drain(..) {
+                    i = skip_heredoc(source, i, tag, strip_tabs);
+                }
+            }
+            b'<' if shell => match heredoc_start(source, i) {
+                Some((tag, strip_tabs, next)) => {
+                    heredocs.push((tag, strip_tabs));
+                    i = next;
+                }
+                None => i += 1,
+            },
+            q @ (b'"' | b'\'') if !shell && b[i..].starts_with(&[q; 3]) => {
+                i = skip_triple_quoted(b, i, q);
+            }
+            b'"' => i = skip_quoted(b, i, b'"', shell),
+            b'\'' if shell && i > 0 && b[i - 1] == b'$' => i = skip_quoted(b, i, b'\'', true),
+            b'\'' if shell => i = skip_verbatim(b, i, b'\''),
+            b'\'' => i = skip_quoted(b, i, b'\'', false),
+            b'`' if shell => i = skip_quoted(b, i, b'`', true),
+            _ => i += 1,
+        }
+    }
+    found
+}
+
+fn starts_shell_word(b: &[u8], i: usize) -> bool {
+    i == 0 || matches!(b[i - 1], b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'(' | b')')
+}
+
+/// The tag of a heredoc opened at `i` (`<<TAG`, `<<-'TAG'`, `<<"TAG"`), whether
+/// its lines may be indented with tabs, and the index past the tag.
+fn heredoc_start(source: &str, i: usize) -> Option<(&str, bool, usize)> {
+    let rest = source[i..].strip_prefix("<<")?;
+    if rest.starts_with('<') || source[..i].ends_with('<') {
+        return None;
+    }
+    let strip_tabs = rest.starts_with('-');
+    let word = rest.strip_prefix('-').unwrap_or(rest).trim_start_matches([' ', '\t']);
+    let (tag, len) = match word.chars().next()? {
+        q @ ('\'' | '"') => {
+            let close = word[1..].find(q)?;
+            (&word[1..=close], close + 2)
+        }
+        c if c.is_ascii_alphabetic() || c == '_' => {
+            let n =
+                word.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(word.len());
+            (&word[..n], n)
+        }
+        _ => return None,
+    };
+    Some((tag, strip_tabs, source.len() - word.len() + len))
+}
+
+/// Index past the line that closes a heredoc whose body starts at `start`.
+fn skip_heredoc(source: &str, start: usize, tag: &str, strip_tabs: bool) -> usize {
+    let mut i = start;
+    while i < source.len() {
+        let end = line_end(source, i);
+        let line = &source[i..end];
+        let line = if strip_tabs { line.trim_start_matches('\t') } else { line };
+        i = (end + 1).min(source.len());
+        if line == tag {
+            return i;
+        }
+    }
+    source.len()
+}
+
+/// Index past a Python `"""` or `'''` string opened at `i`.
+fn skip_triple_quoted(b: &[u8], i: usize, quote: u8) -> usize {
+    let mut j = i + 3;
+    while j < b.len() {
+        if b[j] == b'\\' {
+            j += 2;
+        } else if b[j..].starts_with(&[quote; 3]) {
+            return j + 3;
+        } else {
+            j += 1;
+        }
+    }
+    b.len()
+}
+
+/// Index past a string opened by `quote` at `i` that has no escapes, as shell's `'…'`.
+fn skip_verbatim(b: &[u8], i: usize, quote: u8) -> usize {
+    b[i + 1..].iter().position(|&c| c == quote).map_or(b.len(), |n| i + n + 2)
 }
 
 /// Index past the string opened by `quote` at `i`; a string that cannot span
@@ -353,6 +532,64 @@ mod tests {
         let found = comments(source, Lang::Rust);
         assert_eq!(found[0].text, "/* a /* b */ still */");
         assert_eq!(comment_lines(&found), 3);
+    }
+
+    #[test]
+    fn picks_the_comment_syntax_by_extension() {
+        assert_eq!(Lang::of("packaging/dev-version.sh"), Some(Lang::Shell));
+        assert_eq!(Lang::of("packaging/release-changelog.py"), Some(Lang::Python));
+        assert_eq!(Lang::of("site/src/styles/global.css"), Some(Lang::Css));
+        assert_eq!(Lang::of("android/rose-host/lint.xml"), Some(Lang::Markup));
+        assert_eq!(Lang::of("site/src/layouts/Base.astro"), Some(Lang::Astro));
+        assert_eq!(Lang::of("android/gradlew"), None);
+        assert_eq!(Lang::of("docs/protocol.md"), None);
+    }
+
+    #[test]
+    fn shell_comments_start_a_word_outside_quotes_and_heredocs() {
+        let shell = concat!(
+            "#!/usr/bin/env bash\n",
+            "# own\n",
+            "n=$# m=${#a} p=${f##*/} # trailing\n",
+            "echo '#' \"#\" a#b $'\\'#' '\\' \\#\n",
+            "cat <<EOF\n# heading\nEOF\n",
+            "cat <<-'END' # after the tag\n\t# body\n\tEND\n",
+            "tr <<< '# here' # after a here-string\n",
+            "# shellcheck disable=SC2086\n",
+        );
+        assert_eq!(lines(shell, Lang::Shell), [(2, true), (3, false), (8, false), (11, false)]);
+    }
+
+    #[test]
+    fn python_comments_sit_outside_strings_and_docstrings() {
+        let python = concat!(
+            "#!/usr/bin/env python3\n",
+            "\"\"\"Doc # not a comment.\n\"\"\"\n",
+            "x = '#' + \"#\"  # trailing\n",
+            "y = r'\\'#'#tight\n",
+            "# own\n",
+            "z = 1  # noqa: E501\n",
+        );
+        assert_eq!(lines(python, Lang::Python), [(4, false), (5, false), (6, true)]);
+    }
+
+    #[test]
+    fn css_has_block_comments_only_and_no_doc_comments() {
+        let css = "/* own */\na { background: url(https://x/y.png); }\n/** plain */\n";
+        assert_eq!(lines(css, Lang::Css), [(1, true), (3, true)]);
+    }
+
+    #[test]
+    fn markup_comments_count_every_line_and_astro_has_both_kinds() {
+        let xml = concat!(
+            "<?xml version=\"1.0\"?>\n",
+            "<!-- one\n     two -->\n",
+            "<a href=\"https://x\">it's // text</a> <!-- trailing -->\n",
+        );
+        assert_eq!(lines(xml, Lang::Markup), [(2, true), (4, false)]);
+        assert_eq!(comment_lines(&comments(xml, Lang::Markup)), 3);
+        let astro = "---\nconst a = 1; // front\n---\n<!-- template -->\n<p>{a}</p>\n";
+        assert_eq!(lines(astro, Lang::Astro), [(2, false), (4, true)]);
     }
 
     #[test]

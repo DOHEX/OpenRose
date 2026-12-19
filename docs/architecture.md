@@ -72,6 +72,8 @@ xtask/               型号表代码生成、check、Android 构建、注释计�
 site/                网站（Astro + Starlight）
 ```
 
+网站的 `global.css` 同时给文档（Starlight 的 `customCss`）和落地页（`site/src/layouts/Base.astro`）用。落地页不经过 Starlight，没有它的基础样式，所以只有 `landing.css` 引入 Tailwind 的 Preflight 来重置。
+
 `xtask check` 对 Android 目标跑 clippy 时设置 `CC_aarch64_linux_android` 等：`ring` 为目标编译 C，`nsh-platform-android` 是被 clippy 链接的 `cdylib`，两者都要 NDK 的 clang，不能用主机 `cc`。
 
 ## 3. Rust 核心
@@ -120,6 +122,7 @@ btleplug 的选型理由见 `adr/0009-btleplug-desktop.md`，它的限制和各�
 APK 由 `nsh package --target android` 打出（`adr/0002-android-nsh-package.md`）：nshm 和 NSH 链接进同一个 `libnsh.so`，桌面端的 `openrose` 模块、hub 和 TSX 在 Android 上原样运行；系统必须用 Java 实现的部分在 `android/rose-host`，经 `nsh.json` 的 `android.libraries` 打进 APK。
 
 - **打包约束**：aar 清单里的组件和权限合并进 App 清单，jar 里的 `META-INF/xposed/*` 放到 APK 根目录。`android.libraries` 只收 aar 路径，不解析 Maven 依赖，第三方 aar 由 `rose-host` 的 Gradle 任务复制到它旁边（`libxposed-interface.aar` 和 `libxposed-service.aar`）。`nsh-api` 是 `NshView` 的编译期替身，`compileOnly`，不进包。`nsh.json` 声明 `capabilities` 后未列出的能力一律拒绝，所以同时列出 `application`、`clipboard` 和 `windows`。
+- **Android Lint**（`android/rose-host/lint.xml`）：`xposed/` 下的 Hook 运行在 HyperOS 的系统进程里，用反射访问这些进程的私有类，调用所 Hook 的 Android 版本的框架 API，所以那里不查 `PrivateApi`、`NewApi` 和 `InlinedApi`。APK 不经 Google Play 分发，没有按语言拆分的包，也不受 Play 政策约束，所以关掉 `AppBundleLocaleChanges` 和 `BatteryLife`；Gradle 和插件的版本由 Dependabot 升级，所以关掉 `AndroidGradlePluginVersion`。
 - **JNI**：nshm 导出 `Java_…` 函数（`System.loadLibrary("nsh")` 后可用）；Rust 经 JNI 回调 Java 对象。`RoseInitProvider` 在进程启动时把 Context 交给 Rust，只有服务、没有 `NshView` 时后端也可用。
 - **会话的归属**：hub 有自己的进程级 tokio runtime，前台服务在没有任何界面时也能启动 Rust 核心。主界面和快捷面板是同一进程里各自的 `NshView`，读写服务启动的那一份会话。每个 `NshView` 调用一次 `Rose.follow()`，它在该引擎上一直运行，把 hub 的 `watch` 最新值推给本引擎的监听者：NSH 的 `spawn` 只能在异步模块方法或组件里调用，同步方法和 bundle 顶层都不行，所以由 `follow` 这个异步方法充当推送任务。
 - **`RoseHost`**：进程单例，接收每个快照；连接中 / 已连接时启动 `RoseService`（`connectedDevice` 前台服务），否则停止；画通知；记住"地址 → 型号"。最近快照字段只在主线程读写。后台启动前台服务可能被拒（没有豁免），会话在进程存活期间仍运行，只是没有通知；Android 14+ 没有「附近设备」权限时拒绝 `connectedDevice` 前台服务。
@@ -201,7 +204,7 @@ flowchart LR
 - **唤醒**：Hook `AdapterService.handleProfileConnectionStateChange` 返回之后，只看 HFP / A2DP 和 App 发布过的地址。连上时显式广播给 `RoseWakeReceiver`（清单要求发送方持有 `BLUETOOTH_PRIVILEGED`），附带 `Util.getTempBroadcastBundle()`，即蓝牙栈给自己广播用的前台服务临时白名单；断开时用 `FLAG_RECEIVER_REGISTERED_ONLY`，只送达正在运行的进程，App 再查音频链路，两个 profile 都断了才结束会话。
 - **音频链路**：`AdapterService.onCreate` 之后在它里面注册接收器，要求发送方持有 App 声明的 signature 级权限 `<applicationId>.permission.AUDIO_LINK`，调用 `connectAllEnabledProfiles` / `disconnectAllEnabledProfiles`（HyperOS 的断开方法比 AOSP 多一个 reason 参数，用反射兼容两种签名）；断开 profile 后再断开 BR/EDR ACL（`disconnectAllAcl`），否则系统 `GattService` 的 GATT-over-BR/EDR 通道拉住 ACL，其他主机连不上。只处理 App 发布过的地址。App 发有序广播读结果码：0 栈已受理；无接收器回答说明模块没生效；`-2` 地址未发布；`-3` Hook 调用失败。
 - **热重载**：`module.prop` 设 `autoHotReload=true`，App 更新时 LSPosed 在作用域里正在运行的进程中重载模块。旧一代在 `onHotReloading` 里注销它在 Hook 之外注册的东西（`BluetoothAudioLink` 在 `AdapterService` 上的 receiver、`Disguise` 的远端偏好监听），把 `kept` 交给新一代；新一代在 `onHotReloaded` 里 unhook 全部旧 Hook，再按 `kept` 里的包名和类加载器重装。包回调不会重放，所以已存在的对象也放进 `kept`：运行中的 `AdapterService`、SystemUI 通知插件的类加载器、milink 已注册回调的 `MxBluetoothManager` 集合。`kept` 里只放框架和目标进程的对象，不放模块自己类的对象，否则旧一代释放不掉。
-- **重启作用域**（`RoseScope`）：设置页顶栏的按钮（仅 Android，模块启用时 `Snapshot.lsposed` 为真才显示）列出作用域里的应用（模块启用时取 `XposedService.getScope()`，否则读 APK 里的 `scope.list`），确认后经 `su -c` 按进程名 `kill -9` 这些包的全部进程（含 `:core` 这类子进程），等 2 s 再查，逐包报告已重启 / 已结束 / 未在运行 / 部分进程未能结束。脚本输出 `K <包名> <失败数> <已结束 PID…>`、`A <包名> <等待后仍在运行的 PID…>`，最后 `END`，PID 用来区分新进程和撑过 kill 的旧进程；先 `waitFor` 再读，未应答的 root 授权弹窗在超时处结束。启动 `su` 失败记为没有 su（KernelSU 和 APatch 对未授权 App 隐藏 `su`，对话框引导用户去管理器授权）；`su` 非零退出、没输出 `END` 或 60 s 没回应记为被拒绝。
+- **重启作用域**（`RoseScope`）：设置页顶栏的按钮（仅 Android，模块启用时 `Snapshot.lsposed` 为真才显示）列出作用域里的应用（模块启用时取 `XposedService.getScope()`，否则读 APK 里的 `scope.list`；清单的 `<queries>` 声明这 4 个包，用来读它们的应用名），确认后经 `su -c` 按进程名 `kill -9` 这些包的全部进程（含 `:core` 这类子进程），等 2 s 再查，逐包报告已重启 / 已结束 / 未在运行 / 部分进程未能结束。脚本输出 `K <包名> <失败数> <已结束 PID…>`、`A <包名> <等待后仍在运行的 PID…>`，最后 `END`，PID 用来区分新进程和撑过 kill 的旧进程；先 `waitFor` 再读，未应答的 root 授权弹窗在超时处结束。启动 `su` 失败记为没有 su（KernelSU 和 APatch 对未授权 App 隐藏 `su`，对话框引导用户去管理器授权）；`su` 非零退出、没输出 `END` 或 60 s 没回应记为被拒绝。
 
 ### 5.1 HyperOS 4 调用链
 
@@ -323,7 +326,7 @@ sequenceDiagram
 |---|---|---|
 | 基础通知 | 标题是型号名，正文是左、右、盒电量和降噪；Action「切换降噪」；点击打开快捷面板 | 所有 Android |
 | `miui.focus.param` → `param_v2` | 焦点通知 `baseInfo` / `hintInfo`；`param_island` 里的大岛和小岛；`aodTitle`；HyperOS 2 用的 `ticker` | HyperOS 2：焦点通知；HyperOS 3+：超级岛 |
-| `miui.focus.pics` / `miui.focus.actions` | 耳机图标（深、浅两色矢量图）；焦点卡片按钮引用基础通知的「切换降噪」Action | 同上 |
+| `miui.focus.pics` / `miui.focus.actions` | 耳机图标：Lucide `headphones`，与 App 的 `nsh-icon-lucide` 一致；浅色版 `rose_stat_headphones` 兼作状态栏图标（状态栏会着色），深色描边版 `rose_focus_headphones` 给浅色主题的焦点通知（那里不着色）；焦点卡片按钮引用基础通知的「切换降噪」Action | 同上 |
 
 超级岛内容（字段按《小米超级岛模板库》和 HyperOS 4 插件的解析代码；实现在 `RoseFocus`）：
 
@@ -361,7 +364,7 @@ HyperOS 4 上的判断链（2026-12-01 反编译）：
 
 ### 6.6 快捷面板
 
-- 独立的 `QuickPanelActivity`：透明主题，自建 `NshView` 运行同一个 bundle，`host.params.panel` 时 TSX 只挂快捷面板（`nsh/base` 的 `Sheet`，medium / large 两档），经 `host.post("panel.close" / "panel.openApp")` 关闭或打开完整设置。设置 `excludeFromRecents` 和独立的 `taskAffinity`，通过 `PendingIntent.getActivity` 打开。
+- 独立的 `QuickPanelActivity`：主题 `Rose.Panel` 让窗口透明、铺满屏幕、不暗化背景、没有自己的进出动画，遮罩和 Sheet 都由 bundle 画；自建 `NshView` 运行同一个 bundle，`host.params.panel` 时 TSX 只挂快捷面板（`nsh/base` 的 `Sheet`，medium / large 两档），经 `host.post("panel.close" / "panel.openApp")` 关闭或打开完整设置。设置 `excludeFromRecents` 和独立的 `taskAffinity`，通过 `PendingIntent.getActivity` 打开。
 - 内容按能力显示：电量；降噪分段选择和档位；EQ 预设、游戏模式；流转卡片；「打开完整设置」。未连接耳机时同样显示流转卡片。
 - 面板与主界面同进程，复用同一个控制连接；共用 `shadcn-nsh` 与业务组件。
 - 背景模糊：Android 12（API 31）起，若 `WindowManager.isCrossWindowBlurEnabled()` 为真，窗口加 `FLAG_BLUR_BEHIND`，模糊半径随 Sheet 滑入动画到 32dp，面板开始关闭时（`panel.unblur`）收回到 0；`host.params.blur` 告诉 bundle 遮罩减半、面板底色 0.72 半透明。NSH 的 `backdropFilter` 只能模糊同一窗口内的视图，所以用窗口级模糊。打开期间系统关掉跨窗口模糊（如省电模式）时，面板保持半透明。
@@ -415,7 +418,7 @@ sequenceDiagram
 
 - **传输**：iroh 1.5（QUIC），预设 `presets::N0`。只凭公钥拨号：n0 的 DNS 发现和中继负责找路径，同一局域网内直连，跨网络时先尝试 NAT 打洞，失败再走中继。两台设备之间一条 QUIC 连接，每个对话（同步对话或一次 claim）是其中一条双向流，传带长度前缀的 JSON 消息（ALPN `openrose/handoff/2`）；只接受名册里主机的连接。对端会用同一条连接反向发起对话，所以出站连接同样接受对端的双向流。拨号不持有连接缓存的锁，离线成员的拨号不阻塞其他对话；对同一成员同时发起的两次拨号各建一条连接，缓存保留后建的一条。
 - **本地网络权限**：Android 17 起，targetSdk 37 的应用访问局域网地址（收发 UDP、TCP 连接）要有运行时权限 `ACCESS_LOCAL_NETWORK`，缺了系统直接丢包，iroh 的局域网直连没有回应，不报错。它在 `app/nsh.json` 的 `android.permissions` 里声明，与蓝牙同属 `NEARBY_DEVICES` 权限组；`nearby_devices_permission()` 在扫描、连接、配对和 claim 前与蓝牙权限一起申请，只在 API 37+ 上申请（更早的系统没有这个权限，一律答拒绝）。同组的蓝牙权限已授予时，安装后它仍是未授予，要申请一次，不弹窗。
-- **网络变化**：Android 不让原生代码看到网络变化，iroh 会一直用旧网络的 socket 和 DNS 服务器。`RoseHost` 注册默认网络回调，经 `handoff::network_changed` 调用 iroh 的 `Endpoint::network_change()`，同时关闭缓存的连接，下一次对话重新拨号（旧 QUIC 路径上的回复会丢失）。
+- **网络变化**：Android 不让原生代码看到网络变化，iroh 会一直用旧网络的 socket 和 DNS 服务器。`RoseHost` 注册默认网络回调（要 `ACCESS_NETWORK_STATE` 权限），经 `handoff::network_changed` 调用 iroh 的 `Endpoint::network_change()`，同时关闭缓存的连接，下一次对话重新拨号（旧 QUIC 路径上的回复会丢失）。
 - **身份与配对**：每台设备一个 ed25519 密钥，公钥即设备 ID。配对用一次性票据，ALPN `openrose/pair/2`：发起方生成 `openrose-pair:<公钥><16 字节密钥>;r=<中继>;i=<地址>…`，有效 10 分钟，只能用一次；扫码方直接拨票据里的地址（不等 DNS 记录，没有外网的局域网也能配对），双方交换名字后各自把对方写进名册。票据带本机全部地址，有数百字符，所以只做扫码和粘贴，二维码用最低纠错级别 `EcLevel::L`。
 - **中继**：开发阶段用 n0 的公共中继，发布时自己部署 `iroh-relay`。
 - **约束**：iOS 进入后台后收不到请求；桌面端要常驻托盘；Android 开启流转后要保持前台服务。切换延迟主要来自蓝牙重连。

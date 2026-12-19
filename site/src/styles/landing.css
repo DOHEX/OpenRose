@@ -1,4 +1,3 @@
-/* Landing pages only: Starlight's base styles are absent there, so reset with Preflight. */
 @import 'tailwindcss/preflight.css' layer(base);
 
 @layer base {

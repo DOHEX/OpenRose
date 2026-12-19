@@ -6,13 +6,13 @@ disable-model-invocation: true
 
 # Delete comments
 
-Scope is the path prefix the user gives (`crates/rose-proto`, `app/src/report.ts`), else the whole repository. The ratchet is `cargo xtask comments` (`xtask/src/comments.rs`). It bans `//` and `/* */` comments and counts what's left per file in `xtask/comment-baseline.txt`. Doc comments (`///`, `//!`, `/** */`), `// SAFETY:` proofs, tool directives and generated files are exempt: leave them alone.
+Scope is the path prefix the user gives (`crates/rose-proto`, `app/src/report.ts`), else the whole repository. The ratchet is `cargo xtask comments` (`xtask/src/comments.rs`). It bans comments in source, script and markup files and counts what's left per file in `xtask/comment-baseline.txt`; the module doc of `xtask/src/comments.rs` lists the file types and syntaxes it reads. Doc comments (`///`, `//!`, `/** */`), shebangs, `// SAFETY:` proofs, tool directives and generated files are exempt: leave them alone.
 
 ## Steps
 
 1. **Inventory**: `cargo xtask comments --list | grep '^<scope>'`. Every line `path:line: text` is one comment to sort. Done when you've taken in the whole list.
 2. **Sort** every comment into one bucket. Check its claim against the current code before you call it a tautology or stale:
-   - **Tautology**: the code already says it (dividers, labels, narration of the next line). If the knowledge belongs in the code, put it in a name, a named constant or a test name, with behaviour unchanged.
+   - **Tautology**: the code already says it (dividers, labels, narration of the next line). If the knowledge belongs in the code, put it in a name, a named constant or a test name, with behaviour unchanged; a script's usage line becomes `${1:?$usage}`.
    - **Stale**: it names code, files or behaviour that no longer exist or no longer hold.
    - **Excuse**: it justifies a hack the code would not need if it were built properly ("for now", "workaround", "good enough", magic numbers, swallowed errors, duplicated logic).
    - **Decision record**: a deliberate choice that passes the ADR bar: hard to reverse, surprising without context, the result of a real trade-off.

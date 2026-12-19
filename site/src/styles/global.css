@@ -1,4 +1,3 @@
-/* Shared by the docs (Starlight customCss) and the landing pages. */
 @layer base, starlight, theme, components, utilities;
 
 @import '@astrojs/starlight-tailwind';
@@ -10,7 +9,6 @@
     'Noto Sans CJK SC', 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
 
-  /* The app's primary blue (app/theme.json), hue 257. */
   --color-accent-50: oklch(0.97 0.014 257);
   --color-accent-100: oklch(0.932 0.032 257);
   --color-accent-200: oklch(0.882 0.059 257);
@@ -24,7 +22,6 @@
   --color-accent-950: oklch(0.27 0.095 257);
 }
 
-/* Semantic colors that follow the light / dark theme, from app/theme.json. */
 @theme inline {
   --color-canvas: var(--or-canvas);
   --color-raised: var(--or-raised);
@@ -67,7 +64,6 @@
   }
 }
 
-/* Docs: the app's near-black canvas in dark mode. */
 @layer utilities {
   :root:not([data-theme='light']) {
     --sl-color-black: var(--color-gray-950);
