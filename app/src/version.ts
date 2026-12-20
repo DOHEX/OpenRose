@@ -1,5 +1,5 @@
 /**
- * Release versions and channels (`docs/adr/0012-update-check.md`). Stable is `0.3.0` (tag `v0.3.0`), beta
+ * Release versions and channels (`docs/adr/0013-update-check.md`). Stable is `0.3.0` (tag `v0.3.0`), beta
  * `0.3.0-beta.N` (tag `v0.3.0-beta.N`, a GitHub prerelease), nightly `0.3.0-dev.N+g<hash>` on the rolling prerelease
  * tagged `nightly`, its version in the release's name. Build metadata is ignored.
  */
@@ -62,7 +62,6 @@ export interface Release {
   draft?: unknown;
   prerelease?: unknown;
   html_url?: unknown;
-  published_at?: unknown;
 }
 
 /** A release the user can update to. */
@@ -70,7 +69,6 @@ export interface Offer {
   version: string;
   channel: Channel;
   url: string;
-  publishedAt: string;
 }
 
 const RELEASE_PAGE = "https://github.com/DOHEX/OpenRose/releases/";
@@ -79,7 +77,7 @@ const NIGHTLY_TAG = "nightly";
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
 /** The version a release carries and its page, or `null` when it is a draft, malformed, or not one of the channels. */
-export function releaseVersion(release: Release): { version: Version; url: string; publishedAt: string } | null {
+export function releaseVersion(release: Release): { version: Version; url: string } | null {
   if (release.draft !== false) return null;
   const url = text(release.html_url);
   if (!url.startsWith(RELEASE_PAGE)) return null;
@@ -94,7 +92,7 @@ export function releaseVersion(release: Release): { version: Version; url: strin
     if (!version || version.channel === "nightly") return null;
   }
   if ((release.prerelease === true) !== (version.channel !== "stable")) return null;
-  return { version, url, publishedAt: text(release.published_at) };
+  return { version, url };
 }
 
 /** The channels a choice follows: beta takes stable releases too, nightly all three. */
@@ -103,20 +101,20 @@ export function followed(choice: Channel): readonly Channel[] {
 }
 
 /**
- * The release to offer on `choice`'s channels: of those newer than `current`, the latest published (a nightly user
- * hears of a stable release that came after their build). `null` when none is newer or `current` is not a version
- * the channels use.
+ * The newest release on `choice`'s channels that passes `current` (ranked by `isNewer`, not by `published_at`, since
+ * GitHub keeps the rolling `nightly` release's original `published_at` across edits). `null` when none is newer or
+ * `current` is not a version the channels use.
  */
 export function pickOffer(releases: readonly Release[], current: string, choice: Channel): Offer | null {
   const installed = parseVersion(current);
   if (!installed) return null;
   const wanted = followed(choice);
-  let best: Offer | null = null;
+  let best: { version: Version; url: string } | null = null;
   for (const release of releases) {
     const found = releaseVersion(release);
     if (!found || !wanted.includes(found.version.channel) || !isNewer(found.version, installed)) continue;
-    if (best && best.publishedAt >= found.publishedAt) continue;
-    best = { version: found.version.text, channel: found.version.channel, url: found.url, publishedAt: found.publishedAt };
+    if (best && !isNewer(found.version, best.version)) continue;
+    best = found;
   }
-  return best;
+  return best ? { version: best.version.text, channel: best.version.channel, url: best.url } : null;
 }

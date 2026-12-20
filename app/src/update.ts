@@ -3,7 +3,7 @@ import { oneOf, onOff, persisted, type Codec } from "./persisted";
 import { channels, followed, isNewer, parseVersion, pickOffer, type Channel, type Offer } from "./version";
 
 /**
- * The update check (`docs/adr/0012-update-check.md`). At launch, at most once a day and only while the user leaves
+ * The update check (`docs/adr/0013-update-check.md`). At launch, at most once a day and only while the user leaves
  * it on, the app asks GitHub's Releases API for DOHEX/OpenRose's releases and offers the newest one on the channels
  * the user follows (stable by default). It only tells: the user opens the release page to update.
  */
@@ -24,13 +24,13 @@ const savedOffer: Codec<Offer | null> = {
     const o: unknown = JSON.parse(saved);
     if (o === null) return null;
     if (typeof o !== "object") return undefined;
-    const { version, channel, url, publishedAt } = o as Record<string, unknown>;
+    const { version, channel, url } = o as Record<string, unknown>;
     const ch = channels.find((c) => c === channel);
-    if (typeof version !== "string" || !ch || typeof url !== "string" || typeof publishedAt !== "string") return undefined;
+    if (typeof version !== "string" || !ch || typeof url !== "string") return undefined;
     if (parseVersion(version)?.channel !== ch || !url.startsWith("https://github.com/DOHEX/OpenRose/releases/")) {
       return undefined;
     }
-    return { version, channel: ch, url, publishedAt };
+    return { version, channel: ch, url };
   },
   format: (offer) => JSON.stringify(offer),
 };
@@ -56,6 +56,8 @@ export const checking = signal(false);
 export const lastCheck = signal<"none" | "upToDate" | "found" | "failed">("none");
 
 const currentVersion = () => appInfo().version ?? null;
+let requestId = 0;
+let activeRequest = 0;
 
 function stillNewer(offer: Offer | null): boolean {
   const current = currentVersion();
@@ -68,8 +70,10 @@ function stillNewer(offer: Offer | null): boolean {
 
 /** Reads the choices and the offer kept from earlier checks, then checks if the last check is a day old. */
 export async function initUpdate() {
+  const started = requestId;
   await Promise.all([updateCheckOn.load(), updateChannel.load(), checkedAt.load(), updateOffer.load(), dismissed.load()]);
   if (updateOffer() && !stillNewer(updateOffer())) updateOffer.set(null);
+  if (started !== requestId) return;
   const since = Date.now() - checkedAt();
   if (updateCheckOn() && !(since >= 0 && since < DAY_MS)) await checkForUpdate();
 }
@@ -77,7 +81,9 @@ export async function initUpdate() {
 /** Asks GitHub for the releases now and keeps what it offers. A check that fails keeps the earlier offer. */
 export async function checkForUpdate() {
   const current = currentVersion();
-  if (checking() || !current) return;
+  if (!current || (checking() && activeRequest === requestId)) return;
+  const id = ++requestId;
+  activeRequest = id;
   checking.set(true);
   try {
     const response = await fetch(RELEASES_API, {
@@ -90,14 +96,15 @@ export async function checkForUpdate() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const releases: unknown = await response.json();
     if (!Array.isArray(releases)) throw new Error("not a list");
+    if (id !== requestId) return;
     const offer = pickOffer(releases, current, updateChannel());
     checkedAt.set(Date.now());
     updateOffer.set(offer);
     lastCheck.set(offer ? "found" : "upToDate");
   } catch {
-    lastCheck.set("failed");
+    if (id === requestId) lastCheck.set("failed");
   } finally {
-    checking.set(false);
+    if (id === requestId) checking.set(false);
   }
 }
 
@@ -106,6 +113,8 @@ export function chooseUpdateCheck(on: boolean) {
   updateCheckOn.set(on);
   lastCheck.set("none");
   if (!on) {
+    requestId += 1;
+    checking.set(false);
     updateOffer.set(null);
     return;
   }
@@ -117,6 +126,8 @@ export function chooseUpdateCheck(on: boolean) {
 export function chooseUpdateChannel(channel: Channel) {
   if (channel === updateChannel()) return;
   updateChannel.set(channel);
+  requestId += 1;
+  checking.set(false);
   lastCheck.set("none");
   if (!stillNewer(updateOffer())) updateOffer.set(null);
   if (updateCheckOn()) void checkForUpdate();

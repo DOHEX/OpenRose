@@ -1669,14 +1669,14 @@ test("the diagnostics log shows a command another device sent as a remote line",
 const RELEASES = "GET https://api.github.com/repos/DOHEX/OpenRose/releases?per_page=30";
 const RELEASE_PAGE = "https://github.com/DOHEX/OpenRose/releases/tag/";
 
-function release(tag: string, prerelease: boolean, publishedAt: string) {
-  return { tag_name: tag, name: tag, draft: false, prerelease, html_url: RELEASE_PAGE + tag, published_at: publishedAt };
+function release(tag: string, prerelease: boolean) {
+  return { tag_name: tag, name: tag, draft: false, prerelease, html_url: RELEASE_PAGE + tag };
 }
 
 const futureReleases = [
-  release("v99.1.0-beta.1", true, "2099-02-01T00:00:00Z"),
-  release("v99.0.0", false, "2099-01-01T00:00:00Z"),
-  release("v0.0.1", false, "2020-01-01T00:00:00Z"),
+  release("v99.1.0-beta.1", true),
+  release("v99.0.0", false),
+  release("v0.0.1", false),
 ];
 
 async function startWithReleases(releases: unknown[], storage: Record<string, string> = {}) {
@@ -1745,7 +1745,7 @@ test("following the beta channel checks again and offers the newer beta", async 
 });
 
 test("the update card says when the app is up to date and when a check fails", async () => {
-  const { app } = await startWithReleases([release("v0.0.1", false, "2020-01-01T00:00:00Z")]);
+  const { app } = await startWithReleases([release("v0.0.1", false)]);
   await app.waitFor("id:list");
   await app.press("id:nav-settings");
   await app.waitFor("text:已是最新版本");
@@ -1755,4 +1755,45 @@ test("the update card says when the app is up to date and when a check fails", a
   await offline.app.waitFor("id:list");
   await offline.app.press("id:nav-settings");
   await offline.app.waitFor("text:检查失败，请稍后再试");
+});
+
+test("turning off automatic checks discards an in-flight release response", async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  let requested = false;
+  let responded = false;
+  const app = await open("./App.tsx", {
+    locale: "zh",
+    modules: stubs(createWorld()),
+    platform: "linux",
+    width: 820,
+    height: 640,
+    storage: { updateCheckedAt: String(Date.now() - 60_000) },
+    network: {
+      [RELEASES]: async () => {
+        requested = true;
+        await gate;
+        responded = true;
+        return { status: 200, body: futureReleases };
+      },
+    },
+  });
+  await app.waitFor("id:list");
+  await app.press("id:nav-settings");
+  await app.waitFor("id:update-check");
+  const checking = app.press("id:update-check");
+  expect(await until(() => requested)).toBe(true);
+  await app.press("id:update-auto");
+  expect(responded).toBe(false);
+  finish();
+  await checking;
+  await app.waitUntil(() => responded);
+  await app.wait(200);
+  expect(app.shows("id:update-open")).toBe(false);
+  expect(app.shows("text:自动检查已关闭")).toBe(true);
+  await app.press("id:nav-device");
+  await app.waitFor("id:list");
+  expect(app.shows("id:update-notice")).toBe(false);
 });

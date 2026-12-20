@@ -1,4 +1,4 @@
-import { appInfo, signal, View } from "nsh";
+import { appInfo, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { CircleArrowDown, GitBranch, RefreshCw } from "nsh-icon-lucide";
@@ -29,7 +29,7 @@ import {
   updateOffer,
 } from "../update";
 import { channels } from "../version";
-import { cardRow } from "../ui";
+import { cardRow, useCopied } from "../ui";
 import { Choice } from "./Choice";
 
 /**
@@ -37,11 +37,10 @@ import { Choice } from "./Choice";
  * with the way to its page, or a button that checks now.
  */
 export function UpdateControl() {
-  const copied = signal(false);
+  const { copied, mark: markCopied } = useCopied();
   const status = () => {
     if (checking()) return t("update.checking");
-    if (copied()) return t("update.copied");
-    if (updateOffer()) return t(`update.channelNote.${updateOffer()!.channel}`);
+    if (updateOffer()) return copied() ? t("update.copied") : t(`update.channelNote.${updateOffer()!.channel}`);
     if (lastCheck() === "upToDate") return t("update.upToDate");
     if (lastCheck() === "failed") return t("update.failed");
     return t(updateCheckOn() ? "update.autoOn" : "update.autoOff");
@@ -115,10 +114,7 @@ export function UpdateControl() {
                   variant="outline"
                   pending={checking()}
                   testID="update-check"
-                  onPress={() => {
-                    copied.set(false);
-                    void checkForUpdate();
-                  }}
+                  onPress={() => void checkForUpdate()}
                 >
                   {t("update.check")}
                 </Button>
@@ -127,7 +123,7 @@ export function UpdateControl() {
               <Button
                 size="sm"
                 testID="update-open"
-                onPress={() => void openOffer().then((result) => copied.set(result === "copied"))}
+                onPress={() => void openOffer().then((result) => result === "copied" && markCopied())}
               >
                 {t("update.open")}
               </Button>

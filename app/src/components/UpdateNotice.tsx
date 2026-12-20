@@ -1,10 +1,10 @@
-import { createMotion, signal, Text, View } from "nsh";
+import { createMotion, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { CircleArrowDown } from "nsh-icon-lucide";
 import { Alert, AlertDescription, AlertTitle, Button } from "shadcn-nsh";
 import { dismissOffer, noticeShown, openOffer, updateOffer } from "../update";
-import { motion } from "../ui";
+import { motion, useCopied } from "../ui";
 
 /**
  * Leads the 设备 tab while a newer release is offered (`update.ts`): its version and channel, 查看 to open the
@@ -20,7 +20,7 @@ export function UpdateNotice() {
 
 function Notice() {
   const enter = createMotion({ enter: motion.enter.rise });
-  const copied = signal(false);
+  const { copied, mark: markCopied } = useCopied();
   const offer = () => updateOffer();
   return (
     <View style={enter.style}>
@@ -35,7 +35,7 @@ function Notice() {
             <Button
               size="sm"
               testID="update-notice-open"
-              onPress={() => void openOffer().then((result) => copied.set(result === "copied"))}
+              onPress={() => void openOffer().then((result) => result === "copied" && markCopied())}
             >
               {t("update.open")}
             </Button>

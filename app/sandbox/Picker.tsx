@@ -54,9 +54,9 @@ const updateLabels: Record<UpdateScene, string> = {
 const PAGE = "https://github.com/DOHEX/OpenRose/releases/tag/";
 const updateOffers: Record<UpdateScene, Offer | null> = {
   none: null,
-  stable: { version: "9.0.0", channel: "stable", url: `${PAGE}v9.0.0`, publishedAt: "2099-01-01T00:00:00Z" },
-  beta: { version: "9.1.0-beta.1", channel: "beta", url: `${PAGE}v9.1.0-beta.1`, publishedAt: "2099-01-02T00:00:00Z" },
-  nightly: { version: "9.1.0-dev.42+g1a2b3c4", channel: "nightly", url: `${PAGE}nightly`, publishedAt: "2099-01-03T00:00:00Z" },
+  stable: { version: "9.0.0", channel: "stable", url: `${PAGE}v9.0.0` },
+  beta: { version: "9.1.0-beta.1", channel: "beta", url: `${PAGE}v9.1.0-beta.1` },
+  nightly: { version: "9.1.0-dev.42+g1a2b3c4", channel: "nightly", url: `${PAGE}nightly` },
 };
 
 const familyOrder: readonly FamilyName[] = ["f8", "zt", "rsCommon", "rsCommonV2"];
