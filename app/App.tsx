@@ -13,6 +13,7 @@ import { initReport } from "./src/report";
 import { QuickPanel } from "./src/pages/QuickPanel";
 import { follow, synced } from "./src/rose/store";
 import { theme } from "./src/theme";
+import { initUpdate } from "./src/update";
 
 selectTheme(theme);
 
@@ -27,6 +28,7 @@ mount(() => {
   const windowOpen = signal(true);
   if (!host.params.panel) {
     initDesktop(windowOpen);
+    void initUpdate();
     const stopUrl = UrlScheme.on("open", ({ url }) => {
       const trimmed = url.trim();
       if (!trimmed.startsWith("openrose-pair:")) return;
