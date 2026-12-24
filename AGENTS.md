@@ -34,3 +34,17 @@ Cross-platform client for ROSE / ROSESELSA headphones: Rust core crates (`crates
 - **Device test results, or settling a `[待验证]` item** → read `docs/hardware-log.md`.
 - **App screens, model-driven controls, navigation, `shadcn-nsh` wrappers, copy and locales, Sandbox, or motion** → read `app/DESIGN.md`.
 - **Models or capabilities changed, or the model table codegen (`xtask/src/codegen.rs`)** → read `fixtures/README.md`.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues in `DOHEX/OpenRose` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
