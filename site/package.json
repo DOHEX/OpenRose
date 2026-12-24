@@ -9,10 +9,10 @@
     "check": "astro check"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.3",
+    "@astrojs/starlight": "^0.43.4",
     "@astrojs/starlight-tailwind": "^5.0.0",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.5.1",
+    "astro": "^7.5.3",
     "sharp": "^0.35.6",
     "smol-toml": "^1.9.1",
     "tailwindcss": "^4.3.5",
@@ -23,5 +23,5 @@
     "@types/node": "^26.6.12",
     "typescript": "^6"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.5.0"
 }
