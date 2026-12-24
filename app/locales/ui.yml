@@ -1,9 +1,13 @@
-# shadcn-nsh v0.21.0's packages/ui/locales/ui.yml, where a registry install would put it: its
+# shadcn-nsh v0.30.0's packages/ui/locales/ui.yml, where a registry install would put it: its
 # components read these keys with t("ui.…"). Trimmed to the app's languages (en, zh).
 # Refresh it from the new version when shadcn-nsh moves.
 _version: 2
 
 # The words more than one component says.
+
+ui.clear:
+  en: Clear
+  zh: 清除
 
 ui.close:
   en: Close
@@ -49,62 +53,6 @@ ui.calendar.nextMonth:
   en: Next month
   zh: 下个月
 
-ui.calendar.weekdayShort0:
-  en: Su
-  zh: 日
-
-ui.calendar.weekdayShort1:
-  en: Mo
-  zh: 一
-
-ui.calendar.weekdayShort2:
-  en: Tu
-  zh: 二
-
-ui.calendar.weekdayShort3:
-  en: We
-  zh: 三
-
-ui.calendar.weekdayShort4:
-  en: Th
-  zh: 四
-
-ui.calendar.weekdayShort5:
-  en: Fr
-  zh: 五
-
-ui.calendar.weekdayShort6:
-  en: Sa
-  zh: 六
-
-ui.calendar.weekday0:
-  en: Sunday
-  zh: 星期日
-
-ui.calendar.weekday1:
-  en: Monday
-  zh: 星期一
-
-ui.calendar.weekday2:
-  en: Tuesday
-  zh: 星期二
-
-ui.calendar.weekday3:
-  en: Wednesday
-  zh: 星期三
-
-ui.calendar.weekday4:
-  en: Thursday
-  zh: 星期四
-
-ui.calendar.weekday5:
-  en: Friday
-  zh: 星期五
-
-ui.calendar.weekday6:
-  en: Saturday
-  zh: 星期六
-
 ui.carousel.previous:
   en: Previous slide
   zh: 上一张幻灯片
@@ -148,10 +96,6 @@ ui.colorPicker.copy:
 ui.colorPicker.dropper:
   en: Pick %{name} from the screen
   zh: 从屏幕上拾取%{name}
-
-ui.colorPicker.dropperShort:
-  en: Pick
-  zh: 拾取
 
 ui.colorPicker.area:
   en: "%{name} saturation and brightness"
@@ -433,10 +377,6 @@ ui.imageViewer.zoomOut:
   en: Zoom out
   zh: 缩小
 
-ui.input.clear:
-  en: Clear
-  zh: 清除
-
 ui.messageScroller.toEnd:
   en: Scroll to end
   zh: 滚动到末尾
@@ -444,6 +384,14 @@ ui.messageScroller.toEnd:
 ui.messageScroller.toStart:
   en: Scroll to start
   zh: 滚动到开头
+
+ui.navDrawer.label:
+  en: Navigation
+  zh: 导航
+
+ui.navDrawer.open:
+  en: Open menu
+  zh: 打开菜单
 
 ui.navStack.back:
   en: Back
@@ -488,6 +436,14 @@ ui.resizable.handle:
 ui.select.placeholder:
   en: Select…
   zh: 选择…
+
+ui.shortcutInput.placeholder:
+  en: Record shortcut
+  zh: 录制快捷键
+
+ui.shortcutInput.recording:
+  en: Press keys…
+  zh: 请按键…
 
 ui.sheet.grabber:
   en: Resize sheet

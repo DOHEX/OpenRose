@@ -53,9 +53,9 @@
     },
     "shadcn-nsh": {
       "github": "aningdev/shadcn-nsh",
-      "version": "^0.21.0"
+      "version": "^0.30.0"
     },
-    "nsh-scanner": "^0.2.0",
+    "nsh-scanner": "^0.3.0",
     "nsh-icon": "^0.2.5",
     "nsh-icon-lucide": "^0.2.5"
   },

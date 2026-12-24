@@ -692,10 +692,12 @@ struct Listeners {
 }
 
 thread_local! {
+    #[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
     static LISTENERS: RefCell<Listeners> = const {
         RefCell::new(Listeners { next: 0, state: Vec::new(), scan: Vec::new(), log: Vec::new() })
     };
     /// This engine thread runs a pump.
+    #[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
     static PUMPING: Cell<bool> = const { Cell::new(false) };
 }
 

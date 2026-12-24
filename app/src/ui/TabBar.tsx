@@ -2,7 +2,7 @@ import { createAnimatedValue, effect, linkedSignal, Text, untracked, View } from
 import { Tab, Tabs } from "nsh/base";
 import { Haptics, isAvailable as isMobileAvailable } from "nsh/mobile";
 import { Icon } from "nsh-icon";
-import { animate, colors, feedback, follow, motion, rounded, stroke, surface } from "shadcn-nsh/theme";
+import { animate, colors, feedback, follow, motion, resolveSurface, rounded, stroke } from "shadcn-nsh/theme";
 
 /** One top-level section of the bar. */
 export interface TabBarItem<Id extends string = string> {
@@ -135,11 +135,11 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
           ...(props.blur
             ? {
                 backgroundColor: "transparent",
-                glassEffect: surface("glass").style.glassEffect,
-                glassTintColor: surface("glass").style.glassTintColor,
+                glassEffect: resolveSurface({ layer: "dock" }).style.glassEffect,
+                glassTintColor: resolveSurface({ layer: "dock" }).style.glassTintColor,
               }
             : {
-                backgroundColor: surface("chrome").style.backgroundColor ?? colors.background,
+                backgroundColor: resolveSurface({ layer: "chrome" }).style.backgroundColor ?? colors.background,
                 glassEffect: "none",
               }),
           borderTopWidth: stroke.hairline,
@@ -168,9 +168,9 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
     >
       <View
         testID={props.testID && `${props.testID}-capsule`}
-        {...(props.blur ? surface("glass").platformProps : surface("overlay").platformProps)}
+        {...(props.blur ? resolveSurface({ layer: "dock" }).platformProps : resolveSurface({ layer: "toast" }).platformProps)}
         style={[
-          props.blur ? surface("glass").style : surface("overlay").style,
+          props.blur ? resolveSurface({ layer: "dock" }).style : resolveSurface({ layer: "toast" }).style,
           props.blur
             ? { backgroundColor: "transparent" }
             : { backgroundColor: colors.card, glassEffect: "none" },

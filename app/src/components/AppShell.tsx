@@ -12,7 +12,7 @@ import {
   Separator,
   TitleBar,
 } from "shadcn-nsh";
-import { animate, colors, motion, surface } from "shadcn-nsh/theme";
+import { animate, colors, motion, resolveSurface } from "shadcn-nsh/theme";
 import {
   activeStackDepth,
   activeTab,
@@ -122,7 +122,7 @@ function Sidebar() {
       testID="sidebar"
       class="flex-1"
       style={{
-        backgroundColor: surface("chrome").style.backgroundColor ?? colors.background,
+        backgroundColor: resolveSurface({ layer: "chrome", part: "sidebar" }).style.backgroundColor ?? colors.background,
         paddingBottom: isDesktopAvailable ? 0 : "env(safe-area-inset-bottom)",
       }}
     >

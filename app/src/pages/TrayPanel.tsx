@@ -1,6 +1,6 @@
 import { platform, Scroll, View, type Bounds, type Point, type Size } from "nsh";
 import { displays, Window } from "nsh/desktop";
-import { alpha, colors, control, rounded, surfaceBody, surfaceBorderWidth } from "shadcn-nsh/theme";
+import { alpha, colors, control, resolveSurface, rounded, surfaceBorderWidth } from "shadcn-nsh/theme";
 import { synced } from "../rose/store";
 import { QuickPanelContent } from "./QuickPanel";
 
@@ -41,7 +41,7 @@ let closedAt = 0;
  *
  * The window is transparent and the panel inside it wears the popup surface every menu and popover shares (the overlay
  * fill and edge, the theme's popup corner), so its corners are round; the platform draws the window's shadow around
- * that shape, so the panel draws none of its own (`surfaceBody`). What shows through is the panel view's (`glassEffect`,
+ * that shape, so the panel draws none of its own (`elevation: false`). What shows through is the panel view's (`glassEffect`,
  * `macos` / `windows` `backdrop`), not the window's: a window `backdrop` fills the whole rectangle, its corners showing
  * square past the panel's round ones, where a view's follows the view's corners.
  */
@@ -52,11 +52,12 @@ export function toggleTrayPanel(icon: Bounds | null, openApp: () => void) {
     return;
   }
   if (Date.now() - closedAt < BLUR_CLICK_MS) return;
+  const panelSurface = () => resolveSurface({ layer: "popover", host: "popup", part: "popover", elevation: false });
   const panel = Window.open(
     () => (
       <View
         testID="tray-panel"
-        {...surfaceBody("overlay").platformProps}
+        {...panelSurface().platformProps}
         macos={LIQUID_GLASS ? undefined : { backdrop: { material: "popover", blending: "behindWindow", state: "active" } }}
         windows={{ backdrop: { material: "blur" } }}
         style={[
@@ -64,9 +65,9 @@ export function toggleTrayPanel(icon: Bounds | null, openApp: () => void) {
           {
             flex: 1,
             overflow: "hidden",
-            borderWidth: surfaceBorderWidth(surfaceBody("overlay").style.borderColor as string | undefined),
+            borderWidth: surfaceBorderWidth(panelSurface().style.borderColor as string | undefined),
           },
-          surfaceBody("overlay").style,
+          panelSurface().style,
           platform.os === "macos"
             ? { backgroundColor: "transparent", glassEffect: LIQUID_GLASS ? "regular" : "none" }
             : WINDOWS_BLUR
