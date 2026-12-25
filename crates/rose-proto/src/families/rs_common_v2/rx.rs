@@ -318,6 +318,10 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 out.push(wire::spatial_content(b).map_or_else(unknown, Event::SpatialContent));
             }
         },
+        field::ACK => match v {
+            [] => out.push(Event::Acknowledged { key: vec![t] }),
+            _ => out.push(unknown()),
+        },
         _ => out.push(unknown()),
     }
 }
