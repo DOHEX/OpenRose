@@ -743,6 +743,24 @@ fn v2_keeps_the_cached_case_cell_with_its_own_time_others_replace() {
 }
 
 #[test]
+fn i7_invalid_in_case_reading_preserves_the_saved_level_and_time() {
+    let mut rig = Rig::new("EARFEEL_I7");
+    let invalid = dd_frame("04 0c e5 32 50");
+    rig.feed(&invalid);
+    let battery = rig.session.state().values.battery.as_ref().unwrap();
+    assert_eq!(battery.value.case.unwrap().value.percent, None);
+
+    rig.feed(&dd_frame("04 0c e4 32 46"));
+    let saved = rig.session.state().values.battery.as_ref().unwrap().value.case.unwrap();
+    assert_eq!(saved.value.percent, Some(70));
+    rig.now += ms(5000);
+    rig.session = Session::new(rig.model, rig.now, LOCAL_TIME, Some(saved));
+    rig.feed(&invalid);
+    let battery = rig.session.state().values.battery.as_ref().unwrap();
+    assert_eq!(battery.value.case, Some(saved));
+}
+
+#[test]
 fn i5_keeps_the_case_level_after_the_earbuds_leave_the_case() {
     let zt_battery = |payload: &str| {
         let mut f = h(&format!("09ff0000010101110000{payload}"));

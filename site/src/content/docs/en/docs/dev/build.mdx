@@ -42,7 +42,7 @@ bun run check   # type check
 bun run build   # build into site/dist
 ```
 
-The model table reads `fixtures/models.toml` and `app/locales/app.yml`, the changelog reads `CHANGELOG.md`, and the download section fetches the latest stable GitHub release at build time, with a link to a newer pre-release (a beta, never the rolling nightly) below it when there is one. GitHub Actions rebuilds and deploys the site on every push to `main` and every published release.
+The model table reads `fixtures/models.toml` and `app/locales/app.yml`, the brand and status colors come from `app/theme.json`, the changelog reads `CHANGELOG.md`, and the download section fetches the latest stable GitHub release at build time, with a link to a newer pre-release (a beta, never the rolling nightly) below it when there is one. GitHub Actions checks and builds the site on pull requests that change the site or these inputs. It deploys those changes on pushes to `main` and redeploys when a release other than `nightly` is published.
 
 ## Releasing
 

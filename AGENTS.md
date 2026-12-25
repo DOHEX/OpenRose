@@ -9,7 +9,7 @@ Cross-platform client for ROSE / ROSESELSA headphones: Rust core crates (`crates
 - **NSH version pin**: bump `nsh` in `.mise.toml` together with `nsh-core` and the exact `nsh-platform-android` pin in `app/ext/openrose/Cargo.toml`; `nsh package` rejects a mismatch, and a stale `nsh-platform-android` links a second nsh-core on Android.
 - **Release bundle**: `cargo xtask check` also runs `nsh build --release`, so minified-bundle issues are caught before packaging.
 - **Generated workspace locks**: `app/.nsh/rust/Cargo.lock` and `app/.nsh/rust-describe/Cargo.lock` are committed. `nsh-icon` asks for `nsh-core >=0.7`, so a cold resolve takes the newest nsh-core next to the pinned one and the build fails on two cores; the locks keep every crate on the pinned NSH. Commit them when nsh changes them, and after bumping NSH update them with `cargo update --manifest-path app/.nsh/<dir>/Cargo.toml`.
-- **Website**: `site/` (Astro + Starlight, Bun) sits outside `cargo xtask check`. It reads `fixtures/models.toml`, `app/locales/app.yml` and `CHANGELOG.md` at build time, so after changing any of them or `site/`, run `bun run check && bun run build` in `site/`.
+- **Website**: `site/` (Astro + Starlight, Bun) sits outside `cargo xtask check`. It reads `fixtures/models.toml`, `app/locales/app.yml`, `app/theme.json` and `CHANGELOG.md` at build time, so after changing any of them or `site/`, run `bun run check && bun run build` in `site/`.
 - **Hardware-free UI check**: `nsh run Sandbox.tsx` in `app/` (`--target tui` over SSH) exercises every model, stage, and write outcome without a headset.
 
 ## Invariants and gotchas
