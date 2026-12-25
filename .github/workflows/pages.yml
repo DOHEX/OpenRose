@@ -21,6 +21,9 @@ on:
   pull_request:
     paths:
       - "site/**"
+      - "fixtures/models.toml"
+      - "app/locales/app.yml"
+      - "CHANGELOG.md"
       - ".github/workflows/pages.yml"
   release:
     types: [published]
