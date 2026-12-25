@@ -56,7 +56,7 @@ struct Java {
     ble: GlobalRef,
 }
 
-static JAVA: OnceLock<Java> = OnceLock::new();
+static JAVA: OnceLock<Result<Java>> = OnceLock::new();
 
 fn bt(what: &str, e: impl std::fmt::Display) -> Error {
     Error::Bluetooth(format!("{what}: {e}"))
@@ -69,30 +69,47 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseNative_init(
     _class: JClass,
     _application: JObject,
 ) {
-    if JAVA.get().is_some() {
-        return;
-    }
-    let java = (|| -> jni::errors::Result<Java> {
-        let class = env.find_class(BLE_CLASS)?;
-        Ok(Java { vm: env.get_java_vm()?, ble: env.new_global_ref(class)? })
-    })();
-    match java {
-        Ok(java) => {
-            let _ = JAVA.set(java);
+    JAVA.get_or_init(|| {
+        let vm = env.get_java_vm().map_err(|e| init_error(&mut env, "get_java_vm", e))?;
+        let class = env.find_class(BLE_CLASS).map_err(|e| init_error(&mut env, "find_class", e))?;
+        let ble =
+            env.new_global_ref(class).map_err(|e| init_error(&mut env, "new_global_ref", e))?;
+        if ble.as_obj().is_null() {
+            return Err(init_error(&mut env, "new_global_ref", "null reference"));
         }
-        Err(_) => {
-            let _ = env.exception_clear();
+        Ok(Java { vm, ble })
+    });
+}
+
+fn init_error(env: &mut JNIEnv, operation: &str, error: impl std::fmt::Display) -> Error {
+    let mut message = format!("RoseNative.init: {operation} ({BLE_CLASS}): {error}");
+    let exception = env.exception_occurred();
+    let _ = env.exception_clear();
+    if let Ok(exception) = exception
+        && !exception.is_null()
+    {
+        let description = env
+            .call_method(exception, "toString", "()Ljava/lang/String;", &[])
+            .and_then(|value| value.l())
+            .and_then(|value| opt_string(env, &value.into()));
+        if let Ok(Some(detail)) = description {
+            message.push_str(": ");
+            message.push_str(&detail);
         }
+        let _ = env.exception_clear();
     }
+    Error::Bluetooth(message)
 }
 
 /// Runs `f` on this thread's JNI environment (attached once, kept attached) inside a local
 /// frame, so local references never pile up on a long-lived Tokio thread. A Java exception
 /// is cleared and reported as the error.
 fn with_env<T>(f: impl FnOnce(&mut JNIEnv, &JClass) -> jni::errors::Result<T>) -> Result<T> {
-    let java = JAVA.get().ok_or_else(|| {
-        Error::Bluetooth("the Android Bluetooth bridge is not initialised".into())
-    })?;
+    let java = JAVA
+        .get()
+        .ok_or_else(|| Error::Bluetooth("the Android Bluetooth bridge is not initialised".into()))?
+        .as_ref()
+        .map_err(Clone::clone)?;
     let mut env = java.vm.attach_current_thread_permanently().map_err(|e| bt("JNI attach", e))?;
     let class = <&JClass>::from(java.ble.as_obj());
     let out = env.with_local_frame(32, |env| f(env, class));

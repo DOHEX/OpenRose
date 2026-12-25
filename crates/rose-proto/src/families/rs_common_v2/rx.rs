@@ -340,7 +340,7 @@ fn battery(model: &ModelSpec, left: u8, right: u8, case: u8) -> Event {
     let case_percent = if model.single_battery() {
         percent(case)
     } else {
-        let in_case_with_reading = |raw: u8| raw & 0x80 != 0 && raw != 0xff;
+        let in_case_with_reading = |raw: u8| raw & 0x80 != 0 && percent(raw).is_some();
         (in_case_with_reading(left) || in_case_with_reading(right))
             .then(|| percent(case).filter(|p| *p >= 1))
             .flatten()

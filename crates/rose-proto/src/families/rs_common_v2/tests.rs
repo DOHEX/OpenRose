@@ -538,6 +538,24 @@ fn battery_flags_ff_and_case_validity() {
 }
 
 #[test]
+fn case_updates_require_a_valid_in_case_earbud_and_case_level() {
+    for (record, expected) in [
+        ("04 0c e5 32 50", None),
+        ("04 0c 32 fe 50", None),
+        ("04 0c ff ff 50", None),
+        ("04 0c e4 32 50", Some(80)),
+        ("04 0c e5 81 01", Some(1)),
+        ("04 0c e4 ff 64", Some(100)),
+        ("04 0c e4 32 00", None),
+        ("04 0c e4 32 65", None),
+        ("04 0c e4 32 ff", None),
+    ] {
+        let Event::Battery { case, .. } = &one(&I7, record)[0] else { panic!() };
+        assert_eq!(case.unwrap().percent, expected, "{record}");
+    }
+}
+
+#[test]
 fn battery_layout_follows_model_slots() {
     assert_eq!(
         one(&SWIFT2, "04 0c 00 00 55"),
