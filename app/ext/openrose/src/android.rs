@@ -79,7 +79,9 @@ pub extern "system" fn Java_io_github_dohex_openrose_android_RoseHost_nativeStar
         let mut snapshots = hub.watch_snapshot();
         loop {
             let snapshot = snapshots.borrow_and_update().clone();
-            let _ = report(&snapshot);
+            if let Err(e) = report(&snapshot) {
+                log::warn!("RoseHost snapshot: {e}");
+            }
             if snapshots.changed().await.is_err() {
                 break;
             }

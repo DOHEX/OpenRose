@@ -42,7 +42,7 @@ bun run check   # 类型检查
 bun run build   # 构建到 site/dist
 ```
 
-型号支持表读取 `fixtures/models.toml` 和 `app/locales/app.yml`，更新日志读取 `CHANGELOG.md`，下载区在构建时从 GitHub Releases 获取最新正式版；有比它更新的测试版时，下载区底部另给一个测试版链接（滚动更新的 nightly 不算）。推送到 `main` 或发布 Release 后，GitHub Actions 会重新构建并部署。
+型号支持表读取 `fixtures/models.toml` 和 `app/locales/app.yml`，品牌色和状态色读取 `app/theme.json`，更新日志读取 `CHANGELOG.md`，下载区在构建时从 GitHub Releases 获取最新正式版；有比它更新的测试版时，下载区底部另给一个测试版链接（滚动更新的 nightly 不算）。网站或上述构建输入发生变化时，GitHub Actions 会在 PR 中检查和构建网站，合入 `main` 后部署。发布非 nightly 版本时也会重新部署。
 
 ## 发版
 

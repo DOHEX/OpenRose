@@ -97,7 +97,7 @@ impl WriteReport {
             Ok(WriteOutcome::Confirmed) => Self::of(WriteResult::Confirmed),
             Ok(WriteOutcome::Mismatch) => Self::of(WriteResult::Mismatch),
             Ok(WriteOutcome::Unconfirmed) => Self::of(WriteResult::Unconfirmed),
-            Ok(WriteOutcome::Written) => Self::of(WriteResult::Written),
+            Ok(WriteOutcome::Written | WriteOutcome::Superseded) => Self::of(WriteResult::Written),
             Err(
                 e @ (CommandError::NotOffered(_)
                 | CommandError::NotAnOption(_)
@@ -1051,6 +1051,7 @@ mod tests {
         assert_eq!(report(Ok(WriteOutcome::Mismatch)), WriteResult::Mismatch);
         assert_eq!(report(Ok(WriteOutcome::Unconfirmed)), WriteResult::Unconfirmed);
         assert_eq!(report(Ok(WriteOutcome::Written)), WriteResult::Written);
+        assert_eq!(report(Ok(WriteOutcome::Superseded)), WriteResult::Written);
         assert_eq!(report(Err(CommandError::Closed)), WriteResult::Closed);
         let firmware = WriteReport::from_outcome(Err(CommandError::Firmware {
             min_firmware: 304,

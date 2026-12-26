@@ -3,6 +3,7 @@
 @import '@astrojs/starlight-tailwind';
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
+@plugin './app-theme.ts';
 
 @theme {
   --font-sans: system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
@@ -44,22 +45,16 @@
     --or-ink-muted: oklch(0.72 0.01 286);
     --or-ink-faint: oklch(0.5 0.008 286);
     --or-line: oklch(1 0 0 / 0.1);
-    --or-brand: oklch(0.66 0.2 255.5);
-    --or-ok: oklch(0.76 0.2 147);
-    --or-warn: oklch(0.78 0.17 67);
     color-scheme: dark;
   }
   :root[data-theme='light'] {
     --or-canvas: oklch(0.985 0.001 286);
-    --or-raised: oklch(1 0 0);
+    --or-raised: white;
     --or-sunken: oklch(0.955 0.0015 286);
     --or-ink: oklch(0.18 0.005 286);
     --or-ink-muted: oklch(0.5 0.008 286);
     --or-ink-faint: oklch(0.68 0.006 286);
     --or-line: oklch(0 0 0 / 0.09);
-    --or-brand: oklch(0.6 0.218 257.4);
-    --or-ok: oklch(0.56 0.146 147.5);
-    --or-warn: oklch(0.55 0.147 48.9);
     color-scheme: light;
   }
 }

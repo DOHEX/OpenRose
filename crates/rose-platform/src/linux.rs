@@ -63,11 +63,16 @@ async fn link_up(p: &Peripheral, address: &str) -> Result<()> {
 
 /// Takes the LE link down, leaving a Classic audio link of this host alone.
 pub(crate) async fn link_down(p: &Peripheral, address: &str) {
-    match timeout(Duration::from_secs(10), bearer::disconnect(Bearer::Le, address)).await {
-        Ok(Ok(Outcome::Done(()))) => {}
-        _ => {
-            let _ = timeout(Duration::from_secs(10), p.disconnect()).await;
-        }
+    disconnect_control(bearer::disconnect(Bearer::Le, address), p.disconnect()).await;
+}
+
+async fn disconnect_control(
+    le: impl Future<Output = Result<Outcome, String>>,
+    device: impl Future<Output = btleplug::Result<()>>,
+) {
+    let limit = Duration::from_secs(10);
+    if let Ok(Ok(Outcome::Unsupported)) = timeout(limit, le).await {
+        let _ = timeout(limit, device).await;
     }
 }
 
@@ -366,6 +371,38 @@ impl Handle {
         match self {
             Self::Gatt(h) => h.disconnect().await,
             Self::Spp(h) => h.disconnect().await,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    #[tokio::test(start_paused = true)]
+    async fn only_a_missing_le_interface_disconnects_the_whole_device() {
+        for (outcome, fallback) in [
+            (Some(Ok(Outcome::Done(()))), false),
+            (Some(Ok(Outcome::Unsupported)), true),
+            (Some(Err("BlueZ failure".to_owned())), false),
+            (None, false),
+        ] {
+            let calls = RefCell::new(Vec::new());
+            let le = async {
+                calls.borrow_mut().push("LE");
+                match outcome {
+                    Some(result) => result,
+                    None => std::future::pending().await,
+                }
+            };
+            let device = async {
+                calls.borrow_mut().push("Device");
+                Ok(())
+            };
+            disconnect_control(le, device).await;
+            let expected: &[&str] = if fallback { &["LE", "Device"] } else { &["LE"] };
+            assert_eq!(calls.into_inner(), expected);
         }
     }
 }

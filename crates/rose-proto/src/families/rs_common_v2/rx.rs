@@ -318,6 +318,10 @@ fn decode_record(model: &ModelSpec, rec: &[u8], out: &mut Vec<Event>) {
                 out.push(wire::spatial_content(b).map_or_else(unknown, Event::SpatialContent));
             }
         },
+        field::ACK => match v {
+            [] => out.push(Event::Acknowledged { key: vec![t] }),
+            _ => out.push(unknown()),
+        },
         _ => out.push(unknown()),
     }
 }
@@ -340,7 +344,7 @@ fn battery(model: &ModelSpec, left: u8, right: u8, case: u8) -> Event {
     let case_percent = if model.single_battery() {
         percent(case)
     } else {
-        let in_case_with_reading = |raw: u8| raw & 0x80 != 0 && raw != 0xff;
+        let in_case_with_reading = |raw: u8| raw & 0x80 != 0 && percent(raw).is_some();
         (in_case_with_reading(left) || in_case_with_reading(right))
             .then(|| percent(case).filter(|p| *p >= 1))
             .flatten()

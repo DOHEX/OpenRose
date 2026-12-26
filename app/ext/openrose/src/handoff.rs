@@ -199,9 +199,7 @@ async fn run(dir: &Path, name: String) -> Result<(), String> {
             let Some(h) = HANDOFF.get() else { continue };
             let mut saved = lock(&h.saved);
             saved.roster = roster;
-            if let Err(e) = write(&h.path, &saved) {
-                log::warn!("handoff state: {e}");
-            }
+            save_changes(&h.path, &saved);
         }
     });
     Ok(())
@@ -236,6 +234,12 @@ fn load(dir: &Path, path: &Path) -> Result<Saved, String> {
     };
     write(path, &saved)?;
     Ok(saved)
+}
+
+fn save_changes(path: &Path, saved: &Saved) {
+    if let Err(e) = write(path, saved) {
+        log::warn!("handoff state: {e}");
+    }
 }
 
 /// Writes the state through a temporary file, readable by this user only: it holds the key.
@@ -499,7 +503,7 @@ fn remember_local(h: &Handoff, mac: Mac, control: &str) {
         changed = true;
     }
     if changed {
-        let _ = write(&h.path, &saved);
+        save_changes(&h.path, &saved);
     }
 }
 /// Makes `mac` the headphone this host connected last.
@@ -508,7 +512,7 @@ fn set_local(h: &Handoff, mac: Mac) {
     let address = mac.to_string();
     if saved.headphone.as_deref() != Some(address.as_str()) {
         saved.headphone = Some(address);
-        let _ = write(&h.path, &saved);
+        save_changes(&h.path, &saved);
     }
 }
 

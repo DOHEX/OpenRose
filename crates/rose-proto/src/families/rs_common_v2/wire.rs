@@ -59,6 +59,7 @@ pub(super) mod field {
     pub(in super::super) const GAIN_LEVEL: u8 = 0x45;
     pub(in super::super) const HEARING_PROTECTION: u8 = 0x46;
     pub(in super::super) const INDEPENDENT_MIC: u8 = 0x49;
+    pub(in super::super) const ACK: u8 = 0xfe;
 }
 
 /// `2A` presets that carry a second value byte: custom EQ selected, and bass

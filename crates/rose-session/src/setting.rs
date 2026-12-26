@@ -97,6 +97,13 @@ macro_rules! gate {
     };
 }
 
+/// What a command writes: one Setting, or one touch/tap slot of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    Setting(Setting),
+    Slot(Setting, TouchSlot),
+}
+
 /// Whether `model` takes `command`: it offers the command's capability, and
 /// the written value comes from the model's list where the table names one.
 /// The session checks this before encoding; tests that drive a codec
@@ -212,6 +219,17 @@ macro_rules! settings {
         /// command does; the others resolve `Written` once written.
         pub(crate) fn has_readback(command: &Command) -> bool {
             !matches!(command, $( Command::$other_command(_) )|*)
+        }
+
+        /// The Setting (or touch/tap slot) `command` targets, or `None` for
+        /// commands without a Setting.
+        pub(crate) fn target_of(command: &Command) -> Option<Target> {
+            match command {
+                $( Command::$value_command(_) => Some(Target::Setting(Setting::$value_event)), )*
+                $( Command::$set_command(_) => Some(Target::Setting(Setting::$set_event)), )*
+                $( Command::$slots_command { slot, .. } => Some(Target::Slot(Setting::$slots_event, *slot)), )*
+                $( Command::$other_command(_) => None, )*
+            }
         }
 
         /// Whether the written value comes from the model's list, for rows
@@ -459,6 +477,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn targets_distinguish_settings_and_touch_slots() {
+        use rose_proto::{FindTarget, Gesture, Side};
+        let l1 = TouchSlot { side: Side::Left, gesture: Gesture::Single };
+        let r1 = TouchSlot { side: Side::Right, gesture: Gesture::Single };
+        let l2 = TouchSlot { side: Side::Left, gesture: Gesture::Double };
+        assert_eq!(
+            target_of(&Command::SetNoiseMode(NoiseMode::Anc)),
+            target_of(&Command::SetNoiseMode(NoiseMode::Normal))
+        );
+        assert_ne!(
+            target_of(&Command::SetSpatialAudio(true)),
+            target_of(&Command::SetSpatialMode(SpatialMode::Fixed))
+        );
+        assert_ne!(
+            target_of(&Command::SetSpatialMode(SpatialMode::Fixed)),
+            target_of(&Command::SetSpatialContent(SpatialContent::Music))
+        );
+        assert_ne!(
+            target_of(&Command::SetTapEnabled(true)),
+            target_of(&Command::SetTapAction { slot: l2, action: 1 })
+        );
+        assert_eq!(
+            target_of(&Command::SetTouchAction { slot: l1, action: 1 }),
+            target_of(&Command::SetTouchAction { slot: l1, action: 2 })
+        );
+        assert_ne!(
+            target_of(&Command::SetTouchAction { slot: l1, action: 1 }),
+            target_of(&Command::SetTouchAction { slot: r1, action: 1 })
+        );
+        assert_eq!(target_of(&Command::FindDevice(FindTarget::Left)), None);
     }
 
     #[test]

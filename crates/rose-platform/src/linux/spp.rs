@@ -257,6 +257,28 @@ async fn disconnect_profile(address: String, uuid: String) {
     let _ = proxy.method_call::<(), _, _, _>(DEVICE, "DisconnectProfile", (uuid,)).await;
 }
 
+async fn profile_fd(
+    mut fd_rx: oneshot::Receiver<OwnedFd>,
+    connect_call: impl Future<Output = Result<(), dbus::Error>>,
+) -> Result<OwnedFd> {
+    let closed = || Error::Bluetooth("SPP profile channel closed".into());
+    tokio::select! {
+        biased;
+        received = &mut fd_rx => received.map_err(|_| closed()),
+        call = connect_call => {
+            call.map_err(|e| Error::Bluetooth(format!(
+                "{DEVICE}.ConnectProfile: {}",
+                e.message().unwrap_or("failed")
+            )))?;
+            fd_rx.try_recv().map_err(|e| match e {
+                oneshot::error::TryRecvError::Empty =>
+                    Error::Bluetooth("ConnectProfile completed without SPP NewConnection".into()),
+                oneshot::error::TryRecvError::Closed => closed(),
+            })
+        }
+    }
+}
+
 pub(super) async fn connect(address: &str, uuid: &str) -> Result<(Link, SppHandle)> {
     let conn = bus::SYSTEM.get().map_err(Error::Bluetooth)?;
     let device_path = find_paired_device(&conn, address).await?;
@@ -265,34 +287,16 @@ pub(super) async fn connect(address: &str, uuid: &str) -> Result<(Link, SppHandl
     let profile_path = reg.ensure_registered(uuid).await?;
     let key = (profile_path.clone(), address.to_ascii_uppercase());
 
-    let (fd_tx, mut fd_rx) = oneshot::channel();
+    let (fd_tx, fd_rx) = oneshot::channel();
     reg.state.lock().unwrap().waiters.insert(key.clone(), fd_tx);
     let mut guard = WaiterGuard { state: reg.state.clone(), key: Some(key.clone()) };
 
-    let mut connect_call = Proxy::new(BLUEZ, device_path, DBUS_TIMEOUT, &*reg.conn)
+    let connect_call = Proxy::new(BLUEZ, device_path, DBUS_TIMEOUT, &*reg.conn)
         .method_call::<(), _, _, _>(DEVICE, "ConnectProfile", (uuid,));
 
-    let fd = timeout(CONNECT_TIMEOUT, async {
-        tokio::select! {
-            received = &mut fd_rx => {
-                received.map_err(|_| Error::Bluetooth("SPP profile channel closed".into()))
-            }
-            call = &mut connect_call => match call {
-                Ok(()) => {
-                    timeout(Duration::from_secs(2), &mut fd_rx)
-                        .await
-                        .map_err(|_| Error::Timeout("SPP NewConnection"))?
-                        .map_err(|_| Error::Bluetooth("SPP profile channel closed".into()))
-                }
-                Err(e) => Err(Error::Bluetooth(format!(
-                    "{DEVICE}.ConnectProfile: {}",
-                    e.message().unwrap_or("failed")
-                ))),
-            }
-        }
-    })
-    .await
-    .map_err(|_| Error::Timeout("SPP connect (20 s)"))??;
+    let fd = timeout(CONNECT_TIMEOUT, profile_fd(fd_rx, connect_call))
+        .await
+        .map_err(|_| Error::Timeout("SPP connect (20 s)"))??;
 
     guard.disarm();
 
@@ -456,6 +460,33 @@ mod tests {
     use std::os::unix::net::UnixStream;
 
     use super::*;
+
+    #[tokio::test]
+    async fn new_connection_wins_when_both_replies_are_ready() {
+        let (fd_tx, fd_rx) = oneshot::channel();
+        let (socket, _peer) = UnixStream::pair().unwrap();
+        fd_tx.send(socket.into()).unwrap();
+        let call = std::future::ready(Err(dbus::Error::new_failed("late error")));
+        profile_fd(fd_rx, call).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn successful_connect_profile_requires_a_delivered_socket_without_waiting() {
+        let (_fd_tx, fd_rx) = oneshot::channel();
+        let start = tokio::time::Instant::now();
+        let error = profile_fd(fd_rx, async { Ok(()) }).await.unwrap_err();
+        assert!(error.to_string().contains("NewConnection"));
+        assert_eq!(start.elapsed(), Duration::ZERO);
+
+        let (fd_tx, fd_rx) = oneshot::channel();
+        let (socket, _peer) = UnixStream::pair().unwrap();
+        profile_fd(fd_rx, async {
+            fd_tx.send(socket.into()).unwrap();
+            Ok(())
+        })
+        .await
+        .unwrap();
+    }
 
     #[test]
     fn profile_path_parsing() {

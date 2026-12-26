@@ -113,7 +113,7 @@ impl Outcome {
             Ok(WriteOutcome::Confirmed) => Self::Confirmed,
             Ok(WriteOutcome::Mismatch) => Self::Mismatch,
             Ok(WriteOutcome::Unconfirmed) => Self::Unconfirmed,
-            Ok(WriteOutcome::Written) => Self::Written,
+            Ok(WriteOutcome::Written | WriteOutcome::Superseded) => Self::Written,
             Err(
                 e @ (CommandError::NotOffered(_)
                 | CommandError::NotAnOption(_)

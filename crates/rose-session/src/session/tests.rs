@@ -11,8 +11,8 @@ use rose_proto::families::sum8;
 use rose_proto::models::{MODELS, by_id};
 use rose_proto::sim::{Behavior, SimHeadphone};
 use rose_proto::{
-    Capability, Command, Family, FindTarget, Frame, LocalTime, ModelSpec, NoiseMode,
-    PromptLanguage, SpatialContent, SpatialMode, codec_for,
+    Capability, Command, Family, FindTarget, Frame, Gesture, LocalTime, ModelSpec, NoiseMode,
+    PromptLanguage, Side, SpatialContent, SpatialMode, TouchSlot, codec_for,
 };
 
 use super::apply::has_value;
@@ -743,6 +743,24 @@ fn v2_keeps_the_cached_case_cell_with_its_own_time_others_replace() {
 }
 
 #[test]
+fn i7_invalid_in_case_reading_preserves_the_saved_level_and_time() {
+    let mut rig = Rig::new("EARFEEL_I7");
+    let invalid = dd_frame("04 0c e5 32 50");
+    rig.feed(&invalid);
+    let battery = rig.session.state().values.battery.as_ref().unwrap();
+    assert_eq!(battery.value.case.unwrap().value.percent, None);
+
+    rig.feed(&dd_frame("04 0c e4 32 46"));
+    let saved = rig.session.state().values.battery.as_ref().unwrap().value.case.unwrap();
+    assert_eq!(saved.value.percent, Some(70));
+    rig.now += ms(5000);
+    rig.session = Session::new(rig.model, rig.now, LOCAL_TIME, Some(saved));
+    rig.feed(&invalid);
+    let battery = rig.session.state().values.battery.as_ref().unwrap();
+    assert_eq!(battery.value.case, Some(saved));
+}
+
+#[test]
 fn i5_keeps_the_case_level_after_the_earbuds_leave_the_case() {
     let zt_battery = |payload: &str| {
         let mut f = h(&format!("09ff0000010101110000{payload}"));
@@ -795,4 +813,91 @@ fn close_settles_a_refresh_whose_last_frame_is_in_flight() {
     rig.session.close();
     rig.collect();
     assert_eq!(rig.refreshed[&refresh].1, Err(CommandError::Closed));
+}
+
+#[test]
+fn a_newer_write_to_the_same_setting_supersedes_an_unwritten_one() {
+    let mut rig = Rig::loaded("EARFREE_I5");
+    let before = rig.writes.len();
+    let first = rig.send(Command::SetNoiseMode(NoiseMode::Normal));
+    let second = rig.send(Command::SetNoiseMode(NoiseMode::Wind));
+    rig.collect();
+    assert_eq!(rig.sent[&first].1, Ok(WriteOutcome::Superseded));
+    assert_eq!(rig.settle(second).1, Ok(WriteOutcome::Confirmed));
+    assert_eq!(rig.writes.len(), before + 1, "superseded queued frame was dropped");
+    assert!(rig.session.state().pending.is_empty());
+    assert_eq!(rig.session.state().values.noise_mode.as_ref().unwrap().value, NoiseMode::Wind);
+}
+
+#[test]
+fn a_newer_write_supersedes_a_waiting_one_and_cancels_its_requery() {
+    let mut rig = Rig::loaded("EARFREE_I5");
+    rig.sim.set(Capability::NoiseMode, Behavior::Silent);
+    let before = rig.writes.len();
+    let first = rig.send(Command::SetNoiseMode(NoiseMode::Normal));
+    rig.advance(ms(500));
+    assert_eq!(rig.writes.len(), before + 1);
+    assert_eq!(rig.session.state().pending, [Capability::NoiseMode]);
+
+    rig.sim.set(Capability::NoiseMode, Behavior::Normal);
+    let second = rig.send(Command::SetNoiseMode(NoiseMode::Wind));
+    rig.collect();
+    assert_eq!(rig.sent[&first].1, Ok(WriteOutcome::Superseded));
+    assert_eq!(rig.settle(second).1, Ok(WriteOutcome::Confirmed));
+    assert_eq!(rig.writes.len(), before + 2, "no confirmation query was sent for the first write");
+    assert!(rig.session.state().pending.is_empty());
+}
+
+#[test]
+fn a_refused_write_does_not_supersede_a_pending_one() {
+    let mut rig = Rig::loaded("EARFREE_I5");
+    rig.sim.set(Capability::NoiseMode, Behavior::Silent);
+    let first = rig.send(Command::SetNoiseMode(NoiseMode::Normal));
+    rig.advance(ms(200));
+    let refused = rig.send(Command::SetNoiseMode(NoiseMode::DeepAnc));
+    rig.collect();
+    assert_eq!(rig.sent[&refused].1, Err(CommandError::NotAnOption(Capability::NoiseMode)));
+    assert!(!rig.sent.contains_key(&first));
+    rig.sim.set(Capability::NoiseMode, Behavior::Normal);
+    assert_eq!(rig.settle(first).1, Ok(WriteOutcome::Confirmed));
+}
+
+#[test]
+fn writes_to_different_settings_or_touch_slots_do_not_supersede() {
+    let mut rig = Rig::loaded("ASTROX");
+    let switch = rig.send(Command::SetSpatialAudio(true));
+    let mode = rig.send(Command::SetSpatialMode(SpatialMode::Fixed));
+    rig.collect();
+    assert!(!rig.sent.contains_key(&switch));
+    assert_eq!(rig.settle(switch).1, Ok(WriteOutcome::Confirmed));
+    assert_eq!(rig.settle(mode).1, Ok(WriteOutcome::Confirmed));
+
+    let mut rig = Rig::loaded("EARFREE_I5");
+    let left_single = TouchSlot { side: Side::Left, gesture: Gesture::Single };
+    let right_single = TouchSlot { side: Side::Right, gesture: Gesture::Single };
+    let left = rig.send(Command::SetTouchAction { slot: left_single, action: 1 });
+    let right = rig.send(Command::SetTouchAction { slot: right_single, action: 2 });
+    rig.collect();
+    assert!(!rig.sent.contains_key(&left));
+    assert_eq!(rig.settle(left).1, Ok(WriteOutcome::Confirmed));
+    assert_eq!(rig.settle(right).1, Ok(WriteOutcome::Confirmed));
+
+    let first_left = rig.send(Command::SetTouchAction { slot: left_single, action: 1 });
+    let second_left = rig.send(Command::SetTouchAction { slot: left_single, action: 2 });
+    rig.collect();
+    assert_eq!(rig.sent[&first_left].1, Ok(WriteOutcome::Superseded));
+    assert_eq!(rig.settle(second_left).1, Ok(WriteOutcome::Confirmed));
+}
+
+#[test]
+fn v2_ack_frame_is_ignored_without_logging_undecoded_or_confirming() {
+    let mut rig = Rig::loaded("BUDSFEEL_MK2");
+    rig.sim.set(Capability::NoiseMode, Behavior::Silent);
+    let id = rig.send(Command::SetNoiseMode(NoiseMode::Normal));
+    rig.advance(ms(200));
+    rig.log.clear();
+    rig.feed(&h("dd0101feddaa"));
+    assert!(rig.log.iter().all(|e| !matches!(e, LogEntry::Undecoded { .. })));
+    assert!(!rig.sent.contains_key(&id), "ACK carries no state and must not confirm the write");
+    assert_eq!(rig.settle(id).1, Ok(WriteOutcome::Unconfirmed));
 }
