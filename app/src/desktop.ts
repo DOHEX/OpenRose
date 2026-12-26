@@ -1,4 +1,4 @@
-import { cleanup, effect, Notifications, platform, type Signal } from "nsh";
+import { cleanup, effect, Notifications, platform, untracked, type Signal } from "nsh";
 import { Application, isAvailable as isDesktopAvailable, Tray, Window, type MenuItem, type WindowOptions } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Headphones } from "nsh-icon-lucide";
@@ -34,6 +34,16 @@ function batterySummary(snap: Snapshot): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
+function statusOf(snap: Snapshot, connectedName: string | null): { statusLine: string | null; tooltip: string } {
+  const h = snap.handoff;
+  const hasPeers = h != null && !h.error && h.peers.length > 0;
+  const battery = connectedName ? batterySummary(snap) : null;
+  const hpName = handoffHeadphoneName(h);
+  const statusLine = connectedName ? (battery ? `${connectedName} · ${battery}` : connectedName) : null;
+  const tooltip = statusLine ?? (hpName && hasPeers ? `${t("app.name")} · ${hpName}` : t("app.name"));
+  return { statusLine, tooltip };
+}
+
 /** Wires the desktop tray, close-to-tray lifecycle, and handoff notifications. No-op off desktops. */
 export function initDesktop(windowOpen: Signal<boolean>) {
   if (!isDesktopAvailable) return;
@@ -52,6 +62,35 @@ export function initDesktop(windowOpen: Signal<boolean>) {
 
   let seeded = false;
   let notifiedSeq = 0;
+  let lastTooltip: string | null = null;
+
+  const refreshTray = () => {
+    const snap = untracked(state);
+    const connectedName = snap.link === "connected" ? (untracked(model)?.displayName ?? snap.modelKey ?? null) : null;
+    const { statusLine, tooltip } = statusOf(snap, connectedName);
+    const hpName = handoffHeadphoneName(snap.handoff);
+    const claimable = canClaimHandoff(snap);
+    const menu: (MenuItem | false)[] = [
+      statusLine != null && { label: statusLine, disabled: true },
+      claimable && {
+        label: hpName ? t("tray.claimNamed", { name: hpName }) : t("handoff.claim"),
+        disabled: untracked(handoffClaiming),
+        onSelect: () => void handoffClaim(),
+      },
+      (statusLine != null || claimable) && { type: "separator" as const },
+      { label: t("tray.open"), onSelect: showWindow },
+      { label: t("tray.quit"), onSelect: () => Application.quit() },
+    ];
+
+    lastTooltip = tooltip;
+    Tray.set({
+      icon: Headphones,
+      tooltip,
+      menu,
+      onClick: ({ bounds }) => toggleTrayPanel(bounds, showWindow),
+      onMenuOpen: refreshTray,
+    });
+  };
 
   effect(() => {
     const ready = synced();
@@ -61,31 +100,8 @@ export function initDesktop(windowOpen: Signal<boolean>) {
     Application.setQuitMode(hasPeers ? "explicit" : "platform");
 
     const connectedName = snap.link === "connected" ? (model()?.displayName ?? snap.modelKey ?? null) : null;
-    const battery = connectedName ? batterySummary(snap) : null;
-    const hpName = handoffHeadphoneName(h);
-    const claimable = canClaimHandoff(snap);
-
-    const statusLine = connectedName ? (battery ? `${connectedName} · ${battery}` : connectedName) : null;
-    const tooltip = statusLine ?? (hpName && hasPeers ? `${t("app.name")} · ${hpName}` : t("app.name"));
-
-    const menu: (MenuItem | false)[] = [
-      statusLine != null && { label: statusLine, disabled: true },
-      claimable && {
-        label: hpName ? t("tray.claimNamed", { name: hpName }) : t("handoff.claim"),
-        disabled: handoffClaiming(),
-        onSelect: () => void handoffClaim(),
-      },
-      (statusLine != null || claimable) && { type: "separator" as const },
-      { label: t("tray.open"), onSelect: showWindow },
-      { label: t("tray.quit"), onSelect: () => Application.quit() },
-    ];
-
-    Tray.set({
-      icon: Headphones,
-      tooltip,
-      menu,
-      onClick: ({ bounds }) => toggleTrayPanel(bounds, showWindow),
-    });
+    const { tooltip } = statusOf(snap, connectedName);
+    if (tooltip !== lastTooltip) refreshTray();
 
     const last = h?.last;
     if (!seeded) {
@@ -97,7 +113,7 @@ export function initDesktop(windowOpen: Signal<boolean>) {
     }
     if (last && last.seq > notifiedSeq) {
       notifiedSeq = last.seq;
-      const title = hpName ?? connectedName ?? t("app.name");
+      const title = handoffHeadphoneName(h) ?? connectedName ?? t("app.name");
       const body = formatHandoffEvent(last);
       void Notifications.show({ id: "handoff", title, body, silent: true }).catch(() => {});
     }

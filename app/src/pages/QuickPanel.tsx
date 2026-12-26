@@ -69,7 +69,7 @@ export function QuickPanelContent(props: { onOpenApp: () => void }) {
   const hasEq = () => offers(model(), "eqPreset") && (model()?.eqPresets.length ?? 0) > 0;
   const hasGame = () => offers(model(), "gameMode");
   return (
-    <View class="w-full max-w-xl gap-5">
+    <View sharedScope="quick-panel" class="w-full max-w-xl gap-5">
       <View class="flex-row items-center gap-2 px-1">
         <Text role="header" class="flex-1 text-base font-semibold text-foreground">
           {model()?.displayName ?? t("panel.title")}

@@ -1,7 +1,8 @@
-import { createMotion, signal, Text, View } from "nsh";
+import { signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { CircleCheck, CircleX, TriangleAlert, X } from "nsh-icon-lucide";
+import { Presence } from "nsh-presence";
 import type { Cap } from "openrose";
 import { Button, IconButton, Spinner } from "shadcn-nsh";
 import { colors } from "shadcn-nsh/theme";
@@ -42,9 +43,8 @@ function outcomeText(report: ShownReport): string {
  */
 function ReportOffer(props: { cap: Cap; report: ShownReport; source: Source }) {
   const sent = signal<"opened" | "copied" | null>(null);
-  const enter = createMotion({ enter: motion.enter.rise });
   return (
-    <View style={enter.style} testID={`report-${props.cap}`} class="gap-2 pl-6">
+    <View testID={`report-${props.cap}`} class="gap-2 pl-6">
       <Text class="text-xs text-muted-foreground">
         {t(sent() === "opened" ? "report.opened" : sent() === "copied" ? "report.copied" : "report.hint")}
       </Text>
@@ -74,18 +74,16 @@ function ReportOffer(props: { cap: Cap; report: ShownReport; source: Source }) {
 
 function Done(props: { cap: Cap; report: ShownReport; source: Source }) {
   const inCase = refusedInCase(props.cap, props.report.result, props.source);
-  const look = () => (inCase ? results.unconfirmed : results[props.report.result]);
-  const enter = createMotion({ enter: motion.enter.rise });
+  const look = inCase ? results.unconfirmed : results[props.report.result];
   const offered = offersReport(props.cap, props.report.result, props.source);
   return (
     <View class="gap-2">
       <View
-        style={enter.style}
         testID={`write-${props.cap}-${props.report.result}`}
         role="text"
         class="flex-row items-center gap-2"
       >
-        <Icon icon={look().icon} class={look().tone} />
+        <Icon icon={look.icon} class={look.tone} />
         <Text class="flex-1 text-xs text-muted-foreground">
           {inCase ? t("write.noiseModeInCase") : outcomeText(props.report)}
         </Text>
@@ -103,9 +101,15 @@ function Done(props: { cap: Cap; report: ShownReport; source: Source }) {
           </IconButton>
         </If>
       </View>
-      <If when={offered && problemPromptOn()}>
+      <Presence
+        show={offered && problemPromptOn()}
+        appear
+        style={motion.presence.rise.style}
+        startingStyle={motion.presence.rise.startingStyle}
+        endingStyle={motion.presence.rise.endingStyle}
+      >
         <ReportOffer cap={props.cap} report={props.report} source={props.source} />
-      </If>
+      </Presence>
     </View>
   );
 }
@@ -118,19 +122,39 @@ function Done(props: { cap: Cap; report: ShownReport; source: Source }) {
 export function WriteStatus(props: { cap: Cap }) {
   const src = useSource();
   const entry = () => src.writeOf(props.cap);
-  const pending = () => (
-    <View testID={`write-${props.cap}-pending`} class="flex-row items-center gap-2" role="text">
-      <Spinner size="sm" tint={colors.mutedForeground} />
-      <Text class="text-xs text-muted-foreground">{t("write.pending")}</Text>
-    </View>
-  );
+  const pending = () => {
+    const e = entry();
+    return e ? !(e.phase === "done" && e.report) : src.isPending(props.cap);
+  };
+  const activeReport = (): ShownReport | null => {
+    const e = entry();
+    return e?.phase === "done" && e.report ? (e.report as ShownReport) : null;
+  };
+  let lastReport: ShownReport | null = null;
+  const shownReport = () => {
+    const current = activeReport();
+    if (current) lastReport = current;
+    return current ?? lastReport;
+  };
   return (
-    <If when={entry()} else={src.isPending(props.cap) ? pending() : undefined}>
-      {(e) => (
-        <If when={e().phase === "done" && e().report} else={pending()}>
-          {(report) => <Done cap={props.cap} report={report() as ShownReport} source={src} />}
-        </If>
-      )}
+    <If
+      when={!pending()}
+      else={
+        <View testID={`write-${props.cap}-pending`} class="flex-row items-center gap-2" role="text">
+          <Spinner size="sm" tint={colors.mutedForeground} />
+          <Text class="text-xs text-muted-foreground">{t("write.pending")}</Text>
+        </View>
+      }
+    >
+      <Presence
+        show={activeReport() != null}
+        appear
+        style={motion.presence.rise.style}
+        startingStyle={motion.presence.rise.startingStyle}
+        endingStyle={motion.presence.rise.endingStyle}
+      >
+        <If when={shownReport()}>{(r) => <Done cap={props.cap} report={r()} source={src} />}</If>
+      </Presence>
     </If>
   );
 }

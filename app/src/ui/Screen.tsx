@@ -1,4 +1,4 @@
-import { platform, type JSX } from "nsh";
+import { platform, type JSX, type ScreenAnimation } from "nsh";
 
 /** The screen orientations a page allows while it shows, as `supportedOrientations` names them. */
 export type Orientation = "portrait" | "portrait-upside-down" | "landscape" | "landscape-left" | "landscape-right";
@@ -13,6 +13,8 @@ export interface ScreenProps {
   title: string;
   trailing?: JSX.Element;
   testID?: string;
+  animation?: ScreenAnimation;
+  iosZoomTransition?: string;
   popOnBack?: boolean;
   onBackPress?: () => void;
   /** A pushed page: the system tab bar leaves with the push and returns with the pop (iOS and Android). */
@@ -29,9 +31,17 @@ export interface ScreenProps {
  * leaves through the stack (`onBackPress`, then the pop `popOnBack` allows).
  */
 export function Screen(props: ScreenProps) {
+  const ios = () => {
+    if (!props.orientations && !props.iosZoomTransition) return undefined;
+    return {
+      ...(props.orientations ? { supportedOrientations: props.orientations } : {}),
+      ...(props.iosZoomTransition ? { zoomTransition: props.iosZoomTransition } : {}),
+    };
+  };
   return (
     <NavPage
       title={props.title}
+      animation={props.animation}
       headerRight={systemHeader ? props.trailing : undefined}
       headerStyle={header.headerStyle}
       header={(page) => (
@@ -46,7 +56,7 @@ export function Screen(props: ScreenProps) {
       hidesBottomBarWhenPushed={props.hidesBottomBarWhenPushed}
       popOnBack={props.popOnBack}
       onBackPress={props.onBackPress}
-      ios={props.orientations ? { supportedOrientations: props.orientations } : undefined}
+      ios={ios()}
       android={props.orientations ? { supportedOrientations: props.orientations } : undefined}
       style={{ backgroundColor: colors.background }}
     >

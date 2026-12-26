@@ -1050,6 +1050,21 @@ _version: 2
 "log.copyLine":
   zh: "复制整行"
   en: "Copy line"
+"log.export":
+  zh: "导出"
+  en: "Export"
+"log.exported":
+  zh: "已导出"
+  en: "Exported"
+"log.exportFailed":
+  zh: "导出失败"
+  en: "Export failed"
+"log.share":
+  zh: "分享"
+  en: "Share"
+"log.fileType":
+  zh: "日志文件"
+  en: "Log file"
 "log.emptyTitle":
   zh: "还没有日志"
   en: "No log entries yet"

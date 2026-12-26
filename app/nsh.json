@@ -22,6 +22,8 @@
     "application": true,
     "clipboard": true,
     "notifications": true,
+    "picker": true,
+    "share": true,
     "windows": {
       "kinds": [
         "normal",
@@ -41,7 +43,9 @@
       "http": [
         {
           "host": "api.github.com",
-          "methods": ["GET"],
+          "methods": [
+            "GET"
+          ],
           "pathPrefix": "/repos/DOHEX/OpenRose/releases"
         }
       ]
@@ -53,11 +57,18 @@
     },
     "shadcn-nsh": {
       "github": "aningdev/shadcn-nsh",
-      "version": "^0.30.0"
+      "version": "^0.32.0"
     },
     "nsh-scanner": "^0.3.0",
-    "nsh-icon": "^0.2.5",
-    "nsh-icon-lucide": "^0.2.5"
+    "nsh-icon": "^0.2.6",
+    "nsh-icon-lucide": "^0.2.6",
+    "nsh-extra": {
+      "version": "^0.11.0",
+      "features": [
+        "share"
+      ]
+    },
+    "nsh-presence": "^0.2.0"
   },
   "macos": {
     "infoPlist": {
@@ -86,7 +97,9 @@
   },
   "android": {
     "targetSdk": 37,
-    "permissions": ["android.permission.ACCESS_LOCAL_NETWORK"],
+    "permissions": [
+      "android.permission.ACCESS_LOCAL_NETWORK"
+    ],
     "libraries": [
       "../android/rose-host/build/outputs/aar/rose-host-release.aar",
       "../android/rose-host/build/outputs/aar/libxposed-interface.aar",
