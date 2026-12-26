@@ -56,8 +56,7 @@ function RemoveError() {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View style={enter.style}>
-      <Alert variant="destructive" testID="handoff-remove-error">
-        <Icon icon={CircleX} class="text-destructive" />
+      <Alert variant="destructive" icon={CircleX} testID="handoff-remove-error">
         <AlertTitle>{t("handoff.removeFailed")}</AlertTitle>
       </Alert>
     </View>
@@ -97,8 +96,7 @@ export function HandoffControl() {
           <If
             when={!handoff()?.error}
             else={
-              <Alert variant="destructive" testID="handoff-unavailable">
-                <Icon icon={CircleX} class="text-destructive" />
+              <Alert variant="destructive" icon={CircleX} testID="handoff-unavailable">
                 <AlertTitle>{t("handoff.unavailable")}</AlertTitle>
               </Alert>
             }

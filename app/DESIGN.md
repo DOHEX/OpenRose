@@ -296,7 +296,7 @@ The header's icon button opens a `Dialog` listing the scope's apps as checkboxes
 | Type `Select` opens / closes | `shadcn-nsh` `Select`: popover fade on desktop, bottom sheet on mobile | Instant |
 | `暂停` ↔ `继续` pressed | `Button` press scale (`fast`, soft settle); pause status banner rises 4pt and fades in (`motion.enter.rise`) while paused | No scale, instant banner |
 | `未解码 N` quick filter pill pressed | `Button` press scale (`fast`, soft settle); variant swaps in place | No scale, instant |
-| Log row pressed / hovered | `Pressable` wash (`instant`, no scale); expanded detail block rises 4pt and fades in (`motion.enter.rise`) | Wash instant, detail instant |
+| Log row pressed / hovered | `CollapsibleTrigger` (`listRow`: hover wash + active fill, no scale/stretch); chevron rotates 180° (`instant`); `CollapsibleContent` reveals detail height on `motion.revealSpring` | Wash instant; chevron & detail swap instantly |
 | Live log entries arrive | None: dense live protocol stream updates in place (or stays frozen while paused and increments the paused count) | Same |
 
 ### Device home: read again, disconnect, HyperOS integration

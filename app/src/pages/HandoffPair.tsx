@@ -124,15 +124,13 @@ function PairResultAlert(props: { outcome: PairOutcome }) {
       <If
         when={props.outcome.ok}
         else={
-          <Alert variant="destructive" testID="pair-result-error">
-            <Icon icon={CircleX} class="text-destructive" />
+          <Alert variant="destructive" icon={CircleX} testID="pair-result-error">
             <AlertTitle>{t("handoff.pairFailed")}</AlertTitle>
             <AlertDescription>{t("handoff.pairFailedHint")}</AlertDescription>
           </Alert>
         }
       >
-        <Alert testID="pair-result-ok">
-          <Icon icon={CircleCheck} class="text-success" />
+        <Alert icon={CircleCheck} testID="pair-result-ok">
           <AlertTitle>{t("handoff.pairedWith", { name: props.outcome.ok ? props.outcome.name : "" })}</AlertTitle>
         </Alert>
       </If>
@@ -269,8 +267,7 @@ export function HandoffPairPage() {
               when={invite.loading() || invite.error() === undefined}
               else={
                 <View class="gap-3">
-                  <Alert variant="destructive" testID="pair-invite-error">
-                    <Icon icon={CircleX} class="text-destructive" />
+                  <Alert variant="destructive" icon={CircleX} testID="pair-invite-error">
                     <AlertTitle>{t("handoff.inviteFailed")}</AlertTitle>
                   </Alert>
                   <View class="flex-row justify-center">

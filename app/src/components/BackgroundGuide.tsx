@@ -1,6 +1,5 @@
 import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
 import { Battery } from "nsh-icon-lucide";
 import { Alert, AlertDescription, AlertTitle, Button } from "shadcn-nsh";
 import { openBatterySettings, state } from "../rose/store";
@@ -36,8 +35,7 @@ function Guide(props: { failed: string | null; onOpen: () => void; onDismiss: ()
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View style={enter.style}>
-      <Alert testID="background-guide">
-        <Icon icon={Battery} class="text-warning" />
+      <Alert icon={Battery} testID="background-guide">
         <AlertTitle>{t("background.title")}</AlertTitle>
         <AlertDescription>
           <Text class="text-xs text-muted-foreground">{props.failed ?? t("background.body")}</Text>

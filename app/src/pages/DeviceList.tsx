@@ -104,16 +104,14 @@ export function DeviceListView() {
       <UpdateNotice />
       <HandoffCard />
       <If when={progress() === "failed"}>
-        <Alert variant="destructive" testID="connect-failed">
-          <Icon icon={CircleX} class="text-destructive" />
+        <Alert variant="destructive" icon={CircleX} testID="connect-failed">
           <AlertTitle>{t("list.connectFailed")}</AlertTitle>
           <If when={state().error}>{(e) => <AlertDescription>{e()}</AlertDescription>}</If>
         </Alert>
       </If>
       <If when={scanState().error}>
         {(e) => (
-          <Alert variant="destructive" testID="scan-failed">
-            <Icon icon={CircleX} class="text-destructive" />
+          <Alert variant="destructive" icon={CircleX} testID="scan-failed">
             <AlertTitle>{t("list.scanFailed")}</AlertTitle>
             <AlertDescription>{e()}</AlertDescription>
           </Alert>

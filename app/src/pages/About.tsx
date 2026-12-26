@@ -113,8 +113,7 @@ function OpenError() {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View style={enter.style}>
-      <Alert variant="destructive" testID="about-open-error">
-        <Icon icon={CircleX} class="text-destructive" />
+      <Alert variant="destructive" icon={CircleX} testID="about-open-error">
         <AlertTitle>{t("about.openFailed")}</AlertTitle>
       </Alert>
     </View>

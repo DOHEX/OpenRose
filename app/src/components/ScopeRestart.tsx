@@ -119,8 +119,7 @@ function ScopeRestartDialog() {
           <DialogDescription>{t("scope.confirmBody")}</DialogDescription>
           <If when={problem()}>
             {(p) => (
-              <Alert variant="destructive" testID="scope-problem">
-                <Icon icon={CircleX} class="text-destructive" />
+              <Alert variant="destructive" icon={CircleX} testID="scope-problem">
                 <AlertTitle>{p().title}</AlertTitle>
                 <AlertDescription>{p().body}</AlertDescription>
               </Alert>

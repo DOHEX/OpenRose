@@ -4,9 +4,7 @@ import { Icon } from "nsh-icon";
 import {
   Activity,
   Check,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
   Copy,
   Ellipsis,
   Pause,
@@ -25,6 +23,9 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -138,10 +139,6 @@ function handleClearLog() {
   paused.set(false);
   frozenLog.set(null);
   expandedSeq.set(null);
-}
-
-function toggleExpand(seq: number) {
-  expandedSeq.update((cur) => (cur === seq ? null : seq));
 }
 
 async function copyRowPart(seq: number, kind: "hex" | "line", text: string) {
@@ -354,57 +351,51 @@ export function DiagnosticsLogActions() {
 }
 
 function LogRowDetail(props: { line: () => LogLine }) {
-  const enter = createMotion({ enter: motion.enter.rise });
   const hasHex = () => props.line().hex.length > 0;
   const copiedHex = () => rowCopied()?.seq === props.line().seq && rowCopied()?.kind === "hex";
   const copiedLine = () => rowCopied()?.seq === props.line().seq && rowCopied()?.kind === "line";
   return (
-    <View class="items-center px-4 pb-3" testID={`log-detail-${props.line().seq}`}>
-      <View
-        class="w-full max-w-xl gap-2 rounded-(--radius) bg-muted/40 p-3"
-        style={motion.calm() ? undefined : enter.style}
-      >
-        <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-          <Text class="text-xs tabular-nums text-muted-foreground">
-            {`${t("log.detailTime")} ${formatWallTime(props.line().wallMs, true)}`}
-          </Text>
-          <If when={props.line().atMs != null}>
-            <Text class="text-xs tabular-nums text-muted-foreground">{`+${props.line().atMs} ms`}</Text>
-          </If>
-          <If when={hasHex()}>
-            <Text class="text-xs tabular-nums text-muted-foreground">
-              {t("log.detailBytes", { count: byteLength(props.line().hex) })}
-            </Text>
-          </If>
-        </View>
-        <If when={props.line().note}>
-          {(note) => <Text class="select-text text-xs text-foreground">{note()}</Text>}
+    <View class="gap-2 rounded-(--radius) bg-muted/40 p-3" testID={`log-detail-${props.line().seq}`}>
+      <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+        <Text class="text-xs tabular-nums text-muted-foreground">
+          {`${t("log.detailTime")} ${formatWallTime(props.line().wallMs, true)}`}
+        </Text>
+        <If when={props.line().atMs != null}>
+          <Text class="text-xs tabular-nums text-muted-foreground">{`+${props.line().atMs} ms`}</Text>
         </If>
         <If when={hasHex()}>
-          <Text class="select-text font-mono text-xs text-foreground">{formatHexBytes(props.line().hex)}</Text>
+          <Text class="text-xs tabular-nums text-muted-foreground">
+            {t("log.detailBytes", { count: byteLength(props.line().hex) })}
+          </Text>
         </If>
-        <View class="flex-row items-center gap-2 pt-0.5">
-          <If when={hasHex()}>
-            <Button
-              size="sm"
-              variant="outline"
-              icon={copiedHex() ? Check : Copy}
-              testID={`log-copy-hex-${props.line().seq}`}
-              onPress={() => void copyRowPart(props.line().seq, "hex", formatHexBytes(props.line().hex))}
-            >
-              {copiedHex() ? t("log.copied") : t("log.copyHex")}
-            </Button>
-          </If>
+      </View>
+      <If when={props.line().note}>
+        {(note) => <Text class="select-text text-xs text-foreground">{note()}</Text>}
+      </If>
+      <If when={hasHex()}>
+        <Text class="select-text font-mono text-xs text-foreground">{formatHexBytes(props.line().hex)}</Text>
+      </If>
+      <View class="flex-row items-center gap-2 pt-0.5">
+        <If when={hasHex()}>
           <Button
             size="sm"
             variant="outline"
-            icon={copiedLine() ? Check : Copy}
-            testID={`log-copy-line-${props.line().seq}`}
-            onPress={() => void copyRowPart(props.line().seq, "line", logLineText(props.line()))}
+            icon={copiedHex() ? Check : Copy}
+            testID={`log-copy-hex-${props.line().seq}`}
+            onPress={() => void copyRowPart(props.line().seq, "hex", formatHexBytes(props.line().hex))}
           >
-            {copiedLine() ? t("log.copied") : t("log.copyLine")}
+            {copiedHex() ? t("log.copied") : t("log.copyHex")}
           </Button>
-        </View>
+        </If>
+        <Button
+          size="sm"
+          variant="outline"
+          icon={copiedLine() ? Check : Copy}
+          testID={`log-copy-line-${props.line().seq}`}
+          onPress={() => void copyRowPart(props.line().seq, "line", logLineText(props.line()))}
+        >
+          {copiedLine() ? t("log.copied") : t("log.copyLine")}
+        </Button>
       </View>
     </View>
   );
@@ -435,7 +426,7 @@ function LogRow(props: { line: () => LogLine }) {
 
   return (
     <View
-      class={isBoundary() ? "bg-muted/40" : undefined}
+      class={`items-center px-4 ${isBoundary() ? "bg-muted/40" : ""}`}
       style={{
         borderTopWidth: isBoundary() ? 1 : 0,
         borderTopColor: colors.line,
@@ -443,56 +434,59 @@ function LogRow(props: { line: () => LogLine }) {
         borderBottomColor: colors.line,
       }}
     >
-      <Pressable
-        testID={`log-${props.line().seq}`}
-        accessibilityState={{ expanded: isExpanded() }}
-        class="items-center px-4 py-2.5"
-        onPress={() => toggleExpand(props.line().seq)}
-      >
-        <View class="w-full max-w-xl gap-1">
-          <View class="flex-row items-center gap-2">
-            <Text class="w-16 shrink-0 text-xs tabular-nums text-muted-foreground">
-              {formatRowTime(props.line().atMs, props.line().wallMs)}
-            </Text>
-            <Badge
-              size="sm"
-              tone={kindTone[props.line().kind]}
-              variant={props.line().kind === "handoff" ? "outline" : "default"}
-            >
-              {t(`log.${props.line().kind}`)}
-            </Badge>
-            <If when={props.line().note}>
-              {(note) => (
-                <Text
-                  class="min-w-0 flex-1 text-xs font-medium text-foreground"
-                  style={isExpanded() ? undefined : { numberOfLines: 1 }}
-                >
-                  {note()}
+      <View class="w-full max-w-xl">
+        <Collapsible
+          open={isExpanded()}
+          onOpenChange={(open) => expandedSeq.set(open ? props.line().seq : null)}
+        >
+          <CollapsibleTrigger
+            chevron="down"
+            testID={`log-${props.line().seq}`}
+            class="py-2"
+          >
+            <View class="gap-1 pr-2">
+              <View class="flex-row items-center gap-2">
+                <Text class="w-16 shrink-0 text-xs tabular-nums text-muted-foreground">
+                  {formatRowTime(props.line().atMs, props.line().wallMs)}
                 </Text>
-              )}
+                <Badge
+                  size="sm"
+                  tone={kindTone[props.line().kind]}
+                  variant={props.line().kind === "handoff" ? "outline" : "default"}
+                >
+                  {t(`log.${props.line().kind}`)}
+                </Badge>
+                <If when={props.line().note}>
+                  {(note) => (
+                    <Text
+                      class="min-w-0 flex-1 text-xs font-medium text-foreground"
+                      style={isExpanded() ? undefined : { numberOfLines: 1 }}
+                    >
+                      {note()}
+                    </Text>
+                  )}
+                </If>
+                <If when={!props.line().note}>
+                  <View class="min-w-0 flex-1" />
+                </If>
+              </View>
+              <If when={hasHex()}>
+                <Text
+                  class="font-mono text-xs text-muted-foreground"
+                  style={isExpanded() ? undefined : { numberOfLines: 2 }}
+                >
+                  {formatHexBytes(props.line().hex)}
+                </Text>
+              </If>
+            </View>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <If when={isExpanded()}>
+              <LogRowDetail line={props.line} />
             </If>
-            <If when={!props.line().note}>
-              <View class="min-w-0 flex-1" />
-            </If>
-            <Icon
-              icon={isExpanded() ? ChevronUp : ChevronDown}
-              size={14}
-              class="shrink-0 text-muted-foreground"
-            />
-          </View>
-          <If when={hasHex()}>
-            <Text
-              class="font-mono text-xs text-muted-foreground"
-              style={isExpanded() ? undefined : { numberOfLines: 2 }}
-            >
-              {formatHexBytes(props.line().hex)}
-            </Text>
-          </If>
-        </View>
-      </Pressable>
-      <If when={isExpanded()}>
-        <LogRowDetail line={props.line} />
-      </If>
+          </CollapsibleContent>
+        </Collapsible>
+      </View>
     </View>
   );
 }
