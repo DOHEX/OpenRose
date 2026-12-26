@@ -3,11 +3,12 @@ name: release-tag
 # When a push to main changes app/nsh.json "version" (a merged release PR from
 # release-prepare.yml, or a bump by hand) to one with no tag yet, tags that commit
 # `v<version>` (annotated, "OpenRose <version>", by github-actions[bot] and unsigned) and runs
-# release.yml on the tag. Pushed with the secret RELEASE_TOKEN (see release-prepare.yml), the
-# tag starts release.yml itself. A tag pushed with the default GITHUB_TOKEN starts no workflow,
-# so without that secret release.yml is started by workflow_dispatch on the tag, which
-# GITHUB_TOKEN may do, and runs as a tag push would. A push that leaves the version as it was
-# finds its tag already there and does nothing. The ruleset covers main only, not tags.
+# release.yml on the tag. Pushed with a GitHub App token minted from RELEASE_APP_ID and
+# RELEASE_APP_PRIVATE_KEY (see release-prepare.yml), the tag starts release.yml itself. A tag
+# pushed with the default GITHUB_TOKEN starts no workflow, so without those secrets release.yml
+# is started by workflow_dispatch on the tag, which GITHUB_TOKEN may do, and runs as a tag push
+# would. A push that leaves the version as it was finds its tag already there and does nothing.
+# The ruleset covers main only, not tags.
 
 on:
   push:
@@ -26,18 +27,27 @@ jobs:
   tag:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      HAS_APP_SECRETS: ${{ secrets.RELEASE_APP_ID != '' && secrets.RELEASE_APP_PRIVATE_KEY != '' }}
     steps:
+      - id: app-token
+        if: env.HAS_APP_SECRETS == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The push below uses these credentials.
           persist-credentials: true
           # The tags, to see whether this version has one.
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
       - name: Tag and release
         env:
           GH_TOKEN: ${{ github.token }}
-          HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
+          HAS_APP_TOKEN: ${{ steps.app-token.outputs.token != '' }}
         run: |
           version=$(jq -r .version app/nsh.json)
           tag="v$version"
@@ -53,7 +63,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$tag" -m "OpenRose $version" "$GITHUB_SHA"
           git push origin "refs/tags/$tag"
-          if [[ "$HAS_RELEASE_TOKEN" != true ]]; then
+          if [[ "$HAS_APP_TOKEN" != true ]]; then
             gh workflow run release.yml --ref "$tag"
           fi
           echo "Tagged $GITHUB_SHA as $tag; release.yml runs on it" >> "$GITHUB_STEP_SUMMARY"
