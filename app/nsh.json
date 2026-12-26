@@ -1,7 +1,7 @@
 {
   "name": "OpenRose",
   "id": "io.github.dohex.openrose",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0",
   "icon": {
     "macos": "../design/icon/icon.svg",
     "linux": "../design/icon/icon.svg",
