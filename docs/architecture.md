@@ -92,7 +92,7 @@ site/                网站（Astro + Starlight）
 - 规则测试（`session/tests.rs`）直接驱动 `Session`，以 `rose_proto::sim` 的模拟耳机作设备，其中一项让每个型号写入它提供的每个 setter 值，都以 `Confirmed` 结束；`tests/session.rs` 只保留经过 `start` 的驱动层测试。
 - 一个 FIFO 发送队列：每条命令发出后先等底层写入完成，再留出发送间隔（i5 是 100 ms）。"写入完成"和"设备确认"分开建模。写入进行中核心不推进期限，所以每个平台把一次写入限定在 5 s 内，超时按写入失败结束（`FrameWriter`）。
 - 初始化序列由型号表决定；RS Common V2 使用按型号生成的 `FA` 查询。缺失的可见字段每 1800 ms 补查一次，最多四轮。
-- 写入：编码前依次检查型号是否提供该能力、写入值是否在型号的选项列表内（`admit`，由 `setting.rs` 的 Setting 表驱动）、固件门槛，编解码器只判断线格式能否表达该值。写入后 1 s 内等回包，没有就补查一次再等 1 s，结果为 `Confirmed` / `Mismatch` / `Unconfirmed`；设置命令不自动重发。
+- 写入：编码前依次检查型号是否提供该能力、写入值是否在型号的选项列表内（`admit`，由 `setting.rs` 的 Setting 表驱动）、固件门槛，编解码器只判断线格式能否表达该值。写入后 1 s 内等回包，没有就补查一次再等 1 s，结果为 `Confirmed` / `Mismatch` / `Unconfirmed`；设置命令不自动重发。同一 Setting（触控/轻拍按键按同一槽位）尚在等待确认时收到新的写入，旧写入尚未发出的帧与确认回查一并取消，以 `Superseded` 结束。
 - 连接状态分两层：hub 的 `LinkState`（connecting → connected，结束为 lost 或 failed；`Platform::open` 一并完成连接、发现服务和订阅），以及会话的 `Phase`（`Handshaking` 已订阅、等首个回包 → `Responding` 收到回包 → `Loaded` 各字段已加载，结束为 `Closed`）。断线后清空队列。
 - 盒电量缓存（`ModelSpec::keeps_case_battery`）：RoseLink 的 RS Common V2、i3 / i5 和 RS Common（含单体 SWIFT、Cambrian）处理器在当前帧没有有效盒电量时显示本地缓存的盒电量；F8、HeadFeel 和单体 RS Common V2 整体替换快照。会话在回包缺少盒槽位或盒槽位没有百分比时沿用本会话上次的盒电量，本会话还没有时用 `start` 传入的 `saved_case`。保留的格子保持自己的 `at`，调用方看得出它比快照旧（`rose_reverse` `docs/families/rs-common-v2.md`「电池与仓缓存」、`analysis/3.8.7/zt-rx-audit.md` (e)）。
 - RoseLink 的盒电量缓存按设备持久化（`LocalStorage.saveCaseBattery` / `getCaseBattery`，带时间戳），跨连接保留。App 对应的是 `app/ext/openrose/src/case_battery.rs`：数据目录下的 `case-battery.json`，键为控制地址（小写），值为盒电量和保存时刻（Unix 秒）；快照里与快照同一时刻的盒电量变化时写入，连接时载入为 `saved_case`，`at` 按保存至今的时长回推。命令行不保存。

@@ -84,6 +84,8 @@ pub enum WriteOutcome {
     /// Written; the device never reports what this command sets (find
     /// device, time sync), so writing it is the whole outcome.
     Written,
+    /// A newer write to the same setting replaced this one before it settled.
+    Superseded,
 }
 
 /// One entry of the raw protocol log (diagnostics page, bug reports).

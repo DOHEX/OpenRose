@@ -743,11 +743,55 @@ fn unlisted_tags_are_kept_as_unknown() {
         ("0d 34 01 02 03 04 05 06 11 12 13 14 15 16", 0x34u8),
         ("01 35", 0x35),
         ("02 fe 01", 0xfe),
+        ("03 fe 77 01", 0xfe),
         ("03 99 aa dd", 0x99),
     ] {
         let raw = hex(ltv);
         assert_eq!(one(&I7, ltv), vec![Event::Unknown { key: vec![tag], raw }], "{ltv}");
     }
+}
+
+#[test]
+fn empty_fe_ack_is_decoded_as_acknowledged() {
+    let mut c = codec(&BUDSFEEL_MK2);
+    for frame in ["dd0001fedcaa", "dd0101feddaa", "dd0601fee2aa"] {
+        assert_eq!(c.feed(&hex(frame)), vec![Event::Acknowledged { key: vec![0xfe] }], "{frame}");
+    }
+}
+
+#[test]
+fn budsfeel_mk2_live_handshake_frame_decodes() {
+    let mut c = codec(&BUDSFEEL_MK2);
+    let init = hex("dd00040d020003040c605cff020901032a0502020e00023200022b01\
+         15010100020003000408050011001200130014081500020700022f00022e03053601010000aeaa");
+    let events = c.feed(&init);
+    assert!(events.contains(&Event::Firmware { raw: hex("020003"), display: "203".into() }));
+    assert!(events.contains(&Event::Battery {
+        left: Some(BatteryCell {
+            raw: 0x60,
+            percent: Some(96),
+            charging: None,
+            in_case: Some(false)
+        }),
+        right: Some(BatteryCell {
+            raw: 0x5c,
+            percent: Some(92),
+            charging: None,
+            in_case: Some(false)
+        }),
+        case: Some(BatteryCell { raw: 0xff, percent: None, charging: None, in_case: None }),
+    }));
+    assert!(events.contains(&Event::NoiseMode(NoiseMode::Anc)));
+    assert!(events.contains(&Event::BassBoost(3)));
+    assert!(events.contains(&Event::GameMode(false)));
+    assert!(events.contains(&Event::Multipoint(false)));
+    assert!(events.contains(&Event::AudioMode(1)));
+    assert!(events.contains(&Event::TouchEnabled(true)));
+    assert!(events.contains(&Event::PromptVolume(3)));
+    assert!(events.contains(&Event::AncCycle(vec![NoiseMode::Anc, NoiseMode::Wind])));
+    assert!(events.contains(&Event::Unknown { key: vec![0x01, 0x05], raw: hex("0500") }));
+    assert!(events.contains(&Event::Unknown { key: vec![0x01, 0x15], raw: hex("1500") }));
+    assert!(events.contains(&Event::Unknown { key: vec![0x2f], raw: hex("022f00") }));
 }
 
 #[test]

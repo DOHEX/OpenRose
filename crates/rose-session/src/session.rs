@@ -19,7 +19,9 @@ use rose_proto::{
     codec_for,
 };
 
-use crate::setting::{admit, capability_of, compare, has_readback, threshold_value};
+use crate::setting::{
+    Target, admit, capability_of, compare, has_readback, target_of, threshold_value,
+};
 use crate::state::{DeviceState, LogEntry, Phase, Reported, Values, WriteOutcome};
 use crate::{CommandError, link::TransportError};
 use apply::{apply_event, has_value};
@@ -293,6 +295,9 @@ impl Session {
         let id = self.take_id();
         match self.prepare(&command) {
             Ok(frames) => {
+                if let Some(target) = target_of(&command) {
+                    self.supersede(target);
+                }
                 self.pending.push(Pending {
                     id,
                     capability: capability_of(&command),
@@ -534,6 +539,22 @@ impl Session {
     fn take_id(&mut self) -> u64 {
         self.next_id += 1;
         self.next_id
+    }
+
+    /// Settles any pending write to the same Setting (or touch/tap slot) as
+    /// `Superseded` and drops its queued frames and confirmation query.
+    fn supersede(&mut self, target: Target) {
+        let mut i = 0;
+        while i < self.pending.len() {
+            if target_of(&self.pending[i].command) == Some(target) {
+                let p = self.pending.remove(i);
+                self.queue.retain(|j| j.tag.request_id() != Some(p.id));
+                self.outputs
+                    .push_back(Output::Sent { id: p.id, result: Ok(WriteOutcome::Superseded) });
+            } else {
+                i += 1;
+            }
+        }
     }
 
     /// Settles pending command `index`; drops its frames still in the queue.
