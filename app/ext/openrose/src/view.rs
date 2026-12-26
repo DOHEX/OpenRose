@@ -4,7 +4,7 @@
 //! Everything here is derived from a `rose-proto` / `rose-session` value; none
 //! of it is state of its own.
 
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use nsh_core::prelude::*;
 use rose_proto::adv::hex;
@@ -566,27 +566,36 @@ pub struct ScanView {
     pub error: Option<String>,
 }
 
+/// Current wall-clock time in Unix epoch milliseconds.
+pub(crate) fn now_wall_ms() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
+}
+
 /// One line of the raw protocol log.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct LogLine {
-    /// Position in the session's log, from 1; the list key.
+    /// Position in the log, from 1; the list key.
     pub seq: u32,
-    /// Milliseconds since the session started.
-    pub at_ms: u32,
+    /// Milliseconds since the current connection session started; absent for events before any session.
+    pub at_ms: Option<u32>,
+    /// Wall-clock timestamp in Unix epoch milliseconds.
+    pub wall_ms: f64,
     /// What the line is.
     pub kind: LogKind,
-    /// The bytes, lowercase hex.
+    /// The bytes, lowercase hex; empty for non-frame lines.
     pub hex: String,
-    /// For undecoded records: what the codec made of them.
+    /// Decoded summary (for TX/RX) or event details (for undecoded, link, remote, handoff).
     pub note: Option<String>,
+    /// True on the line that marks the start of a new connection or reconnect session.
+    pub session_start: Option<bool>,
 }
 
 /// The raw log, newest first.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct LogView {
-    /// Increases with every line.
+    /// Increases with every line or clear.
     pub rev: u32,
-    /// How many lines the session logged.
+    /// How many lines have been logged since the last clear.
     pub total: u32,
     /// The latest lines, newest first.
     pub lines: Vec<LogLine>,
@@ -594,17 +603,29 @@ pub struct LogView {
 
 impl LogLine {
     /// Converts a session log entry; `start` is the session's start for the relative time.
-    pub fn of(seq: u32, start: Instant, entry: &LogEntry) -> Self {
+    pub fn of(seq: u32, start: Instant, wall_ms: f64, entry: &LogEntry) -> Self {
         let at_ms = |at: &Instant| {
-            u32::try_from(at.saturating_duration_since(start).as_millis()).unwrap_or(u32::MAX)
+            Some(u32::try_from(at.saturating_duration_since(start).as_millis()).unwrap_or(u32::MAX))
         };
         match entry {
-            LogEntry::Tx { at, frame } => {
-                Self { seq, at_ms: at_ms(at), kind: LogKind::Tx, hex: hex(frame), note: None }
-            }
-            LogEntry::Rx { at, chunk } => {
-                Self { seq, at_ms: at_ms(at), kind: LogKind::Rx, hex: hex(chunk), note: None }
-            }
+            LogEntry::Tx { at, frame, summary } => Self {
+                seq,
+                at_ms: at_ms(at),
+                wall_ms,
+                kind: LogKind::Tx,
+                hex: hex(frame),
+                note: summary.clone(),
+                session_start: None,
+            },
+            LogEntry::Rx { at, chunk, summary } => Self {
+                seq,
+                at_ms: at_ms(at),
+                wall_ms,
+                kind: LogKind::Rx,
+                hex: hex(chunk),
+                note: summary.clone(),
+                session_start: None,
+            },
             LogEntry::Undecoded { at, event } => {
                 let (raw, note) = match event {
                     rose_proto::Event::Unknown { key, raw } => {
@@ -618,9 +639,11 @@ impl LogLine {
                 Self {
                     seq,
                     at_ms: at_ms(at),
+                    wall_ms,
                     kind: LogKind::Undecoded,
                     hex: hex(raw),
                     note: Some(note),
+                    session_start: None,
                 }
             }
         }
@@ -634,20 +657,27 @@ impl LogLine {
             rose_handoff::LogKind::Undecoded => LogKind::Undecoded,
         };
         let rose_handoff::LogRecord { at_ms, hex, note, .. } = record.clone();
-        Self { seq, at_ms, kind, hex, note }
+        Self {
+            seq,
+            at_ms: Some(at_ms),
+            wall_ms: now_wall_ms(),
+            kind,
+            hex,
+            note,
+            session_start: None,
+        }
     }
 
-    /// This line for another device's remote write; `None` for the line noting a remote
-    /// command.
+    /// This line for another device's remote write; `None` for non-frame lines.
     pub fn record(&self) -> Option<rose_handoff::LogRecord> {
         let kind = match self.kind {
             LogKind::Tx => rose_handoff::LogKind::Tx,
             LogKind::Rx => rose_handoff::LogKind::Rx,
             LogKind::Undecoded => rose_handoff::LogKind::Undecoded,
-            LogKind::Remote | LogKind::Link => return None,
+            LogKind::Remote | LogKind::Link | LogKind::Handoff => return None,
         };
         let Self { at_ms, hex, note, .. } = self.clone();
-        Some(rose_handoff::LogRecord { kind, at_ms, hex, note })
+        Some(rose_handoff::LogRecord { kind, at_ms: at_ms.unwrap_or(0), hex, note })
     }
 }
 
@@ -727,18 +757,21 @@ mod tests {
         let line = LogLine::of(
             7,
             start,
+            1_700_000_000_040.0,
             &LogEntry::Rx {
                 at: start + std::time::Duration::from_millis(40),
                 chunk: vec![0x09, 0xff],
+                summary: Some("NoiseMode(Anc)".to_owned()),
             },
         );
         assert_eq!(
-            (line.seq, line.at_ms, line.kind, line.hex.as_str()),
-            (7, 40, LogKind::Rx, "09ff")
+            (line.seq, line.at_ms, line.kind, line.hex.as_str(), line.note.as_deref()),
+            (7, Some(40), LogKind::Rx, "09ff", Some("NoiseMode(Anc)"))
         );
         let unknown = LogLine::of(
             8,
             start,
+            1_700_000_000_050.0,
             &LogEntry::Undecoded {
                 at: start,
                 event: rose_proto::Event::Unknown { key: vec![1, 2], raw: vec![1, 2, 3] },

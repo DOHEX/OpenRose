@@ -30,7 +30,7 @@ import { AboutPage } from "../pages/About";
 import { AppSettings } from "../pages/AppSettings";
 import { DeviceHeaderActions, DeviceHome } from "../pages/DeviceHome";
 import { DeviceListView } from "../pages/DeviceList";
-import { Diagnostics } from "../pages/Diagnostics";
+import { Diagnostics, DiagnosticsLog, DiagnosticsLogActions } from "../pages/Diagnostics";
 import { ScopeRestartButton } from "./ScopeRestart";
 import { HandoffPairPage } from "../pages/HandoffPair";
 import { ScanPairPage } from "../pages/ScanPair";
@@ -309,11 +309,22 @@ function DeviceStack() {
 function DiagnosticsStack() {
   return (
     <NavStack state={diagnosticsStack} testID="stack-diagnostics">
-      {() => (
-        <Screen title={t("tab.diagnostics")}>
-          <Diagnostics />
-        </Screen>
-      )}
+      {(route) => {
+        switch (route.id) {
+          case "root":
+            return (
+              <Screen title={t("tab.diagnostics")}>
+                <Diagnostics />
+              </Screen>
+            );
+          case "log":
+            return (
+              <Screen hidesBottomBarWhenPushed title={t("diag.log")} trailing={<DiagnosticsLogActions />}>
+                <DiagnosticsLog />
+              </Screen>
+            );
+        }
+      }}
     </NavStack>
   );
 }

@@ -97,6 +97,7 @@ pub(crate) fn start(dir: PathBuf, name: String) {
     let hub = hub();
     hub.run(async move {
         if let Err(error) = run(&dir, name.clone()).await {
+            hub.note_handoff(format!("Start failed: {error}"));
             hub.set_handoff(HandoffView {
                 name,
                 id: String::new(),
@@ -419,21 +420,39 @@ fn on_event(event: Event) {
     match event {
         Event::In(s) => {
             let peer = s.from.map(|p| peer_name(h, p));
+            let release = ms(s.release);
+            let connect = ms(s.connect);
+            let note = match &peer {
+                Some(name) => {
+                    format!(
+                        "Switched here from {name} (release {release} ms, connect {connect} ms)"
+                    )
+                }
+                None => format!("Switched here (connect {connect} ms)"),
+            };
+            hub().note_handoff(note);
             record(h, |seq| HandoffEventView {
                 peer,
-                release_ms: Some(ms(s.release)),
-                connect_ms: Some(ms(s.connect)),
+                release_ms: Some(release),
+                connect_ms: Some(connect),
                 ..blank(seq, HandoffKind::In)
             });
         }
         Event::Out { to, .. } => {
-            let peer = Some(peer_name(h, to));
-            record(h, |seq| HandoffEventView { peer, ..blank(seq, HandoffKind::Out) });
+            let peer = peer_name(h, to);
+            hub().note_handoff(format!("Switched to {peer}"));
+            record(h, |seq| HandoffEventView { peer: Some(peer), ..blank(seq, HandoffKind::Out) });
         }
         Event::Restored { peer, ok, .. } => {
-            let peer = Some(peer_name(h, peer));
+            let peer = peer_name(h, peer);
+            let note = if ok {
+                format!("{peer} failed to connect; restored here")
+            } else {
+                format!("{peer} failed to connect; restore failed here")
+            };
+            hub().note_handoff(note);
             record(h, |seq| HandoffEventView {
-                peer,
+                peer: Some(peer),
                 ok: Some(ok),
                 ..blank(seq, HandoffKind::Restored)
             });
@@ -507,11 +526,16 @@ pub(crate) async fn invite() -> Result<HandoffInvite, String> {
 /// group included.
 pub(crate) async fn pair(code: String) -> Result<PeerView, String> {
     let h = running()?;
-    let ticket: Ticket = code.parse()?;
+    let ticket: Ticket = code.parse().inspect_err(|e| {
+        hub().note_handoff(format!("Pair failed: {e}"));
+    })?;
     if ticket.peer == h.net.id() {
         return Err("this is this device's own pairing code".to_owned());
     }
-    let paired = h.net.pair(&ticket).await?;
+    let paired = h.net.pair(&ticket).await.inspect_err(|e| {
+        hub().note_handoff(format!("Pair failed: {e}"));
+    })?;
+    hub().note_handoff(format!("Paired with {}", paired.name));
     let view = PeerView {
         id: hex(&paired.peer.0),
         name: paired.name.clone(),
@@ -587,6 +611,7 @@ pub(crate) async fn claim() -> Result<(), String> {
             };
             let peer = peer.map(|p| peer_name(h, p));
             let message = error.to_string();
+            hub().note_handoff(format!("Claim failed: {message}"));
             record(h, |seq| HandoffEventView {
                 peer,
                 ok,

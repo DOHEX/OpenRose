@@ -92,16 +92,17 @@ pub enum LogEntry {
     Tx {
         at: Instant,
         frame: Vec<u8>,
+        /// Compact protocol summary of why this frame was sent, when known.
+        summary: Option<String>,
     },
     Rx {
         at: Instant,
         chunk: Vec<u8>,
+        /// Compact summary of the events decoded from this chunk, when any.
+        summary: Option<String>,
     },
     /// A decoded record the codec kept as `Unknown` / `Malformed`.
-    Undecoded {
-        at: Instant,
-        event: rose_proto::Event,
-    },
+    Undecoded { at: Instant, event: rose_proto::Event },
 }
 
 #[derive(Debug, Clone, PartialEq)]

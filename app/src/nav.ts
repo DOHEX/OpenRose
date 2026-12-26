@@ -17,7 +17,7 @@ export type DeviceRoute =
   | { id: "remote" }
   | { id: "hyperos" };
 
-export type DiagnosticsRoute = { id: "root" };
+export type DiagnosticsRoute = { id: "root" } | { id: "log" };
 export type SettingsRoute = { id: "root" } | { id: "pair" } | { id: "scanPair" } | { id: "about" };
 
 const currentTab = signal<Tab>("device");
@@ -112,6 +112,12 @@ export function pushDevice(route: Exclude<DeviceRoute, { id: "root" }>) {
 export function pushSettings(route: Exclude<SettingsRoute, { id: "root" }>) {
   currentTab.set("settings");
   settingsStack.push(route);
+}
+
+/** Pushes the Diagnostics log subpage without stacking a duplicate if already open. */
+export function pushDiagnosticsLog() {
+  currentTab.set("diagnostics");
+  if (diagnosticsStack.routes().at(-1)?.id !== "log") diagnosticsStack.push({ id: "log" });
 }
 
 /** Opens the Settings → Add device screen without stacking a duplicate if already there. */

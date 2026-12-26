@@ -1,5 +1,6 @@
 import { appInfo, Clipboard, openUrl, platform } from "nsh";
 import type { Cap, LogLine, WriteResult } from "openrose";
+import { formatWallTime } from "./logFormat";
 import { Rose } from "./rose/native";
 import { onOff, persisted, stringList } from "./persisted";
 import { localSource, type Source } from "./rose/source";
@@ -61,9 +62,11 @@ export function settleReport(cap: Cap, source: Source = localSource) {
   handled.set([...handled(), key]);
 }
 
-/** A raw log line as text: time, direction, hex and the decoder's note. */
+/** A raw log line as text: time, kind, optional hex and the decoded summary or note. */
 export function logLineText(l: LogLine): string {
-  return `+${l.atMs}ms ${l.kind} ${l.hex}${l.note ? ` # ${l.note}` : ""}`;
+  const time = l.atMs != null ? `+${l.atMs}ms` : formatWallTime(l.wallMs, true);
+  const body = l.hex ? `${l.kind} ${l.hex}` : l.kind;
+  return `${time} ${body}${l.note ? ` # ${l.note}` : ""}`;
 }
 
 function logText(lines: readonly LogLine[]): string {

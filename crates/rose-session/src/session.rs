@@ -87,6 +87,7 @@ struct Job {
     /// Waited after the previous write completes, on top of the write gap.
     delay_ms: u32,
     tag: Tag,
+    summary: Option<String>,
 }
 
 /// When a queued frame may start: the write gap after the previous write
@@ -220,7 +221,7 @@ impl Session {
     pub(crate) fn next_write(&mut self, now: Instant) -> Option<Frame> {
         let pacing = &self.pacing;
         let job = self.queue.pop_front_if(|job| pacing.ready_at(job) <= now)?;
-        self.log(LogEntry::Tx { at: now, frame: job.frame.clone() });
+        self.log(LogEntry::Tx { at: now, frame: job.frame.clone(), summary: job.summary });
         if let Tag::Command { id, last: true } = job.tag
             && let Some(p) = self.pending.iter_mut().find(|p| p.id == id)
         {
@@ -243,9 +244,12 @@ impl Session {
 
     /// One notification chunk from the device.
     pub(crate) fn feed(&mut self, chunk: &[u8], now: Instant) {
-        self.log(LogEntry::Rx { at: now, chunk: chunk.to_vec() });
+        let events = self.codec.feed(chunk);
+        let decoded: Vec<String> = events.iter().filter_map(describe_event).collect();
+        let summary = (!decoded.is_empty()).then(|| decoded.join(", "));
+        self.log(LogEntry::Rx { at: now, chunk: chunk.to_vec(), summary });
         let mut known = false;
-        for event in self.codec.feed(chunk) {
+        for event in events {
             match event {
                 Event::Unknown { .. } | Event::Malformed { .. } => {
                     self.log(LogEntry::Undecoded { at: now, event });
@@ -293,6 +297,7 @@ impl Session {
         let id = self.take_id();
         match self.prepare(&command) {
             Ok(frames) => {
+                let summary = describe_command(&command);
                 self.pending.push(Pending {
                     id,
                     capability: capability_of(&command),
@@ -302,7 +307,7 @@ impl Session {
                     mismatch: false,
                 });
                 self.sync_pending();
-                self.enqueue_frames(frames, |last| Tag::Command { id, last });
+                self.enqueue_frames(frames, |last| Tag::Command { id, last }, Some(summary));
             }
             Err(e) => self.outputs.push_back(Output::Sent { id, result: Err(e) }),
         }
@@ -322,7 +327,11 @@ impl Session {
             Ok(frames) if frames.is_empty() => {
                 self.outputs.push_back(Output::Refreshed { id, result: Ok(()) });
             }
-            Ok(frames) => self.enqueue_frames(frames, |last| Tag::Refresh { id, last }),
+            Ok(frames) => self.enqueue_frames(
+                frames,
+                |last| Tag::Refresh { id, last },
+                Some("Refresh".to_owned()),
+            ),
         }
         id
     }
@@ -354,6 +363,7 @@ impl Session {
                 frame: step.frame,
                 delay_ms: step.delay_ms,
                 tag: Tag::Handshake,
+                summary: Some("Handshake".to_owned()),
             });
             self.handshake_left += 1;
         }
@@ -364,15 +374,30 @@ impl Session {
             && let Ok(frames) = self.codec.encode(&Command::SyncTime(local_time))
         {
             for frame in frames {
-                self.queue.push_back(Job { frame, delay_ms: 0, tag: Tag::Internal });
+                self.queue.push_back(Job {
+                    frame,
+                    delay_ms: 0,
+                    tag: Tag::Internal,
+                    summary: Some("SyncTime".to_owned()),
+                });
             }
         }
     }
 
-    fn enqueue_frames(&mut self, frames: Vec<Frame>, tag: impl Fn(bool) -> Tag) {
+    fn enqueue_frames(
+        &mut self,
+        frames: Vec<Frame>,
+        tag: impl Fn(bool) -> Tag,
+        summary: Option<String>,
+    ) {
         let n = frames.len();
         for (i, frame) in frames.into_iter().enumerate() {
-            self.queue.push_back(Job { frame, delay_ms: 0, tag: tag(i + 1 == n) });
+            self.queue.push_back(Job {
+                frame,
+                delay_ms: 0,
+                tag: tag(i + 1 == n),
+                summary: summary.clone(),
+            });
         }
     }
 
@@ -476,7 +501,11 @@ impl Session {
         self.rounds += 1;
         self.next_round = Some(now + REQUERY_INTERVAL);
         if let Ok(frames) = self.codec.query(&missing) {
-            self.enqueue_frames(frames, |_| Tag::Internal);
+            self.enqueue_frames(
+                frames,
+                |_| Tag::Internal,
+                Some(format!("Requery #{}", self.rounds)),
+            );
         }
     }
 
@@ -492,7 +521,11 @@ impl Session {
         }
         match self.codec.query(&[capability]) {
             Ok(frames) if !frames.is_empty() => {
-                self.enqueue_frames(frames, |last| Tag::ConfirmQuery { id, last });
+                self.enqueue_frames(
+                    frames,
+                    |last| Tag::ConfirmQuery { id, last },
+                    Some(format!("ConfirmQuery({capability:?})")),
+                );
                 self.pending[index].stage = Stage::Requerying;
             }
             _ => self.finish(index, Ok(WriteOutcome::Unconfirmed)),
@@ -564,6 +597,115 @@ impl Session {
 
 fn verdict(p: &Pending) -> WriteOutcome {
     if p.mismatch { WriteOutcome::Mismatch } else { WriteOutcome::Unconfirmed }
+}
+
+fn describe_command(command: &Command) -> String {
+    match command {
+        Command::SetNoiseMode(m) => format!("SetNoiseMode({m:?})"),
+        Command::SetAncLevel(v) => format!("SetAncLevel({v})"),
+        Command::SetTransparencyLevel(v) => format!("SetTransparencyLevel({v})"),
+        Command::SetAncCycle(modes) => format!("SetAncCycle({modes:?})"),
+        Command::SetEqPreset(v) => format!("SetEqPreset({v})"),
+        Command::SetCustomEq(gains) => format!("SetCustomEq({gains:?})"),
+        Command::SetBassBoost(v) => format!("SetBassBoost({v})"),
+        Command::SetGameMode(b) => format!("SetGameMode({b})"),
+        Command::SetMultipoint(b) => format!("SetMultipoint({b})"),
+        Command::SetAudioMode(v) => format!("SetAudioMode({v})"),
+        Command::SetTouchEnabled(b) => format!("SetTouchEnabled({b})"),
+        Command::SetTouchAction { slot, action } => {
+            format!("SetTouchAction({:?}.{:?}={action})", slot.side, slot.gesture)
+        }
+        Command::SetEarDetection(b) => format!("SetEarDetection({b})"),
+        Command::SetPromptVolume(v) => format!("SetPromptVolume({v})"),
+        Command::SetPromptLanguage(l) => format!("SetPromptLanguage({l:?})"),
+        Command::FindDevice(t) => format!("FindDevice({t:?})"),
+        Command::SetGainLevel(v) => format!("SetGainLevel({v})"),
+        Command::SetHearingProtection(v) => format!("SetHearingProtection({v})"),
+        Command::SetHideSearch(b) => format!("SetHideSearch({b})"),
+        Command::SetSpatialAudio(b) => format!("SetSpatialAudio({b})"),
+        Command::SetSpatialMode(m) => format!("SetSpatialMode({m:?})"),
+        Command::SetSpatialContent(c) => format!("SetSpatialContent({c:?})"),
+        Command::SetEarAdaptive(b) => format!("SetEarAdaptive({b})"),
+        Command::SetTapEnabled(b) => format!("SetTapEnabled({b})"),
+        Command::SetTapAction { slot, action } => {
+            format!("SetTapAction({:?}.{:?}={action})", slot.side, slot.gesture)
+        }
+        Command::SetIndependentMicActive(b) => format!("SetIndependentMicActive({b})"),
+        Command::SetIndependentMicMode(b) => format!("SetIndependentMicMode({b})"),
+        Command::SyncTime(_) => "SyncTime".to_owned(),
+    }
+}
+
+fn describe_cell(label: &str, cell: &BatteryCell) -> String {
+    let pct = cell.percent.map_or_else(|| "--".to_owned(), |p| format!("{p}%"));
+    let mut flags = String::new();
+    if cell.charging == Some(true) {
+        flags.push('+');
+    }
+    if cell.in_case == Some(true) {
+        flags.push_str("(in)");
+    }
+    format!("{label}:{pct}{flags}")
+}
+
+fn describe_event(event: &Event) -> Option<String> {
+    let text = match event {
+        Event::Battery { left, right, case } => {
+            let mut parts = Vec::new();
+            if let Some(c) = left {
+                parts.push(describe_cell("L", c));
+            }
+            if let Some(c) = right {
+                parts.push(describe_cell("R", c));
+            }
+            if let Some(c) = case {
+                parts.push(describe_cell("C", c));
+            }
+            if parts.is_empty() {
+                "Battery".to_owned()
+            } else {
+                format!("Battery {}", parts.join(" "))
+            }
+        }
+        Event::Firmware { display, .. } => format!("Firmware {display}"),
+        Event::NoiseMode(m) => format!("NoiseMode({m:?})"),
+        Event::AncLevel(v) => format!("AncLevel({v})"),
+        Event::TransparencyLevel(v) => format!("TransparencyLevel({v})"),
+        Event::AncCycle(modes) => format!("AncCycle({modes:?})"),
+        Event::EqPreset(v) => format!("EqPreset({v})"),
+        Event::CustomEq(gains) => format!("CustomEq({gains:?})"),
+        Event::BassBoost(v) => format!("BassBoost({v})"),
+        Event::GameMode(b) => format!("GameMode({b})"),
+        Event::Multipoint(b) => format!("Multipoint({b})"),
+        Event::AudioMode(v) => format!("AudioMode({v})"),
+        Event::TouchEnabled(b) => format!("TouchEnabled({b})"),
+        Event::TouchActions(list) => format!("TouchActions({} slots)", list.len()),
+        Event::EarDetection(b) => format!("EarDetection({b})"),
+        Event::PromptVolume(v) => format!("PromptVolume({v})"),
+        Event::PromptLanguage(l) => format!("PromptLanguage({l:?})"),
+        Event::FindStatus { left, right } => {
+            let fmt = |v: Option<bool>| match v {
+                Some(true) => "on",
+                Some(false) => "off",
+                None => "-",
+            };
+            format!("FindStatus(L:{}, R:{})", fmt(*left), fmt(*right))
+        }
+        Event::GainLevel(v) => format!("GainLevel({v})"),
+        Event::HearingProtection(v) => format!("HearingProtection({v})"),
+        Event::HideSearch(b) => format!("HideSearch({b})"),
+        Event::SpatialAudio(b) => format!("SpatialAudio({b})"),
+        Event::SpatialMode(m) => format!("SpatialMode({m:?})"),
+        Event::SpatialContent(c) => format!("SpatialContent({c:?})"),
+        Event::EarAdaptive(b) => format!("EarAdaptive({b})"),
+        Event::TapEnabled(b) => format!("TapEnabled({b})"),
+        Event::TapActions(list) => format!("TapActions({} slots)", list.len()),
+        Event::IndependentMicActive(b) => format!("IndependentMicActive({b})"),
+        Event::IndependentMicMode(b) => format!("IndependentMicMode({b})"),
+        Event::Acknowledged { key } => format!("Ack {}", rose_proto::adv::hex(key)),
+        Event::Unknown { .. } | Event::Malformed { .. } => return None,
+    };
+    Some(text)
 }
 
 /// Capabilities the session waits for before calling the state loaded: the

@@ -330,8 +330,8 @@ impl Up {
 fn log_line(t0: Instant, e: &LogEntry) -> (f64, &'static str, String) {
     let t = |at: Instant| at.saturating_duration_since(t0).as_secs_f64();
     match e {
-        LogEntry::Tx { at, frame } => (t(*at), "tx", hex(frame)),
-        LogEntry::Rx { at, chunk } => (t(*at), "rx", hex(chunk)),
+        LogEntry::Tx { at, frame, .. } => (t(*at), "tx", hex(frame)),
+        LogEntry::Rx { at, chunk, .. } => (t(*at), "rx", hex(chunk)),
         LogEntry::Undecoded { at, event } => (t(*at), "undecoded", format!("{event:?}")),
     }
 }

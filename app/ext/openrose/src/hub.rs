@@ -26,12 +26,12 @@ use crate::command::CommandArg;
 use crate::connection::Connection;
 use crate::names::{LogKind, WriteResult};
 use crate::view::{
-    HandoffView, HostFacts, LogLine, LogView, ScanDevice, ScanView, Snapshot, scan_model_key,
-    seen_via,
+    HandoffView, HostFacts, LogLine, LogView, ScanDevice, ScanView, Snapshot, now_wall_ms,
+    scan_model_key, seen_via,
 };
 
 /// How many log lines the UI keeps.
-const LOG_LINES: usize = 400;
+const LOG_LINES: usize = 1000;
 
 struct Active {
     session: SessionHandle,
@@ -47,7 +47,7 @@ struct Inner {
     active: Option<Active>,
     scan: ScanView,
     scanned: Vec<(DeviceId, Option<&'static ModelSpec>)>,
-    log_start: Instant,
+    log_start: Option<Instant>,
     log_total: u32,
     log_rev: u32,
     log: VecDeque<LogLine>,
@@ -158,7 +158,7 @@ impl Hub {
             active: None,
             scan: ScanView::default(),
             scanned: Vec::new(),
-            log_start: Instant::now(),
+            log_start: None,
             log_total: 0,
             log_rev: 0,
             log: VecDeque::new(),
@@ -233,6 +233,35 @@ impl Hub {
     fn publish_log(&self, inner: &mut Inner) {
         inner.log_rev += 1;
         self.log.send_replace(log_view(inner));
+    }
+
+    /// Clears the diagnostic log buffer and resets its counter.
+    pub(crate) fn clear_log(&self) {
+        let mut inner = self.lock();
+        inner.log.clear();
+        inner.log_total = 0;
+        self.publish_log(&mut inner);
+    }
+
+    /// Logs a key handoff move or failure into the diagnostic log.
+    pub(crate) fn note_handoff(&self, note: String) {
+        let mut inner = self.lock();
+        inner.log_total += 1;
+        let at_ms = inner
+            .log_start
+            .map(|start| u32::try_from(start.elapsed().as_millis()).unwrap_or(u32::MAX));
+        let line = LogLine {
+            seq: inner.log_total,
+            at_ms,
+            wall_ms: now_wall_ms(),
+            kind: LogKind::Handoff,
+            hex: String::new(),
+            note: Some(note),
+            session_start: None,
+        };
+        inner.log.push_front(line);
+        inner.log.truncate(LOG_LINES);
+        self.publish_log(&mut inner);
     }
 
     /// The addresses whose connection notification is on; the platform host reports them.
@@ -385,9 +414,30 @@ impl Hub {
         let epoch = {
             let mut inner = self.lock();
             let epoch = inner.connection.begin(device.clone(), model);
-            inner.log.clear();
-            inner.log_total = 0;
-            inner.log_start = Instant::now();
+            inner.log_start = Some(Instant::now());
+            inner.log_total += 1;
+            let start_note = match transport {
+                ControlTransport::Auto => {
+                    format!("Connecting {} ({})", model.internal_name, device.control)
+                }
+                ControlTransport::Gatt => {
+                    format!("Reconnecting {} over BLE ({})", model.internal_name, device.control)
+                }
+                ControlTransport::Spp => {
+                    format!("Reconnecting {} over SPP ({})", model.internal_name, device.control)
+                }
+            };
+            let line = LogLine {
+                seq: inner.log_total,
+                at_ms: Some(0),
+                wall_ms: now_wall_ms(),
+                kind: LogKind::Link,
+                hex: String::new(),
+                note: Some(start_note),
+                session_start: Some(true),
+            };
+            inner.log.push_front(line);
+            inner.log.truncate(LOG_LINES);
             self.publish_snapshot(&mut inner);
             self.publish_log(&mut inner);
             epoch
@@ -499,24 +549,27 @@ impl Hub {
             let active = inner.active.as_ref().filter(|_| ours)?;
             let (session, feed) = (active.session.clone(), active.log.resubscribe());
             inner.log_total += 1;
-            let at = inner.log_start.elapsed().as_millis();
+            let start = inner.log_start.unwrap_or_else(Instant::now);
+            let at = start.elapsed().as_millis();
             let line = LogLine {
                 seq: inner.log_total,
-                at_ms: u32::try_from(at).unwrap_or(u32::MAX),
+                at_ms: Some(u32::try_from(at).unwrap_or(u32::MAX)),
+                wall_ms: now_wall_ms(),
                 kind: LogKind::Remote,
                 hex: String::new(),
                 note: Some(format!("{from}: {command:?}")),
+                session_start: None,
             };
             inner.log.push_front(line);
             inner.log.truncate(LOG_LINES);
             self.publish_log(&mut inner);
-            (session, feed, inner.log_start)
+            (session, feed, start)
         };
         let outcome = Outcome::of(session.send(command).await);
         let mut log = Vec::new();
         loop {
             match feed.try_recv() {
-                Ok(entry) => log.extend(LogLine::of(0, start, &entry).record()),
+                Ok(entry) => log.extend(LogLine::of(0, start, now_wall_ms(), &entry).record()),
                 Err(broadcast::error::TryRecvError::Lagged(_)) => continue,
                 Err(_) => break,
             }
@@ -572,14 +625,17 @@ impl Hub {
         if !inner.connection.current(epoch) {
             return;
         }
+        let wall = now_wall_ms();
         for (at, note) in link_notes(trace) {
             inner.log_total += 1;
             let line = LogLine {
                 seq: inner.log_total,
-                at_ms: u32::try_from(at.as_millis()).unwrap_or(u32::MAX),
+                at_ms: Some(u32::try_from(at.as_millis()).unwrap_or(u32::MAX)),
+                wall_ms: wall,
                 kind: LogKind::Link,
                 hex: String::new(),
                 note: Some(note),
+                session_start: None,
             };
             inner.log.push_front(line);
         }
@@ -593,7 +649,8 @@ impl Hub {
             return;
         }
         inner.log_total += 1;
-        let line = LogLine::of(inner.log_total, inner.log_start, entry);
+        let start = inner.log_start.unwrap_or_else(Instant::now);
+        let line = LogLine::of(inner.log_total, start, now_wall_ms(), entry);
         inner.log.push_front(line);
         inner.log.truncate(LOG_LINES);
         self.publish_log(&mut inner);
@@ -926,15 +983,35 @@ mod tests {
         assert_eq!(loaded.transport, Some(TransportName::Spp));
         let notes = link_notes(hub);
         assert!(
-            matches!(&notes[..], [n] if n.starts_with("SPP connected in ") && n.ends_with("(audio link up: SPP first)")),
+            notes
+                .iter()
+                .any(|n| n.starts_with("SPP connected in ")
+                    && n.ends_with("(audio link up: SPP first)")),
             "{notes:?}"
+        );
+        assert!(
+            hub.log_view().lines.iter().any(|l| l.session_start == Some(true)),
+            "new session logs a session boundary"
         );
 
         hub.runtime.block_on(hub.reconnect(address, ControlTransport::Gatt)).unwrap();
         let loaded = until(hub, |s| s.phase == Some(DevicePhase::Loaded));
         assert_eq!(loaded.transport, Some(TransportName::Gatt));
         let notes = link_notes(hub);
-        assert!(matches!(&notes[..], [n] if n.starts_with("GATT connected in ")), "{notes:?}");
+        assert!(notes.iter().any(|n| n.starts_with("GATT connected in ")), "{notes:?}");
+        assert!(
+            notes.iter().any(|n| n.starts_with("SPP connected in ")),
+            "reconnecting keeps the previous session's link try: {notes:?}"
+        );
+
+        hub.note_handoff(
+            "Switched here from Xiaomi 14 (release 200 ms, connect 450 ms)".to_owned(),
+        );
+        assert!(hub.log_view().lines.iter().any(|l| l.kind == LogKind::Handoff));
+
+        hub.clear_log();
+        assert_eq!(hub.log_view().total, 0);
+        assert!(hub.log_view().lines.is_empty());
     }
 
     #[test]

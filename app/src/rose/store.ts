@@ -1,4 +1,4 @@
-import { computed, signal, untracked, type Accessor } from "nsh";
+import { cleanup, computed, signal, untracked, type Accessor } from "nsh";
 import type {
   Cap,
   CommandArg,
@@ -87,8 +87,14 @@ export const logState: Accessor<LogView> = logView;
 
 /** Starts following the log for the current owner (a screen): reads it, then listens. */
 export function followLog() {
-  void Rose.log();
-  Rose.onLog(applyLog);
+  const stop = Rose.onLog(applyLog);
+  if (typeof stop === "function") cleanup(stop);
+  void (async () => applyLog(await Rose.log()))();
+}
+
+/** Clears the diagnostic log buffer in Rust and syncs the store. */
+export function clearLog() {
+  Rose.clearLog();
   void (async () => applyLog(await Rose.log()))();
 }
 
