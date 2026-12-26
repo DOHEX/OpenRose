@@ -30,9 +30,12 @@ use apply::{apply_event, has_value};
 /// this often, at most [`MAX_ROUNDS`] times.
 const REQUERY_INTERVAL: Duration = Duration::from_millis(1800);
 const MAX_ROUNDS: u8 = 4;
-/// How long a written command waits for a report, and again after its
-/// confirmation re-query.
+/// How long a written command waits for a report, and again after each
+/// confirmation query.
 const CONFIRM_WAIT: Duration = Duration::from_secs(1);
+/// Maximum number of confirmation queries sent after a silent write whose
+/// earlier read-backs still reported a different value.
+const MAX_CONFIRM_QUERIES: u8 = 5;
 
 /// What the core decided, for the driver to deliver.
 #[derive(Debug)]
@@ -66,7 +69,7 @@ enum Tag {
         id: u64,
         last: bool,
     },
-    /// The single re-query that follows a silent write.
+    /// A confirmation query that follows a silent write or stale read-back.
     ConfirmQuery {
         id: u64,
         last: bool,
@@ -114,9 +117,9 @@ enum Stage {
     /// Frames are queued or being written.
     Queued,
     /// Written; waiting for a report until `deadline`.
-    Written { deadline: Instant, requeried: bool },
-    /// The confirmation query is queued, not yet written.
-    Requerying,
+    Written { deadline: Instant, queries: u8 },
+    /// Confirmation query `queries` is queued, not yet written.
+    Requerying { queries: u8 },
 }
 
 struct Pending {
@@ -128,6 +131,8 @@ struct Pending {
     armed: bool,
     /// A report of the targeted field differed from the requested value.
     mismatch: bool,
+    /// A differing report arrived during the current confirmation query round.
+    round_mismatch: bool,
 }
 
 pub(crate) struct Session {
@@ -211,7 +216,7 @@ impl Session {
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
         let waits = self.pending.iter().filter_map(|p| match p.stage {
             Stage::Written { deadline, .. } => Some(deadline),
-            Stage::Queued | Stage::Requerying => None,
+            Stage::Queued | Stage::Requerying { .. } => None,
         });
         let front = self.queue.front().map(|job| self.pacing.ready_at(job));
         waits.chain(self.next_round).chain(front).min()
@@ -310,6 +315,7 @@ impl Session {
                     stage: Stage::Queued,
                     armed: false,
                     mismatch: false,
+                    round_mismatch: false,
                 });
                 self.sync_pending();
                 self.enqueue_frames(frames, |last| Tag::Command { id, last }, Some(summary));
@@ -414,15 +420,17 @@ impl Session {
                 if let Some(i) = self.pending.iter().position(|p| p.id == id) {
                     if has_readback(&self.pending[i].command) {
                         self.pending[i].stage =
-                            Stage::Written { deadline: now + CONFIRM_WAIT, requeried: false };
+                            Stage::Written { deadline: now + CONFIRM_WAIT, queries: 0 };
                     } else {
                         self.finish(i, Ok(WriteOutcome::Written));
                     }
                 }
             }
             Tag::ConfirmQuery { id, last: true } => {
-                if let Some(p) = self.pending.iter_mut().find(|p| p.id == id) {
-                    p.stage = Stage::Written { deadline: now + CONFIRM_WAIT, requeried: true };
+                if let Some(p) = self.pending.iter_mut().find(|p| p.id == id)
+                    && let Stage::Requerying { queries } = p.stage
+                {
+                    p.stage = Stage::Written { deadline: now + CONFIRM_WAIT, queries };
                 }
             }
             Tag::Refresh { id, last: true } => {
@@ -473,7 +481,10 @@ impl Session {
             }
             match compare(&p.command, event) {
                 Some(true) => confirmed.push(i),
-                Some(false) => p.mismatch = true,
+                Some(false) => {
+                    p.mismatch = true;
+                    p.round_mismatch = true;
+                }
                 None => {}
             }
         }
@@ -514,26 +525,38 @@ impl Session {
         }
     }
 
-    /// No decisive report within the window: query once more, then give up.
+    /// No decisive report within the window: query again up to
+    /// [`MAX_CONFIRM_QUERIES`] times when an earlier query returned a stale
+    /// value, otherwise settle with the verdict so far.
     fn confirmation_window_over(&mut self, index: usize) {
         let p = &self.pending[index];
-        let Stage::Written { requeried, .. } = p.stage else { return };
+        let Stage::Written { queries, .. } = p.stage else { return };
+        let should_query = if queries == 0 {
+            !p.mismatch
+        } else {
+            p.round_mismatch && queries < MAX_CONFIRM_QUERIES
+        };
         let (id, capability) = (p.id, p.capability);
-        if p.mismatch || requeried || !self.readable.contains(&capability) {
+        if !should_query || !self.readable.contains(&capability) {
             let outcome = verdict(p);
             self.finish(index, Ok(outcome));
             return;
         }
+        let next = queries + 1;
         match self.codec.query(&[capability]) {
             Ok(frames) if !frames.is_empty() => {
                 self.enqueue_frames(
                     frames,
                     |last| Tag::ConfirmQuery { id, last },
-                    Some(format!("ConfirmQuery({capability:?})")),
+                    Some(format!("ConfirmQuery({capability:?}) #{next}")),
                 );
-                self.pending[index].stage = Stage::Requerying;
+                self.pending[index].stage = Stage::Requerying { queries: next };
+                self.pending[index].round_mismatch = false;
             }
-            _ => self.finish(index, Ok(WriteOutcome::Unconfirmed)),
+            _ => {
+                let outcome = verdict(&self.pending[index]);
+                self.finish(index, Ok(outcome));
+            }
         }
     }
 

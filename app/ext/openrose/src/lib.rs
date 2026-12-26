@@ -360,7 +360,7 @@ impl Rose {
     /// effects (EQ preset, bass boost, spatial audio, game mode) and find device go to another
     /// device; anything else resolves `invalid`. `switching` while that device moves the
     /// headphone, `offline` when no online device holds it, `outdated` when its OpenRose has
-    /// no remote control, `unconfirmed` when it did not answer within 5 s.
+    /// no remote control, `unconfirmed` when it did not answer within 10 s.
     pub async fn handoff_send(command: CommandArg) -> WriteReport {
         let hub = hub::hub();
         hub.run(handoff::send(command)).await.unwrap_or_else(|e| {
