@@ -38,14 +38,14 @@ export function AppBar(props: {
   if (isDesktopAvailable)
     return (
       <TitleBar
-        style={barStyle}
+        style={barStyle()}
         contentStyle={{ gap: 4, paddingLeft: props.onBack ? 8 : 12, paddingRight: 8 }}
       >
         {content}
       </TitleBar>
     );
   return (
-    <View class="pt-[env(safe-area-inset-top)]" style={barStyle}>
+    <View class="pt-[env(safe-area-inset-top)]" style={barStyle()}>
       <View class="flex-row items-center gap-1" style={{ height: 44, ...rowInsets }}>
         {content}
       </View>
@@ -54,15 +54,15 @@ export function AppBar(props: {
 }
 
 /** The app's surface under a hairline, at least 44 tall. */
-const barStyle = {
-  minHeight: 44,
-  flexShrink: 0,
-  backgroundColor: colors.background,
-  get borderBottomWidth() {
-    return stroke.hairline;
-  },
-  borderBottomColor: colors.line,
-};
+function barStyle() {
+  return {
+    minHeight: 44,
+    flexShrink: 0,
+    backgroundColor: colors.background,
+    borderBottomWidth: stroke.hairline,
+    borderBottomColor: colors.line,
+  };
+}
 
 /** `px-2`, plus the side insets. */
 const rowInsets = {
