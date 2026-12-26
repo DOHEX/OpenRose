@@ -6,7 +6,7 @@ name: release
 # Each package carries a build provenance attestation (`gh attestation verify`). Run again on
 # the same tag, it refreshes the draft's packages and notes, and fails once the release is published.
 # release-tag.yml pushes the tag when a release PR from release-prepare.yml merges; without the
-# RELEASE_TOKEN secret it starts this workflow on the tag by hand (workflow_dispatch), because a
+# RELEASE_APP_ID / RELEASE_APP_PRIVATE_KEY secrets it starts this workflow on the tag by hand (workflow_dispatch), because a
 # tag pushed with GITHUB_TOKEN starts none. A tag pushed by hand starts it as well.
 # The notes come from packaging/release-notes.sh: the CHANGELOG.md section
 # `## [<version>] - YYYY-MM-DD`, the commits since the previous tag (since the previous stable
