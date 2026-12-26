@@ -164,7 +164,7 @@ impl Default for Config {
             acquire: Duration::from_secs(8),
             restore: Duration::from_secs(15),
             redial: Duration::from_secs(30),
-            command: Duration::from_secs(5),
+            command: Duration::from_secs(10),
             coalesce: Duration::from_millis(200),
         }
     }

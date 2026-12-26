@@ -901,3 +901,160 @@ fn v2_ack_frame_is_ignored_without_logging_undecoded_or_confirming() {
     assert!(!rig.sent.contains_key(&id), "ACK carries no state and must not confirm the write");
     assert_eq!(rig.settle(id).1, Ok(WriteOutcome::Unconfirmed));
 }
+
+#[test]
+fn delayed_confirmation_retries_after_stale_readback_until_device_reports_new_value() {
+    let mut rig = Rig::loaded("BUDSFEEL_MK2");
+    rig.sim.set(Capability::NoiseMode, Behavior::Silent);
+    let before = rig.writes.len();
+    let expected_query = query_frames(rig.model, &[Capability::NoiseMode])[0].clone();
+    let query_body = &expected_query[3..expected_query.len() - 2];
+    let id = rig.send(Command::SetNoiseMode(NoiseMode::Anc));
+    rig.write_due();
+    assert_eq!(rig.writes.len(), before + 1);
+    let setter_frame = rig.writes[before].1.clone();
+
+    rig.feed(&h("dd0101feddaa"));
+    assert_eq!(rig.session.state().values.noise_mode.as_ref().unwrap().value, NoiseMode::Normal);
+    assert!(!rig.sent.contains_key(&id));
+
+    for attempt in 1..=2 {
+        rig.advance(ms(1000));
+        assert_eq!(rig.writes.len(), before + 1 + attempt);
+        let sent_frame = &rig.writes.last().unwrap().1;
+        assert_eq!(&sent_frame[3..sent_frame.len() - 2], query_body);
+        rig.feed(&dd_frame("02 09 02"));
+        assert_eq!(
+            rig.session.state().values.noise_mode.as_ref().unwrap().value,
+            NoiseMode::Normal
+        );
+        assert!(!rig.sent.contains_key(&id), "stale reply #{attempt} must not settle yet");
+    }
+
+    rig.advance(ms(1000));
+    assert_eq!(rig.writes.len(), before + 4);
+    let sent_frame = &rig.writes.last().unwrap().1;
+    assert_eq!(&sent_frame[3..sent_frame.len() - 2], query_body);
+    rig.feed(&dd_frame("02 09 01"));
+    assert_eq!(rig.sent.remove(&id).map(|(_, r)| r), Some(Ok(WriteOutcome::Confirmed)));
+    assert_eq!(rig.session.state().values.noise_mode.as_ref().unwrap().value, NoiseMode::Anc);
+    assert!(rig.session.state().pending.is_empty());
+    assert_eq!(rig.writes.iter().filter(|(_, f)| *f == setter_frame).count(), 1);
+
+    rig.advance(Duration::from_secs(30));
+    assert_eq!(rig.writes.len(), before + 4);
+}
+
+#[test]
+fn persistent_stale_readback_settles_mismatch_after_bounded_confirm_queries() {
+    let cases = [
+        ("BUDSFEEL_MK2", NoiseMode::Anc, NoiseMode::Normal, dd_frame("02 09 02")),
+        ("EARFREE_I5", NoiseMode::Wind, NoiseMode::Anc, h("09ff00000106020e000100000020")),
+    ];
+    for (id, asked, old, stale_reply) in cases {
+        let mut rig = Rig::loaded(id);
+        rig.sim.set(Capability::NoiseMode, Behavior::Silent);
+        let before = rig.writes.len();
+        let cmd_id = rig.send(Command::SetNoiseMode(asked));
+        rig.write_due();
+        let sent_at = rig.now;
+        let setter_frame = rig.writes[before].1.clone();
+
+        for attempt in 1..=5 {
+            rig.advance(ms(1000));
+            assert_eq!(rig.writes.len(), before + 1 + attempt, "{id} attempt {attempt}");
+            rig.feed(&stale_reply);
+            if attempt < 5 {
+                assert!(!rig.sent.contains_key(&cmd_id), "{id} attempt {attempt}");
+            }
+        }
+
+        assert!(!rig.sent.contains_key(&cmd_id), "{id}: waits for the 5th window");
+        rig.advance(ms(1000));
+        let (settled_at, outcome) = rig.sent.remove(&cmd_id).expect("settled");
+        assert_eq!(outcome, Ok(WriteOutcome::Mismatch), "{id}");
+        assert!(settled_at - sent_at >= Duration::from_secs(6), "{id}");
+        assert_eq!(rig.writes.len(), before + 6, "{id}");
+        assert_eq!(rig.writes.iter().filter(|(_, f)| *f == setter_frame).count(), 1, "{id}");
+        assert_eq!(rig.session.state().values.noise_mode.as_ref().unwrap().value, old, "{id}");
+        assert!(rig.session.state().pending.is_empty(), "{id}");
+
+        rig.advance(Duration::from_secs(30));
+        assert_eq!(rig.writes.len(), before + 6, "{id}");
+    }
+}
+
+#[test]
+fn confirm_retries_stop_when_a_follow_up_query_goes_unanswered() {
+    let mut rig = Rig::loaded("BUDSFEEL_MK2");
+    rig.sim.set(Capability::NoiseMode, Behavior::Silent);
+    let before = rig.writes.len();
+    let id = rig.send(Command::SetNoiseMode(NoiseMode::Anc));
+    rig.write_due();
+    let sent_at = rig.now;
+
+    rig.advance(ms(1000));
+    assert_eq!(rig.writes.len(), before + 2);
+    rig.feed(&dd_frame("02 09 02"));
+    assert!(!rig.sent.contains_key(&id));
+
+    rig.advance(ms(1000));
+    assert_eq!(rig.writes.len(), before + 3);
+    assert!(!rig.sent.contains_key(&id));
+
+    rig.advance(ms(1000));
+    let (settled_at, outcome) = rig.sent.remove(&id).expect("settled");
+    assert_eq!(outcome, Ok(WriteOutcome::Mismatch));
+    assert!(settled_at - sent_at >= Duration::from_secs(3));
+    assert_eq!(rig.writes.len(), before + 3);
+    assert_eq!(rig.session.state().values.noise_mode.as_ref().unwrap().value, NoiseMode::Normal);
+    assert!(rig.session.state().pending.is_empty());
+
+    rig.advance(Duration::from_secs(30));
+    assert_eq!(rig.writes.len(), before + 3);
+}
+
+#[test]
+fn prompt_push_confirms_immediately_with_zero_confirm_queries() {
+    for family in families() {
+        let model = noise_model(family);
+        let gap = ms(u64::from(codec_for(model).transport().write_gap_ms));
+        let mut rig = Rig::for_model(model);
+        rig.load();
+        let before = rig.writes.len();
+        let sent_at = rig.now;
+        let asked = another_noise_mode(&rig);
+        let id = rig.send(Command::SetNoiseMode(asked));
+        let (settled_at, outcome) = rig.settle(id);
+        assert_eq!(outcome, Ok(WriteOutcome::Confirmed), "{}", model.id);
+        assert!(settled_at - sent_at <= gap, "{}", model.id);
+        assert_eq!(rig.writes.len(), before + 1, "{}", model.id);
+        rig.advance(Duration::from_secs(10));
+        assert_eq!(rig.writes.len(), before + 1, "{}", model.id);
+    }
+}
+
+#[test]
+fn a_newer_write_supersedes_during_stale_readback_retries() {
+    let mut rig = Rig::loaded("BUDSFEEL_MK2");
+    rig.sim.set(Capability::NoiseMode, Behavior::Silent);
+    let before = rig.writes.len();
+    let first = rig.send(Command::SetNoiseMode(NoiseMode::Anc));
+    rig.advance(ms(1000));
+    assert_eq!(rig.writes.len(), before + 2);
+    rig.feed(&dd_frame("02 09 02"));
+    assert!(!rig.sent.contains_key(&first));
+
+    rig.advance(ms(200));
+    rig.sim.set(Capability::NoiseMode, Behavior::Normal);
+    let second = rig.send(Command::SetNoiseMode(NoiseMode::Transparency));
+    rig.collect();
+    assert_eq!(rig.sent[&first].1, Ok(WriteOutcome::Superseded));
+    assert_eq!(rig.settle(second).1, Ok(WriteOutcome::Confirmed));
+    assert_eq!(rig.writes.len(), before + 3);
+    assert_eq!(
+        rig.session.state().values.noise_mode.as_ref().unwrap().value,
+        NoiseMode::Transparency
+    );
+    assert!(rig.session.state().pending.is_empty());
+}
