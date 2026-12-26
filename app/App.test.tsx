@@ -544,11 +544,11 @@ test("diagnostics log supports search, pause, type filter, sort order, and clear
   await app.press("id:log-resume-banner");
   expect(app.shows("id:log-paused-banner")).toBe(false);
 
-  await app.press("id:log-menu-button");
-  await app.waitFor("id:log-menu");
-  await app.press("id:log-sort-oldest");
-  await app.press("id:log-menu-button");
-  await app.waitFor("id:log-menu");
+  await app.press("id:log-sort");
+  expect(app.shows("text:最旧在前")).toBe(true);
+  await app.press("id:log-sort");
+  expect(app.shows("text:最新在前")).toBe(true);
+
   await app.press("id:log-clear");
   await app.waitUntil(() => world.calls.clearLog === 1);
   await app.waitFor("id:log-empty");

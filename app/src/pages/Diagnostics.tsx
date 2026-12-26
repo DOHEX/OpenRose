@@ -3,10 +3,11 @@ import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import {
   Activity,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
   Check,
   ChevronRight,
   Copy,
-  Ellipsis,
   Pause,
   Play,
   ScrollText,
@@ -32,6 +33,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  IconButton,
   InputClear,
   InputGroup,
   InputGroupAddon,
@@ -42,13 +44,6 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuTrigger,
   Pressable,
   Select,
   SelectContent,
@@ -139,6 +134,10 @@ function handleClearLog() {
   paused.set(false);
   frozenLog.set(null);
   expandedSeq.set(null);
+}
+
+function toggleSortOrder() {
+  sortOrder.update((cur) => (cur === "newest" ? "oldest" : "newest"));
 }
 
 async function copyRowPart(seq: number, kind: "hex" | "line", text: string) {
@@ -293,7 +292,7 @@ function ReportCard() {
   );
 }
 
-/** Trailing actions in the Log subpage header: copy filtered lines and overflow menu (sort, clear). */
+/** Trailing actions in the Log subpage header: copy filtered lines and clear log. */
 export function DiagnosticsLogActions() {
   const { copied, mark } = useCopied();
   const copy = async () => {
@@ -313,39 +312,15 @@ export function DiagnosticsLogActions() {
       >
         {copied() ? t("log.copied") : t("log.copy")}
       </Button>
-      <Menu>
-        <MenuTrigger
-          icon={Ellipsis}
-          size="sm"
-          variant="ghost"
-          accessibilityLabel={t("log.more")}
-          testID="log-menu-button"
-        />
-        <MenuContent align="end" testID="log-menu">
-          <MenuRadioGroup
-            label={t("log.sort")}
-            value={sortOrder()}
-            onValueChange={(value) => sortOrder.set(value as SortOrder)}
-          >
-            <MenuRadioItem value="newest" testID="log-sort-newest">
-              {t("log.sortNewest")}
-            </MenuRadioItem>
-            <MenuRadioItem value="oldest" testID="log-sort-oldest">
-              {t("log.sortOldest")}
-            </MenuRadioItem>
-          </MenuRadioGroup>
-          <MenuSeparator />
-          <MenuItem
-            destructive
-            icon={Trash2}
-            disabled={logState().total === 0}
-            testID="log-clear"
-            onSelect={handleClearLog}
-          >
-            {t("log.clear")}
-          </MenuItem>
-        </MenuContent>
-      </Menu>
+      <IconButton
+        size="sm"
+        variant="ghost"
+        icon={Trash2}
+        disabled={logState().total === 0}
+        accessibilityLabel={t("log.clear")}
+        testID="log-clear"
+        onPress={handleClearLog}
+      />
     </View>
   );
 }
@@ -537,8 +512,8 @@ export function DiagnosticsLog() {
               {paused() ? t("log.resume") : t("log.pause")}
             </Button>
           </View>
-          <View class="flex-row items-center justify-between gap-2">
-            <View class="min-w-0 flex-1 flex-row items-center gap-2">
+          <View class="flex-row flex-wrap items-center justify-between gap-2">
+            <View class="flex-row flex-wrap items-center gap-2">
               <Select value={filter()} onValueChange={(value) => value && filter.set(value as Filter)}>
                 <SelectTrigger size="sm" class="w-36" testID="log-filter" accessibilityLabel={t("log.filter")}>
                   <SelectValue />
@@ -552,6 +527,16 @@ export function DiagnosticsLog() {
                   </Each>
                 </SelectContent>
               </Select>
+              <Button
+                size="sm"
+                variant="outline"
+                icon={sortOrder() === "newest" ? ArrowDownWideNarrow : ArrowUpNarrowWide}
+                accessibilityLabel={`${t("log.sort")}: ${sortOrder() === "newest" ? t("log.sortNewest") : t("log.sortOldest")}`}
+                testID="log-sort"
+                onPress={toggleSortOrder}
+              >
+                {sortOrder() === "newest" ? t("log.sortNewest") : t("log.sortOldest")}
+              </Button>
               <If when={undecodedCount() > 0}>
                 <Button
                   size="sm"
