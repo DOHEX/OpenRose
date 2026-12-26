@@ -1,5 +1,4 @@
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
 import { Bluetooth, Gamepad2, Info, Link } from "nsh-icon-lucide";
 import { Alert, AlertDescription, AlertTitle, Card, CardContent, CardHeader, CardTitle, Separator, Switch } from "shadcn-nsh";
 import { named } from "../i18n";
@@ -97,8 +96,7 @@ export function ConnectionControl() {
         </CardContent>
       </Card>
       <If when={coupled()}>
-        <Alert testID="coupling">
-          <Icon icon={Info} class="text-muted-foreground" />
+        <Alert icon={Info} testID="coupling">
           <AlertTitle>{t("connection.coupledTitle")}</AlertTitle>
           <AlertDescription>{t("connection.coupledBody")}</AlertDescription>
         </Alert>

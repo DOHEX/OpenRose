@@ -955,8 +955,20 @@ _version: 2
   zh: "打开反馈表单"
   en: "Open the form"
 "diag.log":
-  zh: "原始报文"
-  en: "Raw log"
+  zh: "日志与报文"
+  en: "Log"
+"diag.logSummary":
+  zh: "共 %{total} 条"
+  en: "%{total} entries"
+"diag.logUndecoded":
+  zh: "未解码 %{count} 条"
+  en: "%{count} undecoded"
+"diag.logEmpty":
+  zh: "暂无记录"
+  en: "No entries yet"
+"diag.logOpen":
+  zh: "打开日志"
+  en: "Open log"
 "diag.view":
   zh: "诊断视图"
   en: "Diagnostics view"
@@ -976,23 +988,83 @@ _version: 2
   zh: "未解码"
   en: "Undecoded"
 "log.filter":
-  zh: "报文筛选"
-  en: "Log filter"
+  zh: "日志类型筛选"
+  en: "Filter by type"
+"log.searchPlaceholder":
+  zh: "搜索 hex、事件或备注"
+  en: "Search hex, events, or notes"
+"log.searchLabel":
+  zh: "搜索日志"
+  en: "Search log"
+"log.pause":
+  zh: "暂停"
+  en: "Pause"
+"log.resume":
+  zh: "继续"
+  en: "Resume"
+"log.pausedNotice":
+  zh: "已暂停更新"
+  en: "Updates paused"
+"log.pausedNew":
+  zh: "已暂停 · 新增 %{count} 条"
+  en: "Paused · %{count} new"
+"log.more":
+  zh: "更多日志操作"
+  en: "More log actions"
+"log.sort":
+  zh: "排序"
+  en: "Order"
+"log.sortNewest":
+  zh: "最新在前"
+  en: "Newest first"
+"log.sortOldest":
+  zh: "最旧在前"
+  en: "Oldest first"
+"log.clear":
+  zh: "清空日志"
+  en: "Clear log"
 "log.count":
   zh: "共 %{total} 条，未解码 %{undecoded} 条"
-  en: "%{total} lines, %{undecoded} undecoded"
+  en: "%{total} entries, %{undecoded} undecoded"
+"log.matchedCount":
+  zh: "%{shown} / %{total} 条"
+  en: "%{shown} / %{total}"
+"log.undecodedPill":
+  zh: "未解码 %{count}"
+  en: "%{count} undecoded"
+"log.detailTime":
+  zh: "时间"
+  en: "Time"
+"log.detailBytes":
+  zh: "%{count} 字节"
+  en: "%{count} bytes"
 "log.copy":
   zh: "复制"
   en: "Copy"
 "log.copied":
   zh: "已复制"
   en: "Copied"
+"log.copyHex":
+  zh: "复制 hex"
+  en: "Copy hex"
+"log.copyLine":
+  zh: "复制整行"
+  en: "Copy line"
 "log.emptyTitle":
-  zh: "还没有报文"
-  en: "No frames yet"
+  zh: "还没有日志"
+  en: "No log entries yet"
 "log.emptyBody":
-  zh: "连接设备后，收发的报文会显示在这里。"
-  en: "Frames sent and received show up here once a device is connected."
+  zh: "连接设备或触发流转后，连接记录、收发报文和流转事件会显示在这里。"
+  en: "Connection attempts, frames, and handoff events appear here."
+"log.noMatchTitle":
+  zh: "没有匹配的日志"
+  en: "No matching entries"
+"log.noMatchBody":
+  zh: "试试清空搜索关键词或切换类型筛选。"
+  en: "Try clearing the search query or changing the type filter."
+"log.resetFilter":
+  zh: "重置筛选"
+  en: "Reset filters"
 "cap.battery":
   zh: "电量"
   en: "Battery"
@@ -1320,3 +1392,6 @@ _version: 2
 "log.link":
   zh: "连接"
   en: "Link"
+"log.handoff":
+  zh: "流转"
+  en: "Handoff"

@@ -452,21 +452,25 @@ test("a headset has one ring button, which sends what RoseLink's sends", async (
   await app.waitFor("id:ringing");
 });
 
-test("diagnostics: a problem report with the session's log, and the raw log with undecoded records", async () => {
+test("diagnostics: a problem report with the session's log, and the pushed log page with decoded summaries", async () => {
   const world = createWorld();
   world.log = {
     rev: 2,
-    total: 3,
+    total: 4,
     lines: [
-      logLine(3, "undecoded", "0901020304", "unknown record, key 0901"),
-      logLine(2, "rx", "09ff00000101011100000164620000ffe2"),
-      logLine(1, "tx", "08ee000000010a0002"),
+      logLine(4, "undecoded", "0901020304", "unknown record, key 0901"),
+      logLine(3, "rx", "09ff00000101011100000164620000ffe2", "Battery L:100% R:98%"),
+      logLine(2, "tx", "08ee000000010a0002", "Handshake"),
+      logLine(1, "link", "", "Connecting EARFREE-i5 (D1:02:03:04:14:87)", { atMs: 0, sessionStart: true }),
     ],
   };
   const { app } = await connected(world);
   await app.press("id:nav-diagnostics");
   await app.waitFor("id:diagnostics");
   expect(app.shows("text:EARFREE-i5")).toBe(true);
+  expect(app.shows("id:diag-log-card")).toBe(true);
+  expect(app.shows("text:共 4 条")).toBe(true);
+  expect(app.shows("text:未解码 1 条")).toBe(true);
   expect(app.shows("id:report")).toBe(true);
   await app.press("id:diag-report");
   await app.waitFor("text:已在浏览器打开反馈表单，提交后我们会尽快修复。");
@@ -476,13 +480,78 @@ test("diagnostics: a problem report with the session's log, and the raw log with
   expect(url.includes("firmware=125")).toBe(true);
   expect(url.includes("09ff00000101011100000164620000ffe2")).toBe(true);
   expect(url.includes("setting=")).toBe(false);
-  await app.press("role:tab[原始报文]");
+
+  await app.press("id:diag-open-log");
   await app.waitFor("id:log");
-  expect(app.shows("text:共 3 条，未解码 1 条")).toBe(true);
-  expect(app.shows("text:09ff00000101011100000164620000ffe2")).toBe(true);
-  await app.press("role:tab[未解码]");
-  expect(app.shows("text:0901020304")).toBe(true);
-  expect(app.shows("text:09ff00000101011100000164620000ffe2")).toBe(false);
+  expect(app.shows("text:共 4 条，未解码 1 条")).toBe(true);
+  expect(app.shows("text:Battery L:100% R:98%")).toBe(true);
+  expect(app.shows("text:09 ff 00 00 01 01 01 11 00 00 01 64 62 00 00 ff e2")).toBe(true);
+
+  await app.press("id:log-undecoded-pill");
+  expect(app.shows("text:09 01 02 03 04")).toBe(true);
+  expect(app.shows("text:Battery L:100% R:98%")).toBe(false);
+  await app.press("id:log-undecoded-pill");
+  expect(app.shows("text:Battery L:100% R:98%")).toBe(true);
+
+  await app.press("id:log-3");
+  await app.waitFor("id:log-detail-3");
+  expect(app.shows("text:17 字节")).toBe(true);
+  expect(app.shows("id:log-copy-hex-3")).toBe(true);
+  expect(app.shows("id:log-copy-line-3")).toBe(true);
+
+  await app.press("id:log-1");
+  await app.waitFor("id:log-detail-1");
+  expect(app.shows("id:log-detail-3")).toBe(false);
+  expect(app.shows("id:log-copy-hex-1")).toBe(false);
+  expect(app.shows("id:log-copy-line-1")).toBe(true);
+});
+
+test("diagnostics log supports search, pause, type filter, sort order, and clearing", async () => {
+  const world = createWorld();
+  world.log = {
+    rev: 2,
+    total: 3,
+    lines: [
+      logLine(3, "rx", "09ff0001", "NoiseMode(Anc)"),
+      logLine(2, "tx", "08ee0001", "SetNoiseMode(Anc)"),
+      logLine(1, "handoff", "", "Switched here from Xiaomi 14", { atMs: null }),
+    ],
+  };
+  const { app } = await connected(world);
+  await app.press("id:nav-diagnostics");
+  await app.waitFor("id:diag-open-log");
+  await app.press("id:diag-open-log");
+  await app.waitFor("id:log");
+
+  await app.type("id:log-search", "09 ff");
+  expect(app.shows("text:NoiseMode(Anc)")).toBe(true);
+  expect(app.shows("text:SetNoiseMode(Anc)")).toBe(false);
+  await app.type("id:log-search", "no-such-match");
+  await app.waitFor("id:log-no-match");
+  await app.press("id:log-reset-filter");
+  await app.waitFor("text:SetNoiseMode(Anc)");
+
+  await app.press("id:log-filter");
+  await app.press("流转 (1)");
+  expect(app.shows("text:Switched here from Xiaomi 14")).toBe(true);
+  expect(app.shows("text:NoiseMode(Anc)")).toBe(false);
+  await app.press("id:log-filter");
+  await app.press("全部 (3)");
+  expect(app.shows("text:NoiseMode(Anc)")).toBe(true);
+
+  await app.press("id:log-pause");
+  await app.waitFor("id:log-paused-banner");
+  await app.press("id:log-resume-banner");
+  expect(app.shows("id:log-paused-banner")).toBe(false);
+
+  await app.press("id:log-sort");
+  expect(app.shows("text:最旧在前")).toBe(true);
+  await app.press("id:log-sort");
+  expect(app.shows("text:最新在前")).toBe(true);
+
+  await app.press("id:log-clear");
+  await app.waitUntil(() => world.calls.clearLog === 1);
+  await app.waitFor("id:log-empty");
 });
 
 test("diagnostics reconnects over the transport picked, and the raw log keeps each try", async () => {
@@ -500,7 +569,7 @@ test("diagnostics reconnects over the transport picked, and the raw log keeps ea
   await app.press("id:diag-reconnect-spp");
   await app.waitUntil(() => world.calls.reconnect.length === 1);
   expect(world.calls.reconnect).toEqual([[I5_ADDRESS, "spp"]]);
-  await app.press("role:tab[原始报文]");
+  await app.press("id:diag-open-log");
   await app.waitFor("id:log");
   expect(app.shows(`text:${slow}`)).toBe(true);
 });
@@ -515,12 +584,25 @@ test("diagnostics offers no reconnect over SPP where the device has only BLE", a
   expect(app.shows("id:diag-reconnect-spp")).toBe(false);
 });
 
-test("diagnostics shows an empty state before connecting and links to the device tab", async () => {
-  const { app } = await start();
+test("diagnostics stays reachable before connecting with the empty device card and the log entry", async () => {
+  const world = createWorld();
+  world.log = {
+    rev: 2,
+    total: 1,
+    lines: [logLine(1, "handoff", "", "Switched to Xiaomi 14", { atMs: null })],
+  };
+  const { app } = await start(world);
   await app.waitFor("id:list");
   await app.press("id:nav-diagnostics");
   await app.waitFor("id:diagnostics-empty");
   expect(app.shows("text:未连接设备")).toBe(true);
+  expect(app.shows("id:diag-log-card")).toBe(true);
+  expect(app.shows("text:Switched to Xiaomi 14")).toBe(true);
+  await app.press("id:diag-open-log");
+  await app.waitFor("id:log");
+  expect(app.shows("text:Switched to Xiaomi 14")).toBe(true);
+  await app.press("label:返回");
+  await app.waitFor("id:diagnostics-empty");
   await app.press("id:diag-go-device");
   await app.waitFor("id:devices");
 });
@@ -1657,11 +1739,11 @@ test("ringing a remote headphone asks first and names the device it is connected
 
 test("the diagnostics log shows a command another device sent as a remote line", async () => {
   const world = createWorld();
-  world.log = { rev: 2, total: 1, lines: [{ seq: 1, atMs: 40, kind: "remote", hex: "", note: "Xiaomi 14: setNoiseMode" }] };
+  world.log = { rev: 2, total: 1, lines: [logLine(1, "remote", "", "Xiaomi 14: setNoiseMode")] };
   const { app } = await connected(world);
   await app.press("id:nav-diagnostics");
   await app.waitFor("id:diagnostics");
-  await app.press("role:tab[原始报文]");
+  await app.press("id:diag-open-log");
   await app.waitFor("text:Xiaomi 14: setNoiseMode");
   expect(app.shows("text:远程")).toBe(true);
 });

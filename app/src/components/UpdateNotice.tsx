@@ -1,6 +1,5 @@
 import { createMotion, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
 import { CircleArrowDown } from "nsh-icon-lucide";
 import { Alert, AlertDescription, AlertTitle, Button } from "shadcn-nsh";
 import { dismissOffer, noticeShown, openOffer, updateOffer } from "../update";
@@ -24,8 +23,7 @@ function Notice() {
   const offer = () => updateOffer();
   return (
     <View style={enter.style}>
-      <Alert testID="update-notice">
-        <Icon icon={CircleArrowDown} class="text-primary" />
+      <Alert icon={CircleArrowDown} testID="update-notice">
         <AlertTitle>{t("update.available", { version: offer()?.version ?? "" })}</AlertTitle>
         <AlertDescription>
           <Text class="text-xs text-muted-foreground">

@@ -185,9 +185,27 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     scan = { ...scan, ...over, rev: ++rev };
     scanListeners.forEach((l) => l(scan));
   };
-  const addLog = (kind: LogLine["kind"], hex: string, note?: string) => {
+  let sessionAt = 0;
+  let wallClock = Date.now() - 12_000;
+  const addLog = (
+    kind: LogLine["kind"],
+    hex: string,
+    note?: string,
+    opts?: { atMs?: number | null; sessionStart?: boolean },
+  ) => {
     const seq = log.total + 1;
-    log = { rev: ++rev, total: seq, lines: [{ seq, atMs: seq * 55, kind, hex, note }, ...log.lines].slice(0, 400) };
+    wallClock += 55;
+    const atMs = opts && "atMs" in opts ? opts.atMs : (sessionAt += 55);
+    const line: LogLine = {
+      seq,
+      atMs,
+      wallMs: wallClock,
+      kind,
+      hex,
+      note,
+      sessionStart: opts?.sessionStart ? true : null,
+    };
+    log = { rev: ++rev, total: seq, lines: [line, ...log.lines].slice(0, 1000) };
     logListeners.forEach((l) => l(log));
   };
   const clearLog = () => {
@@ -234,11 +252,21 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     }
   };
 
-  const logSession = () => {
-    clearLog();
-    addLog("tx", "08ee000000010a000b");
-    addLog("rx", "09ff00000d0111000000010205f3");
-    addLog("rx", "09ff00000101011100000164620000ffe2");
+  const logSession = (mode: "connect" | "gatt" | "spp" = "connect") => {
+    const model = real.model(scene.modelKey);
+    const name = model?.internalName ?? scene.modelKey;
+    sessionAt = 0;
+    const startNote =
+      mode === "gatt"
+        ? `Reconnecting ${name} over BLE (${ADDRESS})`
+        : mode === "spp"
+          ? `Reconnecting ${name} over SPP (${ADDRESS})`
+          : `Connecting ${name} (${ADDRESS})`;
+    addLog("link", "", startNote, { atMs: 0, sessionStart: true });
+    addLog("link", "", `${mode === "spp" ? "SPP" : "GATT"} connected in 248 ms`);
+    addLog("tx", "08ee000000010a000b", "Handshake");
+    addLog("rx", "09ff00000d0111000000010205f3", "Firmware 125");
+    addLog("rx", "09ff00000101011100000164620000ffe2", "Battery L:100% R:98% C:--");
     addLog("undecoded", "0902a1b2c3d4e5", "unknown record, key 02a1");
   };
 
@@ -258,8 +286,11 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     remoteValues = model ? valuesFor(model, next.preset) : {};
     if (next.stage === "list") {
       clearLog();
+      addLog("handoff", "", "Switched to Xiaomi 14", { atMs: null });
       setScan({ scanning: false, scans: scan.scans + 1, devices: found(), error: null });
     } else {
+      clearLog();
+      addLog("handoff", "", "Switched here from Xiaomi 14 (release 380 ms, connect 910 ms)", { atMs: null });
       logSession();
     }
     setSnapshot(snapshotOf(next.stage));
@@ -273,6 +304,9 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     snapshot: () => snapshot,
     scanResults: () => scan,
     log: () => log,
+    clearLog: () => {
+      clearLog();
+    },
     onState: (l: (s: Snapshot) => void) => {
       stateListeners.add(l);
       return () => void stateListeners.delete(l);
@@ -304,8 +338,7 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     reconnect: async (address: string, transport: TransportName) => {
       if (address !== ADDRESS) throw new Error("this device is not identified");
       const mine = ++epoch;
-      logSession();
-      addLog("link", "", `${transport === "spp" ? "SPP" : "GATT"} connected in 412 ms`);
+      logSession(transport);
       for (const stage of ["connecting", "handshaking", "responding", "loaded"] as const) {
         if (epoch !== mine) return;
         setSnapshot({ ...snapshotOf(stage), transport });
@@ -366,6 +399,9 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
         releaseMs: 420,
         connectMs: 980,
       };
+      addLog("handoff", "", `Switched here from ${handoffPeers[0]?.name ?? "peer"} (release 420 ms, connect 980 ms)`, {
+        atMs: null,
+      });
       logSession();
       setSnapshot(snapshotOf("loaded"));
     },
@@ -389,8 +425,8 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       if (outcome === "confirmed" || result === "written") remoteValues = effects[kind](remoteValues, command);
       setSnapshot({ ...snapshot, handoff: handoffView() });
       const log: LogLine[] = [
-        { seq: 2, atMs: 90, kind: "rx", hex: "09ff0000000a0b01" },
-        { seq: 1, atMs: 40, kind: "tx", hex: "08ee0000000a0b01" },
+        { seq: 2, atMs: 90, wallMs: Date.now(), kind: "rx", hex: "09ff0000000a0b01", note: `Ack ${kind}` },
+        { seq: 1, atMs: 40, wallMs: Date.now() - 50, kind: "tx", hex: "08ee0000000a0b01", note: kind },
       ];
       return result === "transport" ? { result, message: "the write did not go out", log } : { result, log };
     },
@@ -398,7 +434,7 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       const apply = effects[command.kind ?? "setNoiseMode"];
       const cap = real.capabilityOf(command);
       const mine = epoch;
-      addLog("tx", "08ee0000000a0b01");
+      addLog("tx", "08ee0000000a0b01", command.kind ?? "command");
       setSnapshot({ ...snapshot, pending: [cap] });
       await sleep(800);
       if (epoch !== mine) return { result: "closed" };
@@ -409,7 +445,7 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       if (result === "confirmed" && command.kind === "setCustomEq" && custom) {
         values = { ...values, eqPreset: custom.value };
       }
-      if (result === "confirmed" || result === "mismatch") addLog("rx", "09ff0000000a0b01");
+      if (result === "confirmed" || result === "mismatch") addLog("rx", "09ff0000000a0b01", `${cap} reported`);
       setSnapshot({ ...snapshot, pending: [], values });
       return result === "transport" ? { result, message: "the write did not go out" } : { result };
     },

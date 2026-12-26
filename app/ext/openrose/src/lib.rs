@@ -56,7 +56,7 @@ pub struct Rose;
 impl Rose {
     /// The version of this module's API; it grows when members are added.
     pub fn api_version() -> u32 {
-        12
+        13
     }
 
     /// What the model table says about a model: capabilities and options.
@@ -86,9 +86,14 @@ impl Rose {
         hub::hub().scan_view()
     }
 
-    /// The raw protocol log of the current session, newest line first, right now.
+    /// The raw protocol log, newest line first, right now.
     pub fn log() -> LogView {
         hub::hub().log_view()
+    }
+
+    /// Clears the diagnostic log buffer and resets its counter.
+    pub fn clear_log() {
+        hub::hub().clear_log();
     }
 
     /// Calls `listener` with the new snapshot after every change of the connection or the

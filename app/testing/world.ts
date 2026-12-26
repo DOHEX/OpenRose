@@ -91,6 +91,7 @@ export interface World {
     handoffClaim: number;
     restartScope: string[][];
     offAsWind: string[][];
+    clearLog: number;
   };
   /** What the system answers a companion request with: the association it ends up with. */
   companionAnswer: (on: boolean) => boolean;
@@ -141,6 +142,7 @@ export function createWorld(): World {
       handoffClaim: 0,
       restartScope: [],
       offAsWind: [],
+      clearLog: 0,
     },
     companionAnswer: (on) => on,
     batterySettingsAnswer: () => false,
@@ -192,8 +194,22 @@ export function createWorld(): World {
   return world;
 }
 
-export function logLine(seq: number, kind: LogLine["kind"], hex: string, note?: string): LogLine {
-  return { seq, atMs: seq * 40, kind, hex, note };
+export function logLine(
+  seq: number,
+  kind: LogLine["kind"],
+  hex: string,
+  note?: string,
+  opts?: { atMs?: number | null; wallMs?: number; sessionStart?: boolean },
+): LogLine {
+  return {
+    seq,
+    atMs: opts && "atMs" in opts ? opts.atMs : seq * 40,
+    wallMs: opts?.wallMs ?? 1_700_000_000_000 + seq * 40,
+    kind,
+    hex,
+    note,
+    sessionStart: opts?.sessionStart ? true : null,
+  };
 }
 
 /** The `modules` option for `open`: the nshm's calls answered from `world`. */
@@ -203,6 +219,10 @@ export function stubs(world: World) {
       "Rose.snapshot": async () => world.snapshot,
       "Rose.scanResults": async () => world.scan,
       "Rose.log": async () => world.log,
+      "Rose.clearLog": () => {
+        world.calls.clearLog++;
+        world.log = { rev: world.log.rev + 1, total: 0, lines: [] };
+      },
       "Rose.onState": null,
       "Rose.onScan": null,
       "Rose.onLog": null,

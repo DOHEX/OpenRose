@@ -100,8 +100,7 @@ export function DeviceHome() {
   return (
     <Page testID="home" refreshing={rereading()} onRefresh={isDesktopAvailable ? undefined : () => void reread()}>
       <If when={progress() === "lost" || progress() === "failed"}>
-        <Alert variant="destructive" testID="link-lost">
-          <Icon icon={CircleX} class="text-destructive" />
+        <Alert variant="destructive" icon={CircleX} testID="link-lost">
           <AlertTitle>{t(progress() === "failed" ? "home.failed" : "home.lost")}</AlertTitle>
           <AlertDescription>
             <If when={state().error}>
@@ -127,6 +126,8 @@ export function DeviceHome() {
       <DeviceMoreCard />
       <Button
         variant="destructive"
+        size="lg"
+        class="rounded-(--radius-lg)"
         testID="disconnect"
         onPress={() => {
           leaveDevice();

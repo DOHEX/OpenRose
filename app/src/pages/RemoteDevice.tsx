@@ -51,8 +51,7 @@ export function RemoteDevicePage() {
         <If
           when={remote()}
           else={
-            <Alert testID="remote-gone">
-              <Icon icon={TriangleAlert} class="text-warning" />
+            <Alert icon={TriangleAlert} testID="remote-gone">
               <AlertTitle>{t("remote.goneTitle")}</AlertTitle>
               <AlertDescription>{t("remote.goneBody")}</AlertDescription>
             </Alert>
