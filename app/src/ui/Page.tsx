@@ -28,6 +28,7 @@ export function Page(props: {
     <Scroll
       testID={props.testID}
       class="flex-1"
+      fadingEdgeLength={bottomBarInset() > 0 ? { end: 24 } : undefined}
       refreshing={props.refreshing}
       onRefresh={props.onRefresh}
       contentClass="items-center pt-4"

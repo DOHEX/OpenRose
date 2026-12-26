@@ -3646,172 +3646,196 @@ dependencies = [
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-android"
+name = "nsh-app-nsh-extra-5618088b-android"
 version = "0.0.0"
 dependencies = [
  "nsh-base",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
  "nsh-platform-android",
+ "nsh-presence",
  "nsh-scanner",
  "openrose",
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-describe"
+name = "nsh-app-nsh-extra-5618088b-describe"
 version = "0.0.0"
 dependencies = [
- "nsh-app-nsh-icon-8dd7ce4d-hack",
+ "nsh-app-nsh-extra-5618088b-hack",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
+ "nsh-presence",
  "nsh-scanner",
  "openrose",
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-hack"
+name = "nsh-app-nsh-extra-5618088b-hack"
 version = "0.0.0"
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-ios-app"
+name = "nsh-app-nsh-extra-5618088b-ios-app"
 version = "0.0.0"
 dependencies = [
  "nsh-base",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
  "nsh-ios-app",
  "nsh-platform-ios",
+ "nsh-presence",
  "nsh-scanner",
  "openrose",
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-ios-host"
+name = "nsh-app-nsh-extra-5618088b-ios-host"
 version = "0.0.0"
 dependencies = [
- "nsh-app-nsh-icon-8dd7ce4d-hack",
+ "nsh-app-nsh-extra-5618088b-hack",
  "nsh-base",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
  "nsh-ios-host",
  "nsh-platform-ios",
+ "nsh-presence",
  "nsh-scanner",
  "openrose",
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-linux-app"
+name = "nsh-app-nsh-extra-5618088b-linux-app"
 version = "0.0.0"
 dependencies = [
  "nsh-base",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
  "nsh-linux-app",
  "nsh-platform-linux",
+ "nsh-presence",
  "nsh-scanner",
  "openrose",
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-linux-host"
+name = "nsh-app-nsh-extra-5618088b-linux-host"
 version = "0.0.0"
 dependencies = [
- "nsh-app-nsh-icon-8dd7ce4d-hack",
+ "nsh-app-nsh-extra-5618088b-hack",
  "nsh-base",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
  "nsh-linux-host",
  "nsh-platform-linux",
+ "nsh-presence",
  "nsh-scanner",
  "openrose",
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-macos-app"
+name = "nsh-app-nsh-extra-5618088b-macos-app"
 version = "0.0.0"
 dependencies = [
  "nsh-base",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
  "nsh-macos-app",
  "nsh-platform-macos",
+ "nsh-presence",
  "nsh-scanner",
  "openrose",
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-macos-host"
+name = "nsh-app-nsh-extra-5618088b-macos-host"
 version = "0.0.0"
 dependencies = [
- "nsh-app-nsh-icon-8dd7ce4d-hack",
+ "nsh-app-nsh-extra-5618088b-hack",
  "nsh-base",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
  "nsh-macos-host",
  "nsh-platform-macos",
+ "nsh-presence",
  "nsh-scanner",
  "openrose",
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-test"
+name = "nsh-app-nsh-extra-5618088b-test"
 version = "0.0.0"
 dependencies = [
- "nsh-app-nsh-icon-8dd7ce4d-hack",
+ "nsh-app-nsh-extra-5618088b-hack",
  "nsh-base",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
+ "nsh-presence",
  "nsh-scanner",
  "nsh-testing",
  "openrose",
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-web"
+name = "nsh-app-nsh-extra-5618088b-web"
 version = "0.0.0"
 dependencies = [
  "nsh-base",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
  "nsh-platform-web",
+ "nsh-presence",
  "nsh-scanner",
  "openrose",
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-windows-app"
+name = "nsh-app-nsh-extra-5618088b-windows-app"
 version = "0.0.0"
 dependencies = [
  "nsh-base",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
  "nsh-platform-windows",
+ "nsh-presence",
  "nsh-scanner",
  "nsh-windows-app",
  "openrose",
 ]
 
 [[package]]
-name = "nsh-app-nsh-icon-8dd7ce4d-windows-host"
+name = "nsh-app-nsh-extra-5618088b-windows-host"
 version = "0.0.0"
 dependencies = [
- "nsh-app-nsh-icon-8dd7ce4d-hack",
+ "nsh-app-nsh-extra-5618088b-hack",
  "nsh-base",
  "nsh-core",
+ "nsh-extra",
  "nsh-icon",
  "nsh-icon-lucide",
  "nsh-platform-windows",
+ "nsh-presence",
  "nsh-scanner",
  "nsh-windows-host",
  "openrose",
@@ -3939,6 +3963,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "nsh-extra"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be71f8d9ddfd978324deb26b00665ec20a239ef7f46f09927dd041950dde7f85"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "js-sys",
+ "libc",
+ "log",
+ "ndk-context",
+ "nsh-core",
+ "nsh-platform-android",
+ "nsh-platform-apple",
+ "nsh-platform-ios",
+ "nsh-platform-macos",
+ "nsh-platform-windows",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-ui-kit",
+ "tokio",
+ "url",
+ "wasm-bindgen",
+ "windows 0.62.2",
+ "windows-collections 0.3.2",
+]
+
+[[package]]
 name = "nsh-gpu"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3962,14 +4015,14 @@ checksum = "9ad9f4d433b9f10f7ddd9a33acddd1db9a604d3bcb8b3f9d34e1a180ecd40f3b"
 
 [[package]]
 name = "nsh-icon"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "nsh-core",
 ]
 
 [[package]]
 name = "nsh-icon-lucide"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "nsh-core",
  "nsh-icon",
@@ -4302,6 +4355,13 @@ dependencies = [
  "windows 0.62.2",
  "windows-core 0.62.2",
  "windows-numerics 0.3.1",
+]
+
+[[package]]
+name = "nsh-presence"
+version = "0.2.0"
+dependencies = [
+ "nsh-core",
 ]
 
 [[package]]

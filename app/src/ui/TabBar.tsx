@@ -1,8 +1,10 @@
-import { createAnimatedValue, effect, linkedSignal, Text, untracked, View } from "nsh";
+import { Text, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { Haptics, isAvailable as isMobileAvailable } from "nsh/mobile";
 import { Icon } from "nsh-icon";
-import { animate, colors, feedback, follow, motion, resolveSurface, rounded, stroke } from "shadcn-nsh/theme";
+import { Presence } from "nsh-presence";
+import { colors, feedback, follow, motion, resolveSurface, rounded, stroke } from "shadcn-nsh/theme";
+import { duration } from "./motion";
 
 /** One top-level section of the bar. */
 export interface TabBarItem<Id extends string = string> {
@@ -80,22 +82,6 @@ export function TabBar<Id extends string>(props: TabBarProps<Id>) {
 /** One look of the bar, fixed for its life (`floating` is read once). */
 function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> & { floating: boolean }) {
   const floating = props.floating;
-  const away = createAnimatedValue(props.hidden ? 1 : 0);
-  let wasHidden = untracked(() => !!props.hidden);
-  const present = linkedSignal(() => {
-    const hide = !!props.hidden;
-    if (!floating) return !hide;
-    return !hide || !wasHidden;
-  });
-  effect(() => {
-    const hide = !!props.hidden;
-    if (hide === wasHidden) return;
-    wasHidden = hide;
-    if (!floating) return;
-    void animate(away, hide ? 1 : 0, { ...motion.base, spring: motion.springOf("smooth") }).then(({ finished }) => {
-      if (finished && hide && props.hidden) present.set(false);
-    });
-  });
 
   const select = (id: Id) => {
     if (id !== props.selected && isMobileAvailable) Haptics.selection();
@@ -131,7 +117,7 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
       <View
         testID={props.testID}
         style={{
-          display: present() ? "flex" : "none",
+          display: props.hidden ? "none" : "flex",
           ...(props.blur
             ? {
                 backgroundColor: "transparent",
@@ -153,39 +139,50 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
   }
 
   return (
-    <View
-      testID={props.testID}
+    <Presence
+      show={!props.hidden}
       style={{
-        display: present() ? "flex" : "none",
+        opacity: 1,
+        transform: [{ translateY: 0 }],
         pointerEvents: "box-none",
-        alignItems: "center",
-        paddingLeft: "calc(env(safe-area-inset-left) + 16px)",
-        paddingRight: "calc(env(safe-area-inset-right) + 16px)",
-        paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
-        opacity: away.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
-        transform: [{ translateY: away.interpolate({ inputRange: [0, 1], outputRange: [0, FLOAT_TRAVEL] }) }],
+        transitionProperty: "opacity, transform",
+        transitionDuration: duration.base,
+        transitionTimingFunction: "spring(360, 32, 1)",
       }}
+      startingStyle={{ opacity: 0, transform: [{ translateY: FLOAT_TRAVEL }] }}
+      endingStyle={{ opacity: 0, transform: [{ translateY: FLOAT_TRAVEL }] }}
     >
       <View
-        testID={props.testID && `${props.testID}-capsule`}
-        {...(props.blur ? resolveSurface({ layer: "dock" }).platformProps : resolveSurface({ layer: "toast" }).platformProps)}
-        style={[
-          props.blur ? resolveSurface({ layer: "dock" }).style : resolveSurface({ layer: "toast" }).style,
-          props.blur
-            ? { backgroundColor: "transparent" }
-            : { backgroundColor: colors.card, glassEffect: "none" },
-          {
-            width: "100%",
-            maxWidth: 420,
-            height: CAPSULE,
-            padding: CAPSULE_PAD,
-            ...rounded(CAPSULE / 2),
-          },
-        ]}
+        testID={props.testID}
+        style={{
+          pointerEvents: "box-none",
+          alignItems: "center",
+          paddingLeft: "calc(env(safe-area-inset-left) + 16px)",
+          paddingRight: "calc(env(safe-area-inset-right) + 16px)",
+          paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
+        }}
       >
-        {list}
+        <View
+          testID={props.testID && `${props.testID}-capsule`}
+          {...(props.blur ? resolveSurface({ layer: "dock" }).platformProps : resolveSurface({ layer: "toast" }).platformProps)}
+          style={[
+            props.blur ? resolveSurface({ layer: "dock" }).style : resolveSurface({ layer: "toast" }).style,
+            props.blur
+              ? { backgroundColor: "transparent" }
+              : { backgroundColor: colors.card, glassEffect: "none" },
+            {
+              width: "100%",
+              maxWidth: 420,
+              height: CAPSULE,
+              padding: CAPSULE_PAD,
+              ...rounded(CAPSULE / 2),
+            },
+          ]}
+        >
+          {list}
+        </View>
       </View>
-    </View>
+    </Presence>
   );
 }
 

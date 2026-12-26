@@ -57,11 +57,13 @@ export function RemoteDevicePage() {
             </Alert>
           }
         >
-          <Card testID="remote-header">
+          <Card testID="remote-header" sharedBounds="handoff-remote">
             <CardContent>
               <Item size="sm" style={cardRow}>
                 <ItemMedia class="size-6">
-                  <Icon icon={Headphones} size={20} class="text-primary" />
+                  <View sharedElement="handoff-remote-icon">
+                    <Icon icon={Headphones} size={20} class="text-primary" />
+                  </View>
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{handoffHeadphoneName(state().handoff) ?? ""}</ItemTitle>

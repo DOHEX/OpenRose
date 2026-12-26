@@ -135,14 +135,16 @@ export function HandoffCard() {
 
   return (
     <If when={visible()}>
-      <Card testID="handoff-card">
+      <Card testID="handoff-card" sharedBounds="handoff-remote">
         <CardHeader>
           <CardTitle>{t("handoff.title")}</CardTitle>
         </CardHeader>
         <CardContent class="gap-3">
           <Item size="sm" style={cardRow}>
             <ItemMedia class="size-6">
-              <Icon icon={Headphones} size={20} class="text-primary" />
+              <View sharedElement="handoff-remote-icon">
+                <Icon icon={Headphones} size={20} class="text-primary" />
+              </View>
             </ItemMedia>
             <ItemContent>
               <ItemTitle>{headphoneName()}</ItemTitle>

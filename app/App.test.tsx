@@ -584,6 +584,90 @@ test("diagnostics offers no reconnect over SPP where the device has only BLE", a
   expect(app.shows("id:diag-reconnect-spp")).toBe(false);
 });
 
+test("diagnostics exports the raw log to a picked file on desktops", async () => {
+  const world = createWorld();
+  world.log = {
+    rev: 2,
+    total: 2,
+    lines: [
+      logLine(2, "rx", "09ff0000"),
+      logLine(1, "tx", "08ee0000"),
+    ],
+  };
+  const saved: { path: string; content: string }[] = [];
+  const app = await open("./App.tsx", {
+    locale: "zh",
+    platform: "linux",
+    width: 820,
+    height: 640,
+    modules: {
+      ...stubs(world),
+      "nsh/desktop": {
+        "FileDialog.saveFile": () => "/tmp/openrose-test.txt",
+      },
+      "fs/promises": {
+        writeFile: (path: string, content: string) => {
+          saved.push({ path, content });
+        },
+      },
+    },
+  });
+  await app.waitFor("text:EarFeel-i5");
+  await app.press("id:device-" + I5_ADDRESS);
+  await app.waitFor("id:home");
+  await app.press("id:nav-diagnostics");
+  await app.waitFor("id:diagnostics");
+  await app.press("id:diag-open-log");
+  await app.waitFor("id:log-export");
+  expect(app.shows("id:log-share")).toBe(false);
+  await app.press("id:log-export");
+  await app.waitUntil(() => saved.length === 1);
+  expect(saved[0]!.path).toBe("/tmp/openrose-test.txt");
+  expect(saved[0]!.content.indexOf("08ee0000")).toBeLessThan(saved[0]!.content.indexOf("09ff0000"));
+  await app.waitFor("text:已导出");
+});
+
+test("diagnostics shares the raw log through the system share sheet on mobile", async () => {
+  const world = createWorld();
+  world.log = {
+    rev: 2,
+    total: 2,
+    lines: [
+      logLine(2, "rx", "09ff0000"),
+      logLine(1, "tx", "08ee0000"),
+    ],
+  };
+  const shared: { title?: string | null; text?: string | null }[] = [];
+  const app = await open("./App.tsx", {
+    locale: "zh",
+    platform: "android",
+    width: 400,
+    height: 800,
+    modules: {
+      ...stubs(world),
+      "nsh-extra": {
+        "Share.available": () => true,
+        "Share.show": (content: { title?: string | null; text?: string | null }) => {
+          shared.push(content);
+          return { action: "shared", target: null };
+        },
+      },
+    },
+  });
+  await app.waitFor("text:EarFeel-i5");
+  await app.press("id:device-" + I5_ADDRESS);
+  await app.waitFor("id:home");
+  await app.press("id:tab-diagnostics");
+  await app.waitFor("id:diagnostics");
+  await app.press("id:diag-open-log");
+  await app.waitFor("id:log-share");
+  expect(app.shows("id:log-export")).toBe(false);
+  await app.press("id:log-share");
+  await app.waitUntil(() => shared.length === 1);
+  expect(shared[0]!.text?.includes("08ee0000")).toBe(true);
+  expect(shared[0]!.text?.includes("09ff0000")).toBe(true);
+});
+
 test("diagnostics stays reachable before connecting with the empty device card and the log entry", async () => {
   const world = createWorld();
   world.log = {

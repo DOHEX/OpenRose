@@ -290,7 +290,12 @@ function DeviceStack() {
             );
           case "remote":
             return (
-              <Screen hidesBottomBarWhenPushed title={handoffHeadphoneName(state().handoff) ?? t("remote.title")}>
+              <Screen
+                hidesBottomBarWhenPushed
+                animation="shared"
+                iosZoomTransition="handoff-remote"
+                title={handoffHeadphoneName(state().handoff) ?? t("remote.title")}
+              >
                 <RemoteDevicePage />
               </Screen>
             );

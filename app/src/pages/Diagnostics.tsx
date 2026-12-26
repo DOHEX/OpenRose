@@ -1,5 +1,8 @@
-import { cleanup, Clipboard, computed, createMotion, List, signal, Text, View } from "nsh";
+import { writeFile } from "fs/promises";
+import { cleanup, Clipboard, computed, createMotion, List, resource, signal, Text, View } from "nsh";
+import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
+import { Share } from "nsh-extra";
 import { Icon } from "nsh-icon";
 import {
   Activity,
@@ -8,10 +11,12 @@ import {
   Check,
   ChevronRight,
   Copy,
+  Download,
   Pause,
   Play,
   ScrollText,
   Search,
+  Share2,
   Trash2,
   TriangleAlert,
 } from "nsh-icon-lucide";
@@ -292,16 +297,91 @@ function ReportCard() {
   );
 }
 
-/** Trailing actions in the Log subpage header: copy filtered lines and clear log. */
+const SHARE_MAX_CHARS = 256 * 1024;
+
+function defaultLogFileName(): string {
+  const raw = model()?.displayName ?? state().modelKey ?? "openrose";
+  const safe = raw.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  return `openrose-${safe || "session"}-log.txt`;
+}
+
+function chronologicalLines(entries: readonly LogLine[]): LogLine[] {
+  return [...entries].sort((a, b) => a.seq - b.seq);
+}
+
+function shareableLog(entries: readonly LogLine[]): string {
+  const newestFirst = [...entries].sort((a, b) => b.seq - a.seq);
+  const kept: string[] = [];
+  let total = 0;
+  for (const entry of newestFirst) {
+    const text = logLineText(entry);
+    const next = total + text.length + (kept.length > 0 ? 1 : 0);
+    if (next > SHARE_MAX_CHARS) break;
+    kept.push(text);
+    total = next;
+  }
+  return kept.reverse().join("\n");
+}
+
+/** Trailing actions in the Log subpage header: export or share, copy filtered lines, and clear log. */
 export function DiagnosticsLogActions() {
   const { copied, mark } = useCopied();
+  const exported = useCopied();
+  const exportFailed = useCopied();
+  const shareReady = resource(() => (isDesktopAvailable ? Promise.resolve(false) : Share.available().catch(() => false)));
   const copy = async () => {
-    const ordered = [...visibleLines()].sort((a, b) => a.seq - b.seq);
-    await Clipboard.writeText(ordered.map(logLineText).join("\n"));
+    await Clipboard.writeText(chronologicalLines(visibleLines()).map(logLineText).join("\n"));
     mark();
+  };
+  const exportLog = async () => {
+    const content = chronologicalLines(visibleLines()).map(logLineText).join("\n");
+    if (!content) return;
+    try {
+      const path = await FileDialog.saveFile({
+        fileName: defaultLogFileName(),
+        filters: [{ name: t("log.fileType"), extensions: ["txt", "log"] }],
+      });
+      if (!path) return;
+      await writeFile(path, content);
+      exported.mark();
+    } catch {
+      exportFailed.mark();
+    }
+  };
+  const shareLog = async () => {
+    const text = shareableLog(visibleLines());
+    if (!text) return;
+    try {
+      await Share.show({ title: defaultLogFileName(), text });
+    } catch {
+      return;
+    }
   };
   return (
     <View class="flex-row items-center gap-1">
+      <If when={isDesktopAvailable}>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={exported.copied() ? Check : Download}
+          disabled={visibleLines().length === 0}
+          testID="log-export"
+          onPress={() => void exportLog()}
+        >
+          {exported.copied() ? t("log.exported") : exportFailed.copied() ? t("log.exportFailed") : t("log.export")}
+        </Button>
+      </If>
+      <If when={!isDesktopAvailable && shareReady() === true}>
+        <IconButton
+          size="sm"
+          variant="ghost"
+          icon={Share2}
+          disabled={visibleLines().length === 0}
+          accessibilityLabel={t("log.share")}
+          testID="log-share"
+          onPress={() => void shareLog()}
+        />
+      </If>
       <Button
         size="sm"
         variant="ghost"
