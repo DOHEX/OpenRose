@@ -1070,9 +1070,10 @@ test("on Android the tab bar style switches between the floating capsule and the
   const app = await open("./App.tsx", { locale: "zh", modules: stubs(createWorld()), ...phone });
   await app.waitFor("id:list");
   expect(app.shows("id:tab-bar-capsule")).toBe(true);
+  expect(app.shows("id:header-backdrop")).toBe(false);
   await app.press("id:tab-settings");
   await app.waitFor("id:tab-bar-style");
-  expect(app.shows("id:tab-bar-blur")).toBe(false);
+  expect(app.shows("id:bar-blur")).toBe(false);
 
   await app.press("role:tab[贴底]");
   await app.waitUntil(() => !app.shows("id:tab-bar-capsule"));
@@ -1089,34 +1090,92 @@ test("on Android the tab bar style switches between the floating capsule and the
   expect(reopened.shows("id:tab-bar-capsule")).toBe(false);
 });
 
-test("on Android 13 and later the tab bar blur switch toggles glass material in both looks, and is kept", async () => {
-  const android13 = { platform: { name: "android", os: "android", version: "33", idiom: "phone", desktop: false } };
+test("on Android 12 and later the shared blur switch toggles frosted top and bottom bars in both looks, and is kept", async () => {
+  const android12 = { platform: { name: "android", os: "android", version: "31", idiom: "phone", desktop: false } };
   const phone = { platform: "android" as const, width: 400, height: 800 };
-  const app = await open("./App.tsx", { locale: "zh", modules: { ...stubs(createWorld()), nsh: android13 }, ...phone });
+  const world = createWorld();
+  world.snapshot = {
+    ...world.snapshot,
+    rev: 2,
+    handoff: { name: "Xiaomi 14", id: "host-phone", peers: [], claiming: false },
+  };
+  const app = await open("./App.tsx", {
+    locale: "zh",
+    modules: { ...stubs(world), nsh: android12 },
+    ...phone,
+  });
   await app.waitFor("id:list");
-  expect(app.viewStyle("id:tab-bar-capsule")!.backgroundColor).toBeUndefined();
-  await app.press("id:tab-settings");
-  await app.waitFor("id:tab-bar-blur");
+  expect(app.shows("id:header-backdrop")).toBe(true);
+  const backdrop = app.layout("id:header-backdrop")!;
+  expect(backdrop.y).toBe(0);
+  expect(backdrop.width).toBe(phone.width);
+  expect(backdrop.height).toBe(56);
+  const lightHeader = app.viewStyle("id:header-backdrop")!;
+  expect(lightHeader.backgroundColor).toBeDefined();
+  expect(lightHeader.backgroundColor!.endsWith("ff")).toBe(false);
+  expect(lightHeader.borderWidths?.[0]).toBe(0);
+  expect(lightHeader.borderWidths?.[1]).toBe(0);
+  expect(lightHeader.borderWidths?.[2]).toBeGreaterThan(0);
+  expect(lightHeader.borderWidths?.[3]).toBe(0);
+  const lightCapsule = app.viewStyle("id:tab-bar-capsule")!.backgroundColor!;
+  expect(lightCapsule.endsWith("ff")).toBe(false);
 
-  await app.press("id:tab-bar-blur-switch");
-  await app.waitUntil(() => app.viewStyle("id:tab-bar-capsule")!.backgroundColor !== undefined);
+  await app.press("id:tab-diagnostics");
+  await app.waitFor("id:diag-open-log");
+  await app.press("id:diag-open-log");
+  await app.waitFor("id:log-search-group");
+  expect(app.shows("id:header-backdrop")).toBe(true);
+  expect(app.layout("id:log-search-group")!.y).toBeGreaterThanOrEqual(56);
+  await app.back();
+  await app.waitFor("id:diag-open-log");
+
+  await app.press("id:tab-settings");
+  await app.waitFor("id:bar-blur");
+  expect(app.shows("text:顶栏与底栏模糊")).toBe(true);
+
+  await app.press("role:tab[深色]");
+  await app.waitUntil(
+    () =>
+      app.viewStyle("id:header-backdrop")!.backgroundColor !== lightHeader.backgroundColor &&
+      app.viewStyle("id:tab-bar-capsule")!.backgroundColor !== lightCapsule,
+  );
+  expect(app.viewStyle("id:tab-bar-capsule")!.backgroundColor!.endsWith("ff")).toBe(false);
+
+  await app.press("id:handoff-add");
+  await app.waitFor("id:pair-scan");
+  await app.press("id:pair-scan");
+  await app.waitFor("id:scan-page");
+  expect(app.shows("id:header-backdrop")).toBe(false);
+  await app.back();
+  await app.waitFor("id:pair-page");
+  await app.back();
+  await app.waitFor("id:bar-blur");
+
+  await app.press("id:bar-blur-switch");
+  await app.waitUntil(
+    () => !app.shows("id:header-backdrop") && app.viewStyle("id:tab-bar-capsule")!.backgroundColor!.endsWith("ff"),
+  );
   expect(app.storage().tabBarBlur).toBe("off");
-  const opaque = app.viewStyle("id:tab-bar-capsule")!.backgroundColor;
 
   await app.press("role:tab[贴底]");
   await app.waitUntil(() => !app.shows("id:tab-bar-capsule"));
-  expect(app.viewStyle("id:tab-bar")!.backgroundColor).toBeDefined();
-  await app.press("id:tab-bar-blur-switch");
-  await app.waitUntil(() => app.viewStyle("id:tab-bar")!.backgroundColor === undefined);
+  expect(app.viewStyle("id:tab-bar")!.backgroundColor!.endsWith("ff")).toBe(true);
+  await app.press("id:bar-blur-switch");
+  await app.waitUntil(
+    () => app.shows("id:header-backdrop") && !app.viewStyle("id:tab-bar")!.backgroundColor!.endsWith("ff"),
+  );
   expect(app.storage().tabBarBlur).toBe("on");
 
-  const reopened = await open("./App.tsx", { locale: "zh",
-    modules: { ...stubs(createWorld()), nsh: android13 },
+  const reopened = await open("./App.tsx", {
+    locale: "zh",
+    modules: { ...stubs(createWorld()), nsh: android12 },
     ...phone,
     storage: { tabBarBlur: "off" },
   });
   await reopened.waitFor("id:list");
-  await reopened.waitUntil(() => reopened.viewStyle("id:tab-bar-capsule")!.backgroundColor === opaque);
+  await reopened.waitUntil(
+    () => !reopened.shows("id:header-backdrop") && reopened.viewStyle("id:tab-bar-capsule")!.backgroundColor!.endsWith("ff"),
+  );
 });
 
 test("switching devices from the device home opens the scan list and back returns", async () => {

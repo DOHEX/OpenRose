@@ -25,7 +25,7 @@ import {
   tabs,
   type Tab,
 } from "../nav";
-import { tabBarBlur, tabBarBlurAvailable, tabBarStyle } from "../appearance";
+import { barBlur, barBlurAvailable, tabBarStyle } from "../appearance";
 import { AboutPage } from "../pages/About";
 import { AppSettings } from "../pages/AppSettings";
 import { DeviceHeaderActions, DeviceHome } from "../pages/DeviceHome";
@@ -219,7 +219,7 @@ function BottomBar() {
           <TabBar
             testID="tab-bar"
             variant={tabBarStyle()}
-            blur={tabBarBlurAvailable && tabBarBlur()}
+            blur={barBlurAvailable && barBlur()}
             accessibilityLabel={t("tab.label")}
             items={navItems()}
             selected={activeTab()}
@@ -356,7 +356,12 @@ function SettingsStack() {
             );
           case "scanPair":
             return (
-              <Screen hidesBottomBarWhenPushed title={t("handoff.scanTitle")} orientations={untracked(heldOrientation)}>
+              <Screen
+                hidesBottomBarWhenPushed
+                blurHeader={false}
+                title={t("handoff.scanTitle")}
+                orientations={untracked(heldOrientation)}
+              >
                 <ScanPairPage
                   onCode={(code) => {
                     deliverPairCode(code);

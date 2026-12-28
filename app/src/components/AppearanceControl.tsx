@@ -17,13 +17,13 @@ import {
   Switch,
 } from "shadcn-nsh";
 import {
+  barBlur,
+  barBlurAvailable,
+  chooseBarBlur,
   chooseColorMode,
-  chooseTabBarBlur,
   chooseTabBarStyle,
   colorMode,
   colorModes,
-  tabBarBlur,
-  tabBarBlurAvailable,
   tabBarStyle,
   tabBarStyles,
 } from "../appearance";
@@ -32,8 +32,8 @@ import { Choice } from "./Choice";
 
 /**
  * The appearance settings: the color mode (the system's, light or dark), and on Android the bottom tab bar's look
- * (floating or docked) and, where Android draws `glassEffect` (API 33+), whether the bar wears the theme's glass
- * material. iOS keeps the system's tab bar and the desktops a docked one, so those rows are Android's alone.
+ * (floating or docked) and, from API 31 where Android draws `backdropFilter`, a shared switch for top and bottom bar
+ * frosted blur. iOS keeps the system's tab bar and the desktops a docked one, so those rows are Android's alone.
  */
 export function AppearanceControl() {
   return (
@@ -80,22 +80,22 @@ export function AppearanceControl() {
               onChange={chooseTabBarStyle}
             />
           </View>
-          <If when={tabBarBlurAvailable}>
+          <If when={barBlurAvailable}>
             <Separator />
-            <Item size="sm" style={cardRow} testID="tab-bar-blur">
+            <Item size="sm" style={cardRow} testID="bar-blur">
               <ItemMedia class="size-6">
                 <Icon icon={Blend} size={20} class="text-muted-foreground" />
               </ItemMedia>
               <ItemContent>
-                <ItemTitle>{t("appearance.tabBarBlur")}</ItemTitle>
-                <ItemDescription>{t("appearance.tabBarBlur.hint")}</ItemDescription>
+                <ItemTitle>{t("appearance.barBlur")}</ItemTitle>
+                <ItemDescription>{t("appearance.barBlur.hint")}</ItemDescription>
               </ItemContent>
               <ItemActions>
                 <Switch
-                  checked={tabBarBlur()}
-                  accessibilityLabel={t("appearance.tabBarBlur")}
-                  testID="tab-bar-blur-switch"
-                  onCheckedChange={(checked) => chooseTabBarBlur(checked)}
+                  checked={barBlur()}
+                  accessibilityLabel={t("appearance.barBlur")}
+                  testID="bar-blur-switch"
+                  onCheckedChange={(checked) => chooseBarBlur(checked)}
                 />
               </ItemActions>
             </Item>
