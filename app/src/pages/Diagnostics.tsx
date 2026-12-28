@@ -63,7 +63,7 @@ import { byteLength, formatHexBytes, formatRowTime, formatWallTime, matchesLogQu
 import { pushDiagnosticsLog, selectTab, showingDevice } from "../nav";
 import { logLineText, report } from "../report";
 import { clearLog, followLog, logState, model, reconnect, reported, state } from "../rose/store";
-import { cardRow, motion, Page, useCopied } from "../ui";
+import { cardRow, motion, Page, useCopied, useTopBarInset } from "../ui";
 
 type Filter = "all" | LogKind;
 type SortOrder = "newest" | "oldest";
@@ -559,11 +559,16 @@ export function DiagnosticsLog() {
       rowCopiedTimer = undefined;
     }
   });
+  const topInset = useTopBarInset();
   const isFiltered = () => filter() !== "all" || query().trim() !== "";
   const toggleUndecoded = () => filter.set(filter() === "undecoded" ? "all" : "undecoded");
 
   return (
-    <View class="flex-1" testID="log" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+    <View
+      class="flex-1"
+      testID="log"
+      style={{ paddingTop: topInset(), paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
       <View class="items-center px-4 py-3">
         <View class="w-full max-w-xl gap-2">
           <View class="flex-row items-center gap-2">

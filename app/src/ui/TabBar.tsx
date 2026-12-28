@@ -4,6 +4,7 @@ import { Haptics, isAvailable as isMobileAvailable } from "nsh/mobile";
 import { Icon } from "nsh-icon";
 import { Presence } from "nsh-presence";
 import { colors, feedback, follow, motion, resolveSurface, rounded, stroke } from "shadcn-nsh/theme";
+import { frostedChromeStyle, frostedFloatingStyle } from "./blur";
 import { duration } from "./motion";
 
 /** One top-level section of the bar. */
@@ -26,8 +27,8 @@ export interface TabBarProps<Id extends string> {
    */
   variant?: "docked" | "floating";
   /**
-   * The theme's `glass` material (`glassEffect`), in either look; else an opaque fill. Only where the platform draws
-   * glass (Android 13+): below it, the bar keeps its solid fill.
+   * Frosted blur (`backdropFilter`) of the content behind under a translucent fill, in either look; else an opaque
+   * fill. Only where the platform draws the blur (Android 12+): below it, the bar keeps its solid fill.
    */
   blur?: boolean;
   /** Out of sight (a pushed page): `docked` leaves at once, `floating` slides down and fades. */
@@ -119,14 +120,10 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
         style={{
           display: props.hidden ? "none" : "flex",
           ...(props.blur
-            ? {
-                backgroundColor: "transparent",
-                glassEffect: resolveSurface({ layer: "dock" }).style.glassEffect,
-                glassTintColor: resolveSurface({ layer: "dock" }).style.glassTintColor,
-              }
+            ? frostedChromeStyle()
             : {
                 backgroundColor: resolveSurface({ layer: "chrome" }).style.backgroundColor ?? colors.background,
-                glassEffect: "none",
+                backdropFilter: "none",
               }),
           borderTopWidth: stroke.hairline,
           borderTopColor: colors.line,
@@ -164,12 +161,12 @@ function TabBarFrame<Id extends string>(props: Omit<TabBarProps<Id>, "variant"> 
       >
         <View
           testID={props.testID && `${props.testID}-capsule`}
-          {...(props.blur ? resolveSurface({ layer: "dock" }).platformProps : resolveSurface({ layer: "toast" }).platformProps)}
+          {...resolveSurface({ layer: "toast" }).platformProps}
           style={[
-            props.blur ? resolveSurface({ layer: "dock" }).style : resolveSurface({ layer: "toast" }).style,
+            resolveSurface({ layer: "toast" }).style,
             props.blur
-              ? { backgroundColor: "transparent" }
-              : { backgroundColor: colors.card, glassEffect: "none" },
+              ? frostedFloatingStyle()
+              : { backgroundColor: colors.card, backdropFilter: "none" },
             {
               width: "100%",
               maxWidth: 420,

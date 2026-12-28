@@ -270,10 +270,10 @@ _version: 2
 "appearance.tabBar.docked":
   zh: "贴底"
   en: "Docked"
-"appearance.tabBarBlur":
-  zh: "底栏模糊"
-  en: "Tab bar blur"
-"appearance.tabBarBlur.hint":
+"appearance.barBlur":
+  zh: "顶栏与底栏模糊"
+  en: "Top & bottom bar blur"
+"appearance.barBlur.hint":
   zh: "半透明，透出下方内容"
   en: "Translucent, showing the content beneath"
 "notify.title":

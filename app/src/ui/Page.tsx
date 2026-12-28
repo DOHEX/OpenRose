@@ -1,4 +1,6 @@
 import { computed, horizontalSizeClass, platform, Scroll, signal, View, type JSX } from "nsh";
+import { barBlurAvailable } from "../appearance";
+import { useTopBarInset } from "./Screen";
 
 const bottomBarSource = signal<{ read: () => number }>({ read: () => 0 });
 
@@ -24,10 +26,12 @@ export function Page(props: {
   onRefresh?: () => void;
   children?: JSX.Element;
 }) {
+  const topInset = useTopBarInset();
   return (
     <Scroll
       testID={props.testID}
       class="flex-1"
+      contentInset={barBlurAvailable ? { top: topInset() } : undefined}
       fadingEdgeLength={bottomBarInset() > 0 ? { end: 24 } : undefined}
       refreshing={props.refreshing}
       onRefresh={props.onRefresh}

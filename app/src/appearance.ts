@@ -10,23 +10,23 @@ export const tabBarStyles = ["floating", "docked"] as const;
 export type TabBarStyle = (typeof tabBarStyles)[number];
 
 /**
- * Whether Android draws the theme's `glass` material (`glassEffect`): from API 33 (Android 13), where AGSL came.
- * Below it `surface("glass")` stays opaque, so the bar keeps its solid fill and the switch is not offered.
+ * Whether Android blurs what is behind a view (`backdropFilter`): from API 31 (Android 12), where `RenderEffect` came.
+ * Below it both the top bar and the bottom tab bar stay opaque and the switch is not offered.
  */
-export const tabBarBlurAvailable = platform.os === "android" && Number(platform.version) >= 33;
+export const barBlurAvailable = platform.os === "android" && Number(platform.version) >= 31;
 
 /** The color mode the user picked; the system's by default. */
 export const colorMode = persisted<ColorMode>("colorMode", oneOf(colorModes), "system", { apply: setColorScheme });
 /** Android's tab bar look; floating by default. */
 export const tabBarStyle = persisted<TabBarStyle>("tabBarStyle", oneOf(tabBarStyles), "floating");
-/** Whether Android's tab bar is translucent over a blur of the content behind it; on by default. */
-export const tabBarBlur = persisted("tabBarBlur", onOff, true);
+/** Whether Android's navigation bars are translucent over a blur of the content behind them; on by default. */
+export const barBlur = persisted("tabBarBlur", onOff, true);
 
 /** Shows the app in the color mode and tab bar look the user picked last. */
 export function initAppearance() {
   void colorMode.load();
   void tabBarStyle.load();
-  void tabBarBlur.load();
+  void barBlur.load();
 }
 
 /** Switches the color mode at once and remembers it. */
@@ -35,5 +35,5 @@ export const chooseColorMode = colorMode.set;
 /** Switches Android's tab bar look and remembers it. */
 export const chooseTabBarStyle = tabBarStyle.set;
 
-/** Turns the blur of Android's tab bar on or off and remembers it. */
-export const chooseTabBarBlur = tabBarBlur.set;
+/** Turns the blur of Android's top and bottom bars on or off and remembers it. */
+export const chooseBarBlur = barBlur.set;

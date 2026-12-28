@@ -4,5 +4,5 @@ export { useCopied } from "./copied";
 export * as motion from "./motion";
 export { bottomBarInset, Page, setBottomBarInset } from "./Page";
 export { TabBar, type TabBarItem, type TabBarProps } from "./TabBar";
-export { Screen, type Orientation, type ScreenProps } from "./Screen";
+export { Screen, useTopBarInset, type Orientation, type ScreenProps } from "./Screen";
 export { cardRow } from "./row";
