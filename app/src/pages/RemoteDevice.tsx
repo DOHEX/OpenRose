@@ -46,7 +46,7 @@ export function RemoteDevicePage() {
             />
           }
         >
-          <Section testID="remote-header" sharedBounds="handoff-remote" padded={false}>
+          <Section testID="remote-header" sharedBounds="handoff-remote">
             <BasicComponent
               interactive={false}
               title={handoffHeadphoneName(state().handoff) ?? ""}
@@ -64,7 +64,7 @@ export function RemoteDevicePage() {
           <EqControl />
           <SpatialSection />
           <If when={offers(remoteSource.model(), "gameMode")}>
-            <Section testID="remote-game">
+            <Section testID="remote-game" padded>
               <GameModeSetting />
             </Section>
           </If>

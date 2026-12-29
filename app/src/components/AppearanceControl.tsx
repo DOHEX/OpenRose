@@ -24,7 +24,7 @@ import { Choice } from "./Choice";
  */
 export function AppearanceControl() {
   return (
-    <Section title={t("appearance.title")} testID="appearance" padded={false}>
+    <Section title={t("appearance.title")} testID="appearance">
       <View class="gap-2.5 px-4 py-3.5">
         <View class="flex-row items-center gap-3">
           <View class="size-6 items-center justify-center">

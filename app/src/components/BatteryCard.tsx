@@ -89,7 +89,7 @@ export function BatteryCard() {
   const slots = () => src.model()?.batterySlots ?? [];
   const single = () => src.model()?.singleBattery === true;
   return (
-    <Section title={t("battery.title")} testID="battery">
+    <Section title={t("battery.title")} testID="battery" padded>
       <View class="flex-row gap-3">
         <Each of={slots()} key={(slot) => slot}>
           {(slot) => (

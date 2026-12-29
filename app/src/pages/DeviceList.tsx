@@ -101,7 +101,7 @@ export function DeviceListView() {
         <View class="flex-row items-center justify-between gap-2">
           <SmallTitle text={t("list.nearby")} />
           <If when={devices().length > 0 || scanning()}>
-            <Button size="sm" variant="default" loading={scanning()} testID="scan" onPress={() => void scan()}>
+            <Button size="sm" loading={scanning()} testID="scan" onPress={() => void scan()}>
               {scanning() ? t("list.scanning") : t("list.scan")}
             </Button>
           </If>

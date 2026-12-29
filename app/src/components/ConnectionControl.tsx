@@ -48,7 +48,7 @@ export function ConnectionControl() {
   const coupled = () => audioMultipointCoupled(m());
   return (
     <If when={any()}>
-      <Section title={t("connection.title")} testID="connection">
+      <Section title={t("connection.title")} testID="connection" padded>
         <View class="gap-3">
           <GameModeSetting />
           <If when={hasAudio()}>

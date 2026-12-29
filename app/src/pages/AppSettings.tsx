@@ -21,7 +21,7 @@ export function AppSettings() {
   return (
     <Page testID="settings">
       <AppearanceControl />
-      <Section testID="settings-language" padded={false}>
+      <Section testID="settings-language">
         <DropdownPreference
           testID="language-choice"
           title={t("language.title")}
@@ -44,7 +44,7 @@ export function AppSettings() {
       <HandoffControl />
       <FeedbackControl />
       <UpdateControl />
-      <Section testID="about" padded={false}>
+      <Section testID="about">
         <ArrowPreference
           testID="settings-about"
           title={t("about.title")}

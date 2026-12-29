@@ -48,7 +48,7 @@ export function QuickPanel() {
       }}
       onClose={() => host.post("panel.close")}
     >
-      <ScrollArea class="flex-1" emitScroll={false}>
+      <ScrollArea emitScroll={false}>
         <View class="w-full items-center pt-2" style={contentInsets}>
           <QuickPanelContent onOpenApp={() => host.post("panel.openApp")} />
         </View>
@@ -66,7 +66,7 @@ export function QuickPanelContent(props: { onOpenApp: () => void }) {
   const hasEq = () => offers(model(), "eqPreset") && (model()?.eqPresets.length ?? 0) > 0;
   const hasGame = () => offers(model(), "gameMode");
   return (
-    <View sharedScope="quick-panel" class="w-full max-w-xl gap-4">
+    <View sharedScope="quick-panel" class="w-full max-w-xl gap-3">
       <View class="flex-row items-center gap-2 px-1">
         <Text role="header" class="flex-1 text-base font-semibold text-foreground">
           {model()?.displayName ?? t("panel.title")}
@@ -76,7 +76,6 @@ export function QuickPanelContent(props: { onOpenApp: () => void }) {
         </If>
         <Button
           size="sm"
-          variant="default"
           testID="panel-open-app"
           accessibilityLabel={t("panel.openApp")}
           onPress={props.onOpenApp}
@@ -87,7 +86,7 @@ export function QuickPanelContent(props: { onOpenApp: () => void }) {
       <If
         when={live()}
         else={
-          <View class="gap-4">
+          <View class="gap-3">
             <HandoffCard />
             <Empty
               icon={Headphones}
@@ -100,7 +99,7 @@ export function QuickPanelContent(props: { onOpenApp: () => void }) {
         <BatteryCard />
         <NoiseControl />
         <If when={hasEq() || hasGame()}>
-          <Section title={t("panel.sound")} testID="panel-sound">
+          <Section title={t("panel.sound")} testID="panel-sound" padded>
             <View class="gap-3">
               <EqPresetSetting />
               <If when={hasEq() && hasGame()}>

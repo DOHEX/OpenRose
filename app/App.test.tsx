@@ -867,14 +867,14 @@ test("on a phone the page keeps clear of the safe area without a sidebar", async
   expect(app.shows("id:sidebar")).toBe(false);
   expect(app.layout("id:devices")!.y).toBeGreaterThanOrEqual(inset.top);
   const row = app.layout("id:device-" + I5_ADDRESS)!;
-  expect(row.x).toBeGreaterThanOrEqual(inset.left + 16);
-  expect(row.x + row.width).toBeLessThanOrEqual(width - inset.right - 16);
+  expect(row.x).toBeGreaterThanOrEqual(inset.left + 12);
+  expect(row.x + row.width).toBeLessThanOrEqual(width - inset.right - 12);
 
   await app.press("id:device-" + I5_ADDRESS);
   await app.waitFor("id:home");
   const battery = app.layout("id:battery")!;
-  expect(battery.x).toBeGreaterThanOrEqual(inset.left + 16);
-  expect(battery.x + battery.width).toBeLessThanOrEqual(width - inset.right - 16);
+  expect(battery.x).toBeGreaterThanOrEqual(inset.left + 12);
+  expect(battery.x + battery.width).toBeLessThanOrEqual(width - inset.right - 12);
 });
 
 test("the connection notification switch shows in settings only where the platform has one, and follows the system's answer", async () => {

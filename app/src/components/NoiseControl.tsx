@@ -24,7 +24,7 @@ export function NoiseControl() {
         : null;
   return (
     <If when={offers(m(), "noiseMode")}>
-      <Section title={t("noise.title")} testID="noise">
+      <Section title={t("noise.title")} testID="noise" padded>
         <View class="gap-3">
           <Setting cap="noiseMode" icon={Headphones} title={t("noise.mode")} unreported={mode() == null}>
             <Choice

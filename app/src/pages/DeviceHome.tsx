@@ -77,7 +77,6 @@ export function DeviceHeaderActions() {
       <If when={showOverflow()}>
         <DropdownMenu
           align="end"
-          placement="bottom"
           anchorIcon="More"
           trigger={
             <IconButton
@@ -129,7 +128,6 @@ export function DeviceHome() {
           <View class="flex-row">
             <Button
               size="sm"
-              variant="default"
               testID="reconnect"
               onPress={() => state().address && void connect(state().address!)}
             >

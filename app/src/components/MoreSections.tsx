@@ -71,7 +71,7 @@ function SlotBindings(props: { cap: "touchActions" | "tapControl"; actions: () =
             (s) => s.side === side() && (props.cap === "touchActions" || s.gesture === "double" || s.gesture === "triple"),
           );
         return (
-          <Section title={t(sideKey(m(), side()))} testID={`slots-${side()}`} padded={false}>
+          <Section title={t(sideKey(m(), side()))} testID={`slots-${side()}`}>
             <Each of={slots()} key={(slot) => `${slot.side}-${slot.gesture}`}>
               {(slot, index) => {
                 const selectedValue = () =>
@@ -123,8 +123,8 @@ export function TouchSection() {
   const hasActions = () => offers(m(), "touchActions");
   return (
     <If when={hasToggle() || hasActions()}>
-      <View class="gap-4" testID="touch">
-        <Section title={t("touch.title")}>
+      <View class="gap-3" testID="touch">
+        <Section title={t("touch.title")} padded>
           <View class="gap-3">
             <If when={hasToggle()}>
               <ToggleSetting
@@ -165,8 +165,8 @@ export function TapSection() {
   const actions = reported("tapActions");
   return (
     <If when={offers(m(), "tapControl")}>
-      <View class="gap-4" testID="tap">
-        <Section title={t("tap.title")}>
+      <View class="gap-3" testID="tap">
+        <Section title={t("tap.title")} padded>
           <ToggleSetting
             cap="tapControl"
             value="tapEnabled"
@@ -190,7 +190,7 @@ export function AncCycleSection() {
     (cycle() == null && src.loaded()) || src.writeOf("ancCycle") != null || src.isPending("ancCycle");
   return (
     <If when={offers(m(), "ancCycle") && (m()?.noiseModes.length ?? 0) > 0}>
-      <Section title={t("cycle.title")} testID="anc-cycle" padded={false}>
+      <Section title={t("cycle.title")} testID="anc-cycle">
         <View testID="setting-ancCycle">
           <BasicComponent
             interactive={false}
@@ -244,7 +244,7 @@ export function PromptSection() {
   const hasLang = () => offers(m(), "promptLanguage");
   return (
     <If when={hasVolume() || hasLang()}>
-      <Section title={t("prompt.title")} testID="prompt">
+      <Section title={t("prompt.title")} testID="prompt" padded>
         <View class="gap-3">
           <If when={hasVolume()}>
             <Setting cap="promptVolume" icon={Volume2} title={t("prompt.volume")} unreported={volume() == null}>
@@ -295,7 +295,7 @@ export function WearSection() {
   const any = () => hasEarDetection() || hasEarAdaptive() || hasHideSearch() || hasMic();
   return (
     <If when={any()}>
-      <Section title={t("wear.title")} testID="wear">
+      <Section title={t("wear.title")} testID="wear" padded>
         <View class="gap-3">
           <If when={hasEarDetection()}>
             <ToggleSetting
@@ -373,7 +373,7 @@ export function SpatialSection() {
   const content = src.reported("spatialContent");
   return (
     <If when={offers(m(), "spatialAudio")}>
-      <Section title={t("spatial.title")} testID="spatial">
+      <Section title={t("spatial.title")} testID="spatial" padded>
         <View class="gap-3">
           <ToggleSetting
             cap="spatialAudio"
@@ -444,7 +444,7 @@ export function LevelsSection() {
   const hasProtection = () => offers(m(), "hearingProtection");
   return (
     <If when={hasGain() || hasProtection()}>
-      <Section title={t("level.title")} testID="levels">
+      <Section title={t("level.title")} testID="levels" padded>
         <View class="gap-3">
           <If when={hasGain()}>
             <Setting cap="gainLevel" icon={Volume2} title={t("level.gain")} unreported={gain() == null}>
@@ -509,7 +509,7 @@ export function FindSection() {
   const ringing = () => left() === true || right() === true;
   return (
     <If when={offers(m(), "findDevice")}>
-      <Section title={t("find.title")} testID="find">
+      <Section title={t("find.title")} testID="find" padded>
         <Setting
           cap="findDevice"
           icon={Bell}
@@ -527,7 +527,6 @@ export function FindSection() {
             <Each of={rings()} key={(target) => target}>
               {(target) => (
                 <Button
-                  variant="default"
                   size="sm"
                   disabled={!src.canWrite()}
                   testID={`find-${target()}`}
@@ -538,7 +537,6 @@ export function FindSection() {
               )}
             </Each>
             <Button
-              variant="default"
               size="sm"
               disabled={!src.canWrite()}
               testID="find-stop"

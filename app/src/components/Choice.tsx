@@ -28,13 +28,10 @@ export function Choice<V extends string | number>(props: {
       else={
         <DropdownMenu
           class="w-full"
-          placement="bottom"
-          align="start"
           open={props.disabled ? false : open()}
           onOpenChange={({ open: next }) => open.set(props.disabled ? false : next)}
           trigger={
             <Button
-              variant="default"
               disabled={props.disabled}
               accessibilityLabel={props.accessibilityLabel}
               testID={props.testID}
@@ -68,7 +65,6 @@ export function Choice<V extends string | number>(props: {
     >
       <TabRow
         testID={props.testID}
-        variant="contour"
         value={props.value == null ? "" : String(props.value)}
         accessibilityLabel={props.accessibilityLabel}
         onChange={({ value }) => {

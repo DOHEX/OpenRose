@@ -32,7 +32,7 @@ export function UpdateControl() {
     return t(updateCheckOn() ? "update.autoOn" : "update.autoOff");
   };
   return (
-    <Section title={t("update.title")} testID="update" padded={false}>
+    <Section title={t("update.title")} testID="update">
       <SwitchPreference
         testID="update-auto"
         title={t("update.auto")}
@@ -91,7 +91,6 @@ export function UpdateControl() {
             else={
               <Button
                 size="sm"
-                variant="default"
                 loading={checking()}
                 testID="update-check"
                 onPress={() => void checkForUpdate()}

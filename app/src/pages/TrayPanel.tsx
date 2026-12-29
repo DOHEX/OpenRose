@@ -26,7 +26,7 @@ export function toggleTrayPanel(icon: Bounds | null, openApp: () => void) {
   if (Date.now() - closedAt < BLUR_CLICK_MS) return;
   const panel = Window.open(
     () => (
-      <ThemeScope class="w-full h-full flex-1 min-h-0 flex-col" surface={false}>
+      <ThemeScope class="w-full h-full flex-1 min-h-0 flex-col">
         <View
           testID="tray-panel"
           macos={LIQUID_GLASS ? undefined : { backdrop: { material: "popover", blending: "behindWindow", state: "active" } }}
@@ -47,7 +47,7 @@ export function toggleTrayPanel(icon: Bounds | null, openApp: () => void) {
           }}
         >
           <If when={synced()}>
-            <ScrollArea class="flex-1" emitScroll={false}>
+            <ScrollArea emitScroll={false}>
               <View class="p-4">
                 <QuickPanelContent
                   onOpenApp={() => {

@@ -15,7 +15,7 @@ import { Page, Section } from "../ui";
 export function HyperosSettingsPage() {
   return (
     <Page testID="sub-hyperos">
-      <Section title={t("hyperos.noise")} testID="hyperos-noise">
+      <Section title={t("hyperos.noise")} testID="hyperos-noise" padded>
         <View class="gap-2.5">
           <View class="flex-row items-center gap-3">
             <View class="size-6 shrink-0 items-center justify-center">

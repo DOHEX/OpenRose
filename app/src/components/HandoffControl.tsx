@@ -72,7 +72,7 @@ export function HandoffControl() {
 
   return (
     <If when={handoff() != null}>
-      <Section title={t("handoff.title")} testID="settings-handoff" padded={false}>
+      <Section title={t("handoff.title")} testID="settings-handoff">
         <If
           when={!handoff()?.error}
           else={

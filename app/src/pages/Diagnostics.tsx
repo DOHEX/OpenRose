@@ -158,14 +158,13 @@ function Reconnect() {
     }
   };
   return (
-    <Section title={t("diag.reconnect")} testID="diag-reconnect">
+    <Section title={t("diag.reconnect")} testID="diag-reconnect" padded>
       <View class="gap-3">
         <Text class="text-sm text-muted-foreground">{t("diag.reconnectHint")}</Text>
         <View class="flex-row flex-wrap gap-2">
           <Each of={state().transports}>
             {(transport) => (
               <Button
-                variant="default"
                 size="sm"
                 testID={`diag-reconnect-${transport()}`}
                 loading={busy() === transport()}
@@ -234,13 +233,13 @@ function LogEntryCard() {
 function ReportCard() {
   const sent = signal<"opened" | "copied" | null>(null);
   return (
-    <Section title={t("diag.report")} testID="report">
+    <Section title={t("diag.report")} testID="report" padded>
       <View class="gap-3">
         <Text class="text-sm text-muted-foreground">
           {t(sent() === "opened" ? "report.opened" : sent() === "copied" ? "report.copied" : "diag.reportHint")}
         </Text>
         <View class="flex-row">
-          <Button variant="default" size="sm" testID="diag-report" onPress={() => void report().then(sent.set)}>
+          <Button size="sm" testID="diag-report" onPress={() => void report().then(sent.set)}>
             {t("diag.reportSend")}
           </Button>
         </View>
@@ -441,7 +440,6 @@ function LogRowDetail(props: { line: () => LogLine }) {
         <If when={hasHex()}>
           <Button
             size="sm"
-            variant="default"
             testID={`log-copy-hex-${props.line().seq}`}
             onPress={() => void copyRowPart(props.line().seq, "hex", formatHexBytes(props.line().hex))}
           >
@@ -451,7 +449,6 @@ function LogRowDetail(props: { line: () => LogLine }) {
         </If>
         <Button
           size="sm"
-          variant="default"
           testID={`log-copy-line-${props.line().seq}`}
           onPress={() => void copyRowPart(props.line().seq, "line", logLineText(props.line()))}
         >
@@ -592,7 +589,6 @@ export function DiagnosticsLog() {
               />
             </View>
             <Button
-              size="md"
               variant={paused() ? "primary" : "default"}
               testID="log-pause"
               onPress={togglePause}
@@ -608,12 +604,9 @@ export function DiagnosticsLog() {
           <View class="flex-row flex-wrap items-center justify-between gap-2">
             <View class="flex-row flex-wrap items-center gap-2">
               <DropdownMenu
-                placement="bottom"
-                align="start"
                 trigger={
                   <Button
                     size="sm"
-                    variant="default"
                     accessibilityLabel={t("log.filter")}
                     testID="log-filter"
                   >
@@ -635,7 +628,6 @@ export function DiagnosticsLog() {
               </DropdownMenu>
               <Button
                 size="sm"
-                variant="default"
                 accessibilityLabel={`${t("log.sort")}: ${sortOrder() === "newest" ? t("log.sortNewest") : t("log.sortOldest")}`}
                 testID="log-sort"
                 onPress={toggleSortOrder}
@@ -686,7 +678,7 @@ export function DiagnosticsLog() {
                 title={t("log.noMatchTitle")}
                 description={t("log.noMatchBody")}
                 action={
-                  <Button variant="default" testID="log-reset-filter" onPress={resetFilters}>
+                  <Button testID="log-reset-filter" onPress={resetFilters}>
                     {t("log.resetFilter")}
                   </Button>
                 }
@@ -742,7 +734,7 @@ export function Diagnostics() {
           </Card>
         }
       >
-        <Section title={t("diag.link")} padded={false}>
+        <Section title={t("diag.link")}>
           <KeyValueRow label={t("diag.address")} value={state().address ?? "—"} selectable />
           <HorizontalDivider />
           <KeyValueRow label={t("diag.transport")} value={transportLabel()} />

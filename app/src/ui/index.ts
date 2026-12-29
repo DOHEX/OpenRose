@@ -7,7 +7,7 @@ export * as motion from "./motion";
 export {
   bottomBarInset,
   Page,
-  PageInsetsContext,
+  PageTopInsetContext,
   railInset,
   setBottomBarInset,
   setRailInset,

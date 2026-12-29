@@ -57,7 +57,7 @@ export function EqControl() {
   const any = () => hasPreset() || hasCustom() || hasBass();
   return (
     <If when={any()}>
-      <Section title={t("eq.title")} testID="eq">
+      <Section title={t("eq.title")} testID="eq" padded>
         <View class="gap-3">
           <EqPresetSetting />
           <If when={hasCustom()}>

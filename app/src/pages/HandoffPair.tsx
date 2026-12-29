@@ -74,7 +74,7 @@ function CopyCodeButton(props: { code: string | null }) {
     mark();
   };
   return (
-    <Button variant="default" disabled={props.code == null} testID="pair-copy" onPress={() => void copy()}>
+    <Button disabled={props.code == null} testID="pair-copy" onPress={() => void copy()}>
       <Each of={[copied()]} key={(c) => (c ? "check" : "copy")}>
         {(c) => <CopyGlyph copied={c()} />}
       </Each>
@@ -234,7 +234,7 @@ export function HandoffPairPage() {
 
   return (
     <Page testID="pair-page">
-      <Section title={t("handoff.myCodeTitle")} testID="pair-invite-card">
+      <Section title={t("handoff.myCodeTitle")} testID="pair-invite-card" padded>
         <View class="gap-4">
           <If
             when={remotePeer() == null}
@@ -255,7 +255,7 @@ export function HandoffPairPage() {
                     testID="pair-invite-error"
                   />
                   <View class="flex-row justify-center">
-                    <Button variant="default" testID="pair-refresh" onPress={invite.refetch}>
+                    <Button testID="pair-refresh" onPress={invite.refetch}>
                       <Icon icon={RefreshCw} size={16} class="text-foreground" />
                       {t("handoff.refreshCode")}
                     </Button>
@@ -281,7 +281,6 @@ export function HandoffPairPage() {
                   {(c) => <CopyCodeButton code={c()} />}
                 </Each>
                 <Button
-                  variant="default"
                   loading={invite.loading()}
                   testID="pair-refresh"
                   onPress={invite.refetch}
@@ -297,7 +296,7 @@ export function HandoffPairPage() {
         </View>
       </Section>
 
-      <Section title={t("handoff.pairOtherTitle")} testID="pair-input-card">
+      <Section title={t("handoff.pairOtherTitle")} testID="pair-input-card" padded>
         <View class="gap-3">
           <Text class="text-xs text-muted-foreground">{t("handoff.pairOtherHint")}</Text>
           <View
@@ -322,7 +321,6 @@ export function HandoffPairPage() {
             </View>
             <If when={canScan() === true}>
               <IconButton
-                size="md"
                 accessibilityLabel={t("handoff.scan")}
                 testID="pair-scan"
                 onPress={scanCode}
@@ -332,7 +330,7 @@ export function HandoffPairPage() {
             </If>
           </View>
           <View class="flex-row flex-wrap items-center gap-2">
-            <Button variant="default" testID="pair-paste" onPress={() => void pasteCode()}>
+            <Button testID="pair-paste" onPress={() => void pasteCode()}>
               {t("handoff.paste")}
             </Button>
             <Button

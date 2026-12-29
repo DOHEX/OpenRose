@@ -9,7 +9,7 @@ import { Section } from "../ui";
 /** The 反馈 card: whether a setting that did not take offers to report it (`report.ts`). */
 export function FeedbackControl() {
   return (
-    <Section title={t("feedback.title")} testID="feedback" padded={false}>
+    <Section title={t("feedback.title")} testID="feedback">
       <SwitchPreference
         testID="feedback-prompt"
         title={t("feedback.prompt")}

@@ -118,7 +118,7 @@ export function AboutPage() {
 
   return (
     <Page testID="about-page">
-      <Section testID="about-project" padded={false}>
+      <Section testID="about-project">
         <BasicComponent
           interactive={false}
           title={t("app.name")}
@@ -172,7 +172,7 @@ export function AboutPage() {
       <If when={openErrorSeq() > 0}>
         <OpenError />
       </If>
-      <Section title={t("about.creditsTitle")} testID="about-credits" padded={false}>
+      <Section title={t("about.creditsTitle")} testID="about-credits">
         <Each of={credits} key={(item) => item.id}>
           {(item, index) => (
             <>

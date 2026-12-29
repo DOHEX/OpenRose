@@ -108,7 +108,7 @@ export function HandoffCard() {
 
   return (
     <If when={visible()}>
-      <Section title={t("handoff.title")} testID="handoff-card" sharedBounds="handoff-remote" padded={false}>
+      <Section title={t("handoff.title")} testID="handoff-card" sharedBounds="handoff-remote">
         <BasicComponent
           interactive={false}
           title={headphoneName()}

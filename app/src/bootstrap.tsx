@@ -45,7 +45,7 @@ export function mountApp(options: MountAppOptions = {}) {
       cleanup(stopUrl);
     }
     return host.params.panel ? (
-      <ThemeScope class="w-full h-full flex-1 min-h-0 flex-col" surface={false}>
+      <ThemeScope class="w-full h-full flex-1 min-h-0 flex-col">
         <If when={synced()}>
           <QuickPanel />
         </If>

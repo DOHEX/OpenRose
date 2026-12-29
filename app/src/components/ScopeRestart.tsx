@@ -173,7 +173,6 @@ function ScopeRestartDialog() {
               else={
                 <>
                   <Button
-                    variant="default"
                     disabled={running()}
                     testID="scope-cancel"
                     style={{ flex: 1 }}

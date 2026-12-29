@@ -60,7 +60,7 @@ import { ScopeRestartButton } from "./ScopeRestart";
 const RAIL_WIDTH = 250;
 const RAIL_OUTER_MARGIN = 12;
 const RAIL_CLEARANCE = RAIL_WIDTH + RAIL_OUTER_MARGIN;
-const FLOATING_BAR_INSET = 78;
+const FLOATING_BAR_INSET = 92;
 
 interface NavItem {
   id: Tab;
@@ -204,8 +204,6 @@ function RegularShell() {
           testID="sidebar"
           role="navigation"
           accessibilityLabel={t("tab.label")}
-          width={RAIL_WIDTH}
-          glass
           header={<SidebarHeader onCollapse={() => railExpanded.set(false)} />}
           footer={<SidebarDeviceFooter />}
         >

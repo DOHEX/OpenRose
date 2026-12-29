@@ -5,13 +5,8 @@ const bottomBarSource = signal<{ read: () => number }>({ read: () => 0 });
 const railSource = signal<{ read: () => number }>({ read: () => 0 });
 const topCapsuleSource = signal<{ read: () => boolean }>({ read: () => false });
 
-export interface PageInsets {
-  topInset: number;
-  usesScrollSync: boolean;
-}
-
-/** Screen-level header insets provided by `Screen` for descendant `Page` scroll areas. */
-export const PageInsetsContext = context<PageInsets>({ topInset: 0, usesScrollSync: false });
+/** Screen-level overlaid header inset provided by `Screen` for descendant `Page` scroll areas. */
+export const PageTopInsetContext = context(0);
 
 /**
  * The height of a bar floating over the bottom of the pages (the system tab bar or floating Miuix tab capsule), set
@@ -41,9 +36,8 @@ export function setTopCapsuleShown(read: () => boolean) {
 }
 
 /**
- * The scrolling body of a screen backed by Miuix `ScrollArea`: smooth wheel gliding, elastic overscroll, boundary
- * haptics, dynamic capsule scrollbar on desktops, native pull-to-refresh, top fading edge under desktop `AppBar`,
- * `topInset` under overlaid mobile `TopAppBar`, safe-area clearance, and bottom fading edge only above floating bars.
+ * The scrolling body of a screen backed by Miuix `ScrollArea` inside `Screen`'s `ScrollSync`, so `ScrollArea` handles
+ * floating-rail clearance, safe areas, smooth wheel gliding, elastic overscroll, boundary haptics, and pull-to-refresh.
  */
 export function Page(props: {
   testID?: string;
@@ -51,42 +45,19 @@ export function Page(props: {
   onRefresh?: () => void;
   children?: JSX.Element;
 }) {
-  const insets = PageInsetsContext();
+  const topInset = PageTopInsetContext();
   return (
     <ScrollArea
-      class="flex-1"
       emitScroll={false}
-      topInset={insets.topInset}
-      fadingEdgeStart={insets.topInset > 0 ? 0 : 16}
-      fadingEdgeEnd={bottomBarInset() > 0 ? 24 : 0}
-      bottomInset={bottomBarInset() > 0 ? bottomBarInset() : 0}
+      topInset={topInset}
+      bottomInset={bottomBarInset()}
       pullToRefresh={props.onRefresh != null}
       refreshing={props.refreshing}
       onRefresh={props.onRefresh}
     >
-      <View
-        testID={props.testID}
-        class="w-full items-center pt-4"
-        style={{
-          ...sideInsets(insets.usesScrollSync),
-          paddingBottom: 32,
-        }}
-      >
-        <View class="w-full max-w-xl gap-4">{props.children}</View>
+      <View testID={props.testID} class="items-center px-3 pb-6">
+        <View class="w-full max-w-xl gap-3">{props.children}</View>
       </View>
     </ScrollArea>
   );
 }
-
-const sideInsets = (usesScrollSync: boolean) =>
-  usesScrollSync
-    ? ({ paddingLeft: 16, paddingRight: 16 } as const)
-    : railInset() > 0
-      ? ({
-          paddingLeft: `calc(env(safe-area-inset-left) + ${railInset() + 16}px)`,
-          paddingRight: "calc(env(safe-area-inset-right) + 16px)",
-        } as const)
-      : ({
-          paddingLeft: "calc(env(safe-area-inset-left) + 16px)",
-          paddingRight: "calc(env(safe-area-inset-right) + 16px)",
-        } as const);

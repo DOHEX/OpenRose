@@ -4,14 +4,14 @@ import { t } from "nsh/i18n";
 import { IconButton, ScrollSync, Tooltip, TopAppBar } from "nsh-miuix";
 import { colors } from "../theme";
 import { AppBar } from "./AppBar";
-import { PageInsetsContext, topCapsuleShown } from "./Page";
+import { PageTopInsetContext, topCapsuleShown } from "./Page";
 
 /** The screen orientations a page allows while it shows, as `supportedOrientations` names them. */
 export type Orientation = "portrait" | "portrait-upside-down" | "landscape" | "landscape-left" | "landscape-right";
 
 const isMobileOS = platform.os === "ios" || platform.os === "android";
-const LARGE_TOP_BAR_INSET = 98;
-const COMPACT_TOP_BAR_INSET = 52;
+const LARGE_TOP_BAR_INSET = 102;
+const COMPACT_TOP_BAR_INSET = 56;
 
 export interface ScreenProps {
   title: string;
@@ -52,7 +52,6 @@ export function Screen(props: ScreenProps) {
         trigger={
           <IconButton
             icon="Back"
-            size="md"
             accessibilityLabel={t("back")}
             onPress={props.onBack}
             testID="back"
@@ -81,7 +80,6 @@ export function Screen(props: ScreenProps) {
             <View class="min-h-0 min-w-0 flex-1 flex-col">
               <TopAppBar
                 title={props.title}
-                large={false}
                 glass={false}
                 hideTitle={topCapsuleShown() && !props.onBack}
                 navigation={backButton}
@@ -92,17 +90,14 @@ export function Screen(props: ScreenProps) {
           }
         >
           <ScrollSync>
-            <PageInsetsContext.Provider
-              value={{ topInset: isLarge ? LARGE_TOP_BAR_INSET : COMPACT_TOP_BAR_INSET, usesScrollSync: true }}
-            >
+            <PageTopInsetContext.Provider value={isLarge ? LARGE_TOP_BAR_INSET : COMPACT_TOP_BAR_INSET}>
               {props.children}
-            </PageInsetsContext.Provider>
+            </PageTopInsetContext.Provider>
             <View class="absolute inset-x-0 top-0" style={{ pointerEvents: "box-none" }}>
               <TopAppBar
                 title={props.title}
                 large={isLarge}
                 glass
-                progressiveBlur
                 hideTitle={topCapsuleShown() && !props.onBack}
                 navigation={backButton}
                 actions={props.trailing}
@@ -133,7 +128,7 @@ export function Screen(props: ScreenProps) {
       android={props.orientations ? { supportedOrientations: props.orientations } : undefined}
       style={{ backgroundColor: colors.background }}
     >
-      {props.children}
+      <ScrollSync>{props.children}</ScrollSync>
     </NavPage>
   );
 }

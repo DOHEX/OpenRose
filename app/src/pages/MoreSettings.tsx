@@ -70,7 +70,7 @@ export function DeviceMoreCard() {
   };
   return (
     <If when={rows().length > 0}>
-      <Section title={t("section.more")} testID="more-card" padded={false}>
+      <Section title={t("section.more")} testID="more-card">
         <Each of={rows()} key={(r) => r.id}>
           {(row, index) => (
             <>

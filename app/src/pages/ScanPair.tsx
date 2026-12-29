@@ -127,7 +127,7 @@ export function ScanPairPage(props: { onCode: (code: string) => void; onClose: (
           {hint()}
         </Text>
         <If when={problem() != null}>
-          <Button variant="default" testID="scan-close" onPress={props.onClose}>
+          <Button testID="scan-close" onPress={props.onClose}>
             {t("back")}
           </Button>
         </If>

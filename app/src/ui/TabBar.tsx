@@ -64,10 +64,7 @@ export function TabBar<Id extends string>(props: TabBarProps<Id>) {
           <NavigationBar
             testID={props.testID}
             role="tablist"
-            floating={false}
             glass={false}
-            showDivider
-            displayMode="iconAndText"
             accessibilityLabel={props.accessibilityLabel}
           >
             <TabBarItems items={props.items} selected={props.selected} onSelect={select} />
@@ -79,9 +76,7 @@ export function TabBar<Id extends string>(props: TabBarProps<Id>) {
             testID={props.testID}
             role="tablist"
             floating
-            glass
             maxWidth={420}
-            displayMode="iconAndText"
             accessibilityLabel={props.accessibilityLabel}
           >
             <TabBarItems items={props.items} selected={props.selected} onSelect={select} />

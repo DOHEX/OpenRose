@@ -46,7 +46,6 @@ function ReportOffer(props: { cap: Cap; report: ShownReport; source: Source }) {
         <View class="flex-row flex-wrap gap-2">
           <Button
             size="sm"
-            variant="default"
             testID={`report-${props.cap}-send`}
             onPress={() => void report({ cap: props.cap, result: props.report.result, log: props.report.log, source: props.source }).then(sent.set)}
           >

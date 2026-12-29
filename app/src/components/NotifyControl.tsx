@@ -20,7 +20,7 @@ export function NotifyControl() {
   const battery = () => state().batteryRestricted != null;
   return (
     <If when={companion() || prompt() || battery()}>
-      <Section title={t("notify.title")} testID="notify" padded={false}>
+      <Section title={t("notify.title")} testID="notify">
         <If when={companion()}>
           <SwitchPreference
             testID="companion"
@@ -95,7 +95,6 @@ export function NotifyControl() {
               <If when={state().batteryRestricted}>
                 <Button
                   size="sm"
-                  variant="default"
                   testID="background-settings"
                   accessibilityLabel={t("notify.backgroundOpenLabel")}
                   onPress={() => void openBatterySettings().then(failed.set)}

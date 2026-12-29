@@ -17,7 +17,7 @@ export function Section(props: SectionProps) {
       <If when={props.title}>{(title) => <SmallTitle text={title()} />}</If>
       <Card
         testID={props.testID}
-        padded={props.padded ?? true}
+        padded={props.padded}
         sharedBounds={props.sharedBounds}
         class={props.class}
       >
