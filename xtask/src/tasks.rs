@@ -7,25 +7,122 @@ use std::process::Command;
 
 use crate::Result;
 
+const DEV_ENTRY: &str = "Dev.tsx";
+const SANDBOX_ENTRY: &str = "Sandbox.tsx";
+const SANDBOX_APP_ID: &str = "io.github.dohex.openrose.sandbox";
+const SANDBOX_APP_NAME: &str = "OpenRose Sandbox";
+const SANDBOX_MOBILE_VIEWPORT: &str = "390x844";
+
+/// Target mode for `cargo xtask sandbox`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SandboxMode {
+    Desktop,
+    Mobile,
+    Tui,
+    Android,
+    Apk { run: bool },
+}
+
 /// Builds `rose-host` with Gradle, then packages the APK that takes its AARs
 /// (`app/nsh.json` `android.libraries`). `nsh_args` go to `nsh package`
-/// (`--abi arm64-v8a`, `--run`, `--keystore …`). Without `--build`, the build
-/// number (`versionCode`) is the commit count, as build.yml's, so a local APK
-/// installs over a released one.
-pub fn android(root: &Path, mut nsh_args: Vec<String>) -> Result<()> {
+/// (`--abi arm64-v8a`, `--run`, `--keystore …`). When `dev` is true, packages
+/// `app/Dev.tsx` (with the runtime version-tap demo mode toggle) and defaults to
+/// `--abi arm64-v8a`. Without `--build`, the build number (`versionCode`) is
+/// the commit count, as build.yml's, so a local APK installs over a released one.
+pub fn android(root: &Path, dev: bool, nsh_args: Vec<String>) -> Result<()> {
     let sdk = android_sdk()?;
-    if !nsh_args.iter().any(|a| a == "--build" || a.starts_with("--build=")) {
+    let mut nsh_args = if dev { dev_android_args(nsh_args) } else { nsh_args };
+    if !has_flag(&nsh_args, "--build") {
         nsh_args.extend(["--build".into(), commit_count(root)?]);
     }
-    let gradlew = if cfg!(windows) { "android/gradlew.bat" } else { "android/gradlew" };
-    let mut gradle = Command::new(root.join(gradlew));
-    gradle.arg(":rose-host:assembleRelease").current_dir(root.join("android"));
+    let gradle = gradle_rose_host(root);
     let mut package = Command::new("nsh");
     package.args(["package", "--target", "android"]).args(&nsh_args).current_dir(root.join("app"));
     for mut step in [gradle, package] {
         run(step.env("ANDROID_HOME", &sdk))?;
     }
     Ok(())
+}
+
+/// Runs or packages `app/Sandbox.tsx` on desktop, mobile viewport, TUI, or Android.
+pub fn sandbox(root: &Path, mode: SandboxMode, nsh_args: Vec<String>) -> Result<()> {
+    match mode {
+        SandboxMode::Apk { run: launch } => {
+            android(root, false, sandbox_apk_args(launch, nsh_args))
+        }
+        SandboxMode::Android => {
+            let sdk = android_sdk()?;
+            let gradle = gradle_rose_host(root);
+            let mut dev = Command::new("nsh");
+            dev.args(sandbox_run_args(mode, nsh_args)).current_dir(root.join("app"));
+            for mut step in [gradle, dev] {
+                run(step.env("ANDROID_HOME", &sdk))?;
+            }
+            Ok(())
+        }
+        SandboxMode::Desktop | SandboxMode::Mobile | SandboxMode::Tui => {
+            let mut dev = Command::new("nsh");
+            dev.args(sandbox_run_args(mode, nsh_args)).current_dir(root.join("app"));
+            run(&mut dev)
+        }
+    }
+}
+
+fn dev_android_args(nsh_args: Vec<String>) -> Vec<String> {
+    let mut args = vec![DEV_ENTRY.to_owned()];
+    if !has_flag(&nsh_args, "--abi") {
+        args.extend(["--abi".to_owned(), "arm64-v8a".to_owned()]);
+    }
+    args.extend(nsh_args);
+    args
+}
+
+fn gradle_rose_host(root: &Path) -> Command {
+    let gradlew = if cfg!(windows) { "android/gradlew.bat" } else { "android/gradlew" };
+    let mut gradle = Command::new(root.join(gradlew));
+    gradle.arg(":rose-host:assembleRelease").current_dir(root.join("android"));
+    gradle
+}
+
+fn has_flag(args: &[String], flag: &str) -> bool {
+    let prefix = format!("{flag}=");
+    args.iter().any(|a| a == flag || a.starts_with(&prefix))
+}
+
+fn sandbox_run_args(mode: SandboxMode, nsh_args: Vec<String>) -> Vec<String> {
+    let mut args = vec!["run".to_owned(), SANDBOX_ENTRY.to_owned()];
+    match mode {
+        SandboxMode::Mobile if !has_flag(&nsh_args, "--window-size") => {
+            args.extend(["--window-size".to_owned(), SANDBOX_MOBILE_VIEWPORT.to_owned()]);
+        }
+        SandboxMode::Tui if !has_flag(&nsh_args, "--target") => {
+            args.extend(["--target".to_owned(), "tui".to_owned()]);
+        }
+        SandboxMode::Android if !has_flag(&nsh_args, "--target") => {
+            args.extend(["--target".to_owned(), "android".to_owned()]);
+        }
+        _ => {}
+    }
+    args.extend(nsh_args);
+    args
+}
+
+fn sandbox_apk_args(launch: bool, nsh_args: Vec<String>) -> Vec<String> {
+    let mut args = vec![SANDBOX_ENTRY.to_owned()];
+    if !has_flag(&nsh_args, "--abi") {
+        args.extend(["--abi".to_owned(), "arm64-v8a".to_owned()]);
+    }
+    if !has_flag(&nsh_args, "--id") {
+        args.extend(["--id".to_owned(), SANDBOX_APP_ID.to_owned()]);
+    }
+    if !has_flag(&nsh_args, "--name") {
+        args.extend(["--name".to_owned(), SANDBOX_APP_NAME.to_owned()]);
+    }
+    if launch && !has_flag(&nsh_args, "--run") {
+        args.push("--run".to_owned());
+    }
+    args.extend(nsh_args);
+    args
 }
 
 /// `git rev-list --count HEAD`: the build number of every package.
@@ -186,4 +283,72 @@ fn ndk_bin(sdk: &Path) -> Result<PathBuf> {
         os => bail!("no NDK host tools known for {os}"),
     };
     Ok(ndk.join("toolchains/llvm/prebuilt").join(host).join("bin"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dev_android_args_selects_dev_entry_and_defaults_arm64_abi() {
+        assert_eq!(
+            dev_android_args(vec!["--run".into()]),
+            vec!["Dev.tsx", "--abi", "arm64-v8a", "--run"]
+        );
+        assert_eq!(
+            dev_android_args(vec!["--abi=arm64-v8a,armeabi-v7a".into()]),
+            vec!["Dev.tsx", "--abi=arm64-v8a,armeabi-v7a"]
+        );
+    }
+
+    #[test]
+    fn sandbox_run_args_adds_mode_defaults_without_duplicating_overrides() {
+        assert_eq!(
+            sandbox_run_args(SandboxMode::Mobile, vec!["--fps".into()]),
+            vec!["run", "Sandbox.tsx", "--window-size", "390x844", "--fps"]
+        );
+        assert_eq!(
+            sandbox_run_args(SandboxMode::Mobile, vec!["--window-size=412x915".into()]),
+            vec!["run", "Sandbox.tsx", "--window-size=412x915"]
+        );
+        assert_eq!(
+            sandbox_run_args(SandboxMode::Android, vec!["--device".into(), "abc".into()]),
+            vec!["run", "Sandbox.tsx", "--target", "android", "--device", "abc"]
+        );
+        assert_eq!(
+            sandbox_run_args(SandboxMode::Tui, vec![]),
+            vec!["run", "Sandbox.tsx", "--target", "tui"]
+        );
+    }
+
+    #[test]
+    fn sandbox_apk_args_uses_coinstallable_defaults_and_respects_overrides() {
+        assert_eq!(
+            sandbox_apk_args(true, vec![]),
+            vec![
+                "Sandbox.tsx",
+                "--abi",
+                "arm64-v8a",
+                "--id",
+                "io.github.dohex.openrose.sandbox",
+                "--name",
+                "OpenRose Sandbox",
+                "--run",
+            ]
+        );
+        assert_eq!(
+            sandbox_apk_args(
+                false,
+                vec!["--abi=arm64-v8a,armeabi-v7a".into(), "--id".into(), "custom.id".into()]
+            ),
+            vec![
+                "Sandbox.tsx",
+                "--name",
+                "OpenRose Sandbox",
+                "--abi=arm64-v8a,armeabi-v7a",
+                "--id",
+                "custom.id",
+            ]
+        );
+    }
 }

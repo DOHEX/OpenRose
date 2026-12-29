@@ -1,5 +1,5 @@
 import { batch, cleanup, signal, untracked, type Accessor } from "nsh";
-import { createNavStack } from "shadcn-nsh";
+import { createNavStack } from "nsh/base";
 import { onSnapshot, state } from "./rose/store";
 
 /** The three top-level tabs. */

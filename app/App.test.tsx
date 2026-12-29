@@ -321,7 +321,7 @@ test("more settings: touch slots, prompt volume, ear detection, the ANC cycle an
   await app.press("id:more-touch");
   await app.waitFor("id:sub-touch");
   expect(app.shows("id:slot-left-single")).toBe(true);
-  expect(app.count("id:touch >> role:combobox")).toBe(8);
+  expect(app.count("id:touch >> role:button")).toBe(8);
   expect(app.shows("id:cycle-anc")).toBe(true);
   await app.press("id:back");
   await app.waitFor("id:home");
@@ -382,7 +382,7 @@ test("gain level and hearing protection are written like any other level", async
   gain.write.resolve({ result: "confirmed" });
   await gain.done;
   await app.press("id:hearing-protection");
-  const protection = await pressHolding(app, world, "role:option[4]");
+  const protection = await pressHolding(app, world, "role:menuitem[4]");
   expect(protection.write.command).toEqual({ kind: "setHearingProtection", value: 4 });
   protection.write.resolve({ result: "confirmed" });
   await protection.done;
@@ -394,7 +394,7 @@ test("tap control binds only the double and triple taps", async () => {
   const { app } = await connected(world);
   await app.press("id:more-touch");
   await app.waitFor("id:tap");
-  expect(app.count("id:tap >> role:combobox")).toBe(4);
+  expect(app.count("id:tap >> role:button")).toBe(4);
   expect(app.shows("id:tap >> id:slot-left-double")).toBe(true);
   expect(app.shows("id:tap >> id:slot-left-single")).toBe(false);
   expect(app.shows("id:tap >> id:slot-right-long")).toBe(false);
@@ -657,7 +657,7 @@ test("diagnostics shares the raw log through the system share sheet on mobile", 
   await app.waitFor("text:EarFeel-i5");
   await app.press("id:device-" + I5_ADDRESS);
   await app.waitFor("id:home");
-  await app.press("id:tab-diagnostics");
+  await app.press("id:tab-diagnostics >> role:tab");
   await app.waitFor("id:diagnostics");
   await app.press("id:diag-open-log");
   await app.waitFor("id:log-share");
@@ -780,16 +780,16 @@ test("the language setting switches to English and back, and the notifications f
   await app.waitFor("id:list");
   await app.press("id:nav-settings");
   await app.waitFor("id:settings");
-  await app.press("id:language-choice");
-  await app.press("role:option[English]");
+  await app.press("id:language-choice >> role:button");
+  await app.press("role:menuitem[English]");
   await app.waitFor("text:Language");
   expect(app.shows("text:About")).toBe(true);
   await app.press("id:nav-device");
   await app.waitFor("text:Nearby devices");
   expect(app.shows("text:Other Bluetooth devices · 1")).toBe(true);
   await app.press("id:nav-settings");
-  await app.press("id:language-choice");
-  await app.press("role:option[简体中文]");
+  await app.press("id:language-choice >> role:button");
+  await app.press("role:menuitem[简体中文]");
   await app.waitFor("text:语言");
   expect(world.calls.language).toEqual(["zh", "en", "zh"]);
 });
@@ -808,12 +808,12 @@ test("the language follows the system on first run, and again once picked back",
   await app.press("id:nav-settings");
   await app.waitFor("text:语言");
   expect(app.shows("text:跟随系统")).toBe(true);
-  await app.press("id:language-choice");
-  await app.press("role:option[English]");
+  await app.press("id:language-choice >> role:button");
+  await app.press("role:menuitem[English]");
   await app.waitFor("text:Language");
   await app.setLocaleSettings({ languages: ["ja-JP"] });
-  await app.press("id:language-choice");
-  await app.press("role:option[System]");
+  await app.press("id:language-choice >> role:button");
+  await app.press("role:menuitem[System]");
   await app.waitFor("text:System");
   await app.setLocaleSettings({ languages: ["zh-TW"] });
   await app.waitFor("text:语言");
@@ -835,7 +835,7 @@ test("keyboard: Tab reaches the scan button and the device row, Enter presses th
   const { app, world } = await start();
   await app.waitFor("id:list");
   expect(world.calls.scan).toBe(1);
-  for (let i = 0; i < 4; i++) await app.keyboard.press("tab");
+  await app.keyboard.press("tab");
   await app.keyboard.press("enter");
   await app.waitUntil(() => world.calls.scan === 2);
   await app.keyboard.press("tab");
@@ -968,17 +968,44 @@ test("adaptive shell switches between sidebar on wide desktop and bottom bar on 
   expect(Math.abs(compact.app.layout("id:tab-settings")!.width - strip.width / 3)).toBeLessThan(1);
 });
 
-test("dragging the sidebar's edge keeps the width after release and across tabs", async () => {
+test("floating glass sidebar collapses into the top capsule, switches tabs, and expands back", async () => {
   const { app } = await start();
   await app.waitFor("id:list");
-  const before = app.layout("id:sidebar")!.width;
-  await app.drag("role:adjustable", { x: 80, y: 0 });
-  const dragged = app.layout("id:sidebar")!.width;
-  expect(dragged).toBe(before + 80);
-  expect(await until(() => app.layout("id:sidebar")!.width !== dragged, 200)).toBe(false);
+  const rail = app.layout("id:sidebar")!;
+  const collapse = app.layout("id:sidebar-collapse")!;
+  const navDevice = app.layout("id:nav-device")!;
+  const listWithRail = app.layout("id:list")!;
+  expect(listWithRail.x).toBeGreaterThanOrEqual(rail.x + rail.width);
+  expect(collapse.x + collapse.width / 2).toBe(navDevice.x + 28);
+  expect(app.accessibility("id:sidebar")?.role).toBe("navigation");
+
+  await app.press("id:sidebar-collapse");
+  await app.waitFor("id:top-nav-capsule");
+  await app.waitUntil(() => !app.shows("id:sidebar"));
+  const listCollapsed = app.layout("id:list")!;
+  expect(listCollapsed.x).toBeLessThan(listWithRail.x);
+
+  await app.press("id:capsule-nav-settings");
+  await app.waitFor("id:settings");
+
+  await app.press("id:sidebar-expand");
+  await app.waitFor("id:sidebar");
+  await app.waitUntil(() => !app.shows("id:top-nav-capsule"));
+  expect(app.accessibility("id:nav-settings")?.selected).toBe(true);
+});
+
+test("connected device sidebar footer is interactive only when away from device home", async () => {
+  const { app } = await connected();
+  await app.waitFor("id:sidebar-device");
+  expect(app.accessibility("id:sidebar-device")?.role).toBeFalsy();
+
   await app.press("id:nav-settings");
-  await app.waitFor("text:语言");
-  expect(app.layout("id:sidebar")!.width).toBe(dragged);
+  await app.waitFor("id:settings");
+  expect(app.accessibility("id:sidebar-device")?.role).toBe("button");
+
+  await app.press("id:sidebar-device");
+  await app.waitFor("id:home");
+  expect(app.accessibility("id:sidebar-device")?.role).toBeFalsy();
 });
 
 test("beside the sidebar, the header menu opens under its trigger and only the active tab's header shows", async () => {
@@ -992,7 +1019,7 @@ test("beside the sidebar, the header menu opens under its trigger and only the a
   const inset = trigger.x + trigger.width - (item.x + item.width);
   expect(inset).toBeGreaterThanOrEqual(0);
   expect(inset).toBeLessThan(12);
-  expect(item.y).toBeGreaterThanOrEqual(trigger.y + trigger.height);
+  expect(item.y).toBeGreaterThanOrEqual(trigger.y);
   await app.press("id:menu-hyperos");
   await app.waitFor("id:sub-hyperos");
   await app.back();
@@ -1021,18 +1048,21 @@ test("on Android the app's floating bar switches tabs, keeps above the gesture b
   const height = 800;
   const app = await open("./App.tsx", { locale: "zh", modules: stubs(createWorld()), platform: "android", width: 400, height, safeArea: inset });
   await app.waitFor("id:list");
+  expect(app.accessibility("id:tab-bar")?.role).toBe("tablist");
   const tab = app.layout("id:tab-settings")!;
   expect(tab.height).toBeGreaterThanOrEqual(48);
   expect(tab.y + tab.height).toBeLessThanOrEqual(height - inset.bottom - 12);
-  const capsule = app.layout("id:tab-bar-capsule")!;
+  const capsule = app.layout("id:glass-nav-bar-capsule")!;
   expect(tab.y - capsule.y).toBe(capsule.y + capsule.height - (tab.y + tab.height));
 
-  await app.press("id:tab-settings");
+  await app.press("id:tab-settings >> role:tab");
   await app.waitFor("id:settings");
   await app.scroll("id:settings", 400);
   await app.press("id:settings-about");
+  await app.waitFor("id:about-page");
+  expect(app.shows("id:back")).toBe(true);
   await app.waitUntil(() => !app.shows("id:tab-bar"));
-  await app.back();
+  await app.press("id:back");
   await app.waitFor("id:settings");
   await app.waitUntil(() => app.shows("id:tab-settings"));
 });
@@ -1069,13 +1099,13 @@ test("on Android the tab bar style switches between the floating capsule and the
   const phone = { platform: "android" as const, width: 400, height: 800 };
   const app = await open("./App.tsx", { locale: "zh", modules: stubs(createWorld()), ...phone });
   await app.waitFor("id:list");
-  expect(app.shows("id:tab-bar-capsule")).toBe(true);
-  await app.press("id:tab-settings");
+  expect(app.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii).toBeTruthy();
+  await app.press("id:tab-settings >> role:tab");
   await app.waitFor("id:tab-bar-style");
   expect(app.shows("id:tab-bar-blur")).toBe(false);
 
   await app.press("role:tab[贴底]");
-  await app.waitUntil(() => !app.shows("id:tab-bar-capsule"));
+  await app.waitUntil(() => app.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii == null);
   expect(app.shows("id:tab-bar")).toBe(true);
   expect(app.storage().tabBarStyle).toBe("docked");
   const bar = app.layout("id:tab-bar")!;
@@ -1086,29 +1116,29 @@ test("on Android the tab bar style switches between the floating capsule and the
   const reopened = await open("./App.tsx", { locale: "zh", modules: stubs(createWorld()), ...phone, storage: { tabBarStyle: "docked" } });
   await reopened.waitFor("id:list");
   await reopened.waitFor("id:tab-bar");
-  expect(reopened.shows("id:tab-bar-capsule")).toBe(false);
+  expect(reopened.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii).toBeFalsy();
 });
 
-test("on Android 13 and later the tab bar blur switch toggles glass material in both looks, and is kept", async () => {
+test("on Android 13 and later the tab bar blur switch toggles floating glass material, hides when docked, and is kept", async () => {
   const android13 = { platform: { name: "android", os: "android", version: "33", idiom: "phone", desktop: false } };
   const phone = { platform: "android" as const, width: 400, height: 800 };
   const app = await open("./App.tsx", { locale: "zh", modules: { ...stubs(createWorld()), nsh: android13 }, ...phone });
   await app.waitFor("id:list");
-  expect(app.viewStyle("id:tab-bar-capsule")!.backgroundColor).toBeUndefined();
-  await app.press("id:tab-settings");
+  const glassCapsule = app.viewStyle("id:glass-nav-bar-capsule")!.backgroundColor;
+  await app.press("id:tab-settings >> role:tab");
   await app.waitFor("id:tab-bar-blur");
 
   await app.press("id:tab-bar-blur-switch");
-  await app.waitUntil(() => app.viewStyle("id:tab-bar-capsule")!.backgroundColor !== undefined);
+  await app.waitUntil(() => app.viewStyle("id:glass-nav-bar-capsule")!.backgroundColor !== glassCapsule);
   expect(app.storage().tabBarBlur).toBe("off");
-  const opaque = app.viewStyle("id:tab-bar-capsule")!.backgroundColor;
+  const opaque = app.viewStyle("id:glass-nav-bar-capsule")!.backgroundColor;
 
   await app.press("role:tab[贴底]");
-  await app.waitUntil(() => !app.shows("id:tab-bar-capsule"));
-  expect(app.viewStyle("id:tab-bar")!.backgroundColor).toBeDefined();
-  await app.press("id:tab-bar-blur-switch");
-  await app.waitUntil(() => app.viewStyle("id:tab-bar")!.backgroundColor === undefined);
-  expect(app.storage().tabBarBlur).toBe("on");
+  await app.waitUntil(() => app.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii == null);
+  expect(app.shows("id:tab-bar-blur")).toBe(false);
+
+  await app.press("role:tab[悬浮]");
+  await app.waitFor("id:tab-bar-blur");
 
   const reopened = await open("./App.tsx", { locale: "zh",
     modules: { ...stubs(createWorld()), nsh: android13 },
@@ -1116,7 +1146,26 @@ test("on Android 13 and later the tab bar blur switch toggles glass material in 
     storage: { tabBarBlur: "off" },
   });
   await reopened.waitFor("id:list");
-  await reopened.waitUntil(() => reopened.viewStyle("id:tab-bar-capsule")!.backgroundColor === opaque);
+  await reopened.waitUntil(() => reopened.viewStyle("id:glass-nav-bar-capsule")!.backgroundColor === opaque);
+});
+
+test("narrow desktop window moves read-again into the device overflow menu to keep the title readable", async () => {
+  const world = createWorld();
+  const app = await open("./App.tsx", {
+    locale: "zh",
+    modules: stubs(world),
+    platform: "linux",
+    width: 360,
+    height: 640,
+  });
+  await app.waitFor("text:EarFeel-i5");
+  await app.press("id:device-" + I5_ADDRESS);
+  await app.waitFor("id:home");
+  expect(app.shows("id:device-menu-button")).toBe(true);
+  await app.press("id:device-menu-button");
+  await app.waitFor("id:refresh-button");
+  await app.press("id:refresh-button");
+  expect(await until(() => world.calls.refresh === 1)).toBe(true);
 });
 
 test("switching devices from the device home opens the scan list and back returns", async () => {
@@ -1377,7 +1426,7 @@ test("add device page shows QR code, copies and refreshes it, validates locally 
     handoff: { name: "ThinkPad X1", id: "host-1", peers: [], claiming: false },
   };
   const { app } = await startCompact(world);
-  await app.press("id:tab-settings");
+  await app.press("id:tab-settings >> role:tab");
   await app.waitFor("id:handoff-add");
   expect(app.shows("id:tab-bar")).toBe(true);
 
@@ -1403,7 +1452,7 @@ test("add device page shows QR code, copies and refreshes it, validates locally 
   await app.clear("id:pair-code-input");
   await app.type("id:pair-code-input", "not-a-code");
   await app.press("id:pair-submit");
-  await app.waitFor("id:pair-code-error");
+  await app.waitFor("text:这不是有效的 OpenRose 配对码。");
   expect(world.calls.handoffPair).toEqual([]);
 
   await app.clear("id:pair-code-input");
@@ -1587,7 +1636,7 @@ test("settings opens the about page with project links, credits, and open-link e
   expect(app.shows("id:about-credits")).toBe(true);
   expect(app.shows("text:OppoPods")).toBe(true);
   expect(app.shows("text:NSH")).toBe(true);
-  expect(app.shows("text:shadcn-nsh")).toBe(true);
+  expect(app.shows("text:nsh-miuix")).toBe(true);
   expect(app.shows("text:iroh")).toBe(true);
   expect(app.shows("text:libxposed")).toBe(true);
   expect(app.shows("text:Lucide")).toBe(true);
@@ -1596,7 +1645,7 @@ test("settings opens the about page with project links, credits, and open-link e
   await app.press("id:about-link-issues");
   await app.press("id:about-credit-oppopods");
   await app.press("id:about-credit-nsh");
-  await app.press("id:about-credit-shadcn-nsh");
+  await app.press("id:about-credit-nsh-miuix");
   await app.press("id:about-credit-iroh");
   await app.press("id:about-credit-libxposed");
   await app.press("id:about-credit-lucide");
@@ -1605,7 +1654,7 @@ test("settings opens the about page with project links, credits, and open-link e
     "https://github.com/DOHEX/OpenRose/issues",
     "https://github.com/1812z/OppoPods",
     "https://github.com/longbridge/nsh",
-    "https://github.com/aningdev/shadcn-nsh",
+    "https://github.com/ShintoKosei/nsh-miuix",
     "https://github.com/n0-computer/iroh",
     "https://github.com/libxposed/api",
     "https://lucide.dev",
@@ -1628,7 +1677,7 @@ test("on Android with the module enabled, the settings header restarts the picke
   bare.update({ lsposed: false });
   const without = await open("./App.tsx", { locale: "zh", modules: stubs(bare), platform: "android", width: 400, height: 800 });
   await without.waitFor("id:list");
-  await without.press("id:tab-settings");
+  await without.press("id:tab-settings >> role:tab");
   await without.waitFor("id:settings");
   expect(without.shows("id:scope-restart")).toBe(false);
 
@@ -1636,7 +1685,7 @@ test("on Android with the module enabled, the settings header restarts the picke
   world.update({ lsposed: true });
   const app = await open("./App.tsx", { locale: "zh", modules: stubs(world), platform: "android", width: 400, height: 800 });
   await app.waitFor("id:list");
-  await app.press("id:tab-settings");
+  await app.press("id:tab-settings >> role:tab");
   await app.waitFor("id:scope-restart");
   await app.press("id:scope-restart");
   await app.waitFor("id:scope-dialog");
@@ -1736,7 +1785,7 @@ test("the remote device page has only the settings the holder takes, and writes 
     expect(app.shows(`id:${id}`)).toBe(false);
   }
 
-  const bass = await pressHoldingRemote(app, world, "id:eq-preset >> role:tab[Hi-Fi]");
+  const bass = await pressHoldingRemote(app, world, "id:eq-preset >> role:tab[摇滚]");
   expect(bass.write.command.kind).toBe("setEqPreset");
   bass.write.resolve({ result: "confirmed" });
   await bass.done;

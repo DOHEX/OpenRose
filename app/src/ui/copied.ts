@@ -4,8 +4,8 @@ import { cleanup, signal, type Accessor } from "nsh";
 const COPIED_MS = 2000;
 
 /**
- * A copy button's confirmation, as `shadcn-nsh`'s own (`lib/state`'s `useCopied`, which it does not export): `mark()`
- * shows it for 2 s, a second mark restarts the wait, and the timer goes with the component.
+ * A copy button's confirmation: `mark()` shows it for 2 s, a second mark restarts the wait, and the timer goes with
+ * the component.
  */
 export function useCopied(): { copied: Accessor<boolean>; mark: () => void } {
   const copied = signal(false);

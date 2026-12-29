@@ -1,36 +1,19 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { Icon } from "nsh-icon";
 import { Bell, Ear, Hand, Headphones, Languages, PanelsTopLeft, RefreshCw, Search, SlidersHorizontal, Volume2 } from "nsh-icon-lucide";
+import { BasicComponent, Button, DropdownPreference, HorizontalDivider, Switch, SwitchPreference } from "nsh-miuix";
 import type { Cap, FindTargetName, ModelView, NoiseModeName, SideName, SlotAction, ValuesView } from "openrose";
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemTitle,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Separator,
-  Switch,
-} from "shadcn-nsh";
-import type { Command } from "../rose/commands";
 import { named } from "../i18n";
+import type { Command } from "../rose/commands";
 import { offers, spatialTuning } from "../rose/model";
 import { useSource } from "../rose/source";
 import { model, reported, write } from "../rose/store";
-import { cardRow, confirm } from "../ui";
+import { confirm, Section, StatusBadge } from "../ui";
 import { Choice } from "./Choice";
 import { Setting, canWrite } from "./Setting";
+import { WriteStatus } from "./WriteStatus";
 
-/** A boolean capability: a row with a switch. */
 function ToggleSetting(props: {
   cap: Cap;
   value: keyof ValuesView;
@@ -62,7 +45,7 @@ function ToggleSetting(props: {
           accessibilityLabel={props.title}
           disabled={!src.canWrite()}
           testID={`toggle-${props.command}`}
-          onCheckedChange={(checked) => void src.write({ kind: props.command, enabled: checked } as Command)}
+          onChange={({ checked }) => void src.write({ kind: props.command, enabled: checked } as Command)}
         />
       }
     />
@@ -76,7 +59,6 @@ const sideKey = (model: ModelView | null, side: SideName) =>
       : ("side.second" as const)
     : (`side.${side}` as const);
 
-/** Per-slot action binding (touch gestures or tap gestures): one select per slot the model lets the user bind. */
 function SlotBindings(props: { cap: "touchActions" | "tapControl"; actions: () => SlotAction[] | null | undefined }) {
   const m = () => model();
   const command = props.cap === "touchActions" ? "setTouchAction" : "setTapAction";
@@ -89,61 +71,44 @@ function SlotBindings(props: { cap: "touchActions" | "tapControl"; actions: () =
             (s) => s.side === side() && (props.cap === "touchActions" || s.gesture === "double" || s.gesture === "triple"),
           );
         return (
-          <Card testID={`slots-${side()}`}>
-            <CardHeader>
-              <CardTitle>{t(sideKey(m(), side()))}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Each of={slots()} key={(slot) => `${slot.side}-${slot.gesture}`}>
-                {(slot, index) => {
-                  const selectedValue = () =>
-                    props.actions()?.find((a) => a.side === slot().side && a.gesture === slot().gesture)?.action;
-                  return (
-                    <>
-                      <If when={index() > 0}>
-                        <Separator />
-                      </If>
-                      <Item size="sm" style={cardRow} testID={`slot-${slot().side}-${slot().gesture}`}>
-                        <ItemContent>
-                          <ItemTitle>{t(`gesture.${slot().gesture}`)}</ItemTitle>
-                        </ItemContent>
-                        <ItemActions>
-                          <Select
-                            value={selectedValue() == null ? null : String(selectedValue())}
-                            placeholder={t("choice.placeholder")}
-                            disabled={!canWrite()}
-                            onValueChange={(value) => {
-                              const picked = (m()?.touchActions ?? []).find((o) => String(o.value) === value);
-                              if (picked) {
-                                void write({
-                                  kind: command,
-                                  side: slot().side,
-                                  gesture: slot().gesture,
-                                  value: picked.value,
-                                });
-                              }
-                            }}
-                          >
-                            <SelectTrigger
-                              accessibilityLabel={`${t(sideKey(m(), side()))} ${t(`gesture.${slot().gesture}`)}`}
-                              style={{ width: 176 }}
-                            >
-                              <SelectValue placeholder={t("choice.placeholder")} />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <Each of={m()?.touchActions ?? []} key={(o) => o.value}>
-                                {(o) => <SelectItem value={String(o().value)}>{named("touch", o().name)}</SelectItem>}
-                              </Each>
-                            </SelectContent>
-                          </Select>
-                        </ItemActions>
-                      </Item>
-                    </>
-                  );
-                }}
-              </Each>
-            </CardContent>
-          </Card>
+          <Section title={t(sideKey(m(), side()))} testID={`slots-${side()}`} padded={false}>
+            <Each of={slots()} key={(slot) => `${slot.side}-${slot.gesture}`}>
+              {(slot, index) => {
+                const selectedValue = () =>
+                  props.actions()?.find((a) => a.side === slot().side && a.gesture === slot().gesture)?.action;
+                return (
+                  <>
+                    <If when={index() > 0}>
+                      <HorizontalDivider />
+                    </If>
+                    <DropdownPreference
+                      testID={`slot-${slot().side}-${slot().gesture}`}
+                      title={t(`gesture.${slot().gesture}`)}
+                      items={(m()?.touchActions ?? []).map((o) => ({
+                        value: String(o.value),
+                        title: named("touch", o.name),
+                      }))}
+                      value={selectedValue() == null ? null : String(selectedValue())}
+                      placeholder={t("choice.placeholder")}
+                      disabled={!canWrite()}
+                      accessibilityLabel={`${t(sideKey(m(), side()))} ${t(`gesture.${slot().gesture}`)}`}
+                      onChange={({ value }) => {
+                        const picked = (m()?.touchActions ?? []).find((o) => String(o.value) === value);
+                        if (picked) {
+                          void write({
+                            kind: command,
+                            side: slot().side,
+                            gesture: slot().gesture,
+                            value: picked.value,
+                          });
+                        }
+                      }}
+                    />
+                  </>
+                );
+              }}
+            </Each>
+          </Section>
         );
       }}
     </Each>
@@ -159,11 +124,8 @@ export function TouchSection() {
   return (
     <If when={hasToggle() || hasActions()}>
       <View class="gap-4" testID="touch">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("touch.title")}</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <Section title={t("touch.title")}>
+          <View class="gap-3">
             <If when={hasToggle()}>
               <ToggleSetting
                 cap="touchEnabled"
@@ -176,7 +138,7 @@ export function TouchSection() {
             <If when={hasActions()}>
               <>
                 <If when={hasToggle()}>
-                  <Separator />
+                  <HorizontalDivider inset={0} />
                 </If>
                 <Setting
                   cap="touchActions"
@@ -187,8 +149,8 @@ export function TouchSection() {
                 />
               </>
             </If>
-          </CardContent>
-        </Card>
+          </View>
+        </Section>
         <If when={hasActions()}>
           <SlotBindings cap="touchActions" actions={actions} />
         </If>
@@ -204,20 +166,15 @@ export function TapSection() {
   return (
     <If when={offers(m(), "tapControl")}>
       <View class="gap-4" testID="tap">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("tap.title")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ToggleSetting
-              cap="tapControl"
-              value="tapEnabled"
-              command="setTapEnabled"
-              icon={Hand}
-              title={t("tap.enabled")}
-            />
-          </CardContent>
-        </Card>
+        <Section title={t("tap.title")}>
+          <ToggleSetting
+            cap="tapControl"
+            value="tapEnabled"
+            command="setTapEnabled"
+            icon={Hand}
+            title={t("tap.enabled")}
+          />
+        </Section>
         <SlotBindings cap="tapControl" actions={actions} />
       </View>
     </If>
@@ -226,45 +183,54 @@ export function TapSection() {
 
 /** The modes the touch cycle steps through: one switch per mode the model offers. */
 export function AncCycleSection() {
+  const src = useSource();
   const m = () => model();
   const cycle = reported("ancCycle");
+  const hasFooter = () =>
+    (cycle() == null && src.loaded()) || src.writeOf("ancCycle") != null || src.isPending("ancCycle");
   return (
     <If when={offers(m(), "ancCycle") && (m()?.noiseModes.length ?? 0) > 0}>
-      <Card testID="anc-cycle">
-        <CardHeader>
-          <CardTitle>{t("cycle.title")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Setting
-            cap="ancCycle"
-            icon={RefreshCw}
+      <Section title={t("cycle.title")} testID="anc-cycle" padded={false}>
+        <View testID="setting-ancCycle">
+          <BasicComponent
+            interactive={false}
             title={t("cycle.modes")}
-            description={t("cycle.hint")}
-            unreported={cycle() == null}
-          >
-            <View class="gap-2 pt-1">
-              <Each of={m()?.noiseModes ?? []} key={(mode) => mode}>
-                {(mode) => (
-                  <View class="min-h-8 flex-row items-center justify-between">
-                    <Text class="text-sm text-foreground">{named("noise", mode())}</Text>
-                    <Switch
-                      checked={cycle()?.includes(mode()) === true}
-                      accessibilityLabel={named("noise", mode())}
-                      disabled={!canWrite() || cycle() == null}
-                      testID={`cycle-${mode()}`}
-                      onCheckedChange={(checked) => {
-                        const current: NoiseModeName[] = cycle() ?? [];
-                        const modes = checked ? [...current, mode()] : current.filter((x) => x !== mode());
-                        void write({ kind: "setAncCycle", modes });
-                      }}
-                    />
-                  </View>
-                )}
-              </Each>
+            summary={t("cycle.hint")}
+            startAction={
+              <View class="size-6 items-center justify-center">
+                <Icon icon={RefreshCw} size={20} class="text-muted-foreground" />
+              </View>
+            }
+          />
+          <Each of={m()?.noiseModes ?? []} key={(mode) => mode}>
+            {(mode) => (
+              <>
+                <HorizontalDivider />
+                <SwitchPreference
+                  testID={`cycle-${mode()}`}
+                  title={named("noise", mode())}
+                  checked={cycle()?.includes(mode()) === true}
+                  accessibilityLabel={named("noise", mode())}
+                  disabled={!canWrite() || cycle() == null}
+                  onChange={({ checked }) => {
+                    const current: NoiseModeName[] = cycle() ?? [];
+                    const modes = checked ? [...current, mode()] : current.filter((x) => x !== mode());
+                    void write({ kind: "setAncCycle", modes });
+                  }}
+                />
+              </>
+            )}
+          </Each>
+          <If when={hasFooter()}>
+            <View class="gap-2 px-4 pb-3.5 pt-1">
+              <If when={cycle() == null && src.loaded()}>
+                <Text class="text-xs text-muted-foreground">{t("setting.unreported")}</Text>
+              </If>
+              <WriteStatus cap="ancCycle" />
             </View>
-          </Setting>
-        </CardContent>
-      </Card>
+          </If>
+        </View>
+      </Section>
     </If>
   );
 }
@@ -278,11 +244,8 @@ export function PromptSection() {
   const hasLang = () => offers(m(), "promptLanguage");
   return (
     <If when={hasVolume() || hasLang()}>
-      <Card testID="prompt">
-        <CardHeader>
-          <CardTitle>{t("prompt.title")}</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Section title={t("prompt.title")} testID="prompt">
+        <View class="gap-3">
           <If when={hasVolume()}>
             <Setting cap="promptVolume" icon={Volume2} title={t("prompt.volume")} unreported={volume() == null}>
               <Choice
@@ -299,7 +262,7 @@ export function PromptSection() {
           <If when={hasLang()}>
             <>
               <If when={hasVolume()}>
-                <Separator />
+                <HorizontalDivider inset={0} />
               </If>
               <Setting cap="promptLanguage" icon={Languages} title={t("prompt.language")} unreported={language() == null}>
                 <Choice
@@ -316,8 +279,8 @@ export function PromptSection() {
               </Setting>
             </>
           </If>
-        </CardContent>
-      </Card>
+        </View>
+      </Section>
     </If>
   );
 }
@@ -332,11 +295,8 @@ export function WearSection() {
   const any = () => hasEarDetection() || hasEarAdaptive() || hasHideSearch() || hasMic();
   return (
     <If when={any()}>
-      <Card testID="wear">
-        <CardHeader>
-          <CardTitle>{t("wear.title")}</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Section title={t("wear.title")} testID="wear">
+        <View class="gap-3">
           <If when={hasEarDetection()}>
             <ToggleSetting
               cap="earDetection"
@@ -350,7 +310,7 @@ export function WearSection() {
           <If when={hasEarAdaptive()}>
             <>
               <If when={hasEarDetection()}>
-                <Separator />
+                <HorizontalDivider inset={0} />
               </If>
               <ToggleSetting
                 cap="earAdaptive"
@@ -364,7 +324,7 @@ export function WearSection() {
           <If when={hasHideSearch()}>
             <>
               <If when={hasEarDetection() || hasEarAdaptive()}>
-                <Separator />
+                <HorizontalDivider inset={0} />
               </If>
               <ToggleSetting
                 cap="hideSearch"
@@ -379,7 +339,7 @@ export function WearSection() {
           <If when={hasMic()}>
             <>
               <If when={hasEarDetection() || hasEarAdaptive() || hasHideSearch()}>
-                <Separator />
+                <HorizontalDivider inset={0} />
               </If>
               <ToggleSetting
                 cap="independentMic"
@@ -388,7 +348,7 @@ export function WearSection() {
                 icon={Volume2}
                 title={t("wear.micActive")}
               />
-              <Separator />
+              <HorizontalDivider inset={0} />
               <ToggleSetting
                 cap="independentMic"
                 value="independentMicMode"
@@ -398,8 +358,8 @@ export function WearSection() {
               />
             </>
           </If>
-        </CardContent>
-      </Card>
+        </View>
+      </Section>
     </If>
   );
 }
@@ -413,11 +373,8 @@ export function SpatialSection() {
   const content = src.reported("spatialContent");
   return (
     <If when={offers(m(), "spatialAudio")}>
-      <Card testID="spatial">
-        <CardHeader>
-          <CardTitle>{t("spatial.title")}</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Section title={t("spatial.title")} testID="spatial">
+        <View class="gap-3">
           <ToggleSetting
             cap="spatialAudio"
             value="spatialAudio"
@@ -427,7 +384,7 @@ export function SpatialSection() {
           />
           <If when={on() === true && spatialTuning(m())}>
             <>
-              <Separator />
+              <HorizontalDivider inset={0} />
               <Setting
                 cap="spatialAudio"
                 icon={SlidersHorizontal}
@@ -447,7 +404,7 @@ export function SpatialSection() {
                   onChange={(value) => void src.write({ kind: "setSpatialMode", spatialMode: value })}
                 />
               </Setting>
-              <Separator />
+              <HorizontalDivider inset={0} />
               <Setting
                 cap="spatialAudio"
                 icon={PanelsTopLeft}
@@ -469,13 +426,12 @@ export function SpatialSection() {
               </Setting>
             </>
           </If>
-        </CardContent>
-      </Card>
+        </View>
+      </Section>
     </If>
   );
 }
 
-/** RS Common V2 `45` and HeadFeel `0203` take gain levels 0..=2 (shown 1..=3); V2 `46` hearing protection 0..=6. */
 const GAIN_LEVELS = [0, 1, 2];
 const PROTECTION_LEVELS = [0, 1, 2, 3, 4, 5, 6];
 
@@ -488,11 +444,8 @@ export function LevelsSection() {
   const hasProtection = () => offers(m(), "hearingProtection");
   return (
     <If when={hasGain() || hasProtection()}>
-      <Card testID="levels">
-        <CardHeader>
-          <CardTitle>{t("level.title")}</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Section title={t("level.title")} testID="levels">
+        <View class="gap-3">
           <If when={hasGain()}>
             <Setting cap="gainLevel" icon={Volume2} title={t("level.gain")} unreported={gain() == null}>
               <Choice
@@ -509,7 +462,7 @@ export function LevelsSection() {
           <If when={hasProtection()}>
             <>
               <If when={hasGain()}>
-                <Separator />
+                <HorizontalDivider inset={0} />
               </If>
               <Setting cap="hearingProtection" icon={Ear} title={t("level.protection")} unreported={protection() == null}>
                 <Choice
@@ -524,8 +477,8 @@ export function LevelsSection() {
               </Setting>
             </>
           </If>
-        </CardContent>
-      </Card>
+        </View>
+      </Section>
     </If>
   );
 }
@@ -556,51 +509,46 @@ export function FindSection() {
   const ringing = () => left() === true || right() === true;
   return (
     <If when={offers(m(), "findDevice")}>
-      <Card testID="find">
-        <CardHeader>
-          <CardTitle>{t("find.title")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Setting
-            cap="findDevice"
-            icon={Bell}
-            title={t("find.device")}
-            description={t("find.hint")}
-            trailing={
-              <If when={ringing()}>
-                <Badge tone="primary" testID="ringing">
-                  {t("find.ringing")}
-                </Badge>
-              </If>
-            }
-          >
-            <View class="flex-row flex-wrap gap-2">
-              <Each of={rings()} key={(target) => target}>
-                {(target) => (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!src.canWrite()}
-                    testID={`find-${target()}`}
-                    onPress={() => void ring(target())}
-                  >
-                    {rings().length === 1 ? t("find.ring") : t(`find.${target()}`)}
-                  </Button>
-                )}
-              </Each>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!src.canWrite()}
-                testID="find-stop"
-                onPress={() => void src.write({ kind: "findDevice", target: "stop" })}
-              >
-                {t("find.stop")}
-              </Button>
-            </View>
-          </Setting>
-        </CardContent>
-      </Card>
+      <Section title={t("find.title")} testID="find">
+        <Setting
+          cap="findDevice"
+          icon={Bell}
+          title={t("find.device")}
+          description={t("find.hint")}
+          trailing={
+            <If when={ringing()}>
+              <StatusBadge tone="primary" testID="ringing">
+                {t("find.ringing")}
+              </StatusBadge>
+            </If>
+          }
+        >
+          <View class="flex-row flex-wrap gap-2">
+            <Each of={rings()} key={(target) => target}>
+              {(target) => (
+                <Button
+                  variant="default"
+                  size="sm"
+                  disabled={!src.canWrite()}
+                  testID={`find-${target()}`}
+                  onPress={() => void ring(target())}
+                >
+                  {rings().length === 1 ? t("find.ring") : t(`find.${target()}`)}
+                </Button>
+              )}
+            </Each>
+            <Button
+              variant="default"
+              size="sm"
+              disabled={!src.canWrite()}
+              testID="find-stop"
+              onPress={() => void src.write({ kind: "findDevice", target: "stop" })}
+            >
+              {t("find.stop")}
+            </Button>
+          </View>
+        </Setting>
+      </Section>
     </If>
   );
 }

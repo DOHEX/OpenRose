@@ -1,25 +1,14 @@
+import { View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
-import { Bell, ChevronRight, Ear, Hand, Volume2 } from "nsh-icon-lucide";
+import { Bell, Ear, Hand, Volume2 } from "nsh-icon-lucide";
+import { ArrowPreference, HorizontalDivider } from "nsh-miuix";
 import type { ModelView } from "openrose";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemMedia,
-  ItemTitle,
-  Pressable,
-  Separator,
-} from "shadcn-nsh";
 import {
   AncCycleSection,
   FindSection,
-  PromptSection,
   LevelsSection,
+  PromptSection,
   SpatialSection,
   TapSection,
   TouchSection,
@@ -28,7 +17,7 @@ import {
 import { pushDevice } from "../nav";
 import { offers } from "../rose/model";
 import { model } from "../rose/store";
-import { cardRow, Page } from "../ui";
+import { Page, Section } from "../ui";
 
 export function hasTouchGroup(m: ModelView | null): boolean {
   return (
@@ -81,39 +70,27 @@ export function DeviceMoreCard() {
   };
   return (
     <If when={rows().length > 0}>
-      <Card testID="more-card">
-        <CardHeader>
-          <CardTitle>{t("section.more")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Each of={rows()} key={(r) => r.id}>
-            {(row, index) => (
-              <>
-                <If when={index() > 0}>
-                  <Separator />
-                </If>
-                <Pressable
-                  testID={`more-${row().id}`}
-                  class="rounded-(--radius) px-2 py-2.5"
-                  onPress={() => pushDevice({ id: row().id })}
-                >
-                  <Item size="sm" style={cardRow} selectable={false}>
-                    <ItemMedia class="size-6">
-                      <Icon icon={row().icon} size={20} class="text-muted-foreground" />
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{row().label}</ItemTitle>
-                    </ItemContent>
-                    <ItemActions>
-                      <Icon icon={ChevronRight} class="text-muted-foreground" />
-                    </ItemActions>
-                  </Item>
-                </Pressable>
-              </>
-            )}
-          </Each>
-        </CardContent>
-      </Card>
+      <Section title={t("section.more")} testID="more-card" padded={false}>
+        <Each of={rows()} key={(r) => r.id}>
+          {(row, index) => (
+            <>
+              <If when={index() > 0}>
+                <HorizontalDivider />
+              </If>
+              <ArrowPreference
+                testID={`more-${row().id}`}
+                title={row().label}
+                startAction={
+                  <View class="size-6 items-center justify-center">
+                    <Icon icon={row().icon} size={20} class="text-muted-foreground" />
+                  </View>
+                }
+                onPress={() => pushDevice({ id: row().id })}
+              />
+            </>
+          )}
+        </Each>
+      </Section>
     </If>
   );
 }

@@ -1,11 +1,11 @@
+import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { Wind } from "nsh-icon-lucide";
-import { Card, CardContent, CardHeader, CardTitle, Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "shadcn-nsh";
 import { Choice } from "../components/Choice";
 import { chooseSystemOff, systemOff, systemOffModes } from "../hyperos";
 import { named } from "../i18n";
-import { cardRow, Page } from "../ui";
+import { Page, Section } from "../ui";
 
 /**
  * HyperOS integration (Android, while the LSPosed module is enabled; from the device menu): how Xiaomi's screens'
@@ -15,20 +15,17 @@ import { cardRow, Page } from "../ui";
 export function HyperosSettingsPage() {
   return (
     <Page testID="sub-hyperos">
-      <Card testID="hyperos-noise">
-        <CardHeader>
-          <CardTitle>{t("hyperos.noise")}</CardTitle>
-        </CardHeader>
-        <CardContent class="gap-2.5">
-          <Item size="sm" style={cardRow}>
-            <ItemMedia class="size-6">
+      <Section title={t("hyperos.noise")} testID="hyperos-noise">
+        <View class="gap-2.5">
+          <View class="flex-row items-center gap-3">
+            <View class="size-6 shrink-0 items-center justify-center">
               <Icon icon={Wind} size={20} class="text-muted-foreground" />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{t("hyperos.off")}</ItemTitle>
-              <ItemDescription>{t("hyperos.offHint")}</ItemDescription>
-            </ItemContent>
-          </Item>
+            </View>
+            <View class="min-w-0 flex-1 gap-0.5">
+              <Text class="text-sm font-medium text-foreground">{t("hyperos.off")}</Text>
+              <Text class="text-xs text-muted-foreground">{t("hyperos.offHint")}</Text>
+            </View>
+          </View>
           <Choice
             options={systemOffModes.map((value) => ({ value, label: named("noise", value) }))}
             value={systemOff()}
@@ -37,8 +34,8 @@ export function HyperosSettingsPage() {
             testID="hyperos-off"
             onChange={chooseSystemOff}
           />
-        </CardContent>
-      </Card>
+        </View>
+      </Section>
     </Page>
   );
 }

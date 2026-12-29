@@ -1,10 +1,10 @@
 import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Battery } from "nsh-icon-lucide";
-import { Alert, AlertDescription, AlertTitle, Button } from "shadcn-nsh";
-import { openBatterySettings, state } from "../rose/store";
+import { Button } from "nsh-miuix";
 import { persisted } from "../persisted";
-import { motion } from "../ui";
+import { openBatterySettings, state } from "../rose/store";
+import { Alert, motion } from "../ui";
 
 /**
  * The first-use guide where the battery saver freezes the app in the background (HyperOS): it explains why the
@@ -35,19 +35,16 @@ function Guide(props: { failed: string | null; onOpen: () => void; onDismiss: ()
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View style={enter.style}>
-      <Alert icon={Battery} testID="background-guide">
-        <AlertTitle>{t("background.title")}</AlertTitle>
-        <AlertDescription>
-          <Text class="text-xs text-muted-foreground">{props.failed ?? t("background.body")}</Text>
-          <View class="flex-row flex-wrap gap-2">
-            <Button size="sm" testID="background-open" onPress={props.onOpen}>
-              {t("background.open")}
-            </Button>
-            <Button size="sm" variant="ghost" testID="background-dismiss" onPress={props.onDismiss}>
-              {t("background.dismiss")}
-            </Button>
-          </View>
-        </AlertDescription>
+      <Alert icon={Battery} title={t("background.title")} testID="background-guide">
+        <Text class="text-xs text-muted-foreground">{props.failed ?? t("background.body")}</Text>
+        <View class="flex-row flex-wrap gap-2">
+          <Button size="sm" variant="primary" testID="background-open" onPress={props.onOpen}>
+            {t("background.open")}
+          </Button>
+          <Button size="sm" variant="ghost" testID="background-dismiss" onPress={props.onDismiss}>
+            {t("background.dismiss")}
+          </Button>
+        </View>
       </Alert>
     </View>
   );

@@ -1,10 +1,11 @@
-import { LayoutAnimation } from "nsh";
+import { LayoutAnimation, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Headphones, SlidersHorizontal } from "nsh-icon-lucide";
-import { Card, CardContent, CardHeader, CardTitle, Separator } from "shadcn-nsh";
+import { HorizontalDivider } from "nsh-miuix";
 import { named } from "../i18n";
 import { offers } from "../rose/model";
 import { useSource } from "../rose/source";
+import { Section } from "../ui";
 import { Choice } from "./Choice";
 import { Setting } from "./Setting";
 
@@ -23,11 +24,8 @@ export function NoiseControl() {
         : null;
   return (
     <If when={offers(m(), "noiseMode")}>
-      <Card testID="noise">
-        <CardHeader>
-          <CardTitle>{t("noise.title")}</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Section title={t("noise.title")} testID="noise">
+        <View class="gap-3">
           <Setting cap="noiseMode" icon={Headphones} title={t("noise.mode")} unreported={mode() == null}>
             <Choice
               options={(m()?.noiseModes ?? []).map((value) => ({ value, label: named("noise", value) }))}
@@ -45,7 +43,7 @@ export function NoiseControl() {
           <If when={levels()}>
             {(l) => (
               <>
-                <Separator />
+                <HorizontalDivider inset={0} />
                 <Setting
                   cap={l().cap}
                   icon={SlidersHorizontal}
@@ -68,8 +66,8 @@ export function NoiseControl() {
               </>
             )}
           </If>
-        </CardContent>
-      </Card>
+        </View>
+      </Section>
     </If>
   );
 }

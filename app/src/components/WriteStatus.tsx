@@ -1,11 +1,10 @@
 import { signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
-import { CircleCheck, CircleX, TriangleAlert, X } from "nsh-icon-lucide";
+import { CircleCheck, CircleX, TriangleAlert } from "nsh-icon-lucide";
+import { Button, IconButton, ProgressIndicator } from "nsh-miuix";
 import { Presence } from "nsh-presence";
 import type { Cap } from "openrose";
-import { Button, IconButton, Spinner } from "shadcn-nsh";
-import { colors } from "shadcn-nsh/theme";
 import { chooseProblemPrompt, offersReport, problemPromptOn, refusedInCase, report, settleReport } from "../report";
 import { useSource, type Source } from "../rose/source";
 import type { ShownReport } from "../rose/store";
@@ -24,7 +23,6 @@ const results: Record<ShownReport["result"], { icon: string; tone: string }> = {
   outdated: { icon: TriangleAlert, tone: "text-warning" },
 };
 
-/** What a write outcome says. "Confirmed" is only said when the device reported the value; nothing says "done" for a write alone. */
 function outcomeText(report: ShownReport): string {
   switch (report.result) {
     case "firmware":
@@ -37,10 +35,6 @@ function outcomeText(report: ShownReport): string {
   }
 }
 
-/**
- * The offer under a write that did not take: send this session's log to the issue form, or stop offering. Once per
- * model and capability (`report.ts`).
- */
 function ReportOffer(props: { cap: Cap; report: ShownReport; source: Source }) {
   const sent = signal<"opened" | "copied" | null>(null);
   return (
@@ -52,7 +46,7 @@ function ReportOffer(props: { cap: Cap; report: ShownReport; source: Source }) {
         <View class="flex-row flex-wrap gap-2">
           <Button
             size="sm"
-            variant="outline"
+            variant="default"
             testID={`report-${props.cap}-send`}
             onPress={() => void report({ cap: props.cap, result: props.report.result, log: props.report.log, source: props.source }).then(sent.set)}
           >
@@ -89,16 +83,14 @@ function Done(props: { cap: Cap; report: ShownReport; source: Source }) {
         </Text>
         <If when={props.report.result !== "confirmed"}>
           <IconButton
-            variant="ghost"
-            size="sm"
+            icon="Close1"
+            size="xs"
             accessibilityLabel={t("write.dismiss")}
             onPress={() => {
               if (offered) settleReport(props.cap, props.source);
               props.source.clearWrite(props.cap);
             }}
-          >
-            <Icon icon={X} class="text-muted-foreground" />
-          </IconButton>
+          />
         </If>
       </View>
       <Presence
@@ -141,7 +133,7 @@ export function WriteStatus(props: { cap: Cap }) {
       when={!pending()}
       else={
         <View testID={`write-${props.cap}-pending`} class="flex-row items-center gap-2" role="text">
-          <Spinner size="sm" tint={colors.mutedForeground} />
+          <ProgressIndicator variant="infinite" />
           <Text class="text-xs text-muted-foreground">{t("write.pending")}</Text>
         </View>
       }

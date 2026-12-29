@@ -1,11 +1,13 @@
+import { View } from "nsh";
 import { t } from "nsh/i18n";
 import { Bluetooth, Gamepad2, Info, Link } from "nsh-icon-lucide";
-import { Alert, AlertDescription, AlertTitle, Card, CardContent, CardHeader, CardTitle, Separator, Switch } from "shadcn-nsh";
+import { HorizontalDivider, Switch } from "nsh-miuix";
 import { named } from "../i18n";
 import { audioMultipointCoupled, offers } from "../rose/model";
-import { model, reported, write } from "../rose/store";
-import { Choice } from "./Choice";
 import { useSource } from "../rose/source";
+import { model, reported, write } from "../rose/store";
+import { Alert, Section } from "../ui";
+import { Choice } from "./Choice";
 import { Setting, canWrite } from "./Setting";
 
 /** Game mode, when the model offers it: on the home and in the quick panel. */
@@ -26,7 +28,7 @@ export function GameModeSetting() {
             accessibilityLabel={t("connection.game")}
             disabled={!src.canWrite()}
             testID="game-mode"
-            onCheckedChange={(checked) => void src.write({ kind: "setGameMode", enabled: checked })}
+            onChange={({ checked }) => void src.write({ kind: "setGameMode", enabled: checked })}
           />
         }
       />
@@ -46,16 +48,13 @@ export function ConnectionControl() {
   const coupled = () => audioMultipointCoupled(m());
   return (
     <If when={any()}>
-      <Card testID="connection">
-        <CardHeader>
-          <CardTitle>{t("connection.title")}</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Section title={t("connection.title")} testID="connection">
+        <View class="gap-3">
           <GameModeSetting />
           <If when={hasAudio()}>
             <>
               <If when={hasGame()}>
-                <Separator />
+                <HorizontalDivider inset={0} />
               </If>
               <Setting cap="audioMode" icon={Bluetooth} title={t("connection.audio")} unreported={mode() == null}>
                 <Choice
@@ -73,7 +72,7 @@ export function ConnectionControl() {
           <If when={hasMulti()}>
             <>
               <If when={hasGame() || hasAudio()}>
-                <Separator />
+                <HorizontalDivider inset={0} />
               </If>
               <Setting
                 cap="multipoint"
@@ -87,19 +86,21 @@ export function ConnectionControl() {
                     accessibilityLabel={t("connection.multipoint")}
                     disabled={!canWrite()}
                     testID="multipoint"
-                    onCheckedChange={(checked) => void write({ kind: "setMultipoint", enabled: checked })}
+                    onChange={({ checked }) => void write({ kind: "setMultipoint", enabled: checked })}
                   />
                 }
               />
             </>
           </If>
-        </CardContent>
-      </Card>
+        </View>
+      </Section>
       <If when={coupled()}>
-        <Alert icon={Info} testID="coupling">
-          <AlertTitle>{t("connection.coupledTitle")}</AlertTitle>
-          <AlertDescription>{t("connection.coupledBody")}</AlertDescription>
-        </Alert>
+        <Alert
+          icon={Info}
+          title={t("connection.coupledTitle")}
+          description={t("connection.coupledBody")}
+          testID="coupling"
+        />
       </If>
     </If>
   );

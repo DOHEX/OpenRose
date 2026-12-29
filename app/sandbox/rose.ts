@@ -58,12 +58,18 @@ const remoteKinds: readonly CommandKind[] = [
 export type Holder = "peer" | "here" | "nobody" | "peerOffline";
 export const holders: readonly Holder[] = ["peer", "here", "nobody", "peerOffline"];
 
+/** Which HyperOS connection prompt capability this host advertises (`Snapshot.island`). */
+export type PromptSupport = "island" | "focus" | "none";
+export const promptSupports: readonly PromptSupport[] = ["island", "focus", "none"];
+
 export interface Scene {
   modelKey: string;
   stage: Stage;
   preset: Preset;
   outcome: Outcome;
   holder: Holder;
+  prompt: PromptSupport;
+  batteryRestricted: boolean;
 }
 
 const ADDRESS = "D1:02:03:04:14:87";
@@ -156,6 +162,11 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
   let handoffLast: HandoffEventView | null = { seq: 1, kind: "out", peer: "Xiaomi 14" };
   let remoteValues: ValuesView = {};
   let remotePending: Cap[] = [];
+  let activeTransport: TransportName = "gatt";
+  let companionOn = true;
+  let batteryRestricted = first.batteryRestricted;
+  const islandOf = (support: PromptSupport): boolean | null =>
+    support === "island" ? true : support === "focus" ? false : null;
   const handoffView = (): HandoffView => ({
     name: "ThinkPad X1",
     id: "sandbox-host-01",
@@ -230,23 +241,34 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       modelKey: scene.modelKey,
       pending: [] as Cap[],
       transports: ["gatt", "spp"] as TransportName[],
-      companion: null,
+      companion: companionOn,
+      island: islandOf(scene.prompt),
+      batteryRestricted,
       handoff: handoffView(),
       lsposed: true,
     };
     switch (stage) {
       case "list":
-        return { link: "idle", values: {}, pending: [], transports: [], handoff: handoffView() };
+        return {
+          link: "idle",
+          values: {},
+          pending: [],
+          transports: [],
+          island: islandOf(scene.prompt),
+          batteryRestricted,
+          handoff: handoffView(),
+          lsposed: true,
+        };
       case "connecting":
         return { ...device, link: "connecting", phase: null, values: {} };
       case "handshaking":
-        return { ...device, link: "connected", phase: "handshaking", values: {} };
+        return { ...device, link: "connected", transport: activeTransport, phase: "handshaking", values: {} };
       case "responding":
-        return { ...device, link: "connected", phase: "responding", values: { firmware: values.firmware } };
+        return { ...device, link: "connected", transport: activeTransport, phase: "responding", values: { firmware: values.firmware } };
       case "loaded":
-        return { ...device, link: "connected", phase: "loaded", values };
+        return { ...device, link: "connected", transport: activeTransport, phase: "loaded", values };
       case "lost":
-        return { ...device, link: "lost", phase: "closed", values, error: "the device closed the link" };
+        return { ...device, link: "lost", transport: activeTransport, phase: "closed", values, error: "the device closed the link" };
       case "failed":
         return { ...device, link: "failed", phase: null, values: {}, error: "the device did not answer in 10 s" };
     }
@@ -276,9 +298,26 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       next.stage === scene.stage &&
       next.preset === scene.preset &&
       next.holder === scene.holder &&
+      next.prompt === scene.prompt &&
+      next.batteryRestricted === scene.batteryRestricted &&
+      rev > 1;
+    const onlyHostFacts =
+      next.modelKey === scene.modelKey &&
+      next.stage === scene.stage &&
+      next.preset === scene.preset &&
+      next.holder === scene.holder &&
       rev > 1;
     scene = next;
+    batteryRestricted = next.batteryRestricted;
     if (onlyOutcome) return;
+    if (onlyHostFacts) {
+      setSnapshot({
+        ...snapshot,
+        island: islandOf(next.prompt),
+        batteryRestricted,
+      });
+      return;
+    }
     epoch += 1;
     remoteEpoch += 1;
     remotePending = [];
@@ -338,10 +377,11 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
     reconnect: async (address: string, transport: TransportName) => {
       if (address !== ADDRESS) throw new Error("this device is not identified");
       const mine = ++epoch;
+      activeTransport = transport;
       logSession(transport);
       for (const stage of ["connecting", "handshaking", "responding", "loaded"] as const) {
         if (epoch !== mine) return;
-        setSnapshot({ ...snapshotOf(stage), transport });
+        setSnapshot(snapshotOf(stage));
         await sleep(600);
       }
     },
@@ -350,20 +390,30 @@ export function createSandboxRose(first: Scene): { rose: typeof real; show(scene
       setSnapshot(snapshotOf("list"));
     },
     refresh: async () => {},
-    setCompanion: async () => {
-      throw new Error("the sandbox has no connection notification");
+    setCompanion: async (on: boolean) => {
+      companionOn = on;
+      if (snapshot.companion != null) setSnapshot({ ...snapshot, companion: companionOn });
     },
     openBatterySettings: () => {
-      throw new Error("the sandbox has no battery settings");
+      batteryRestricted = false;
+      scene = { ...scene, batteryRestricted: false };
+      setSnapshot({ ...snapshot, batteryRestricted: false });
     },
     setLanguage: () => {},
     setConnectionPrompt: () => {},
     setOffAsWind: () => {},
-    scopeApps: () => {
-      throw new Error("the sandbox has no LSPosed scope");
-    },
-    restartScope: async () => {
-      throw new Error("the sandbox has no LSPosed scope");
+    scopeApps: () => [
+      { package: "com.android.bluetooth", label: "蓝牙" },
+      { package: "com.xiaomi.bluetooth", label: "小米蓝牙" },
+      { package: "com.milink.service", label: "小米互联通信服务" },
+      { package: "com.android.systemui", label: "系统界面" },
+    ],
+    restartScope: async (packages: string[]) => {
+      await sleep(600);
+      return packages.map((pkg) => ({
+        package: pkg,
+        state: pkg === "com.xiaomi.bluetooth" ? "stopped" : "restarted",
+      }));
     },
     handoffInvite: async (): Promise<HandoffInvite> => {
       await sleep(200);

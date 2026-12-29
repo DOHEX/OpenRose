@@ -1,39 +1,16 @@
-import { createMotion, effect, signal, untracked, Text, View } from "nsh";
+import { createMotion, effect, signal, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { Bluetooth, ChevronDown, ChevronRight, CircleX, Headphones } from "nsh-icon-lucide";
+import { BasicComponent, Button, Card, Collapsible, HorizontalDivider, SmallTitle } from "nsh-miuix";
 import type { ScanDevice } from "openrose";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-  Pressable,
-  Separator,
-  Skeleton,
-} from "shadcn-nsh";
 import { HandoffCard } from "../components/HandoffCard";
-import { UpdateNotice } from "../components/UpdateNotice";
 import { PhaseBadge } from "../components/PhaseBadge";
+import { UpdateNotice } from "../components/UpdateNotice";
 import { openDevice } from "../nav";
 import { modelFor } from "../rose/model";
 import { connect, progress, scan, scanState, state } from "../rose/store";
-import { cardRow, Page, motion } from "../ui";
+import { Alert, Empty, motion, Page, Skeleton, StatusBadge } from "../ui";
 
 function DeviceRow(props: { device: () => ScanDevice; index: () => number }) {
   const entrance = createMotion({ enter: motion.enter.row(props.index()) });
@@ -45,45 +22,42 @@ function DeviceRow(props: { device: () => ScanDevice; index: () => number }) {
       .filter(Boolean)
       .join(" · ");
   return (
-    <Pressable
-      testID={`device-${d().address}`}
-      style={entrance.style}
-      disabled={!known()}
-      class="rounded-(--radius) px-2 py-2.5"
-      onPress={
-        known()
-          ? async () => {
-              if (current() && progress() !== "failed" && progress() !== "lost") return openDevice();
-              await connect(d().address);
-              if (progress() !== "failed") openDevice();
-            }
-          : undefined
-      }
-    >
-      <Item size="sm" style={cardRow} selectable={false}>
-        <ItemMedia class="size-6">
-          <Icon icon={known() ? Headphones : Bluetooth} size={20} class="text-muted-foreground" />
-        </ItemMedia>
-        <ItemContent>
-          <ItemTitle>{known()?.displayName ?? d().name ?? d().address}</ItemTitle>
-          <ItemDescription>{known() ? details() : `${details()} · ${t("list.unidentified")}`}</ItemDescription>
-        </ItemContent>
-        <ItemActions>
+    <View style={entrance.style}>
+      <BasicComponent
+        testID={`device-${d().address}`}
+        title={known()?.displayName ?? d().name ?? d().address}
+        summary={known() ? details() : `${details()} · ${t("list.unidentified")}`}
+        disabled={!known()}
+        startAction={
+          <View class="size-6 items-center justify-center">
+            <Icon icon={known() ? Headphones : Bluetooth} size={20} class="text-muted-foreground" />
+          </View>
+        }
+        endAction={
           <If
             when={current()}
             else={
               known() ? (
-                <Icon icon={ChevronRight} class="text-muted-foreground" />
+                <Icon icon={ChevronRight} size={18} class="text-muted-foreground" />
               ) : (
-                <Badge variant="outline">{t("list.unidentifiedBadge")}</Badge>
+                <StatusBadge variant="outline">{t("list.unidentifiedBadge")}</StatusBadge>
               )
             }
           >
             <PhaseBadge />
           </If>
-        </ItemActions>
-      </Item>
-    </Pressable>
+        }
+        onPress={
+          known()
+            ? async () => {
+                if (current() && progress() !== "failed" && progress() !== "lost") return openDevice();
+                await connect(d().address);
+                if (progress() !== "failed") openDevice();
+              }
+            : undefined
+        }
+      />
+    </View>
   );
 }
 
@@ -104,26 +78,30 @@ export function DeviceListView() {
       <UpdateNotice />
       <HandoffCard />
       <If when={progress() === "failed"}>
-        <Alert variant="destructive" icon={CircleX} testID="connect-failed">
-          <AlertTitle>{t("list.connectFailed")}</AlertTitle>
-          <If when={state().error}>{(e) => <AlertDescription>{e()}</AlertDescription>}</If>
-        </Alert>
+        <Alert
+          variant="destructive"
+          icon={CircleX}
+          title={t("list.connectFailed")}
+          description={state().error ?? undefined}
+          testID="connect-failed"
+        />
       </If>
       <If when={scanState().error}>
         {(e) => (
-          <Alert variant="destructive" icon={CircleX} testID="scan-failed">
-            <AlertTitle>{t("list.scanFailed")}</AlertTitle>
-            <AlertDescription>{e()}</AlertDescription>
-          </Alert>
+          <Alert
+            variant="destructive"
+            icon={CircleX}
+            title={t("list.scanFailed")}
+            description={e()}
+            testID="scan-failed"
+          />
         )}
       </If>
-      <View class="gap-2">
-        <View class="flex-row items-center justify-between gap-2 px-1">
-          <Text role="header" class="text-sm font-medium text-muted-foreground">
-            {t("list.nearby")}
-          </Text>
+      <View class="gap-1">
+        <View class="flex-row items-center justify-between gap-2">
+          <SmallTitle text={t("list.nearby")} />
           <If when={devices().length > 0 || scanning()}>
-            <Button size="sm" variant="secondary" pending={scanning()} testID="scan" onPress={() => void scan()}>
+            <Button size="sm" variant="default" loading={scanning()} testID="scan" onPress={() => void scan()}>
               {scanning() ? t("list.scanning") : t("list.scan")}
             </Button>
           </If>
@@ -134,86 +112,71 @@ export function DeviceListView() {
             <If
               when={scanning()}
               else={
-                <Card>
-                  <CardContent>
-                    <Empty testID="list-empty">
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          <Icon icon={Headphones} size={24} class="text-muted-foreground" />
-                        </EmptyMedia>
-                        <EmptyTitle>{t("list.emptyTitle")}</EmptyTitle>
-                        <EmptyDescription>{t("list.emptyBody")}</EmptyDescription>
-                      </EmptyHeader>
-                      <EmptyContent>
-                        <Button variant="default" testID="scan-empty" onPress={() => void scan()}>
-                          {t("list.scan")}
-                        </Button>
-                      </EmptyContent>
-                    </Empty>
-                  </CardContent>
+                <Card padded>
+                  <Empty
+                    testID="list-empty"
+                    icon={Headphones}
+                    title={t("list.emptyTitle")}
+                    description={t("list.emptyBody")}
+                    action={
+                      <Button variant="primary" testID="scan-empty" onPress={() => void scan()}>
+                        {t("list.scan")}
+                      </Button>
+                    }
+                  />
                 </Card>
               }
             >
-              <Card testID="list-scanning">
-                <CardContent>
-                  <View class="gap-3">
-                    <Skeleton class="h-10" />
-                    <Skeleton class="h-10" />
-                    <Skeleton class="h-10" />
-                  </View>
-                </CardContent>
+              <Card padded testID="list-scanning">
+                <View class="gap-3">
+                  <Skeleton class="h-10" />
+                  <Skeleton class="h-10" />
+                  <Skeleton class="h-10" />
+                </View>
               </Card>
             </If>
           }
         >
           <Card testID="list">
-            <CardContent>
-              <Each of={identified()} key={(d) => d.address}>
-                {(device, index) => (
-                  <>
-                    <If when={index() > 0}>
-                      <Separator />
-                    </If>
-                    <DeviceRow device={device} index={index} />
-                  </>
-                )}
-              </Each>
-            </CardContent>
+            <Each of={identified()} key={(d) => d.address}>
+              {(device, index) => (
+                <>
+                  <If when={index() > 0}>
+                    <HorizontalDivider />
+                  </If>
+                  <DeviceRow device={device} index={index} />
+                </>
+              )}
+            </Each>
           </Card>
         </If>
       </View>
       <If when={others().length > 0}>
         <Card testID="others">
-          <CardContent>
-            <Pressable
-              testID="others-toggle"
-              expanded={showOthers()}
-              class="rounded-(--radius) px-2 py-2.5"
-              onPress={() => showOthers.update((on) => !on)}
-            >
-              <Item size="sm" style={cardRow} selectable={false}>
-                <ItemMedia class="size-6">
-                  <Icon icon={Bluetooth} size={20} class="text-muted-foreground" />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{t("list.others", { count: others().length })}</ItemTitle>
-                </ItemContent>
-                <ItemActions>
-                  <Icon icon={showOthers() ? ChevronDown : ChevronRight} class="text-muted-foreground" />
-                </ItemActions>
-              </Item>
-            </Pressable>
-            <If when={showOthers()}>
-              <Each of={others()} key={(d) => d.address}>
-                {(device, index) => (
-                  <>
-                    <Separator />
-                    <DeviceRow device={device} index={index} />
-                  </>
-                )}
-              </Each>
-            </If>
-          </CardContent>
+          <BasicComponent
+            testID="others-toggle"
+            accessibilityState={{ expanded: showOthers() }}
+            title={t("list.others", { count: others().length })}
+            startAction={
+              <View class="size-6 items-center justify-center">
+                <Icon icon={Bluetooth} size={20} class="text-muted-foreground" />
+              </View>
+            }
+            endAction={
+              <Icon icon={showOthers() ? ChevronDown : ChevronRight} size={18} class="text-muted-foreground" />
+            }
+            onPress={() => showOthers.update((on) => !on)}
+          />
+          <Collapsible open={showOthers()}>
+            <Each of={others()} key={(d) => d.address}>
+              {(device, index) => (
+                <>
+                  <HorizontalDivider />
+                  <DeviceRow device={device} index={index} />
+                </>
+              )}
+            </Each>
+          </Collapsible>
         </Card>
       </If>
     </Page>

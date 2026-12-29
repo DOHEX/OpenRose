@@ -19,8 +19,8 @@ export const mainWindow = {
   minSize: { width: 340, height: 480 },
   titleBar: {
     style: "hidden",
-    height: 44,
-    controlsOffset: platform.os === "macos" ? { x: 15, y: 15 } : null,
+    height: 52,
+    controlsOffset: platform.os === "macos" ? { x: 24, y: 19 } : null,
   },
 } satisfies WindowOptions;
 

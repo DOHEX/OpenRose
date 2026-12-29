@@ -1,9 +1,9 @@
 import { cleanup, createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics, isAvailable as isMobileAvailable } from "nsh/mobile";
+import { Button } from "nsh-miuix";
 import { ScanArea, ScannerView, type DetectedBarcode } from "nsh-scanner";
-import { Button } from "shadcn-nsh";
-import { motion } from "../ui";
+import { motion, railInset } from "../ui";
 
 const CODE_PREFIX = "openrose-pair:";
 const LOCK_HOLD_MS = 420;
@@ -85,11 +85,17 @@ export function ScanPairPage(props: { onCode: (code: string) => void; onClose: (
     }
   };
 
+  const leadingPadding = () =>
+    railInset() > 0
+      ? (`calc(env(safe-area-inset-left) + ${railInset()}px)` as const)
+      : ("env(safe-area-inset-left)" as const);
+
   return (
     <View testID="scan-page" class="flex-1 bg-black">
       <ScannerView
         testID="scan-camera"
-        class="absolute inset-0 items-center justify-center pb-[calc(env(safe-area-inset-bottom)+96px)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-6"
+        class="absolute inset-0 items-center justify-center pb-[calc(env(safe-area-inset-bottom)+96px)] pr-[env(safe-area-inset-right)] pt-6"
+        style={{ paddingLeft: leadingPadding() }}
         paused={held()}
         accessibilityLabel={t("handoff.scanCamera")}
         onReady={() => {
@@ -105,7 +111,13 @@ export function ScanPairPage(props: { onCode: (code: string) => void; onClose: (
         <If when={locked()}>{(code) => <LockedCode code={code()} />}</If>
       </ScannerView>
       <View
-        class="absolute inset-x-0 bottom-0 items-center gap-3 px-8 pb-[calc(env(safe-area-inset-bottom)+32px)]"
+        class="absolute inset-x-0 bottom-0 items-center gap-3 pr-8 pb-[calc(env(safe-area-inset-bottom)+32px)]"
+        style={{
+          paddingLeft:
+            railInset() > 0
+              ? `calc(env(safe-area-inset-left) + ${railInset() + 32}px)`
+              : "calc(env(safe-area-inset-left) + 32px)",
+        }}
         accessibilityLiveRegion="polite"
       >
         <Text
@@ -115,7 +127,7 @@ export function ScanPairPage(props: { onCode: (code: string) => void; onClose: (
           {hint()}
         </Text>
         <If when={problem() != null}>
-          <Button variant="secondary" testID="scan-close" onPress={props.onClose}>
+          <Button variant="default" testID="scan-close" onPress={props.onClose}>
             {t("back")}
           </Button>
         </If>
@@ -124,10 +136,6 @@ export function ScanPairPage(props: { onCode: (code: string) => void; onClose: (
   );
 }
 
-/**
- * The part read: a rounded square with the scrim outside it and four corner guides, which come in once the camera's
- * picture shows and step aside while a code is locked.
- */
 function Guide(props: { ready: boolean; locked: boolean }) {
   return (
     <ScanArea
@@ -166,7 +174,6 @@ function Corners() {
   );
 }
 
-/** The pairing code read, outlined where the held frame shows it. */
 function LockedCode(props: { code: DetectedBarcode }) {
   const appear = createMotion({ enter: motion.enter.swap });
   const box = () => props.code.boundingBox;

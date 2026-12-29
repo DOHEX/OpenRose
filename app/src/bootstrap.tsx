@@ -1,0 +1,72 @@
+import { cleanup, host, mount, signal, UrlScheme, View, type JSX } from "nsh";
+import { Window } from "nsh/desktop";
+import { ThemeScope } from "nsh-miuix";
+import { initAppearance } from "./appearance";
+import { AppShell } from "./components/AppShell";
+import { initDesktop, mainWindow } from "./desktop";
+import { initHyperos } from "./hyperos";
+import { initLanguage } from "./i18n";
+import { followNav, openPair } from "./nav";
+import { QuickPanel } from "./pages/QuickPanel";
+import { initPrompt } from "./prompt";
+import { initReport } from "./report";
+import { deliverPairCode } from "./rose/handoff";
+import { follow, synced } from "./rose/store";
+import { initUpdate } from "./update";
+
+/** Options for development entries (`Dev.tsx`, `Sandbox.tsx`). Release `App.tsx` passes none. */
+export interface MountAppOptions {
+  /** Optional overlay rendered inside the main window alongside `AppShell`. */
+  overlay?: () => JSX.Element;
+  /** Skips desktop tray/window integration and background GitHub update checks (for standalone sandbox runs). */
+  standaloneSandbox?: boolean;
+}
+
+/** Mounts OpenRose: shared by `App.tsx` (release) and development entries so initialisation never drifts. */
+export function mountApp(options: MountAppOptions = {}) {
+  mount(() => {
+    initAppearance();
+    initLanguage();
+    initPrompt();
+    initReport();
+    initHyperos();
+    follow();
+    followNav();
+    const windowOpen = signal(true);
+    if (!host.params.panel && !options.standaloneSandbox) {
+      initDesktop(windowOpen);
+      void initUpdate();
+      const stopUrl = UrlScheme.on("open", ({ url }) => {
+        const trimmed = url.trim();
+        if (!trimmed.startsWith("openrose-pair:")) return;
+        deliverPairCode(trimmed);
+        openPair();
+      });
+      cleanup(stopUrl);
+    }
+    return host.params.panel ? (
+      <ThemeScope class="w-full h-full flex-1 min-h-0 flex-col" surface={false}>
+        <If when={synced()}>
+          <QuickPanel />
+        </If>
+      </ThemeScope>
+    ) : (
+      <Window {...mainWindow} open={windowOpen()} onOpenChange={({ open }) => windowOpen.set(open)}>
+        {() => (
+          <ThemeScope class="w-full h-full flex-1 min-h-0 flex-col" surface>
+            <If when={synced()}>
+              {options.overlay ? (
+                <View class="flex-1">
+                  <AppShell />
+                  {options.overlay()}
+                </View>
+              ) : (
+                <AppShell />
+              )}
+            </If>
+          </ThemeScope>
+        )}
+      </Window>
+    );
+  });
+}

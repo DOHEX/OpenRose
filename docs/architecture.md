@@ -366,7 +366,7 @@ HyperOS 4 上的判断链（2026-12-01 反编译）：
 
 - 独立的 `QuickPanelActivity`：主题 `Rose.Panel` 让窗口透明、铺满屏幕、不暗化背景、没有自己的进出动画，遮罩和 Sheet 都由 bundle 画；自建 `NshView` 运行同一个 bundle，`host.params.panel` 时 TSX 只挂快捷面板（`nsh/base` 的 `Sheet`，medium / large 两档），经 `host.post("panel.close" / "panel.openApp")` 关闭或打开完整设置。设置 `excludeFromRecents` 和独立的 `taskAffinity`，通过 `PendingIntent.getActivity` 打开。
 - 内容按能力显示：电量；降噪分段选择和档位；EQ 预设、游戏模式；流转卡片；「打开完整设置」。未连接耳机时同样显示流转卡片。
-- 面板与主界面同进程，复用同一个控制连接；共用 `shadcn-nsh` 与业务组件。
+- 面板与主界面同进程，复用同一个控制连接；共用 `nsh-miuix` 与业务组件。
 - 背景模糊：Android 12（API 31）起，若 `WindowManager.isCrossWindowBlurEnabled()` 为真，窗口加 `FLAG_BLUR_BEHIND`，模糊半径随 Sheet 滑入动画到 32dp，面板开始关闭时（`panel.unblur`）收回到 0；`host.params.blur` 告诉 bundle 遮罩减半、面板底色 0.72 半透明。NSH 的 `backdropFilter` 只能模糊同一窗口内的视图，所以用窗口级模糊。打开期间系统关掉跨窗口模糊（如省电模式）时，面板保持半透明。
 
 ## 7. 自研流转
@@ -455,7 +455,7 @@ sequenceDiagram
 - 桌面端、iOS 和 Android 都使用 NSH mixed 模式（TSX 界面 + Rust nshm）；Android 的系统组件在 Java 组件库里（4.1）。
 - 页面：设备列表、设备主页（电量、降噪、EQ，按能力显示）、更多设置（触控、提示音、寻机）、流转（设备组、配对、当前持有者）、诊断（连接信息、通道、问题报告、原始报文日志），以及 Android 快捷面板。
 - 检查更新在 TSX（`app/src/update.ts`）：启动时每天最多一次查询 GitHub Releases，只提示不安装，渠道默认正式版，可选测试版或每日构建（`adr/0013-update-check.md`）。
-- 界面基础控件用 `shadcn-nsh`（`github:aningdev/shadcn-nsh`）的 Apple 主题，图标用 `nsh-icon` + `nsh-icon-lucide`；`app/src/ui/` 只保留应用级封装。设计规范见 `app/DESIGN.md`。
+- 界面基础控件用 `nsh-miuix`（HyperOS 4 / Miuix 设计体系，`ThemeScope`），图标用 `nsh-icon` + `nsh-icon-lucide` 与 `nsh-miuix` 内置符号；`app/src/ui/` 保留应用级封装。设计规范见 `app/DESIGN.md`。
 
 ## 9. 风险与未完成事项
 

@@ -2,18 +2,17 @@ import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
 import { BatteryCharging, BatteryWarning } from "nsh-icon-lucide";
+import { ProgressIndicator, ThemeScope, VerticalDivider } from "nsh-miuix";
 import type { BatterySlotName, CellView } from "openrose";
-import { Card, CardContent, CardHeader, CardTitle, Progress, Separator, Skeleton } from "shadcn-nsh";
 import { useSource } from "../rose/source";
+import { colors } from "../theme";
+import { Section, Skeleton } from "../ui";
 
-/** At or below this the bar turns to the destructive role. */
 const LOW_PERCENT = 15;
 
 type CellState =
   | { kind: "loading" }
-  /** The report left the slot out: the device does not provide it (a case that reports `FF`). */
   | { kind: "notProvided" }
-  /** The slot is in the report with no valid percentage. */
   | { kind: "invalid"; raw: number }
   | { kind: "level"; percent: number; charging: boolean };
 
@@ -24,7 +23,6 @@ function cellState(cell: CellView | null | undefined, reportedAny: boolean): Cel
   return { kind: "level", percent: cell.percent, charging: cell.charging === true };
 }
 
-/** One battery slot: a number with its status icon, a progress bar, and the reason when there is no number. 0% and "unavailable" never look alike. */
 function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean }) {
   const label = () => (props.single ? t("battery.single") : t(`battery.${props.slot}`));
   const level = () => (props.state.kind === "level" ? props.state : null);
@@ -43,6 +41,12 @@ function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean 
       ? `${label()} ${t("battery.loading")}`
       : `${label()} ${t(`battery.${s.kind}`)}`;
   };
+  const progressTokens = () =>
+    level() && low()
+      ? { "progress-indicator": colors.destructive }
+      : !level()
+        ? { "progress-indicator": colors.line }
+        : undefined;
   return (
     <View
       testID={`battery-${props.slot}`}
@@ -71,11 +75,9 @@ function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean 
           </If>
         </View>
       </If>
-      <Progress
-        value={level() ? Math.max(level()!.percent, 2) : 0}
-        height={6}
-        tone={level() ? (low() ? "destructive" : "primary") : "neutral"}
-      />
+      <ThemeScope tokens={progressTokens()}>
+        <ProgressIndicator variant="linear" value={level() ? Math.max(level()!.percent, 2) : 0} />
+      </ThemeScope>
     </View>
   );
 }
@@ -87,28 +89,23 @@ export function BatteryCard() {
   const slots = () => src.model()?.batterySlots ?? [];
   const single = () => src.model()?.singleBattery === true;
   return (
-    <Card testID="battery">
-      <CardHeader>
-        <CardTitle>{t("battery.title")}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <View class="flex-row gap-3">
-          <Each of={slots()} key={(slot) => slot}>
-            {(slot) => (
-              <>
-                <If when={slot() !== slots()[0]}>
-                  <Separator orientation="vertical" />
-                </If>
-                <Cell
-                  slot={slot()}
-                  single={single()}
-                  state={cellState(battery()?.[slot()], battery() != null || src.loaded())}
-                />
-              </>
-            )}
-          </Each>
-        </View>
-      </CardContent>
-    </Card>
+    <Section title={t("battery.title")} testID="battery">
+      <View class="flex-row gap-3">
+        <Each of={slots()} key={(slot) => slot}>
+          {(slot) => (
+            <>
+              <If when={slot() !== slots()[0]}>
+                <VerticalDivider />
+              </If>
+              <Cell
+                slot={slot()}
+                single={single()}
+                state={cellState(battery()?.[slot()], battery() != null || src.loaded())}
+              />
+            </>
+          )}
+        </Each>
+      </View>
+    </Section>
   );
 }

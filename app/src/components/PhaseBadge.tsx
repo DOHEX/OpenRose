@@ -1,8 +1,9 @@
 import { View } from "nsh";
 import { t } from "nsh/i18n";
-import { Badge, Spinner, type BadgeVariant } from "shadcn-nsh";
-import { colors, type Tone } from "shadcn-nsh/theme";
+import { ProgressIndicator } from "nsh-miuix";
+import type { Tone } from "../theme";
 import { progress, type Progress } from "../rose/store";
+import { StatusBadge, type BadgeVariant } from "../ui";
 
 const looks: Record<Progress, { variant: BadgeVariant; tone: Tone }> = {
   idle: { variant: "outline", tone: "neutral" },
@@ -20,14 +21,14 @@ export function PhaseBadge() {
     <If
       when={progress() === "connecting"}
       else={
-        <Badge variant={look().variant} tone={look().tone} testID="phase">
+        <StatusBadge variant={look().variant} tone={look().tone} testID="phase">
           {t(`phase.${progress()}`)}
-        </Badge>
+        </StatusBadge>
       }
     >
       <View testID="phase" class="flex-row items-center gap-1.5">
-        <Spinner size="sm" tint={colors.mutedForeground} />
-        <Badge tone="neutral">{t("phase.connecting")}</Badge>
+        <ProgressIndicator variant="infinite" />
+        <StatusBadge tone="neutral">{t("phase.connecting")}</StatusBadge>
       </View>
     </If>
   );

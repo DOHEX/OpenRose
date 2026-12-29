@@ -1,64 +1,48 @@
 import { createMotion, LayoutAnimation, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
-import { ChevronRight, CircleX, Link, Plus, X } from "nsh-icon-lucide";
+import { CircleX, Link, Plus } from "nsh-icon-lucide";
+import { ArrowPreference, BasicComponent, HorizontalDivider, IconButton } from "nsh-miuix";
 import type { PeerView } from "openrose";
-import {
-  Alert,
-  AlertTitle,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  IconButton,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-  Pressable,
-  Separator,
-} from "shadcn-nsh";
-import { colors } from "shadcn-nsh/theme";
 import { pushSettings } from "../nav";
 import { peerStatusLine } from "../rose/handoff";
 import { handoffForget, state } from "../rose/store";
-import { cardRow, confirm, motion } from "../ui";
+import { Alert, confirm, motion, Section } from "../ui";
 
 function PeerRow(props: { peer: () => PeerView; status: () => string; onRemove: (peer: PeerView) => void }) {
   const entrance = createMotion({ enter: motion.enter.row(0) });
   return (
-    <Item size="sm" style={[cardRow, entrance.style]} testID={`handoff-peer-${props.peer().id}`}>
-      <ItemMedia class="size-6">
-        <Icon icon={Link} class="text-muted-foreground" />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle style={props.peer().online ? undefined : { color: colors.mutedForeground }}>{props.peer().name}</ItemTitle>
-        <ItemDescription testID={`handoff-peer-status-${props.peer().id}`}>{props.status()}</ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        <IconButton
-          variant="ghost"
-          size="sm"
-          testID={`handoff-remove-${props.peer().id}`}
-          accessibilityLabel={t("handoff.removeLabel", { name: props.peer().name })}
-          onPress={() => props.onRemove(props.peer())}
-        >
-          <Icon icon={X} class="text-muted-foreground" />
-        </IconButton>
-      </ItemActions>
-    </Item>
+    <View style={entrance.style}>
+      <BasicComponent
+        interactive={false}
+        testID={`handoff-peer-${props.peer().id}`}
+        title={props.peer().name}
+        summary={props.status()}
+        disabled={!props.peer().online}
+        startAction={
+          <View class="size-6 items-center justify-center">
+            <Icon icon={Link} class="text-muted-foreground" />
+          </View>
+        }
+        endAction={
+          <IconButton
+            icon="Close1"
+            size="sm"
+            testID={`handoff-remove-${props.peer().id}`}
+            accessibilityLabel={t("handoff.removeLabel", { name: props.peer().name })}
+            onPress={() => props.onRemove(props.peer())}
+          />
+        }
+      />
+    </View>
   );
 }
 
 function RemoveError() {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
-    <View style={enter.style}>
-      <Alert variant="destructive" icon={CircleX} testID="handoff-remove-error">
-        <AlertTitle>{t("handoff.removeFailed")}</AlertTitle>
-      </Alert>
+    <View style={enter.style} class="px-4 pb-3">
+      <Alert variant="destructive" icon={CircleX} title={t("handoff.removeFailed")} testID="handoff-remove-error" />
     </View>
   );
 }
@@ -88,79 +72,68 @@ export function HandoffControl() {
 
   return (
     <If when={handoff() != null}>
-      <Card testID="settings-handoff">
-        <CardHeader>
-          <CardTitle>{t("handoff.title")}</CardTitle>
-        </CardHeader>
-        <CardContent class="gap-3">
-          <If
-            when={!handoff()?.error}
-            else={
-              <Alert variant="destructive" icon={CircleX} testID="handoff-unavailable">
-                <AlertTitle>{t("handoff.unavailable")}</AlertTitle>
-              </Alert>
+      <Section title={t("handoff.title")} testID="settings-handoff" padded={false}>
+        <If
+          when={!handoff()?.error}
+          else={
+            <View class="p-4">
+              <Alert variant="destructive" icon={CircleX} title={t("handoff.unavailable")} testID="handoff-unavailable" />
+            </View>
+          }
+        >
+          <BasicComponent
+            interactive={false}
+            title={t("handoff.thisDevice")}
+            endAction={
+              <Text testID="handoff-self-name" class="text-sm text-muted-foreground">
+                {handoff()?.name ?? ""}
+              </Text>
             }
-          >
-            <Item size="sm" style={cardRow}>
-              <ItemContent>
-                <ItemTitle>{t("handoff.thisDevice")}</ItemTitle>
-              </ItemContent>
-              <ItemActions>
-                <Text testID="handoff-self-name" class="text-sm text-muted-foreground">
-                  {handoff()?.name ?? ""}
-                </Text>
-              </ItemActions>
-            </Item>
-            <Separator />
-            <If
-              when={peers().length > 0}
-              else={
+          />
+          <HorizontalDivider />
+          <If
+            when={peers().length > 0}
+            else={
+              <View class="px-4 py-3.5">
                 <Text testID="handoff-empty" class="text-xs text-muted-foreground">
                   {t("handoff.emptyHint")}
                 </Text>
-              }
-            >
-              <View class="gap-1" testID="handoff-peers">
-                <Each of={peers()} key={(p) => p.id}>
-                  {(peer, index) => (
-                    <>
-                      <If when={index() > 0}>
-                        <Separator />
-                      </If>
-                      <PeerRow
-                        peer={peer}
-                        status={() => peerStatusLine(peer(), handoff()!)}
-                        onRemove={(p) => void removePeer(p)}
-                      />
-                    </>
-                  )}
-                </Each>
               </View>
-            </If>
-            <If when={removeFailed()}>
-              <RemoveError />
-            </If>
-            <Separator />
-            <Pressable
-              testID="handoff-add"
-              class="-mx-2 rounded-(--radius) px-2 py-1.5"
-              onPress={() => pushSettings({ id: "pair" })}
-            >
-              <Item size="sm" style={cardRow} selectable={false}>
-                <ItemMedia class="size-6">
-                  <Icon icon={Plus} class="text-primary" />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{t("handoff.addDevice")}</ItemTitle>
-                </ItemContent>
-                <ItemActions>
-                  <Icon icon={ChevronRight} class="text-muted-foreground" />
-                </ItemActions>
-              </Item>
-            </Pressable>
+            }
+          >
+            <View testID="handoff-peers">
+              <Each of={peers()} key={(p) => p.id}>
+                {(peer, index) => (
+                  <>
+                    <If when={index() > 0}>
+                      <HorizontalDivider />
+                    </If>
+                    <PeerRow
+                      peer={peer}
+                      status={() => peerStatusLine(peer(), handoff()!)}
+                      onRemove={(p) => void removePeer(p)}
+                    />
+                  </>
+                )}
+              </Each>
+            </View>
           </If>
-        </CardContent>
-      </Card>
+          <If when={removeFailed()}>
+            <RemoveError />
+          </If>
+          <HorizontalDivider />
+          <ArrowPreference
+            testID="handoff-add"
+            title={t("handoff.addDevice")}
+            startAction={
+              <View class="size-6 items-center justify-center">
+                <Icon icon={Plus} size={20} class="text-primary" />
+              </View>
+            }
+            onPress={() => pushSettings({ id: "pair" })}
+          />
+        </If>
+      </Section>
     </If>
   );
 }

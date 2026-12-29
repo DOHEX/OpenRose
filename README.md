@@ -58,10 +58,11 @@ OpenRose 是 ROSE / ROSESELSA（弱水时砂）耳机的开源跨平台客户端
 常用命令：
 
 ```sh
-cargo xtask check            # 格式、clippy、测试，覆盖全部 Rust 和 TSX 代码，提交前运行
+cargo xtask check                   # 格式、clippy、测试，覆盖全部 Rust 和 TSX 代码，提交前运行
 cargo run -p openrose-cli -- scan   # 命令行扫描附近的 ROSE 耳机
-(cd app && nsh run Sandbox.tsx)     # 不连耳机，模拟各型号和各种状态运行界面
-cargo xtask android --abi arm64-v8a # 构建 Android APK
+cargo xtask sandbox                 # 本机直接以演示模式运行（支持 --mobile / --tui）
+cargo xtask android --dev --run     # 构建并安装开发版 Android APK（关于页连点 5 次版本号进出演示模式）
+cargo xtask android --abi arm64-v8a # 构建正式版 Android APK（不含演示模式）
 ```
 
 ## 许可证

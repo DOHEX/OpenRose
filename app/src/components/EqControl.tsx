@@ -1,10 +1,11 @@
 import { signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { AudioLines, SlidersHorizontal, Volume2 } from "nsh-icon-lucide";
-import { Card, CardContent, CardHeader, CardTitle, Separator, Slider } from "shadcn-nsh";
+import { HorizontalDivider, VerticalSlider } from "nsh-miuix";
 import { named } from "../i18n";
 import { offers } from "../rose/model";
 import { useSource } from "../rose/source";
+import { Section } from "../ui";
 import { Choice } from "./Choice";
 import { Setting } from "./Setting";
 
@@ -56,16 +57,13 @@ export function EqControl() {
   const any = () => hasPreset() || hasCustom() || hasBass();
   return (
     <If when={any()}>
-      <Card testID="eq">
-        <CardHeader>
-          <CardTitle>{t("eq.title")}</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Section title={t("eq.title")} testID="eq">
+        <View class="gap-3">
           <EqPresetSetting />
           <If when={hasCustom()}>
             <>
               <If when={hasPreset()}>
-                <Separator />
+                <HorizontalDivider inset={0} />
               </If>
               <Setting
                 cap="customEq"
@@ -81,26 +79,23 @@ export function EqControl() {
                         <Text class="text-xs tabular-nums text-muted-foreground">
                           {`${band().gain > 0 ? "+" : ""}${band().gain}`}
                         </Text>
-                        <Slider
-                          axis="vertical"
+                        <VerticalSlider
                           min={-6}
                           max={6}
+                          steps={12}
+                          height={120}
                           value={band().gain}
                           accessibilityLabel={t("eq.band", { n: band().index + 1 })}
                           disabled={!src.canWrite()}
-                          onValueChange={(value) => {
-                            if (typeof value === "number") {
-                              dragging.set(true);
-                              draft.set(shown().map((g, i) => (i === band().index ? value : g)));
-                            }
+                          onChange={({ value }) => {
+                            dragging.set(true);
+                            draft.set(shown().map((g, i) => (i === band().index ? Math.round(value) : g)));
                           }}
-                          onValueCommit={(value) => {
-                            if (typeof value === "number") {
-                              const gains = shown().map((g, i) => (i === band().index ? value : g));
-                              draft.set(gains);
-                              dragging.set(false);
-                              void src.write({ kind: "setCustomEq", gains });
-                            }
+                          onChangeEnd={({ value }) => {
+                            const gains = shown().map((g, i) => (i === band().index ? Math.round(value) : g));
+                            draft.set(gains);
+                            dragging.set(false);
+                            void src.write({ kind: "setCustomEq", gains });
                           }}
                         />
                         <Text class="text-xs text-muted-foreground">{band().index + 1}</Text>
@@ -114,7 +109,7 @@ export function EqControl() {
           <If when={hasBass()}>
             <>
               <If when={hasPreset() || hasCustom()}>
-                <Separator />
+                <HorizontalDivider inset={0} />
               </If>
               <Setting cap="bassBoost" icon={Volume2} title={t("eq.bass")} unreported={bass() == null}>
                 <Choice
@@ -128,8 +123,8 @@ export function EqControl() {
               </Setting>
             </>
           </If>
-        </CardContent>
-      </Card>
+        </View>
+      </Section>
     </If>
   );
 }

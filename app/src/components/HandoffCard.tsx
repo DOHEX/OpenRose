@@ -1,29 +1,15 @@
 import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-icon";
-import { ChevronRight, CircleCheck, CircleX, Headphones, Link, TriangleAlert } from "nsh-icon-lucide";
+import { CircleCheck, CircleX, Headphones, Link, TriangleAlert } from "nsh-icon-lucide";
+import { ArrowPreference, BasicComponent, Button, HorizontalDivider } from "nsh-miuix";
 import type { HandoffEventView } from "openrose";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-  Pressable,
-  Separator,
-} from "shadcn-nsh";
 import { named } from "../i18n";
 import { pushDevice } from "../nav";
 import { batterySummary, canClaimHandoff, formatHandoffEvent, handoffHeadphoneName, handoffHolderLine } from "../rose/handoff";
 import { remoteSource, SourceContext } from "../rose/source";
 import { handoffClaim, handoffClaiming, remote, state } from "../rose/store";
-import { cardRow, motion } from "../ui";
+import { motion, Section } from "../ui";
 import { Choice } from "./Choice";
 import { WriteStatus } from "./WriteStatus";
 
@@ -42,7 +28,6 @@ function eventLook(event: HandoffEventView): { icon: string; tone: string } {
   }
 }
 
-
 function LastMove(props: { event: HandoffEventView }) {
   const enter = createMotion({ enter: motion.enter.rise });
   const look = () => eventLook(props.event);
@@ -51,7 +36,7 @@ function LastMove(props: { event: HandoffEventView }) {
       style={enter.style}
       testID={`handoff-last-${props.event.kind}`}
       role={props.event.kind === "failed" || (props.event.kind === "restored" && props.event.ok === false) ? "alert" : "text"}
-      class="flex-row items-center gap-2"
+      class="flex-row items-center gap-2 px-4 py-3"
     >
       <Icon icon={look().icon} class={look().tone} />
       <Text class="min-w-0 flex-1 text-xs tabular-nums text-muted-foreground">{formatHandoffEvent(props.event)}</Text>
@@ -59,33 +44,21 @@ function LastMove(props: { event: HandoffEventView }) {
   );
 }
 
-/** What the card shows of a headphone another online device holds: its battery, a way into its page, the noise mode. */
 function RemoteGlance() {
   const src = remoteSource;
   const mode = src.reported("noiseMode");
   const summary = () => batterySummary(src.values(), src.model());
   return (
     <SourceContext.Provider value={src}>
-      <Separator />
-      <Pressable
+      <HorizontalDivider />
+      <ArrowPreference
         testID="handoff-remote"
-        class="rounded-(--radius) px-2 py-2.5"
+        title={t("remote.open")}
+        summary={summary()}
         onPress={() => pushDevice({ id: "remote" })}
-      >
-        <Item size="sm" style={cardRow} selectable={false}>
-          <ItemContent>
-            <ItemTitle>{t("remote.open")}</ItemTitle>
-            <If when={summary()}>
-              <ItemDescription testID="handoff-remote-battery">{summary()}</ItemDescription>
-            </If>
-          </ItemContent>
-          <ItemActions>
-            <Icon icon={ChevronRight} class="text-muted-foreground" />
-          </ItemActions>
-        </Item>
-      </Pressable>
+      />
       <If when={(src.model()?.noiseModes.length ?? 0) > 0 && mode() != null}>
-        <View class="gap-2" testID="handoff-remote-noise">
+        <View class="gap-2 px-4 pb-3.5 pt-1" testID="handoff-remote-noise">
           <Choice
             options={(src.model()?.noiseModes ?? []).map((value) => ({ value, label: named("noise", value) }))}
             value={mode() ?? null}
@@ -105,7 +78,7 @@ function RemoteGlance() {
 function FallbackError() {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
-    <View style={enter.style} testID="handoff-claim-error" role="alert" class="flex-row items-center gap-2">
+    <View style={enter.style} testID="handoff-claim-error" role="alert" class="flex-row items-center gap-2 px-4 py-3">
       <Icon icon={CircleX} class="text-destructive" />
       <Text class="min-w-0 flex-1 text-xs text-muted-foreground">{t("handoff.failedOther")}</Text>
     </View>
@@ -135,55 +108,47 @@ export function HandoffCard() {
 
   return (
     <If when={visible()}>
-      <Card testID="handoff-card" sharedBounds="handoff-remote">
-        <CardHeader>
-          <CardTitle>{t("handoff.title")}</CardTitle>
-        </CardHeader>
-        <CardContent class="gap-3">
-          <Item size="sm" style={cardRow}>
-            <ItemMedia class="size-6">
-              <View sharedElement="handoff-remote-icon">
-                <Icon icon={Headphones} size={20} class="text-primary" />
-              </View>
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{headphoneName()}</ItemTitle>
-              <ItemDescription testID="handoff-holder">
-                {state().handoff ? handoffHolderLine(state().handoff!) : ""}
-              </ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <Button
-                variant="default"
-                size="sm"
-                pending={handoffClaiming()}
-                testID="handoff-claim"
-                onPress={() => void claim()}
-              >
-                {t("handoff.claim")}
-              </Button>
-            </ItemActions>
-          </Item>
-          <If when={remote()}>
-            <RemoteGlance />
-          </If>
-          <If when={last() != null || fallbackFailSeq() != null}>
-            <Separator />
-          </If>
-          <If
-            when={fallbackFailSeq() != null}
-            else={
-              <Each of={last() ? [last()!] : []} key={(e) => e.seq}>
-                {(event) => <LastMove event={event()} />}
-              </Each>
-            }
-          >
-            <Each of={[fallbackFailSeq()!]} key={(n) => n}>
-              {() => <FallbackError />}
+      <Section title={t("handoff.title")} testID="handoff-card" sharedBounds="handoff-remote" padded={false}>
+        <BasicComponent
+          interactive={false}
+          title={headphoneName()}
+          summary={state().handoff ? handoffHolderLine(state().handoff!) : ""}
+          startAction={
+            <View sharedElement="handoff-remote-icon" class="size-6 items-center justify-center">
+              <Icon icon={Headphones} size={20} class="text-primary" />
+            </View>
+          }
+          endAction={
+            <Button
+              variant="primary"
+              size="sm"
+              loading={handoffClaiming()}
+              testID="handoff-claim"
+              onPress={() => void claim()}
+            >
+              {t("handoff.claim")}
+            </Button>
+          }
+        />
+        <If when={remote()}>
+          <RemoteGlance />
+        </If>
+        <If when={last() != null || fallbackFailSeq() != null}>
+          <HorizontalDivider />
+        </If>
+        <If
+          when={fallbackFailSeq() != null}
+          else={
+            <Each of={last() ? [last()!] : []} key={(e) => e.seq}>
+              {(event) => <LastMove event={event()} />}
             </Each>
-          </If>
-        </CardContent>
-      </Card>
+          }
+        >
+          <Each of={[fallbackFailSeq()!]} key={(n) => n}>
+            {() => <FallbackError />}
+          </Each>
+        </If>
+      </Section>
     </If>
   );
 }

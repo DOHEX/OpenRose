@@ -57,6 +57,15 @@ _version: 2
 "tab.settings":
   zh: "设置"
   en: "Settings"
+"sidebar.collapse":
+  zh: "收起侧边栏"
+  en: "Collapse sidebar"
+"sidebar.expand":
+  zh: "展开侧边栏"
+  en: "Expand sidebar"
+"sidebar.openDevice":
+  zh: "返回设备页"
+  en: "Go to device"
 "list.switchTitle":
   zh: "切换设备"
   en: "Switch device"
@@ -213,9 +222,9 @@ _version: 2
 "about.credit.nsh":
   zh: "跨平台原生 UI 框架"
   en: "Cross-platform native UI framework"
-"about.credit.shadcnNsh":
-  zh: "UI 组件库与主题"
-  en: "UI components and theme"
+"about.credit.nshMiuix":
+  zh: "HyperOS / Miuix 原生 UI 组件库"
+  en: "HyperOS / Miuix native UI component library"
 "about.credit.iroh":
   zh: "跨设备流转点对点通信"
   en: "Peer-to-peer transport for Handoff"

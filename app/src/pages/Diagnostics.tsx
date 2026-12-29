@@ -1,5 +1,6 @@
 import { writeFile } from "fs/promises";
-import { cleanup, Clipboard, computed, createMotion, List, resource, signal, Text, View } from "nsh";
+import { cleanup, Clipboard, computed, createMotion, List, resource, signal, Text, View, windowSize } from "nsh";
+import { Button as BaseButton } from "nsh/base";
 import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Share } from "nsh-extra";
@@ -9,61 +10,36 @@ import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
   Check,
+  ChevronDown,
   ChevronRight,
   Copy,
-  Download,
   Pause,
   Play,
   ScrollText,
   Search,
-  Share2,
-  Trash2,
   TriangleAlert,
 } from "nsh-icon-lucide";
-import type { LogKind, LogLine, LogView, TransportName } from "openrose";
 import {
-  Badge,
+  ArrowPreference,
+  BasicComponent,
   Button,
   Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
   Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
+  DropdownMenu,
+  DropdownMenuItem,
+  HorizontalDivider,
+  Icon as MiuixIcon,
   IconButton,
-  InputClear,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-  Pressable,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Separator,
-} from "shadcn-nsh";
-import type { Tone } from "shadcn-nsh/theme";
-import { colors } from "shadcn-nsh/theme";
+  SearchBar,
+  Tooltip,
+} from "nsh-miuix";
+import type { LogKind, LogLine, LogView, TransportName } from "openrose";
 import { byteLength, formatHexBytes, formatRowTime, formatWallTime, matchesLogQuery } from "../logFormat";
 import { pushDiagnosticsLog, selectTab, showingDevice } from "../nav";
 import { logLineText, report } from "../report";
 import { clearLog, followLog, logState, model, reconnect, reported, state } from "../rose/store";
-import { cardRow, motion, Page, useCopied } from "../ui";
+import { colors, type Tone } from "../theme";
+import { Empty, motion, Page, railInset, Section, StatusBadge, useCopied } from "../ui";
 
 type Filter = "all" | LogKind;
 type SortOrder = "newest" | "oldest";
@@ -157,22 +133,20 @@ async function copyRowPart(seq: number, kind: "hex" | "line", text: string) {
 
 function KeyValueRow(props: { label: string; value: string; selectable?: boolean; tabular?: boolean }) {
   return (
-    <Item size="sm" style={cardRow} selectable={false}>
-      <ItemContent>
-        <ItemTitle>{props.label}</ItemTitle>
-      </ItemContent>
-      <ItemActions>
+    <BasicComponent
+      interactive={false}
+      title={props.label}
+      endAction={
         <Text
           class={`text-sm text-muted-foreground ${props.selectable ? "select-text" : ""} ${props.tabular ? "tabular-nums" : ""}`}
         >
           {props.value}
         </Text>
-      </ItemActions>
-    </Item>
+      }
+    />
   );
 }
 
-/** Reconnecting over one transport, so that a report can carry how each one went. */
 function Reconnect() {
   const busy = signal<TransportName | null>(null);
   const press = async (transport: TransportName) => {
@@ -184,32 +158,30 @@ function Reconnect() {
     }
   };
   return (
-    <Card testID="diag-reconnect">
-      <CardHeader>
-        <CardTitle>{t("diag.reconnect")}</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <Section title={t("diag.reconnect")} testID="diag-reconnect">
+      <View class="gap-3">
         <Text class="text-sm text-muted-foreground">{t("diag.reconnectHint")}</Text>
-      </CardContent>
-      <CardFooter class="gap-2">
-        <Each of={state().transports}>
-          {(transport) => (
-            <Button
-              variant="outline"
-              testID={`diag-reconnect-${transport()}`}
-              disabled={busy() !== null}
-              onPress={() => void press(transport())}
-            >
-              {t(`diag.reconnectVia.${transport()}`)}
-            </Button>
-          )}
-        </Each>
-      </CardFooter>
-    </Card>
+        <View class="flex-row flex-wrap gap-2">
+          <Each of={state().transports}>
+            {(transport) => (
+              <Button
+                variant="default"
+                size="sm"
+                testID={`diag-reconnect-${transport()}`}
+                loading={busy() === transport()}
+                disabled={busy() !== null}
+                onPress={() => void press(transport())}
+              >
+                {t(`diag.reconnectVia.${transport()}`)}
+              </Button>
+            )}
+          </Each>
+        </View>
+      </View>
+    </Section>
   );
 }
 
-/** Entry card on Diagnostics overview: summary counts, newest-entry preview, pushes the Log subpage. */
 function LogEntryCard() {
   const total = () => logState().total;
   const undecoded = computed(() => logState().lines.filter((l) => l.kind === "undecoded").length);
@@ -217,61 +189,44 @@ function LogEntryCard() {
   const previewText = (line: LogLine) => line.note || formatHexBytes(line.hex);
   return (
     <Card testID="diag-log-card">
-      <CardContent>
-        <Pressable
-          testID="diag-open-log"
-          accessibilityLabel={t("diag.logOpen")}
-          class="-mx-2 -my-1 rounded-(--radius) px-2 py-1.5"
-          onPress={pushDiagnosticsLog}
-        >
-          <View class="gap-2.5">
-            <Item size="sm" style={cardRow} selectable={false}>
-              <ItemMedia class="size-6">
-                <Icon icon={ScrollText} size={20} class="text-muted-foreground" />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>{t("diag.log")}</ItemTitle>
-                <ItemDescription>
-                  {total() === 0 ? t("diag.logEmpty") : t("diag.logSummary", { total: total() })}
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <If when={undecoded() > 0}>
-                  <Badge tone="warning" size="sm" testID="diag-log-undecoded">
-                    {t("diag.logUndecoded", { count: undecoded() })}
-                  </Badge>
-                </If>
-                <Icon icon={ChevronRight} size={16} class="text-muted-foreground" />
-              </ItemActions>
-            </Item>
-            <If when={latest()}>
-              {(line) => (
-                <>
-                  <Separator />
-                  <View class="flex-row items-center gap-2" testID="diag-log-latest">
-                    <Badge
-                      size="sm"
-                      tone={kindTone[line().kind]}
-                      variant={line().kind === "handoff" ? "outline" : "default"}
-                    >
-                      {t(`log.${line().kind}`)}
-                    </Badge>
-                    <Text
-                      class={`min-w-0 flex-1 text-xs text-muted-foreground ${line().note ? "" : "font-mono"}`}
-                      style={{ numberOfLines: 1 }}
-                    >
-                      {previewText(line())}
-                    </Text>
-                    <Text class="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {formatRowTime(line().atMs, line().wallMs)}
-                    </Text>
-                  </View>
-                </>
-              )}
-            </If>
+      <ArrowPreference
+        testID="diag-open-log"
+        accessibilityLabel={t("diag.logOpen")}
+        title={t("diag.log")}
+        summary={total() === 0 ? t("diag.logEmpty") : t("diag.logSummary", { total: total() })}
+        endText={undecoded() > 0 ? t("diag.logUndecoded", { count: undecoded() }) : undefined}
+        startAction={
+          <View class="size-6 items-center justify-center">
+            <Icon icon={ScrollText} size={20} class="text-muted-foreground" />
           </View>
-        </Pressable>
-      </CardContent>
+        }
+        onPress={pushDiagnosticsLog}
+      />
+      <If when={latest()}>
+        {(line) => (
+          <>
+            <HorizontalDivider />
+            <View class="flex-row items-center gap-2 px-4 py-3" testID="diag-log-latest">
+              <StatusBadge
+                size="sm"
+                tone={kindTone[line().kind]}
+                variant={line().kind === "handoff" ? "outline" : "default"}
+              >
+                {t(`log.${line().kind}`)}
+              </StatusBadge>
+              <Text
+                class={`min-w-0 flex-1 text-xs text-muted-foreground ${line().note ? "" : "font-mono"}`}
+                style={{ numberOfLines: 1 }}
+              >
+                {previewText(line())}
+              </Text>
+              <Text class="shrink-0 text-xs tabular-nums text-muted-foreground">
+                {formatRowTime(line().atMs, line().wallMs)}
+              </Text>
+            </View>
+          </>
+        )}
+      </If>
     </Card>
   );
 }
@@ -279,21 +234,18 @@ function LogEntryCard() {
 function ReportCard() {
   const sent = signal<"opened" | "copied" | null>(null);
   return (
-    <Card testID="report">
-      <CardHeader>
-        <CardTitle>{t("diag.report")}</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <Section title={t("diag.report")} testID="report">
+      <View class="gap-3">
         <Text class="text-sm text-muted-foreground">
           {t(sent() === "opened" ? "report.opened" : sent() === "copied" ? "report.copied" : "diag.reportHint")}
         </Text>
-      </CardContent>
-      <CardFooter>
-        <Button variant="outline" testID="diag-report" onPress={() => void report().then(sent.set)}>
-          {t("diag.reportSend")}
-        </Button>
-      </CardFooter>
-    </Card>
+        <View class="flex-row">
+          <Button variant="default" size="sm" testID="diag-report" onPress={() => void report().then(sent.set)}>
+            {t("diag.reportSend")}
+          </Button>
+        </View>
+      </View>
+    </Section>
   );
 }
 
@@ -357,50 +309,105 @@ export function DiagnosticsLogActions() {
       return;
     }
   };
+  const iconSize = isDesktopAvailable ? "sm" : "md";
+  const compactActions = () => !isDesktopAvailable || windowSize().width < 520;
+  const exportLabel = () =>
+    exported.copied() ? t("log.exported") : exportFailed.copied() ? t("log.exportFailed") : t("log.export");
+  const copyLabel = () => (copied() ? t("log.copied") : t("log.copy"));
   return (
     <View class="flex-row items-center gap-1">
       <If when={isDesktopAvailable}>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={exported.copied() ? Check : Download}
-          disabled={visibleLines().length === 0}
-          testID="log-export"
-          onPress={() => void exportLog()}
+        <If
+          when={compactActions()}
+          else={
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={visibleLines().length === 0}
+              testID="log-export"
+              onPress={() => void exportLog()}
+            >
+              <MiuixIcon name={exported.copied() ? "Ok" : "Download"} size="sm" />
+              {exportLabel()}
+            </Button>
+          }
         >
-          {exported.copied() ? t("log.exported") : exportFailed.copied() ? t("log.exportFailed") : t("log.export")}
-        </Button>
+          <Tooltip
+            trigger={
+              <IconButton
+                icon={exported.copied() ? "Ok" : "Download"}
+                size="sm"
+                disabled={visibleLines().length === 0}
+                accessibilityLabel={exportLabel()}
+                testID="log-export"
+                onPress={() => void exportLog()}
+              />
+            }
+          >
+            {exportLabel()}
+          </Tooltip>
+        </If>
       </If>
       <If when={!isDesktopAvailable && shareReady() === true}>
-        <IconButton
-          size="sm"
-          variant="ghost"
-          icon={Share2}
-          disabled={visibleLines().length === 0}
-          accessibilityLabel={t("log.share")}
-          testID="log-share"
-          onPress={() => void shareLog()}
-        />
+        <Tooltip
+          trigger={
+            <IconButton
+              icon="Share"
+              size={iconSize}
+              disabled={visibleLines().length === 0}
+              accessibilityLabel={t("log.share")}
+              testID="log-share"
+              onPress={() => void shareLog()}
+            />
+          }
+        >
+          {t("log.share")}
+        </Tooltip>
       </If>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={copied() ? Check : Copy}
-        disabled={visibleLines().length === 0}
-        testID="log-copy"
-        onPress={() => void copy()}
+      <If
+        when={compactActions()}
+        else={
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={visibleLines().length === 0}
+            testID="log-copy"
+            onPress={() => void copy()}
+          >
+            <MiuixIcon name={copied() ? "Ok" : "Copy"} size="sm" />
+            {copyLabel()}
+          </Button>
+        }
       >
-        {copied() ? t("log.copied") : t("log.copy")}
-      </Button>
-      <IconButton
-        size="sm"
-        variant="ghost"
-        icon={Trash2}
-        disabled={logState().total === 0}
-        accessibilityLabel={t("log.clear")}
-        testID="log-clear"
-        onPress={handleClearLog}
-      />
+        <Tooltip
+          trigger={
+            <IconButton
+              icon={copied() ? "Ok" : "Copy"}
+              size={iconSize}
+              disabled={visibleLines().length === 0}
+              accessibilityLabel={copyLabel()}
+              testID="log-copy"
+              onPress={() => void copy()}
+            />
+          }
+        >
+          {copyLabel()}
+        </Tooltip>
+      </If>
+      <Tooltip
+        trigger={
+          <IconButton
+            icon="Delete"
+            size={iconSize}
+            disabled={logState().total === 0}
+            accessibilityLabel={t("log.clear")}
+            testID="log-clear"
+            onPress={handleClearLog}
+          />
+        }
+      >
+        {t("log.clear")}
+      </Tooltip>
     </View>
   );
 }
@@ -410,7 +417,7 @@ function LogRowDetail(props: { line: () => LogLine }) {
   const copiedHex = () => rowCopied()?.seq === props.line().seq && rowCopied()?.kind === "hex";
   const copiedLine = () => rowCopied()?.seq === props.line().seq && rowCopied()?.kind === "line";
   return (
-    <View class="gap-2 rounded-(--radius) bg-muted/40 p-3" testID={`log-detail-${props.line().seq}`}>
+    <View class="mb-2 gap-2 rounded-(--radius-md) bg-muted p-3" testID={`log-detail-${props.line().seq}`}>
       <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1">
         <Text class="text-xs tabular-nums text-muted-foreground">
           {`${t("log.detailTime")} ${formatWallTime(props.line().wallMs, true)}`}
@@ -434,21 +441,21 @@ function LogRowDetail(props: { line: () => LogLine }) {
         <If when={hasHex()}>
           <Button
             size="sm"
-            variant="outline"
-            icon={copiedHex() ? Check : Copy}
+            variant="default"
             testID={`log-copy-hex-${props.line().seq}`}
             onPress={() => void copyRowPart(props.line().seq, "hex", formatHexBytes(props.line().hex))}
           >
+            <Icon icon={copiedHex() ? Check : Copy} size={14} class="text-foreground" />
             {copiedHex() ? t("log.copied") : t("log.copyHex")}
           </Button>
         </If>
         <Button
           size="sm"
-          variant="outline"
-          icon={copiedLine() ? Check : Copy}
+          variant="default"
           testID={`log-copy-line-${props.line().seq}`}
           onPress={() => void copyRowPart(props.line().seq, "line", logLineText(props.line()))}
         >
+          <Icon icon={copiedLine() ? Check : Copy} size={14} class="text-foreground" />
           {copiedLine() ? t("log.copied") : t("log.copyLine")}
         </Button>
       </View>
@@ -460,7 +467,7 @@ function PausedBanner() {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View
-      class="flex-row items-center justify-between gap-2 rounded-(--radius) bg-muted/60 px-3 py-1.5"
+      class="flex-row items-center justify-between gap-2 rounded-(--radius-md) bg-muted px-3 py-1.5"
       style={motion.calm() ? undefined : enter.style}
       testID="log-paused-banner"
     >
@@ -481,7 +488,7 @@ function LogRow(props: { line: () => LogLine }) {
 
   return (
     <View
-      class={`items-center px-4 ${isBoundary() ? "bg-muted/40" : ""}`}
+      class={`items-center px-4 ${isBoundary() ? "bg-muted" : ""}`}
       style={{
         borderTopWidth: isBoundary() ? 1 : 0,
         borderTopColor: colors.line,
@@ -490,56 +497,51 @@ function LogRow(props: { line: () => LogLine }) {
       }}
     >
       <View class="w-full max-w-xl">
-        <Collapsible
-          open={isExpanded()}
-          onOpenChange={(open) => expandedSeq.set(open ? props.line().seq : null)}
+        <BaseButton
+          testID={`log-${props.line().seq}`}
+          expanded={isExpanded()}
+          class="w-full flex-row items-center gap-2 py-2.5 hover:bg-muted/60 active:bg-muted"
+          onPress={() => expandedSeq.set(isExpanded() ? null : props.line().seq)}
         >
-          <CollapsibleTrigger
-            chevron="down"
-            testID={`log-${props.line().seq}`}
-            class="py-2"
-          >
-            <View class="gap-1 pr-2">
-              <View class="flex-row items-center gap-2">
-                <Text class="w-16 shrink-0 text-xs tabular-nums text-muted-foreground">
-                  {formatRowTime(props.line().atMs, props.line().wallMs)}
-                </Text>
-                <Badge
-                  size="sm"
-                  tone={kindTone[props.line().kind]}
-                  variant={props.line().kind === "handoff" ? "outline" : "default"}
-                >
-                  {t(`log.${props.line().kind}`)}
-                </Badge>
-                <If when={props.line().note}>
-                  {(note) => (
-                    <Text
-                      class="min-w-0 flex-1 text-xs font-medium text-foreground"
-                      style={isExpanded() ? undefined : { numberOfLines: 1 }}
-                    >
-                      {note()}
-                    </Text>
-                  )}
-                </If>
-                <If when={!props.line().note}>
-                  <View class="min-w-0 flex-1" />
-                </If>
-              </View>
-              <If when={hasHex()}>
-                <Text
-                  class="font-mono text-xs text-muted-foreground"
-                  style={isExpanded() ? undefined : { numberOfLines: 2 }}
-                >
-                  {formatHexBytes(props.line().hex)}
-                </Text>
+          <View class="min-w-0 flex-1 gap-1 pr-2">
+            <View class="flex-row items-center gap-2">
+              <Text class="w-16 shrink-0 text-xs tabular-nums text-muted-foreground">
+                {formatRowTime(props.line().atMs, props.line().wallMs)}
+              </Text>
+              <StatusBadge
+                size="sm"
+                tone={kindTone[props.line().kind]}
+                variant={props.line().kind === "handoff" ? "outline" : "default"}
+              >
+                {t(`log.${props.line().kind}`)}
+              </StatusBadge>
+              <If when={props.line().note}>
+                {(note) => (
+                  <Text
+                    class="min-w-0 flex-1 text-xs font-medium text-foreground"
+                    style={isExpanded() ? undefined : { numberOfLines: 1 }}
+                  >
+                    {note()}
+                  </Text>
+                )}
+              </If>
+              <If when={!props.line().note}>
+                <View class="min-w-0 flex-1" />
               </If>
             </View>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <If when={isExpanded()}>
-              <LogRowDetail line={props.line} />
+            <If when={hasHex()}>
+              <Text
+                class="font-mono text-xs text-muted-foreground"
+                style={isExpanded() ? undefined : { numberOfLines: 2 }}
+              >
+                {formatHexBytes(props.line().hex)}
+              </Text>
             </If>
-          </CollapsibleContent>
+          </View>
+          <Icon icon={isExpanded() ? ChevronDown : ChevronRight} size={16} class="shrink-0 text-muted-foreground" />
+        </BaseButton>
+        <Collapsible open={isExpanded()}>
+          <LogRowDetail line={props.line} />
         </Collapsible>
       </View>
     </View>
@@ -561,70 +563,102 @@ export function DiagnosticsLog() {
   });
   const isFiltered = () => filter() !== "all" || query().trim() !== "";
   const toggleUndecoded = () => filter.set(filter() === "undecoded" ? "all" : "undecoded");
+  const filterItems = (): { value: Filter; title: string }[] => [
+    { value: "all", title: `${t("log.all")} (${activeLog().lines.length})` },
+    ...ALL_KINDS.map((kind) => ({ value: kind, title: `${t(`log.${kind}`)} (${countOfKind(kind)})` })),
+  ];
+  const currentFilterLabel = () =>
+    filterItems().find((item) => item.value === filter())?.title ?? t("log.all");
 
   return (
-    <View class="flex-1" testID="log" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+    <View
+      class="flex-1"
+      testID="log"
+      style={{
+        paddingBottom: "env(safe-area-inset-bottom)",
+        paddingLeft: railInset() > 0 ? `calc(env(safe-area-inset-left) + ${railInset()}px)` : undefined,
+      }}
+    >
       <View class="items-center px-4 py-3">
         <View class="w-full max-w-xl gap-2">
           <View class="flex-row items-center gap-2">
-            <InputGroup size="sm" class="min-w-0 flex-1" testID="log-search-group">
-              <InputGroupAddon align="inline-start">
-                <Icon icon={Search} size={14} class="text-muted-foreground" />
-              </InputGroupAddon>
-              <InputGroupInput
+            <View class="min-w-0 flex-1" testID="log-search-group">
+              <SearchBar
                 value={query()}
-                onValueChange={query.set}
+                expanded={false}
                 placeholder={t("log.searchPlaceholder")}
-                accessibilityLabel={t("log.searchLabel")}
                 testID="log-search"
+                onChange={({ value }) => query.set(value)}
               />
-              <InputGroupAddon align="inline-end">
-                <InputClear testID="log-search-clear" />
-              </InputGroupAddon>
-            </InputGroup>
+            </View>
             <Button
-              size="sm"
-              variant={paused() ? "default" : "outline"}
-              icon={paused() ? Play : Pause}
+              size="md"
+              variant={paused() ? "primary" : "default"}
               testID="log-pause"
               onPress={togglePause}
             >
+              <Icon
+                icon={paused() ? Play : Pause}
+                size={14}
+                class={paused() ? "text-primary-foreground" : "text-foreground"}
+              />
               {paused() ? t("log.resume") : t("log.pause")}
             </Button>
           </View>
           <View class="flex-row flex-wrap items-center justify-between gap-2">
             <View class="flex-row flex-wrap items-center gap-2">
-              <Select value={filter()} onValueChange={(value) => value && filter.set(value as Filter)}>
-                <SelectTrigger size="sm" class="w-36" testID="log-filter" accessibilityLabel={t("log.filter")}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent testID="log-filter-menu">
-                  <SelectItem value="all">{`${t("log.all")} (${activeLog().lines.length})`}</SelectItem>
-                  <Each of={ALL_KINDS}>
-                    {(kind) => (
-                      <SelectItem value={kind()}>{`${t(`log.${kind()}`)} (${countOfKind(kind())})`}</SelectItem>
-                    )}
-                  </Each>
-                </SelectContent>
-              </Select>
+              <DropdownMenu
+                placement="bottom"
+                align="start"
+                trigger={
+                  <Button
+                    size="sm"
+                    variant="default"
+                    accessibilityLabel={t("log.filter")}
+                    testID="log-filter"
+                  >
+                    {currentFilterLabel()}
+                    <MiuixIcon name="ChevronsUpDown" size="xs" />
+                  </Button>
+                }
+              >
+                <Each of={filterItems()} key={(item) => item.value}>
+                  {(item) => (
+                    <DropdownMenuItem
+                      checked={filter() === item().value}
+                      onSelect={() => filter.set(item().value)}
+                    >
+                      {item().title}
+                    </DropdownMenuItem>
+                  )}
+                </Each>
+              </DropdownMenu>
               <Button
                 size="sm"
-                variant="outline"
-                icon={sortOrder() === "newest" ? ArrowDownWideNarrow : ArrowUpNarrowWide}
+                variant="default"
                 accessibilityLabel={`${t("log.sort")}: ${sortOrder() === "newest" ? t("log.sortNewest") : t("log.sortOldest")}`}
                 testID="log-sort"
                 onPress={toggleSortOrder}
               >
+                <Icon
+                  icon={sortOrder() === "newest" ? ArrowDownWideNarrow : ArrowUpNarrowWide}
+                  size={14}
+                  class="text-foreground"
+                />
                 {sortOrder() === "newest" ? t("log.sortNewest") : t("log.sortOldest")}
               </Button>
               <If when={undecodedCount() > 0}>
                 <Button
                   size="sm"
-                  variant={filter() === "undecoded" ? "default" : "outline"}
-                  icon={TriangleAlert}
+                  variant={filter() === "undecoded" ? "primary" : "default"}
                   testID="log-undecoded-pill"
                   onPress={toggleUndecoded}
                 >
+                  <Icon
+                    icon={TriangleAlert}
+                    size={14}
+                    class={filter() === "undecoded" ? "text-primary-foreground" : "text-warning"}
+                  />
                   {t("log.undecodedPill", { count: undecodedCount() })}
                 </Button>
               </If>
@@ -646,31 +680,20 @@ export function DiagnosticsLog() {
           <If
             when={activeLog().total === 0}
             else={
-              <Empty testID="log-no-match">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <Icon icon={Search} size={24} class="text-muted-foreground" />
-                  </EmptyMedia>
-                  <EmptyTitle>{t("log.noMatchTitle")}</EmptyTitle>
-                  <EmptyDescription>{t("log.noMatchBody")}</EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button variant="outline" testID="log-reset-filter" onPress={resetFilters}>
+              <Empty
+                testID="log-no-match"
+                icon={Search}
+                title={t("log.noMatchTitle")}
+                description={t("log.noMatchBody")}
+                action={
+                  <Button variant="default" testID="log-reset-filter" onPress={resetFilters}>
                     {t("log.resetFilter")}
                   </Button>
-                </EmptyContent>
-              </Empty>
+                }
+              />
             }
           >
-            <Empty testID="log-empty">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Icon icon={Activity} size={24} class="text-muted-foreground" />
-                </EmptyMedia>
-                <EmptyTitle>{t("log.emptyTitle")}</EmptyTitle>
-                <EmptyDescription>{t("log.emptyBody")}</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
+            <Empty testID="log-empty" icon={Activity} title={t("log.emptyTitle")} description={t("log.emptyBody")} />
           </If>
         }
       >
@@ -679,7 +702,7 @@ export function DiagnosticsLog() {
           keyExtractor={(l) => String(l.seq)}
           estimatedItemSize={64}
           class="flex-1"
-          style={{ borderTopWidth: 0.5, borderTopColor: colors.line }}
+          style={{ borderTopWidth: 0.75, borderTopColor: colors.line }}
         >
           {(line) => <LogRow line={line} />}
         </List>
@@ -705,42 +728,31 @@ export function Diagnostics() {
       <If
         when={showingDevice()}
         else={
-          <Card testID="diagnostics-empty">
-            <CardContent>
-              <Empty>
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <Icon icon={Activity} size={24} class="text-muted-foreground" />
-                  </EmptyMedia>
-                  <EmptyTitle>{t("diag.emptyTitle")}</EmptyTitle>
-                  <EmptyDescription>{t("diag.emptyBody")}</EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button variant="default" testID="diag-go-device" onPress={() => selectTab("device")}>
-                    {t("diag.goDevice")}
-                  </Button>
-                </EmptyContent>
-              </Empty>
-            </CardContent>
+          <Card padded testID="diagnostics-empty">
+            <Empty
+              icon={Activity}
+              title={t("diag.emptyTitle")}
+              description={t("diag.emptyBody")}
+              action={
+                <Button variant="primary" testID="diag-go-device" onPress={() => selectTab("device")}>
+                  {t("diag.goDevice")}
+                </Button>
+              }
+            />
           </Card>
         }
       >
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("diag.link")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <KeyValueRow label={t("diag.address")} value={state().address ?? "—"} selectable />
-            <Separator />
-            <KeyValueRow label={t("diag.transport")} value={transportLabel()} />
-            <Separator />
-            <KeyValueRow label={t("diag.phase")} value={phaseLabel()} />
-            <Separator />
-            <KeyValueRow label={t("diag.firmware")} value={firmware()?.display ?? "—"} tabular />
-            <Separator />
-            <KeyValueRow label={t("diag.model")} value={model()?.internalName ?? "—"} />
-          </CardContent>
-        </Card>
+        <Section title={t("diag.link")} padded={false}>
+          <KeyValueRow label={t("diag.address")} value={state().address ?? "—"} selectable />
+          <HorizontalDivider />
+          <KeyValueRow label={t("diag.transport")} value={transportLabel()} />
+          <HorizontalDivider />
+          <KeyValueRow label={t("diag.phase")} value={phaseLabel()} />
+          <HorizontalDivider />
+          <KeyValueRow label={t("diag.firmware")} value={firmware()?.display ?? "—"} tabular />
+          <HorizontalDivider />
+          <KeyValueRow label={t("diag.model")} value={model()?.internalName ?? "—"} />
+        </Section>
         <If when={state().transports.length > 0}>
           <Reconnect />
         </If>

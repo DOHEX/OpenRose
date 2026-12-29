@@ -1,34 +1,14 @@
 import { signal, View } from "nsh";
+import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t, type TranslationKey } from "nsh/i18n";
 import { Icon } from "nsh-icon";
-import { Check, CircleCheck, CircleX, RefreshCw, TriangleAlert, X } from "nsh-icon-lucide";
+import { Check, CircleCheck, CircleX, TriangleAlert, X } from "nsh-icon-lucide";
+import { BasicComponent, Button, CheckboxPreference, Dialog, HorizontalDivider, IconButton, ProgressIndicator, Tooltip } from "nsh-miuix";
 import type { ScopeApp } from "openrose";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
-  Checkbox,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-  IconButton,
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-  Spinner,
-} from "shadcn-nsh";
-import { colors } from "shadcn-nsh/theme";
 import { state } from "../rose/store";
 import { restartScope, type ScopeAppState, type ScopeRestart, scopeApps } from "../scope";
-import { cardRow } from "../ui";
+import { Alert } from "../ui";
 
-/** How each outcome of an app reads: its icon and its line. */
 const stateLook = {
   restarted: { icon: CircleCheck, tone: "text-success", text: "scope.state.restarted" },
   stopped: { icon: Check, tone: "text-muted-foreground", text: "scope.state.stopped" },
@@ -38,10 +18,7 @@ const stateLook = {
 
 /**
  * The settings header's 重启作用域 button (Android, while the LSPosed module is enabled): restarts the system apps the
- * module is injected into, so they load it again when an update's hot reload did not take. It opens a dialog listing
- * the scope's apps, all picked; the user unpicks the ones to leave alone and confirms. Killing them takes root. The
- * dialog stays and turns each picked app's row into how it came out; a restart that could not run says why (no su,
- * su refused) above the list, which stays pickable for 重试.
+ * module is injected into, reporting each app's outcome in the Miuix dialog.
  */
 export function ScopeRestartButton() {
   return (
@@ -99,86 +76,114 @@ function ScopeRestartDialog() {
   };
   const reporting = () => running() || done() !== null;
   const stateOf = (name: string) => done()?.apps.find((app) => app.package === name)?.state;
+  const statusText = (name: string) => {
+    if (!picked().has(name)) return t("scope.skipped");
+    const s = stateOf(name);
+    return s ? t(stateLook[s].text) : t("scope.running");
+  };
 
   return (
     <View>
-      <IconButton
-        variant="ghost"
-        disabled={loading()}
-        accessibilityLabel={t("scope.restart")}
-        testID="scope-restart"
-        onPress={() => void show()}
+      <Tooltip
+        trigger={
+          <IconButton
+            icon={loading() ? undefined : "Refresh"}
+            size={isDesktopAvailable ? "sm" : "md"}
+            disabled={loading()}
+            accessibilityLabel={t("scope.restart")}
+            testID="scope-restart"
+            onPress={() => void show()}
+          >
+            <If when={loading()}>
+              <ProgressIndicator variant="infinite" />
+            </If>
+          </IconButton>
+        }
       >
-        <If when={loading()} else={<Icon icon={RefreshCw} size={20} class="text-foreground" />}>
-          <Spinner size="sm" tint={colors.mutedForeground} />
-        </If>
-      </IconButton>
-      <Dialog open={open()} onOpenChange={(next) => !running() && open.set(next)}>
-        <DialogContent width={360} testID="scope-dialog" android={{ statusBarTranslucent: true }}>
-          <DialogTitle>{t("scope.confirmTitle")}</DialogTitle>
-          <DialogDescription>{t("scope.confirmBody")}</DialogDescription>
+        {t("scope.restart")}
+      </Tooltip>
+      <Dialog
+        open={open()}
+        title={t("scope.confirmTitle")}
+        summary={t("scope.confirmBody")}
+        fullBleedBody
+        maxWidth={360}
+        closeOnEscape={!running()}
+        closeOnBackdropPress={!running()}
+        onOpenChange={({ open: next }) => !running() && open.set(next)}
+      >
+        <View class="gap-3" testID="scope-dialog">
           <If when={problem()}>
             {(p) => (
-              <Alert variant="destructive" icon={CircleX} testID="scope-problem">
-                <AlertTitle>{p().title}</AlertTitle>
-                <AlertDescription>{p().body}</AlertDescription>
-              </Alert>
+              <View class="px-6">
+                <Alert
+                  variant="destructive"
+                  icon={CircleX}
+                  title={p().title}
+                  description={p().body}
+                  testID="scope-problem"
+                />
+              </View>
             )}
           </If>
-          <View class="gap-3">
+          <View>
             <Each of={apps()} key={(app) => app.package}>
-              {(app) => (
-                <If
-                  when={reporting()}
-                  else={
-                    <Checkbox
-                      class="flex-row items-center gap-3"
-                      checked={picked().has(app().package)}
+              {(app, index) => (
+                <>
+                  <If when={index() > 0}>
+                    <HorizontalDivider />
+                  </If>
+                  <If
+                    when={reporting()}
+                    else={
+                      <CheckboxPreference
+                        title={app().label ?? app().package}
+                        checked={picked().has(app().package)}
+                        testID={`scope-app-${app().package}`}
+                        onChange={({ checked }) => toggle(app().package, checked)}
+                      />
+                    }
+                  >
+                    <BasicComponent
+                      interactive={false}
                       testID={`scope-app-${app().package}`}
-                      onCheckedChange={(checked) => toggle(app().package, checked === true)}
-                    >
-                      {app().label ?? app().package}
-                    </Checkbox>
-                  }
-                >
-                  <Item size="sm" style={cardRow} testID={`scope-app-${app().package}`}>
-                    <ItemMedia class="size-6">
-                      <If
-                        when={picked().has(app().package)}
-                        else={<Icon icon={X} size={20} class="text-muted-foreground" />}
-                      >
-                        <If when={stateOf(app().package)} else={<Spinner size="sm" tint={colors.mutedForeground} />}>
-                          {(s) => <Icon icon={stateLook[s()].icon} size={20} class={stateLook[s()].tone} />}
-                        </If>
-                      </If>
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{app().label ?? app().package}</ItemTitle>
-                      <ItemDescription testID={`scope-state-${app().package}`}>
-                        {!picked().has(app().package)
-                          ? t("scope.skipped")
-                          : (() => {
-                              const s = stateOf(app().package);
-                              return s ? t(stateLook[s].text) : t("scope.running");
-                            })()}
-                      </ItemDescription>
-                    </ItemContent>
-                  </Item>
-                </If>
+                      title={app().label ?? app().package}
+                      summary={statusText(app().package)}
+                      startAction={
+                        <View class="size-6 items-center justify-center">
+                          <If
+                            when={picked().has(app().package)}
+                            else={<Icon icon={X} size={20} class="text-muted-foreground" />}
+                          >
+                            <If when={stateOf(app().package)} else={<ProgressIndicator variant="infinite" />}>
+                              {(s) => <Icon icon={stateLook[s()].icon} size={20} class={stateLook[s()].tone} />}
+                            </If>
+                          </If>
+                        </View>
+                      }
+                    />
+                  </If>
+                </>
               )}
             </Each>
           </View>
-          <DialogFooter>
+          <View class="flex-row gap-3 px-6 pt-1">
             <If
               when={done()}
               else={
                 <>
-                  <DialogClose variant="outline" disabled={running()} testID="scope-cancel" style={{ flex: 1 }}>
+                  <Button
+                    variant="default"
+                    disabled={running()}
+                    testID="scope-cancel"
+                    style={{ flex: 1 }}
+                    onPress={() => open.set(false)}
+                  >
                     {t("cancel")}
-                  </DialogClose>
+                  </Button>
                   <Button
                     variant="destructive"
-                    pending={running()}
+                    loading={running()}
                     disabled={picked().size === 0 || apps().length === 0}
                     testID="scope-confirm"
                     style={{ flex: 1 }}
@@ -189,12 +194,17 @@ function ScopeRestartDialog() {
                 </>
               }
             >
-              <DialogClose testID="scope-finish" style={{ flex: 1 }}>
+              <Button
+                variant="primary"
+                testID="scope-finish"
+                style={{ flex: 1 }}
+                onPress={() => open.set(false)}
+              >
                 {t("scope.finish")}
-              </DialogClose>
+              </Button>
             </If>
-          </DialogFooter>
-        </DialogContent>
+          </View>
+        </View>
       </Dialog>
     </View>
   );
