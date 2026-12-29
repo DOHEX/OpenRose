@@ -964,8 +964,12 @@ test("adaptive shell switches between sidebar on wide desktop and bottom bar on 
   await compact.app.waitFor("id:list");
   expect(compact.app.shows("id:tab-bar")).toBe(true);
   expect(compact.app.shows("id:sidebar")).toBe(false);
-  const strip = compact.app.layout("id:tab-bar")!;
-  expect(Math.abs(compact.app.layout("id:tab-settings")!.width - strip.width / 3)).toBeLessThan(1);
+  expect(compact.app.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii).toBeTruthy();
+  const deviceW = compact.app.layout("id:tab-device")!.width;
+  const diagW = compact.app.layout("id:tab-diagnostics")!.width;
+  const settingsW = compact.app.layout("id:tab-settings")!.width;
+  expect(Math.abs(deviceW - diagW)).toBeLessThanOrEqual(1);
+  expect(Math.abs(diagW - settingsW)).toBeLessThanOrEqual(1);
 });
 
 test("floating glass sidebar collapses into the top capsule, switches tabs, and expands back", async () => {
@@ -1037,10 +1041,10 @@ test("compact bottom bar hides on pushed subpages and returns on back", async ()
   expect(app.shows("id:tab-bar")).toBe(true);
   await app.press("id:more-touch");
   await app.waitFor("id:sub-touch");
-  expect(app.shows("id:tab-bar")).toBe(false);
+  await app.waitUntil(() => !app.shows("id:tab-bar"));
   await app.press("id:back");
   await app.waitFor("id:home");
-  expect(app.shows("id:tab-bar")).toBe(true);
+  await app.waitFor("id:tab-bar");
 });
 
 test("on Android the app's floating bar switches tabs, keeps above the gesture bar and leaves on a push", async () => {
@@ -1071,7 +1075,8 @@ test("the color mode overrides the system's appearance at once, and the choice o
   const { app } = await start();
   await app.press("id:nav-settings");
   await app.waitFor("id:appearance");
-  expect(app.shows("id:tab-bar-style")).toBe(false);
+  expect(app.shows("id:tab-bar-style")).toBe(true);
+  expect(app.shows("id:tab-bar-blur")).toBe(true);
   const light = app.viewStyle("id:settings-language")!.backgroundColor;
 
   await app.press("role:tab[深色]");
@@ -1147,6 +1152,33 @@ test("on Android 13 and later the tab bar blur switch toggles floating glass mat
   });
   await reopened.waitFor("id:list");
   await reopened.waitUntil(() => reopened.viewStyle("id:glass-nav-bar-capsule")!.backgroundColor === opaque);
+});
+
+test("iOS and compact desktop share the unified Miuix bottom bar with style and blur controls", async () => {
+  const ios = await open("./App.tsx", {
+    locale: "zh",
+    modules: stubs(createWorld()),
+    platform: "ios",
+    width: 390,
+    height: 844,
+    safeArea: { top: 47, left: 0, right: 0, bottom: 34 },
+  });
+  await ios.waitFor("id:list");
+  expect(ios.accessibility("id:tab-bar")?.role).toBe("tablist");
+  expect(ios.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii).toBeTruthy();
+  await ios.press("id:tab-settings >> role:tab");
+  await ios.waitFor("id:tab-bar-style");
+  expect(ios.shows("id:tab-bar-blur")).toBe(true);
+
+  const { app } = await startCompact();
+  await app.waitFor("id:list");
+  await app.press("id:tab-settings >> role:tab");
+  await app.waitFor("id:tab-bar-blur");
+  await app.press("role:tab[贴底]");
+  await app.waitUntil(() => app.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii == null);
+  expect(app.shows("id:tab-bar-blur")).toBe(false);
+  const bar = app.layout("id:tab-bar")!;
+  expect(Math.abs(app.layout("id:tab-settings")!.width - bar.width / 3)).toBeLessThan(1);
 });
 
 test("narrow desktop window moves read-again into the device overflow menu to keep the title readable", async () => {
@@ -1432,7 +1464,7 @@ test("add device page shows QR code, copies and refreshes it, validates locally 
 
   await app.press("id:handoff-add");
   await app.waitFor("id:pair-qr");
-  expect(app.shows("id:tab-bar")).toBe(false);
+  await app.waitUntil(() => !app.shows("id:tab-bar"));
   expect(world.calls.handoffInvite).toBe(1);
 
   await app.press("id:pair-copy");
@@ -1452,7 +1484,7 @@ test("add device page shows QR code, copies and refreshes it, validates locally 
   await app.clear("id:pair-code-input");
   await app.type("id:pair-code-input", "not-a-code");
   await app.press("id:pair-submit");
-  await app.waitFor("text:这不是有效的 OpenRose 配对码。");
+  await app.waitFor("text:不是有效的配对码，请重新扫码或粘贴。");
   expect(world.calls.handoffPair).toEqual([]);
 
   await app.clear("id:pair-code-input");
@@ -1465,7 +1497,7 @@ test("add device page shows QR code, copies and refreshes it, validates locally 
 
   await app.press("id:back");
   await app.waitFor("id:handoff-peer-peer-paired");
-  expect(app.shows("id:tab-bar")).toBe(true);
+  await app.waitFor("id:tab-bar");
 });
 
 test("add device page switches the code card in place when the other device pairs using it", async () => {

@@ -16,7 +16,6 @@ import {
 import { Button as BaseButton, NavStack, TitleBar } from "nsh/base";
 import { isAvailable as isDesktopAvailable, titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { isAvailable as isMobileAvailable, TabBar as SystemTabBar, type TabBarItem as SystemTabBarItem } from "nsh/mobile";
 import {
   HorizontalDivider,
   Icon as MiuixIcon,
@@ -38,7 +37,6 @@ import {
   selectTab,
   settingsStack,
   showingDevice,
-  tabs,
   type Tab,
 } from "../nav";
 import { AboutPage } from "../pages/About";
@@ -66,7 +64,6 @@ interface NavItem {
   id: Tab;
   label: string;
   icon: string;
-  symbol: string;
 }
 
 function navItems(): NavItem[] {
@@ -75,19 +72,16 @@ function navItems(): NavItem[] {
       id: "device",
       label: t("tab.device"),
       icon: "BluetoothHeadphones",
-      symbol: "headphones",
     },
     {
       id: "diagnostics",
       label: t("tab.diagnostics"),
       icon: "Activity",
-      symbol: "waveform.path.ecg",
     },
     {
       id: "settings",
       label: t("tab.settings"),
       icon: "Settings",
-      symbol: "slider.horizontal.3",
     },
   ];
 }
@@ -183,167 +177,6 @@ function SidebarDeviceFooter() {
   );
 }
 
-function RegularShell() {
-  const railExpanded = signal(true);
-  setRailInset(() => (railExpanded() ? RAIL_CLEARANCE : 0));
-  setTopCapsuleShown(() => !railExpanded());
-  cleanup(() => {
-    setRailInset(() => 0);
-    setTopCapsuleShown(() => false);
-  });
-  if (isDesktopAvailable) {
-    cleanup(keymap.bind("mod+\\", () => railExpanded.update((open) => !open)));
-  }
-  return (
-    <Scaffold
-      floatingNavigationRail
-      showNavigationRail={railExpanded()}
-      showTopCapsule={!railExpanded()}
-      navigationRail={
-        <NavigationRail
-          testID="sidebar"
-          role="navigation"
-          accessibilityLabel={t("tab.label")}
-          header={<SidebarHeader onCollapse={() => railExpanded.set(false)} />}
-          footer={<SidebarDeviceFooter />}
-        >
-          <Each of={navItems()} key={(item) => item.id}>
-            {(item) => (
-              <NavigationRailItem
-                testID={`nav-${item().id}`}
-                label={item().label}
-                icon={item().icon}
-                selected={activeTab() === item().id}
-                onPress={() => selectTab(item().id)}
-              />
-            )}
-          </Each>
-        </NavigationRail>
-      }
-      topCapsule={
-        <TopNavigationCapsule
-          testID="top-nav-capsule"
-          role="navigation"
-          accessibilityLabel={t("tab.label")}
-          leading={
-            <Tooltip
-              trigger={
-                <IconButton
-                  testID="sidebar-expand"
-                  icon="SidebarExpand"
-                  size="sm"
-                  iconSize={22}
-                  accessibilityLabel={t("sidebar.expand")}
-                  onPress={() => railExpanded.set(true)}
-                />
-              }
-            >
-              {isDesktopAvailable ? `${t("sidebar.expand")} (${keymap.label("mod+\\")})` : t("sidebar.expand")}
-            </Tooltip>
-          }
-        >
-          <Each of={navItems()} key={(item) => item.id}>
-            {(item) => (
-              <NavigationRailItem
-                testID={`capsule-nav-${item().id}`}
-                label={item().label}
-                icon={item().icon}
-                selected={activeTab() === item().id}
-                onPress={() => selectTab(item().id)}
-              />
-            )}
-          </Each>
-        </TopNavigationCapsule>
-      }
-    >
-      <TabStacks />
-    </Scaffold>
-  );
-}
-
-function CompactShell() {
-  const atRoot = () => activeStackDepth() <= 1;
-  const barItems = () => navItems().map((item) => ({ id: item.id, label: item.label, icon: item.icon }));
-
-  if (!isMobileAvailable) {
-    return (
-      <View class="flex-1 bg-background">
-        <TabStacks />
-        <TabBar
-          testID="tab-bar"
-          variant="docked"
-          accessibilityLabel={t("tab.label")}
-          items={barItems()}
-          selected={activeTab()}
-          onSelect={selectTab}
-          hidden={!atRoot()}
-        />
-      </View>
-    );
-  }
-
-  if (platform.os === "ios") {
-    const height = signal(0);
-    setBottomBarInset(() => (atRoot() ? height() : 0));
-    cleanup(() => setBottomBarInset(() => 0));
-    return (
-      <View class="flex-1 bg-background">
-        <TabStacks />
-        <View
-          class="absolute inset-x-0 bottom-0"
-          style={{ pointerEvents: "box-none" }}
-          onLayout={({ bounds }) => height.set(bounds.size.height)}
-        >
-          <SystemTabBar
-            testID="tab-bar"
-            items={navItems().map((item): SystemTabBarItem => ({ title: item.label, icon: item.symbol }))}
-            selectedIndex={tabs.indexOf(activeTab())}
-            onChange={({ index }) => {
-              const next = tabs[index];
-              if (next) selectTab(next);
-            }}
-          />
-        </View>
-      </View>
-    );
-  }
-
-  const floating = () => tabBarStyle() === "floating";
-  setBottomBarInset(() => (atRoot() && floating() ? FLOATING_BAR_INSET : 0));
-  cleanup(() => setBottomBarInset(() => 0));
-  return (
-    <Scaffold
-      floatingBottomBar
-      showBottomBar={floating() && atRoot()}
-      bottomBar={
-        <TabBar
-          testID="tab-bar"
-          variant="floating"
-          blur={tabBarBlurAvailable && tabBarBlur()}
-          accessibilityLabel={t("tab.label")}
-          items={barItems()}
-          selected={activeTab()}
-          onSelect={selectTab}
-        />
-      }
-    >
-      <View class="min-h-0 min-w-0 flex-1 flex-col">
-        <TabStacks />
-        <If when={!floating() && atRoot()}>
-          <TabBar
-            testID="tab-bar"
-            variant="docked"
-            accessibilityLabel={t("tab.label")}
-            items={barItems()}
-            selected={activeTab()}
-            onSelect={selectTab}
-          />
-        </If>
-      </View>
-    </Scaffold>
-  );
-}
-
 function DeviceStack() {
   return (
     <NavStack state={deviceStack} testID="stack-device" class="size-full">
@@ -364,38 +197,37 @@ function DeviceStack() {
             );
           case "devices":
             return (
-              <Screen hidesBottomBarWhenPushed title={t("list.switchTitle")} onBack={back()}>
+              <Screen title={t("list.switchTitle")} onBack={back()}>
                 <DeviceListView />
               </Screen>
             );
           case "touch":
             return (
-              <Screen hidesBottomBarWhenPushed title={t("more.touch")} onBack={back()}>
+              <Screen title={t("more.touch")} onBack={back()}>
                 <TouchSettingsPage />
               </Screen>
             );
           case "sound":
             return (
-              <Screen hidesBottomBarWhenPushed title={t("more.sound")} onBack={back()}>
+              <Screen title={t("more.sound")} onBack={back()}>
                 <SoundSettingsPage />
               </Screen>
             );
           case "wear":
             return (
-              <Screen hidesBottomBarWhenPushed title={t("more.wear")} onBack={back()}>
+              <Screen title={t("more.wear")} onBack={back()}>
                 <WearSettingsPage />
               </Screen>
             );
           case "find":
             return (
-              <Screen hidesBottomBarWhenPushed title={t("more.find")} onBack={back()}>
+              <Screen title={t("more.find")} onBack={back()}>
                 <FindSettingsPage />
               </Screen>
             );
           case "remote":
             return (
               <Screen
-                hidesBottomBarWhenPushed
                 animation="shared"
                 iosZoomTransition="handoff-remote"
                 title={handoffHeadphoneName(state().handoff) ?? t("remote.title")}
@@ -406,7 +238,7 @@ function DeviceStack() {
             );
           case "hyperos":
             return (
-              <Screen hidesBottomBarWhenPushed title={t("hyperos.title")} onBack={back()}>
+              <Screen title={t("hyperos.title")} onBack={back()}>
                 <HyperosSettingsPage />
               </Screen>
             );
@@ -431,7 +263,6 @@ function DiagnosticsStack() {
           case "log":
             return (
               <Screen
-                hidesBottomBarWhenPushed
                 overlayHeader={false}
                 title={t("diag.log")}
                 onBack={back()}
@@ -464,14 +295,13 @@ function SettingsStack() {
             );
           case "pair":
             return (
-              <Screen hidesBottomBarWhenPushed title={t("handoff.pairTitle")} onBack={back()}>
+              <Screen title={t("handoff.pairTitle")} onBack={back()}>
                 <HandoffPairPage />
               </Screen>
             );
           case "scanPair":
             return (
               <Screen
-                hidesBottomBarWhenPushed
                 overlayHeader={false}
                 title={t("handoff.scanTitle")}
                 onBack={back()}
@@ -488,7 +318,7 @@ function SettingsStack() {
             );
           case "about":
             return (
-              <Screen hidesBottomBarWhenPushed title={t("about.title")} onBack={back()}>
+              <Screen title={t("about.title")} onBack={back()}>
                 <AboutPage />
               </Screen>
             );
@@ -556,24 +386,116 @@ function TabStacks() {
 }
 
 /**
- * Adaptive application shell. Regular widths (≥600pt): Miuix `Scaffold` floating a 250pt OS4 frosted glass
- * `NavigationRail` over the mounted tab stacks, collapsible into a centered `TopNavigationCapsule`. Compact widths:
- * the tab stacks with a docked or Android OS4 floating `Scaffold` bottom tab bar (system `UITabBar` on iOS).
+ * Single persistent adaptive Miuix `Scaffold` across all platforms and window sizes. Regular widths (≥600pt) float a
+ * 250pt OS4 frosted glass `NavigationRail` over the mounted tab stacks, collapsible into a centered
+ * `TopNavigationCapsule`. Compact widths show the Miuix `NavigationBar` (`TabBar`) in `Scaffold`'s `bottomBar` slot,
+ * floating or docked according to `tabBarStyle`.
  */
 export function AppShell() {
+  const isRegular = () => horizontalSizeClass() === "regular";
+  const railExpanded = signal(true);
+  const atRoot = () => activeStackDepth() <= 1;
+  const floating = () => tabBarStyle() === "floating";
+
+  setRailInset(() => (isRegular() && railExpanded() ? RAIL_CLEARANCE : 0));
+  setTopCapsuleShown(() => isRegular() && !railExpanded());
+  setBottomBarInset(() => (!isRegular() && atRoot() && floating() ? FLOATING_BAR_INSET : 0));
+  cleanup(() => {
+    setRailInset(() => 0);
+    setTopCapsuleShown(() => false);
+    setBottomBarInset(() => 0);
+  });
+
   if (isDesktopAvailable) {
     cleanup(
       keymap.bind({
+        "mod+\\": () => {
+          if (isRegular()) railExpanded.update((open) => !open);
+        },
         "mod+1": () => selectTab("device"),
         "mod+2": () => selectTab("diagnostics"),
         "mod+3": () => selectTab("settings"),
       }),
     );
   }
+
   return (
-    <If when={horizontalSizeClass() === "regular"} else={<CompactShell />}>
-      <RegularShell />
-    </If>
+    <Scaffold
+      floatingNavigationRail
+      showNavigationRail={isRegular() && railExpanded()}
+      showTopCapsule={isRegular() && !railExpanded()}
+      navigationRail={
+        <NavigationRail
+          testID="sidebar"
+          role="navigation"
+          accessibilityLabel={t("tab.label")}
+          header={<SidebarHeader onCollapse={() => railExpanded.set(false)} />}
+          footer={<SidebarDeviceFooter />}
+        >
+          <Each of={navItems()} key={(item) => item.id}>
+            {(item) => (
+              <NavigationRailItem
+                testID={`nav-${item().id}`}
+                label={item().label}
+                icon={item().icon}
+                selected={activeTab() === item().id}
+                onPress={() => selectTab(item().id)}
+              />
+            )}
+          </Each>
+        </NavigationRail>
+      }
+      topCapsule={
+        <TopNavigationCapsule
+          testID="top-nav-capsule"
+          role="navigation"
+          accessibilityLabel={t("tab.label")}
+          leading={
+            <Tooltip
+              trigger={
+                <IconButton
+                  testID="sidebar-expand"
+                  icon="SidebarExpand"
+                  size="sm"
+                  iconSize={22}
+                  accessibilityLabel={t("sidebar.expand")}
+                  onPress={() => railExpanded.set(true)}
+                />
+              }
+            >
+              {isDesktopAvailable ? `${t("sidebar.expand")} (${keymap.label("mod+\\")})` : t("sidebar.expand")}
+            </Tooltip>
+          }
+        >
+          <Each of={navItems()} key={(item) => item.id}>
+            {(item) => (
+              <NavigationRailItem
+                testID={`capsule-nav-${item().id}`}
+                label={item().label}
+                icon={item().icon}
+                selected={activeTab() === item().id}
+                onPress={() => selectTab(item().id)}
+              />
+            )}
+          </Each>
+        </TopNavigationCapsule>
+      }
+      floatingBottomBar={floating()}
+      showBottomBar={!isRegular() && atRoot()}
+      bottomBar={
+        <TabBar
+          testID="tab-bar"
+          variant={floating() ? "floating" : "docked"}
+          blur={tabBarBlurAvailable && tabBarBlur()}
+          accessibilityLabel={t("tab.label")}
+          items={navItems()}
+          selected={activeTab()}
+          onSelect={selectTab}
+        />
+      }
+    >
+      <TabStacks />
+    </Scaffold>
   );
 }
 

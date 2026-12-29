@@ -22,8 +22,6 @@ export interface ScreenProps {
   iosZoomTransition?: string;
   popOnBack?: boolean;
   onBackPress?: () => void;
-  /** A pushed page: the system tab bar leaves with the push and returns with the pop (iOS and Android). */
-  hidesBottomBarWhenPushed?: boolean;
   /** Overlays Miuix `TopAppBar` over a scrolling `Page` on mobile (true by default; set false for lists/camera). */
   overlayHeader?: boolean;
   /** The orientations the screen keeps while the page shows (iOS and Android); the app's own when left out. */
@@ -67,7 +65,6 @@ export function Screen(props: ScreenProps) {
         headerVisible={false}
         animation={props.animation}
         testID={props.testID}
-        hidesBottomBarWhenPushed={props.hidesBottomBarWhenPushed}
         popOnBack={props.popOnBack}
         onBackPress={props.onBackPress}
         ios={ios()}
@@ -121,7 +118,6 @@ export function Screen(props: ScreenProps) {
         />
       }
       testID={props.testID}
-      hidesBottomBarWhenPushed={props.hidesBottomBarWhenPushed}
       popOnBack={props.popOnBack}
       onBackPress={props.onBackPress}
       ios={ios()}

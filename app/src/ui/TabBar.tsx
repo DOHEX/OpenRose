@@ -18,71 +18,45 @@ export interface TabBarProps<Id extends string> {
   variant?: "docked" | "floating";
   /** Enables OS4 frosted glass material in floating mode; falls back to opaque card fill when off. */
   blur?: boolean;
-  /** Hides the bar when mounted outside `Scaffold`'s own `showBottomBar` presence management. */
-  hidden?: boolean;
   /** What screen readers call the list. */
   accessibilityLabel: string;
   testID?: string;
 }
 
-function TabBarItems<Id extends string>(props: {
-  items: TabBarItem<Id>[];
-  selected: Id;
-  onSelect: (id: Id) => void;
-}) {
-  return (
-    <Each of={props.items} key={(item) => item.id}>
-      {(item) => (
-        <NavigationBarItem
-          testID={`tab-${item().id}`}
-          label={item().label}
-          icon={item().icon}
-          selected={props.selected === item().id}
-          onPress={() => props.onSelect(item().id)}
-        />
-      )}
-    </Each>
-  );
-}
-
 /**
- * The app's bottom tab bar on Android and compact desktops, backed by `nsh-miuix` `NavigationBar` / `NavigationBarItem`
- * (`role="tablist"`). Floating mode keeps the OS4 `glass` layout with icon + text labels and liquid drag-scrub, using
- * an opaque `card` token override when blur is off or unavailable (Android < 13).
+ * The app's compact bottom tab bar across all platforms, backed by `nsh-miuix` `NavigationBar` / `NavigationBarItem`
+ * (`role="tablist"`) inside `Scaffold`'s `bottomBar` slot. Floating mode keeps the OS4 `glass` layout with icon + text
+ * labels and liquid drag-scrub, using an opaque `card` token override when blur is off or unavailable.
  */
 export function TabBar<Id extends string>(props: TabBarProps<Id>) {
   const select = (id: Id) => {
     if (id !== props.selected && isMobileAvailable) Haptics.selection();
     props.onSelect(id);
   };
+  const isFloating = () => props.variant === "floating";
 
   return (
-    <If when={!props.hidden}>
-      <If
-        when={props.variant === "floating"}
-        else={
-          <NavigationBar
-            testID={props.testID}
-            role="tablist"
-            glass={false}
-            accessibilityLabel={props.accessibilityLabel}
-          >
-            <TabBarItems items={props.items} selected={props.selected} onSelect={select} />
-          </NavigationBar>
-        }
+    <ThemeScope tokens={isFloating() && !props.blur ? { "glass-nav-bar-background": colors.card } : undefined}>
+      <NavigationBar
+        testID={props.testID}
+        role="tablist"
+        floating={isFloating()}
+        glass={isFloating()}
+        maxWidth={isFloating() ? 420 : undefined}
+        accessibilityLabel={props.accessibilityLabel}
       >
-        <ThemeScope tokens={props.blur ? undefined : { "glass-nav-bar-background": colors.card }}>
-          <NavigationBar
-            testID={props.testID}
-            role="tablist"
-            floating
-            maxWidth={420}
-            accessibilityLabel={props.accessibilityLabel}
-          >
-            <TabBarItems items={props.items} selected={props.selected} onSelect={select} />
-          </NavigationBar>
-        </ThemeScope>
-      </If>
-    </If>
+        <Each of={props.items} key={(item) => item.id}>
+          {(item) => (
+            <NavigationBarItem
+              testID={`tab-${item().id}`}
+              label={item().label}
+              icon={item().icon}
+              selected={props.selected === item().id}
+              onPress={() => select(item().id)}
+            />
+          )}
+        </Each>
+      </NavigationBar>
+    </ThemeScope>
   );
 }
