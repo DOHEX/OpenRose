@@ -2,13 +2,13 @@ import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { HorizontalDivider, Icon, SwitchPreference } from "nsh-miuix";
 import {
+  blur,
+  blurAvailable,
+  chooseBlur,
   chooseColorMode,
-  chooseTabBarBlur,
   chooseTabBarStyle,
   colorMode,
   colorModes,
-  tabBarBlur,
-  tabBarBlurAvailable,
   tabBarStyle,
   tabBarStyles,
 } from "../appearance";
@@ -17,8 +17,7 @@ import { Choice } from "./Choice";
 
 /**
  * The appearance settings: the color mode (the system's, light or dark), the compact bottom tab bar's look (floating
- * OS4 capsule or docked full-width bar), and — where the host supports backdrop blur — whether the floating bar wears
- * OS4 frosted glass.
+ * OS4 capsule or docked full-width bar), and — where the host supports backdrop blur — global frosted glass blur.
  */
 export function AppearanceControl() {
   return (
@@ -56,21 +55,21 @@ export function AppearanceControl() {
           onChange={chooseTabBarStyle}
         />
       </View>
-      <If when={tabBarBlurAvailable && tabBarStyle() === "floating"}>
+      <If when={blurAvailable}>
         <HorizontalDivider />
-        <View testID="tab-bar-blur">
+        <View testID="appearance-blur">
           <SwitchPreference
-            testID="tab-bar-blur-switch"
-            title={t("appearance.tabBarBlur")}
-            summary={t("appearance.tabBarBlur.hint")}
+            testID="appearance-blur-switch"
+            title={t("appearance.blur")}
+            summary={t("appearance.blur.hint")}
             startAction={
               <View class="size-6 items-center justify-center">
                 <Icon name="CinematicEffect" pixelSize={20} class="text-muted-foreground" />
               </View>
             }
-            checked={tabBarBlur()}
-            accessibilityLabel={t("appearance.tabBarBlur")}
-            onChange={({ checked }) => chooseTabBarBlur(checked)}
+            checked={blur()}
+            accessibilityLabel={t("appearance.blur")}
+            onChange={({ checked }) => chooseBlur(checked)}
           />
         </View>
       </If>

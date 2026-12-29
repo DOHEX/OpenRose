@@ -1,7 +1,8 @@
-import { host, signal, Text, View } from "nsh";
+import { effect, host, signal, Text, View } from "nsh";
 import { Sheet } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Button, HorizontalDivider, ScrollArea } from "nsh-miuix";
+import { blur } from "../appearance";
 import { BatteryCard } from "../components/BatteryCard";
 import { GameModeSetting } from "../components/ConnectionControl";
 import { EqPresetSetting } from "../components/EqControl";
@@ -20,7 +21,10 @@ import { Empty, Section } from "../ui";
  */
 export function QuickPanel() {
   const open = signal(true);
-  const blurred = host.params.blur === true;
+  const blurred = () => host.params.blur === true && blur();
+  effect(() => {
+    if (host.params.blur === true && !blur()) host.post("panel.unblur");
+  });
   return (
     <Sheet
       open={open()}
@@ -31,19 +35,19 @@ export function QuickPanel() {
       grabberClass="w-full items-center py-2"
       grabberContent={<View class="h-1 w-11 rounded-full bg-muted-foreground/25" />}
       popupStyle={{
-        backgroundColor: blurred ? alpha(colors.background, BLURRED_FILL) : colors.background,
+        backgroundColor: blurred() ? alpha(colors.background, BLURRED_FILL) : colors.background,
         borderTopLeftRadius: 28,
         borderTopRightRadius: 28,
         overflow: "hidden",
       }}
       backdropStyle={{
-        backgroundColor: blurred ? alpha(colors.scrim, BLURRED_SCRIM) : colors.scrim,
+        backgroundColor: blurred() ? alpha(colors.scrim, BLURRED_SCRIM) : colors.scrim,
       }}
       accessibilityLabel={t("panel.title")}
       testID="panel"
       onOpenChange={({ open: next }) => {
         open.set(next);
-        if (!next && blurred) host.post("panel.unblur");
+        if (!next && blurred()) host.post("panel.unblur");
       }}
       onClose={() => host.post("panel.close")}
     >

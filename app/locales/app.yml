@@ -279,12 +279,12 @@ _version: 2
 "appearance.tabBar.docked":
   zh: "贴底"
   en: "Docked"
-"appearance.tabBarBlur":
-  zh: "底栏模糊"
-  en: "Tab bar blur"
-"appearance.tabBarBlur.hint":
-  zh: "半透明，透出下方内容"
-  en: "Translucent, showing the content beneath"
+"appearance.blur":
+  zh: "背景模糊"
+  en: "Background blur"
+"appearance.blur.hint":
+  zh: "导航栏、顶栏、弹窗与面板使用半透明毛玻璃效果"
+  en: "Use frosted glass on bars, popups, and panels"
 "notify.title":
   zh: "通知"
   en: "Notifications"

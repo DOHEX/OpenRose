@@ -27,7 +27,7 @@ import {
   Tooltip,
   TopNavigationCapsule,
 } from "nsh-miuix";
-import { tabBarBlur, tabBarBlurAvailable, tabBarStyle } from "../appearance";
+import { blurEnabled, tabBarStyle } from "../appearance";
 import {
   activeStackDepth,
   activeTab,
@@ -397,7 +397,7 @@ export function AppShell() {
   const atRoot = () => activeStackDepth() <= 1;
   const floating = () => tabBarStyle() === "floating";
 
-  setRailInset(() => (isRegular() && railExpanded() ? RAIL_CLEARANCE : 0));
+  setRailInset(() => (isRegular() && railExpanded() && blurEnabled() ? RAIL_CLEARANCE : 0));
   setTopCapsuleShown(() => isRegular() && !railExpanded());
   setBottomBarInset(() => (!isRegular() && atRoot() && floating() ? FLOATING_BAR_INSET : 0));
   cleanup(() => {
@@ -421,7 +421,7 @@ export function AppShell() {
 
   return (
     <Scaffold
-      floatingNavigationRail
+      floatingNavigationRail={blurEnabled()}
       showNavigationRail={isRegular() && railExpanded()}
       showTopCapsule={isRegular() && !railExpanded()}
       navigationRail={
@@ -486,7 +486,6 @@ export function AppShell() {
         <TabBar
           testID="tab-bar"
           variant={floating() ? "floating" : "docked"}
-          blur={tabBarBlurAvailable && tabBarBlur()}
           accessibilityLabel={t("tab.label")}
           items={navItems()}
           selected={activeTab()}

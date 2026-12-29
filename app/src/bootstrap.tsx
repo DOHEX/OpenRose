@@ -1,7 +1,7 @@
 import { cleanup, host, mount, signal, UrlScheme, View, type JSX } from "nsh";
 import { Window } from "nsh/desktop";
 import { ThemeScope } from "nsh-miuix";
-import { initAppearance } from "./appearance";
+import { blurEnabled, initAppearance } from "./appearance";
 import { AppShell } from "./components/AppShell";
 import { initDesktop, mainWindow } from "./desktop";
 import { initHyperos } from "./hyperos";
@@ -12,6 +12,7 @@ import { initPrompt } from "./prompt";
 import { initReport } from "./report";
 import { deliverPairCode } from "./rose/handoff";
 import { follow, synced } from "./rose/store";
+import { colors } from "./theme";
 import { initUpdate } from "./update";
 
 /** Options for development entries (`Dev.tsx`, `Sandbox.tsx`). Release `App.tsx` passes none. */
@@ -44,8 +45,14 @@ export function mountApp(options: MountAppOptions = {}) {
       });
       cleanup(stopUrl);
     }
+    const themeStyle = () => (blurEnabled() ? "os4" : "os3");
+    const themeTokens = () => (!blurEnabled() ? { "glass-nav-bar-background": colors.card } : undefined);
     return host.params.panel ? (
-      <ThemeScope class="w-full h-full flex-1 min-h-0 flex-col">
+      <ThemeScope
+        class="w-full h-full flex-1 min-h-0 flex-col"
+        themeStyle={themeStyle()}
+        tokens={themeTokens()}
+      >
         <If when={synced()}>
           <QuickPanel />
         </If>
@@ -53,7 +60,12 @@ export function mountApp(options: MountAppOptions = {}) {
     ) : (
       <Window {...mainWindow} open={windowOpen()} onOpenChange={({ open }) => windowOpen.set(open)}>
         {() => (
-          <ThemeScope class="w-full h-full flex-1 min-h-0 flex-col" surface>
+          <ThemeScope
+            class="w-full h-full flex-1 min-h-0 flex-col"
+            surface
+            themeStyle={themeStyle()}
+            tokens={themeTokens()}
+          >
             <If when={synced()}>
               {options.overlay ? (
                 <View class="flex-1">

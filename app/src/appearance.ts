@@ -10,23 +10,28 @@ export const tabBarStyles = ["floating", "docked"] as const;
 export type TabBarStyle = (typeof tabBarStyles)[number];
 
 /**
- * Whether the host can draw real-time frosted glass behind the floating tab bar. Android only gained AGSL backdrop
- * blur at API 33 (Android 13); below it the bar stays opaque and the blur switch is hidden.
+ * Whether the host can draw real-time backdrop blur (`backdrop_filters`). Android gained AGSL backdrop blur at API 33
+ * (Android 13), and `nsh-platform-linux` does not implement `backdrop_filters`; where unavailable the app stays opaque
+ * (`os3`) and the blur switch is hidden.
  */
-export const tabBarBlurAvailable = platform.os !== "android" || Number(platform.version) >= 33;
+export const blurAvailable =
+  platform.os !== "linux" && (platform.os !== "android" || Number(platform.version) >= 33);
 
 /** The color mode the user picked; the system's by default. */
 export const colorMode = persisted<ColorMode>("colorMode", oneOf(colorModes), "system", { apply: setColorScheme });
 /** The compact bottom tab bar look; floating OS4 capsule by default. */
 export const tabBarStyle = persisted<TabBarStyle>("tabBarStyle", oneOf(tabBarStyles), "floating");
-/** Whether the floating bottom tab bar wears frosted glass over the content behind it; on by default. */
-export const tabBarBlur = persisted("tabBarBlur", onOff, true);
+/** Whether bars, popups, dialogs, and panels use frosted glass blur; on by default where supported. */
+export const blur = persisted("blur", onOff, true);
 
-/** Shows the app in the color mode and tab bar look the user picked last. */
+/** Whether frosted glass blur is currently active on this host. */
+export const blurEnabled = () => blurAvailable && blur();
+
+/** Shows the app in the color mode, tab bar look, and blur setting the user picked last. */
 export function initAppearance() {
   void colorMode.load();
   void tabBarStyle.load();
-  void tabBarBlur.load();
+  void blur.load();
 }
 
 /** Switches the color mode at once and remembers it. */
@@ -35,5 +40,5 @@ export const chooseColorMode = colorMode.set;
 /** Switches the bottom tab bar look and remembers it. */
 export const chooseTabBarStyle = tabBarStyle.set;
 
-/** Turns the floating bottom tab bar's frosted glass on or off and remembers it. */
-export const chooseTabBarBlur = tabBarBlur.set;
+/** Turns global frosted glass blur on or off and remembers it. */
+export const chooseBlur = blur.set;

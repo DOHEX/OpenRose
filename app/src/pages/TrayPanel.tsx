@@ -1,6 +1,7 @@
 import { platform, View, type Bounds, type Point, type Size } from "nsh";
 import { displays, Window } from "nsh/desktop";
 import { ScrollArea, ThemeScope } from "nsh-miuix";
+import { blurEnabled } from "../appearance";
 import { synced } from "../rose/store";
 import { alpha, colors } from "../theme";
 import { QuickPanelContent } from "./QuickPanel";
@@ -26,24 +27,33 @@ export function toggleTrayPanel(icon: Bounds | null, openApp: () => void) {
   if (Date.now() - closedAt < BLUR_CLICK_MS) return;
   const panel = Window.open(
     () => (
-      <ThemeScope class="w-full h-full flex-1 min-h-0 flex-col">
+      <ThemeScope
+        class="w-full h-full flex-1 min-h-0 flex-col"
+        themeStyle={blurEnabled() ? "os4" : "os3"}
+      >
         <View
           testID="tray-panel"
-          macos={LIQUID_GLASS ? undefined : { backdrop: { material: "popover", blending: "behindWindow", state: "active" } }}
-          windows={{ backdrop: { material: "blur" } }}
+          macos={
+            blurEnabled() && !LIQUID_GLASS
+              ? { backdrop: { material: "popover", blending: "behindWindow", state: "active" } }
+              : undefined
+          }
+          windows={blurEnabled() ? { backdrop: { material: "blur" } } : undefined}
           style={{
             flex: 1,
             overflow: "hidden",
             borderRadius: 20,
             borderWidth: 1,
             borderColor: colors.glassPopupBorder,
-            backgroundColor:
-              platform.os === "macos"
+            backgroundColor: !blurEnabled()
+              ? colors.background
+              : platform.os === "macos"
                 ? "transparent"
                 : WINDOWS_BLUR
                   ? alpha(colors.background, BLUR_FILL)
                   : colors.background,
-            glassEffect: platform.os === "macos" ? (LIQUID_GLASS ? "regular" : "none") : undefined,
+            glassEffect:
+              platform.os === "macos" ? (blurEnabled() && LIQUID_GLASS ? "regular" : "none") : undefined,
           }}
         >
           <If when={synced()}>

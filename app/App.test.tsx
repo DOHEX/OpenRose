@@ -835,7 +835,7 @@ test("keyboard: Tab reaches the scan button and the device row, Enter presses th
   const { app, world } = await start();
   await app.waitFor("id:list");
   expect(world.calls.scan).toBe(1);
-  await app.keyboard.press("tab");
+  for (let i = 0; i < 5; i++) await app.keyboard.press("tab");
   await app.keyboard.press("enter");
   await app.waitUntil(() => world.calls.scan === 2);
   await app.keyboard.press("tab");
@@ -1076,7 +1076,7 @@ test("the color mode overrides the system's appearance at once, and the choice o
   await app.press("id:nav-settings");
   await app.waitFor("id:appearance");
   expect(app.shows("id:tab-bar-style")).toBe(true);
-  expect(app.shows("id:tab-bar-blur")).toBe(true);
+  expect(app.shows("id:appearance-blur")).toBe(false);
   const light = app.viewStyle("id:settings-language")!.backgroundColor;
 
   await app.press("role:tab[深色]");
@@ -1107,7 +1107,7 @@ test("on Android the tab bar style switches between the floating capsule and the
   expect(app.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii).toBeTruthy();
   await app.press("id:tab-settings >> role:tab");
   await app.waitFor("id:tab-bar-style");
-  expect(app.shows("id:tab-bar-blur")).toBe(false);
+  expect(app.shows("id:appearance-blur")).toBe(false);
 
   await app.press("role:tab[贴底]");
   await app.waitUntil(() => app.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii == null);
@@ -1124,37 +1124,37 @@ test("on Android the tab bar style switches between the floating capsule and the
   expect(reopened.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii).toBeFalsy();
 });
 
-test("on Android 13 and later the tab bar blur switch toggles floating glass material, hides when docked, and is kept", async () => {
+test("on Android 13 and later the global blur switch toggles frosted glass across bars regardless of tab bar style, and is kept", async () => {
   const android13 = { platform: { name: "android", os: "android", version: "33", idiom: "phone", desktop: false } };
   const phone = { platform: "android" as const, width: 400, height: 800 };
   const app = await open("./App.tsx", { locale: "zh", modules: { ...stubs(createWorld()), nsh: android13 }, ...phone });
   await app.waitFor("id:list");
   const glassCapsule = app.viewStyle("id:glass-nav-bar-capsule")!.backgroundColor;
   await app.press("id:tab-settings >> role:tab");
-  await app.waitFor("id:tab-bar-blur");
+  await app.waitFor("id:appearance-blur");
 
-  await app.press("id:tab-bar-blur-switch");
+  await app.press("id:appearance-blur-switch");
   await app.waitUntil(() => app.viewStyle("id:glass-nav-bar-capsule")!.backgroundColor !== glassCapsule);
-  expect(app.storage().tabBarBlur).toBe("off");
+  expect(app.storage().blur).toBe("off");
   const opaque = app.viewStyle("id:glass-nav-bar-capsule")!.backgroundColor;
 
   await app.press("role:tab[贴底]");
   await app.waitUntil(() => app.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii == null);
-  expect(app.shows("id:tab-bar-blur")).toBe(false);
+  expect(app.shows("id:appearance-blur")).toBe(true);
 
   await app.press("role:tab[悬浮]");
-  await app.waitFor("id:tab-bar-blur");
+  await app.waitFor("id:appearance-blur");
 
   const reopened = await open("./App.tsx", { locale: "zh",
     modules: { ...stubs(createWorld()), nsh: android13 },
     ...phone,
-    storage: { tabBarBlur: "off" },
+    storage: { blur: "off" },
   });
   await reopened.waitFor("id:list");
   await reopened.waitUntil(() => reopened.viewStyle("id:glass-nav-bar-capsule")!.backgroundColor === opaque);
 });
 
-test("iOS and compact desktop share the unified Miuix bottom bar with style and blur controls", async () => {
+test("iOS and macOS expose global blur control, while compact Linux hides blur and keeps tab bar style", async () => {
   const ios = await open("./App.tsx", {
     locale: "zh",
     modules: stubs(createWorld()),
@@ -1168,15 +1168,30 @@ test("iOS and compact desktop share the unified Miuix bottom bar with style and 
   expect(ios.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii).toBeTruthy();
   await ios.press("id:tab-settings >> role:tab");
   await ios.waitFor("id:tab-bar-style");
-  expect(ios.shows("id:tab-bar-blur")).toBe(true);
+  expect(ios.shows("id:appearance-blur")).toBe(true);
+
+  const macos = await open("./App.tsx", {
+    locale: "zh",
+    modules: stubs(createWorld()),
+    platform: "macos",
+    width: 820,
+    height: 640,
+  });
+  await macos.waitFor("id:list");
+  const floatingRailWidth = macos.layout("id:sidebar")!.width;
+  await macos.press("id:nav-settings");
+  await macos.waitFor("id:appearance-blur");
+  await macos.press("id:appearance-blur-switch");
+  await macos.waitUntil(() => macos.layout("id:sidebar")!.width !== floatingRailWidth);
+  expect(macos.storage().blur).toBe("off");
 
   const { app } = await startCompact();
   await app.waitFor("id:list");
   await app.press("id:tab-settings >> role:tab");
-  await app.waitFor("id:tab-bar-blur");
+  await app.waitFor("id:tab-bar-style");
+  expect(app.shows("id:appearance-blur")).toBe(false);
   await app.press("role:tab[贴底]");
   await app.waitUntil(() => app.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii == null);
-  expect(app.shows("id:tab-bar-blur")).toBe(false);
   const bar = app.layout("id:tab-bar")!;
   expect(Math.abs(app.layout("id:tab-settings")!.width - bar.width / 3)).toBeLessThan(1);
 });
@@ -1208,10 +1223,11 @@ test("switching devices from the device home opens the scan list and back return
   await app.waitFor("id:home");
 });
 
-async function panel(world: World, blur = false) {
+async function panel(world: World, blur = false, storage?: Record<string, string>) {
   return open("./App.tsx", { locale: "zh",
     modules: stubs(world),
     platform: "android",
+    storage,
     host: {
       params: { panel: true, blur },
       handlers: { "panel.close": null, "panel.openApp": null, "panel.unblur": null },
@@ -1241,6 +1257,15 @@ test("the quick panel shows the connected device's controls and hands the full a
 test("the quick panel clears the window blur as soon as it starts closing, then closes", async () => {
   const app = await panel(createWorld(), true);
   await app.waitFor("text:耳机未连接");
+  await app.back();
+  await app.waitUntil(() => app.host.posts().some((p) => p.name === "panel.close"));
+  expect(app.host.posts().map((p) => p.name)).toEqual(["panel.unblur", "panel.close"]);
+});
+
+test("the quick panel clears the window blur immediately when global blur is off", async () => {
+  const app = await panel(createWorld(), true, { blur: "off" });
+  await app.waitFor("text:耳机未连接");
+  await app.waitUntil(() => app.host.posts().some((p) => p.name === "panel.unblur"));
   await app.back();
   await app.waitUntil(() => app.host.posts().some((p) => p.name === "panel.close"));
   expect(app.host.posts().map((p) => p.name)).toEqual(["panel.unblur", "panel.close"]);

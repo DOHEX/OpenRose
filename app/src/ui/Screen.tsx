@@ -94,7 +94,6 @@ export function Screen(props: ScreenProps) {
               <TopAppBar
                 title={props.title}
                 large={isLarge}
-                glass
                 hideTitle={topCapsuleShown() && !props.onBack}
                 navigation={backButton}
                 actions={props.trailing}
