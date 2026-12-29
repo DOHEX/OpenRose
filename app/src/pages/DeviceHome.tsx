@@ -1,18 +1,18 @@
-import { signal, Text, View, windowSize } from "nsh";
+import { signal, Text, View } from "nsh";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { Button, DropdownMenu, DropdownMenuItem, IconButton, ProgressIndicator, Tooltip } from "nsh-miuix";
+import { ArrowPreference, Button, Icon, IconButton, ProgressIndicator, Tooltip } from "nsh-miuix";
+import { Presence } from "nsh-presence";
 import { BackgroundGuide } from "../components/BackgroundGuide";
 import { BatteryCard } from "../components/BatteryCard";
 import { ConnectionControl } from "../components/ConnectionControl";
 import { EqControl } from "../components/EqControl";
 import { NoiseControl } from "../components/NoiseControl";
-import { PhaseBadge } from "../components/PhaseBadge";
 import { UpdateNotice } from "../components/UpdateNotice";
 import { hasHyperosPage } from "../state/hyperos";
 import { leaveDevice, pushDevice } from "../app/nav";
 import { connect, disconnect, progress, refresh, reported, state } from "../rose/store";
-import { Alert, Page } from "../ui";
+import { Alert, motion, Page, Section } from "../ui";
 import { DeviceMoreCard } from "./MoreSettings";
 
 const rereading = signal(false);
@@ -28,18 +28,14 @@ async function reread() {
 }
 
 /**
- * Trailing actions in the Device Home header: connection phase, switch-device button, on desktops a read-again button
- * (moving into the overflow menu on very narrow `<420pt` windows so the title stays readable; touch screens pull to
- * refresh instead), and the device menu where it has an entry. Uses Miuix symbols throughout with `44×44` auto-glass
- * `md` buttons inside mobile `TopAppBar`.
+ * Trailing actions in the Device Home header: switch-device button, plus on desktops a read-again button (touch
+ * screens pull to refresh instead). Uses Miuix symbols throughout with `44×44` auto-glass `md` buttons inside mobile
+ * `TopAppBar`.
  */
 export function DeviceHeaderActions() {
   const iconSize = isDesktopAvailable ? "sm" : "md";
-  const narrowDesktop = () => isDesktopAvailable && windowSize().width < 420;
-  const showOverflow = () => hasHyperosPage() || narrowDesktop();
   return (
     <View class="flex-row items-center gap-1">
-      <PhaseBadge />
       <Tooltip
         trigger={
           <IconButton
@@ -53,7 +49,7 @@ export function DeviceHeaderActions() {
       >
         {t("menu.switchDevice")}
       </Tooltip>
-      <If when={isDesktopAvailable && !narrowDesktop()}>
+      <If when={isDesktopAvailable}>
         <Tooltip
           trigger={
             <IconButton
@@ -73,47 +69,38 @@ export function DeviceHeaderActions() {
           {t("menu.refresh")}
         </Tooltip>
       </If>
-      <If when={showOverflow()}>
-        <DropdownMenu
-          align="end"
-          anchorIcon="More"
-          trigger={
-            <IconButton
-              icon="More"
-              size={iconSize}
-              accessibilityLabel={t("menu.device")}
-              testID="device-menu-button"
-            />
-          }
-        >
-          <If when={narrowDesktop()}>
-            <DropdownMenuItem
-              testID="refresh-button"
-              disabled={rereading()}
-              onSelect={() => void reread()}
-            >
-              {t("menu.refresh")}
-            </DropdownMenuItem>
-          </If>
-          <If when={hasHyperosPage()}>
-            <DropdownMenuItem testID="menu-hyperos" onSelect={() => pushDevice({ id: "hyperos" })}>
-              {t("menu.hyperos")}
-            </DropdownMenuItem>
-          </If>
-        </DropdownMenu>
-      </If>
     </View>
   );
 }
 
 /**
- * The device home: battery, noise control, EQ, connection & audio, more settings links, from what the model offers,
- * and 断开连接 at the end. On touch screens pulling it down reads every capability again.
+ * The device home: transient handshake/loading status, battery, noise control, EQ, connection & audio, more settings
+ * links, standalone HyperOS integration entry when applicable, and 断开连接 at the end. On touch screens pulling it
+ * down reads every capability again.
  */
 export function DeviceHome() {
   const firmware = reported("firmware");
+  const loadingPhase = () => progress() === "connecting" || progress() === "connected";
+  let lastPhase: "connecting" | "connected" = "connecting";
+  const phaseLabel = () => {
+    const p = progress();
+    if (p === "connecting" || p === "connected") lastPhase = p;
+    return t(`phase.${lastPhase}`);
+  };
   return (
     <Page testID="home" refreshing={rereading()} onRefresh={isDesktopAvailable ? undefined : () => void reread()}>
+      <Presence
+        show={loadingPhase()}
+        appear
+        style={motion.presence.rise.style}
+        startingStyle={motion.presence.rise.startingStyle}
+        endingStyle={motion.presence.rise.endingStyle}
+      >
+        <View testID="home-phase" class="flex-row items-center gap-2 px-1 py-0.5">
+          <ProgressIndicator variant="infinite" />
+          <Text class="text-xs text-muted-foreground">{phaseLabel()}</Text>
+        </View>
+      </Presence>
       <If when={progress() === "lost" || progress() === "failed"}>
         <Alert
           variant="destructive"
@@ -142,6 +129,20 @@ export function DeviceHome() {
       <EqControl />
       <ConnectionControl />
       <DeviceMoreCard />
+      <If when={hasHyperosPage()}>
+        <Section testID="hyperos-card">
+          <ArrowPreference
+            testID="device-hyperos"
+            title={t("hyperos.title")}
+            startAction={
+              <View class="size-6 items-center justify-center">
+                <Icon name="ControlCenter" pixelSize={20} class="text-muted-foreground" />
+              </View>
+            }
+            onPress={() => pushDevice({ id: "hyperos" })}
+          />
+        </Section>
+      </If>
       <Button
         variant="destructive"
         size="lg"

@@ -30,25 +30,28 @@ test("an empty scan explains what to do and offers a scan", async () => {
   await app.waitUntil(() => world.calls.scan === 2);
 });
 
-test("connecting opens the device home with the phase", async () => {
+test("connecting opens the device home and hides transient phase once loaded", async () => {
   const { app, world } = await connected();
   expect(world.calls.connect).toEqual([I5_ADDRESS]);
+  expect(app.shows("id:home-phase")).toBe(false);
   expect(app.shows("id:phase")).toBe(true);
   expect(app.shows("text:加载完成")).toBe(true);
   expect(app.shows("text:EarFeel-i5")).toBe(true);
 });
 
-test("the phase indicator follows connecting, connected and loaded", async () => {
+test("the transient phase strip shows while connecting and responding, then leaves once loaded", async () => {
   const world = createWorld();
   world.connectTo = { link: "connected", address: I5_ADDRESS, modelKey: "EARFREE_I5", phase: "handshaking", values: {} };
   const { app } = await connected(world);
-  expect(app.shows("text:连接中")).toBe(true);
+  expect(app.shows("id:home-phase")).toBe(true);
+  expect(app.shows("id:home-phase >> text:连接中")).toBe(true);
   world.update({ phase: "responding", values: { firmware: i5Values.firmware } });
   await app.press("id:refresh-button");
-  await app.waitFor("text:已连接");
+  await app.waitFor("id:home-phase >> text:已连接");
   world.update({ phase: "loaded", values: i5Values });
   await app.press("id:refresh-button");
-  await app.waitFor("text:加载完成");
+  await app.waitFor("id:home-phase", { state: "gone" });
+  expect(app.shows("text:加载完成")).toBe(true);
   expect(world.calls.refresh).toBe(2);
 });
 
@@ -323,33 +326,35 @@ test("a failed connect stays on the list with the reason", async () => {
 
 test("disconnecting from the end of the device home returns to the list", async () => {
   const { app, world } = await connected();
-  expect(app.shows("id:device-menu-button")).toBe(false);
+  expect(app.shows("id:hyperos-card")).toBe(false);
   await app.scroll("id:home", 2000);
   await app.press("id:disconnect");
   await app.waitFor("id:devices");
   expect(world.calls.disconnect).toBe(1);
 });
 
-test("on Android the device home reads again on a pull, and the header has no read-again button", async () => {
+test("on Android the device home reads again on a pull, and the header keeps only switch-device", async () => {
   const world = createWorld();
   const app = await openApp({ locale: "zh", modules: stubs(world), platform: "android", width: 400, height: 800 });
   await app.waitFor("text:EarFeel-i5");
   await app.press("id:device-" + I5_ADDRESS);
   await app.waitFor("id:home");
+  expect(app.shows("id:switch-device-button")).toBe(true);
   expect(app.shows("id:refresh-button")).toBe(false);
-  expect(app.shows("id:device-menu-button")).toBe(false);
+  expect(app.shows("id:home-phase")).toBe(false);
+  expect(app.shows("id:hyperos-card")).toBe(false);
   await app.drag("id:home", { y: 300 });
   await app.waitUntil(() => world.calls.refresh === 1);
 });
 
-test("with the module enabled, the device menu opens HyperOS integration, where 关闭 can stand for wind per device", async () => {
+test("with the module enabled, a standalone HyperOS integration card opens the page where 关闭 can stand for wind per device", async () => {
   const bare = createWorld();
   bare.update({ lsposed: false });
   const without = await openApp({ locale: "zh", modules: stubs(bare), platform: "android", width: 400, height: 800 });
   await without.waitFor("text:EarFeel-i5");
   await without.press("id:device-" + I5_ADDRESS);
   await without.waitFor("id:home");
-  expect(without.shows("id:device-menu-button")).toBe(false);
+  expect(without.shows("id:hyperos-card")).toBe(false);
 
   const world = createWorld();
   world.update({ lsposed: true });
@@ -359,8 +364,9 @@ test("with the module enabled, the device menu opens HyperOS integration, where 
   expect(world.calls.offAsWind[0]).toEqual([]);
   await app.press("id:device-" + I5_ADDRESS);
   await app.waitFor("id:home");
-  await app.press("id:device-menu-button");
-  await app.press("id:menu-hyperos");
+  await app.scroll("id:home", 2000);
+  await app.waitFor("id:device-hyperos");
+  await app.press("id:device-hyperos");
   await app.waitFor("id:sub-hyperos");
   expect(app.shows("text:「关闭」对应")).toBe(true);
   expect(app.accessibility("id:hyperos-off >> role:tab[关闭]")?.selected).toBe(true);
@@ -380,7 +386,7 @@ test("a model without wind has no HyperOS integration page", async () => {
   await app.waitFor("text:EarFeel-i5");
   await app.press("id:device-" + I5_ADDRESS);
   await app.waitFor("id:home");
-  expect(app.shows("id:device-menu-button")).toBe(false);
+  expect(app.shows("id:hyperos-card")).toBe(false);
 });
 
 test("where the battery saver freezes the app, the home guides the user to its battery settings until it is lifted", async () => {

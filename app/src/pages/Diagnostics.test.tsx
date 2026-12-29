@@ -179,7 +179,7 @@ test("diagnostics exports the raw log to a picked file on desktops", async () =>
   await app.waitFor("text:已导出");
 });
 
-test("diagnostics shares the raw log through the system share sheet on mobile", async () => {
+test("diagnostics shares and clears the raw log from the overflow menu on mobile", async () => {
   const world = createWorld();
   world.log = {
     rev: 2,
@@ -212,12 +212,66 @@ test("diagnostics shares the raw log through the system share sheet on mobile", 
   await app.press("id:tab-diagnostics >> role:tab");
   await app.waitFor("id:diagnostics");
   await app.press("id:diag-open-log");
-  await app.waitFor("id:log-share");
+  await app.waitFor("id:log-copy");
+  await app.waitFor("id:log-more");
   expect(app.shows("id:log-export")).toBe(false);
+  expect(app.shows("id:log-share")).toBe(false);
+  await app.press("id:log-more");
+  await app.waitFor("id:log-share");
   await app.press("id:log-share");
   await app.waitUntil(() => shared.length === 1);
   expect(shared[0]!.text?.includes("08ee0000")).toBe(true);
   expect(shared[0]!.text?.includes("09ff0000")).toBe(true);
+
+  await app.press("id:log-more");
+  await app.waitFor("id:log-clear");
+  await app.press("id:log-clear");
+  await app.waitUntil(() => world.calls.clearLog === 1);
+  await app.waitFor("id:log-empty");
+});
+
+test("diagnostics folds export and clear into the overflow menu when the desktop content pane is narrow", async () => {
+  const world = createWorld();
+  world.log = {
+    rev: 2,
+    total: 2,
+    lines: [
+      logLine(2, "rx", "09ff0000"),
+      logLine(1, "tx", "08ee0000"),
+    ],
+  };
+  const saved: { path: string; content: string }[] = [];
+  const app = await openApp({
+    locale: "zh",
+    platform: "linux",
+    width: 680,
+    height: 640,
+    modules: {
+      ...stubs(world),
+      "nsh/desktop": {
+        "FileDialog.saveFile": () => "/tmp/openrose-narrow.txt",
+      },
+      "fs/promises": {
+        writeFile: (path: string, content: string) => {
+          saved.push({ path, content });
+        },
+      },
+    },
+  });
+  await app.waitFor("text:EarFeel-i5");
+  await app.press("id:device-" + I5_ADDRESS);
+  await app.waitFor("id:home");
+  await app.press("id:nav-diagnostics");
+  await app.waitFor("id:diagnostics");
+  await app.press("id:diag-open-log");
+  await app.waitFor("id:log-copy");
+  await app.waitFor("id:log-more");
+  expect(app.shows("id:log-export")).toBe(false);
+  await app.press("id:log-more");
+  await app.waitFor("id:log-export");
+  await app.press("id:log-export");
+  await app.waitUntil(() => saved.length === 1);
+  expect(saved[0]!.path).toBe("/tmp/openrose-narrow.txt");
 });
 
 test("diagnostics stays reachable before connecting with the empty device card and the log entry", async () => {

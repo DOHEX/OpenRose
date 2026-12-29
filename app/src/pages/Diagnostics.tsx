@@ -1,5 +1,5 @@
 import { writeFile } from "fs/promises";
-import { cleanup, Clipboard, computed, createMotion, List, resource, signal, Text, View, windowSize } from "nsh";
+import { cleanup, Clipboard, computed, createMotion, List, resource, signal, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -12,6 +12,7 @@ import {
   Collapsible,
   DropdownMenu,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   HorizontalDivider,
   Icon,
   IconButton,
@@ -24,7 +25,7 @@ import { pushDiagnosticsLog, selectTab, showingDevice } from "../app/nav";
 import { logLineText, report } from "../state/report";
 import { clearLog, followLog, logState, model, reconnect, reported, state } from "../rose/store";
 import { colors, type Tone } from "../app/theme";
-import { Empty, motion, Page, railInset, Section, StatusBadge, useCopied } from "../ui";
+import { Empty, motion, Page, paneWidth, railInset, Section, StatusBadge, useCopied } from "../ui";
 
 type Filter = "all" | LogKind;
 type SortOrder = "newest" | "oldest";
@@ -259,7 +260,11 @@ function shareableLog(entries: readonly LogLine[]): string {
   return kept.reverse().join("\n");
 }
 
-/** Trailing actions in the Log subpage header: export or share, copy filtered lines, and clear log. */
+/**
+ * Trailing actions in the Log subpage header: wide desktop panes show export, copy, and clear directly; mobile and
+ * narrow desktop panes (`<500pt` content width) keep copy one tap away and group export/share and destructive clear
+ * into a `⋯` overflow menu so the compact header title always has clear breathing room.
+ */
 export function DiagnosticsLogActions() {
   const { copied, mark } = useCopied();
   const exported = useCopied();
@@ -294,16 +299,17 @@ export function DiagnosticsLogActions() {
     }
   };
   const iconSize = isDesktopAvailable ? "sm" : "md";
-  const compactActions = () => !isDesktopAvailable || windowSize().width < 520;
+  const compactActions = () => !isDesktopAvailable || paneWidth() < 500;
   const exportLabel = () =>
     exported.copied() ? t("log.exported") : exportFailed.copied() ? t("log.exportFailed") : t("log.export");
   const copyLabel = () => (copied() ? t("log.copied") : t("log.copy"));
+  const canShareInMenu = () => !isDesktopAvailable && shareReady() === true;
   return (
     <View class="flex-row items-center gap-1">
-      <If when={isDesktopAvailable}>
-        <If
-          when={compactActions()}
-          else={
+      <If
+        when={compactActions()}
+        else={
+          <>
             <Button
               size="sm"
               variant="ghost"
@@ -314,53 +320,31 @@ export function DiagnosticsLogActions() {
               <Icon name={exported.copied() ? "Ok" : "Download"} size="sm" />
               {exportLabel()}
             </Button>
-          }
-        >
-          <Tooltip
-            trigger={
-              <IconButton
-                icon={exported.copied() ? "Ok" : "Download"}
-                size="sm"
-                disabled={visibleLines().length === 0}
-                accessibilityLabel={exportLabel()}
-                testID="log-export"
-                onPress={() => void exportLog()}
-              />
-            }
-          >
-            {exportLabel()}
-          </Tooltip>
-        </If>
-      </If>
-      <If when={!isDesktopAvailable && shareReady() === true}>
-        <Tooltip
-          trigger={
-            <IconButton
-              icon="Share"
-              size={iconSize}
+            <Button
+              size="sm"
+              variant="ghost"
               disabled={visibleLines().length === 0}
-              accessibilityLabel={t("log.share")}
-              testID="log-share"
-              onPress={() => void shareLog()}
-            />
-          }
-        >
-          {t("log.share")}
-        </Tooltip>
-      </If>
-      <If
-        when={compactActions()}
-        else={
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={visibleLines().length === 0}
-            testID="log-copy"
-            onPress={() => void copy()}
-          >
-            <Icon name={copied() ? "Ok" : "Copy"} size="sm" />
-            {copyLabel()}
-          </Button>
+              testID="log-copy"
+              onPress={() => void copy()}
+            >
+              <Icon name={copied() ? "Ok" : "Copy"} size="sm" />
+              {copyLabel()}
+            </Button>
+            <Tooltip
+              trigger={
+                <IconButton
+                  icon="Delete"
+                  size="sm"
+                  disabled={logState().total === 0}
+                  accessibilityLabel={t("log.clear")}
+                  testID="log-clear"
+                  onPress={handleClearLog}
+                />
+              }
+            >
+              {t("log.clear")}
+            </Tooltip>
+          </>
         }
       >
         <Tooltip
@@ -377,21 +361,51 @@ export function DiagnosticsLogActions() {
         >
           {copyLabel()}
         </Tooltip>
-      </If>
-      <Tooltip
-        trigger={
-          <IconButton
+        <DropdownMenu
+          align="end"
+          anchorIcon="More"
+          trigger={
+            <IconButton
+              icon="More"
+              size={iconSize}
+              accessibilityLabel={t("log.more")}
+              testID="log-more"
+            />
+          }
+        >
+          <If when={isDesktopAvailable}>
+            <DropdownMenuItem
+              icon={exported.copied() ? "Ok" : "Download"}
+              disabled={visibleLines().length === 0}
+              testID="log-export"
+              onSelect={() => void exportLog()}
+            >
+              {exportLabel()}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </If>
+          <If when={canShareInMenu()}>
+            <DropdownMenuItem
+              icon="Share"
+              disabled={visibleLines().length === 0}
+              testID="log-share"
+              onSelect={() => void shareLog()}
+            >
+              {t("log.share")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </If>
+          <DropdownMenuItem
             icon="Delete"
-            size={iconSize}
+            destructive
             disabled={logState().total === 0}
-            accessibilityLabel={t("log.clear")}
             testID="log-clear"
-            onPress={handleClearLog}
-          />
-        }
-      >
-        {t("log.clear")}
-      </Tooltip>
+            onSelect={handleClearLog}
+          >
+            {t("log.clear")}
+          </DropdownMenuItem>
+        </DropdownMenu>
+      </If>
     </View>
   );
 }

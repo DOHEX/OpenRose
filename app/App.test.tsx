@@ -121,23 +121,32 @@ test("connected device sidebar footer is interactive only when away from device 
 
 test("beside the sidebar, the header menu opens under its trigger and only the active tab's header shows", async () => {
   const world = createWorld();
-  world.update({ lsposed: true });
-  const { app } = await connected(world);
-  await app.press("id:device-menu-button");
-  await app.waitFor("id:menu-hyperos");
-  const trigger = app.layout("id:device-menu-button")!;
-  const item = app.layout("id:menu-hyperos")!;
+  world.log = {
+    rev: 1,
+    total: 1,
+    lines: [{ seq: 1, kind: "rx", atMs: 10, wallMs: 1700000000000, hex: "09ff0000", note: "Battery" }],
+  };
+  const app = await openApp({ locale: "zh", modules: stubs(world), platform: "linux", width: 680, height: 640 });
+  await app.waitFor("text:EarFeel-i5");
+  await app.press("id:device-" + I5_ADDRESS);
+  await app.waitFor("id:home");
+  expect(app.shows("id:switch-device-button")).toBe(true);
+  await app.press("id:nav-settings");
+  await app.waitFor("text:语言");
+  await app.waitUntil(() => !app.shows("id:switch-device-button"));
+
+  await app.press("id:nav-diagnostics");
+  await app.waitFor("id:diag-open-log");
+  await app.press("id:diag-open-log");
+  await app.waitFor("id:log-more");
+  await app.press("id:log-more");
+  await app.waitFor("id:log-export");
+  const trigger = app.layout("id:log-more")!;
+  const item = app.layout("id:log-export")!;
   const inset = trigger.x + trigger.width - (item.x + item.width);
   expect(inset).toBeGreaterThanOrEqual(0);
   expect(inset).toBeLessThan(12);
   expect(item.y).toBeGreaterThanOrEqual(trigger.y);
-  await app.press("id:menu-hyperos");
-  await app.waitFor("id:sub-hyperos");
-  await app.back();
-  await app.waitFor("id:device-menu-button");
-  await app.press("id:nav-settings");
-  await app.waitFor("text:语言");
-  await app.waitUntil(() => !app.shows("id:device-menu-button"));
 });
 
 test("compact bottom bar hides on pushed subpages and returns on back", async () => {
@@ -178,7 +187,7 @@ test("on Android the app's floating bar switches tabs, keeps above the gesture b
   await app.waitUntil(() => app.shows("id:tab-settings"));
 });
 
-test("narrow desktop window moves read-again into the device overflow menu to keep the title readable", async () => {
+test("narrow desktop window keeps switch-device and read-again directly in the compact device header", async () => {
   const world = createWorld();
   const app = await openApp({
     locale: "zh",
@@ -190,11 +199,34 @@ test("narrow desktop window moves read-again into the device overflow menu to ke
   await app.waitFor("text:EarFeel-i5");
   await app.press("id:device-" + I5_ADDRESS);
   await app.waitFor("id:home");
-  expect(app.shows("id:device-menu-button")).toBe(true);
-  await app.press("id:device-menu-button");
-  await app.waitFor("id:refresh-button");
+  expect(app.shows("id:switch-device-button")).toBe(true);
+  expect(app.shows("id:refresh-button")).toBe(true);
   await app.press("id:refresh-button");
   expect(await until(() => world.calls.refresh === 1)).toBe(true);
+});
+
+test("on Android the log header title stays clear of its trailing actions", async () => {
+  const world = createWorld();
+  world.log = {
+    rev: 1,
+    total: 1,
+    lines: [{ seq: 1, kind: "rx", atMs: 10, wallMs: 1700000000000, hex: "09ff0000", note: "Battery" }],
+  };
+  const app = await openApp({
+    locale: "zh",
+    modules: stubs(world),
+    platform: "android",
+    width: 390,
+    height: 800,
+  });
+  await app.waitFor("id:list");
+  await app.press("id:tab-diagnostics >> role:tab");
+  await app.waitFor("id:diag-open-log");
+  await app.press("id:diag-open-log");
+  await app.waitFor("id:log-copy");
+  const title = app.layout("id:top-app-bar-title")!;
+  const copy = app.layout("id:log-copy")!;
+  expect(title.x + title.width).toBeLessThanOrEqual(copy.x);
 });
 
 test("switching devices from the device home opens the scan list and back returns", async () => {

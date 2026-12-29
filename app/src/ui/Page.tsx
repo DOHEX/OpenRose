@@ -1,8 +1,9 @@
-import { computed, context, signal, View, type JSX } from "nsh";
+import { computed, context, signal, View, windowSize, type JSX } from "nsh";
 import { ScrollArea } from "nsh-miuix";
 
 const bottomBarSource = signal<{ read: () => number }>({ read: () => 0 });
 const railSource = signal<{ read: () => number }>({ read: () => 0 });
+const railOccupiedSource = signal<{ read: () => number }>({ read: () => 0 });
 const topCapsuleSource = signal<{ read: () => boolean }>({ read: () => false });
 
 /** Screen-level overlaid header inset provided by `Screen` for descendant `Page` scroll areas. */
@@ -25,6 +26,14 @@ export const railInset = computed(() => railSource().read());
 /** Registers the reactive leading clearance of the floating navigation rail. */
 export function setRailInset(read: () => number) {
   railSource.set({ read });
+}
+
+/** Effective horizontal width available to the active content pane after subtracting any expanded navigation rail. */
+export const paneWidth = computed(() => Math.max(0, windowSize().width - railOccupiedSource().read()));
+
+/** Registers the horizontal width occupied by the expanded navigation rail (floating or docked). */
+export function setRailOccupied(read: () => number) {
+  railOccupiedSource.set({ read });
 }
 
 /** Whether the centered desktop/tablet `TopNavigationCapsule` is currently shown. */

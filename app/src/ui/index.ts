@@ -8,9 +8,11 @@ export {
   bottomBarInset,
   Page,
   PageTopInsetContext,
+  paneWidth,
   railInset,
   setBottomBarInset,
   setRailInset,
+  setRailOccupied,
   setTopCapsuleShown,
   topCapsuleShown,
 } from "./Page";

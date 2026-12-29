@@ -51,11 +51,21 @@ import { RemoteDevicePage } from "../pages/RemoteDevice";
 import { ScanPairPage } from "../pages/ScanPair";
 import { deliverPairCode, handoffHeadphoneName } from "../rose/handoff";
 import { model, state } from "../rose/store";
-import { motion, Screen, setBottomBarInset, setRailInset, setTopCapsuleShown, TabBar, type Orientation } from "../ui";
+import {
+  motion,
+  Screen,
+  setBottomBarInset,
+  setRailInset,
+  setRailOccupied,
+  setTopCapsuleShown,
+  TabBar,
+  type Orientation,
+} from "../ui";
 import { PhaseBadge } from "../components/PhaseBadge";
 import { ScopeRestartButton } from "../pages/settings/ScopeRestart";
 
 const RAIL_WIDTH = 250;
+const RAIL_DOCKED_WIDTH = 240;
 const RAIL_OUTER_MARGIN = 12;
 const RAIL_CLEARANCE = RAIL_WIDTH + RAIL_OUTER_MARGIN;
 const FLOATING_BAR_INSET = 92;
@@ -398,10 +408,12 @@ export function AppShell() {
   const floating = () => tabBarStyle() === "floating";
 
   setRailInset(() => (isRegular() && railExpanded() && blurEnabled() ? RAIL_CLEARANCE : 0));
+  setRailOccupied(() => (isRegular() && railExpanded() ? (blurEnabled() ? RAIL_CLEARANCE : RAIL_DOCKED_WIDTH) : 0));
   setTopCapsuleShown(() => isRegular() && !railExpanded());
   setBottomBarInset(() => (!isRegular() && atRoot() && floating() ? FLOATING_BAR_INSET : 0));
   cleanup(() => {
     setRailInset(() => 0);
+    setRailOccupied(() => 0);
     setTopCapsuleShown(() => false);
     setBottomBarInset(() => 0);
   });
