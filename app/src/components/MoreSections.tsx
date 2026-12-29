@@ -1,15 +1,14 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { BasicComponent, Button, DropdownPreference, HorizontalDivider, Icon, Switch, SwitchPreference } from "nsh-miuix";
-import type { Cap, FindTargetName, ModelView, NoiseModeName, SideName, SlotAction, ValuesView } from "openrose";
+import { BasicComponent, DropdownPreference, HorizontalDivider, Icon, SwitchPreference } from "nsh-miuix";
+import type { Cap, ModelView, NoiseModeName, SideName, SlotAction, ValuesView } from "openrose";
 import { named } from "../app/i18n";
 import type { Command } from "../rose/commands";
 import { offers, spatialTuning } from "../rose/model";
 import { useSource } from "../rose/source";
 import { model, reported, write } from "../rose/store";
-import { confirm, Section, StatusBadge } from "../ui";
-import { Choice } from "./Choice";
-import { Setting, canWrite } from "./Setting";
+import { Section } from "../ui";
+import { canWrite, Setting, SettingChoice, SettingSwitch } from "./Setting";
 import { WriteStatus } from "./WriteStatus";
 
 function ToggleSetting(props: {
@@ -31,21 +30,16 @@ function ToggleSetting(props: {
   const src = useSource();
   const value = src.reported(props.value) as () => boolean | null | undefined;
   return (
-    <Setting
+    <SettingSwitch
       cap={props.cap}
       icon={props.icon}
       title={props.title}
       description={props.description}
+      checked={value() === true}
       unreported={value() == null}
-      trailing={
-        <Switch
-          checked={value() === true}
-          accessibilityLabel={props.title}
-          disabled={!src.canWrite()}
-          testID={`toggle-${props.command}`}
-          onChange={({ checked }) => void src.write({ kind: props.command, enabled: checked } as Command)}
-        />
-      }
+      disabled={!src.canWrite()}
+      testID={`toggle-${props.command}`}
+      onChange={(enabled) => void src.write({ kind: props.command, enabled } as Command)}
     />
   );
 }
@@ -122,32 +116,30 @@ export function TouchSection() {
   return (
     <If when={hasToggle() || hasActions()}>
       <View class="gap-3" testID="touch">
-        <Section title={t("touch.title")} padded>
-          <View class="gap-3">
-            <If when={hasToggle()}>
-              <ToggleSetting
-                cap="touchEnabled"
-                value="touchEnabled"
-                command="setTouchEnabled"
-                icon="TouchHaptics"
-                title={t("touch.enabled")}
+        <Section title={t("touch.title")}>
+          <If when={hasToggle()}>
+            <ToggleSetting
+              cap="touchEnabled"
+              value="touchEnabled"
+              command="setTouchEnabled"
+              icon="TouchHaptics"
+              title={t("touch.enabled")}
+            />
+          </If>
+          <If when={hasActions()}>
+            <>
+              <If when={hasToggle()}>
+                <HorizontalDivider />
+              </If>
+              <Setting
+                cap="touchActions"
+                icon="Tune"
+                title={t("touch.actions")}
+                description={t("touch.actionsHint")}
+                unreported={actions() == null}
               />
-            </If>
-            <If when={hasActions()}>
-              <>
-                <If when={hasToggle()}>
-                  <HorizontalDivider inset={0} />
-                </If>
-                <Setting
-                  cap="touchActions"
-                  icon="Tune"
-                  title={t("touch.actions")}
-                  description={t("touch.actionsHint")}
-                  unreported={actions() == null}
-                />
-              </>
-            </If>
-          </View>
+            </>
+          </If>
         </Section>
         <If when={hasActions()}>
           <SlotBindings cap="touchActions" actions={actions} />
@@ -164,7 +156,7 @@ export function TapSection() {
   return (
     <If when={offers(m(), "tapControl")}>
       <View class="gap-3" testID="tap">
-        <Section title={t("tap.title")} padded>
+        <Section title={t("tap.title")}>
           <ToggleSetting
             cap="tapControl"
             value="tapEnabled"
@@ -242,42 +234,42 @@ export function PromptSection() {
   const hasLang = () => offers(m(), "promptLanguage");
   return (
     <If when={hasVolume() || hasLang()}>
-      <Section title={t("prompt.title")} testID="prompt" padded>
-        <View class="gap-3">
-          <If when={hasVolume()}>
-            <Setting cap="promptVolume" icon="VolumeUp" title={t("prompt.volume")} unreported={volume() == null}>
-              <Choice
-                options={(m()?.promptVolumeLevels ?? []).map((value) => ({ value, label: String(value) }))}
-                value={volume() ?? null}
-                accessibilityLabel={t("prompt.volume")}
-                placeholder={t("choice.placeholder")}
-                disabled={!canWrite()}
-                testID="prompt-volume"
-                onChange={(value) => void write({ kind: "setPromptVolume", value })}
-              />
-            </Setting>
-          </If>
-          <If when={hasLang()}>
-            <>
-              <If when={hasVolume()}>
-                <HorizontalDivider inset={0} />
-              </If>
-              <Setting cap="promptLanguage" icon="Translate" title={t("prompt.language")} unreported={language() == null}>
-                <Choice
-                  options={[
-                    { value: "chinese" as const, label: t("prompt.chinese") },
-                    { value: "english" as const, label: t("prompt.english") },
-                  ]}
-                  value={language() ?? null}
-                  accessibilityLabel={t("prompt.language")}
-                  placeholder={t("choice.placeholder")}
-                  disabled={!canWrite()}
-                  onChange={(value) => void write({ kind: "setPromptLanguage", language: value })}
-                />
-              </Setting>
-            </>
-          </If>
-        </View>
+      <Section title={t("prompt.title")} testID="prompt">
+        <If when={hasVolume()}>
+          <SettingChoice
+            cap="promptVolume"
+            icon="VolumeUp"
+            title={t("prompt.volume")}
+            options={(m()?.promptVolumeLevels ?? []).map((value) => ({ value, label: String(value) }))}
+            value={volume() ?? null}
+            placeholder={t("choice.placeholder")}
+            unreported={volume() == null}
+            disabled={!canWrite()}
+            testID="prompt-volume"
+            onChange={(value) => void write({ kind: "setPromptVolume", value })}
+          />
+        </If>
+        <If when={hasLang()}>
+          <>
+            <If when={hasVolume()}>
+              <HorizontalDivider />
+            </If>
+            <SettingChoice
+              cap="promptLanguage"
+              icon="Translate"
+              title={t("prompt.language")}
+              options={[
+                { value: "chinese" as const, label: t("prompt.chinese") },
+                { value: "english" as const, label: t("prompt.english") },
+              ]}
+              value={language() ?? null}
+              placeholder={t("choice.placeholder")}
+              unreported={language() == null}
+              disabled={!canWrite()}
+              onChange={(value) => void write({ kind: "setPromptLanguage", language: value })}
+            />
+          </>
+        </If>
       </Section>
     </If>
   );
@@ -293,70 +285,68 @@ export function WearSection() {
   const any = () => hasEarDetection() || hasEarAdaptive() || hasHideSearch() || hasMic();
   return (
     <If when={any()}>
-      <Section title={t("wear.title")} testID="wear" padded>
-        <View class="gap-3">
-          <If when={hasEarDetection()}>
+      <Section title={t("wear.title")} testID="wear">
+        <If when={hasEarDetection()}>
+          <ToggleSetting
+            cap="earDetection"
+            value="earDetection"
+            command="setEarDetection"
+            icon="Earphones"
+            title={t("wear.earDetection")}
+            description={t("wear.earDetectionHint")}
+          />
+        </If>
+        <If when={hasEarAdaptive()}>
+          <>
+            <If when={hasEarDetection()}>
+              <HorizontalDivider />
+            </If>
             <ToggleSetting
-              cap="earDetection"
-              value="earDetection"
-              command="setEarDetection"
-              icon="Earphones"
-              title={t("wear.earDetection")}
-              description={t("wear.earDetectionHint")}
+              cap="earAdaptive"
+              value="earAdaptive"
+              command="setEarAdaptive"
+              icon="HearingAid"
+              title={t("wear.earAdaptive")}
             />
-          </If>
-          <If when={hasEarAdaptive()}>
-            <>
-              <If when={hasEarDetection()}>
-                <HorizontalDivider inset={0} />
-              </If>
-              <ToggleSetting
-                cap="earAdaptive"
-                value="earAdaptive"
-                command="setEarAdaptive"
-                icon="HearingAid"
-                title={t("wear.earAdaptive")}
-              />
-            </>
-          </If>
-          <If when={hasHideSearch()}>
-            <>
-              <If when={hasEarDetection() || hasEarAdaptive()}>
-                <HorizontalDivider inset={0} />
-              </If>
-              <ToggleSetting
-                cap="hideSearch"
-                value="hideSearch"
-                command="setHideSearch"
-                icon="SearchDevice"
-                title={t("wear.hideSearch")}
-                description={t("wear.hideSearchHint")}
-              />
-            </>
-          </If>
-          <If when={hasMic()}>
-            <>
-              <If when={hasEarDetection() || hasEarAdaptive() || hasHideSearch()}>
-                <HorizontalDivider inset={0} />
-              </If>
-              <ToggleSetting
-                cap="independentMic"
-                value="independentMicActive"
-                command="setIndependentMicActive"
-                icon="Microphone"
-                title={t("wear.micActive")}
-              />
-              <HorizontalDivider inset={0} />
-              <ToggleSetting
-                cap="independentMic"
-                value="independentMicMode"
-                command="setIndependentMicMode"
-                icon="Microphone"
-                title={t("wear.micMode")}
-              />
-            </>
-          </If>
-        </View>
+          </>
+        </If>
+        <If when={hasHideSearch()}>
+          <>
+            <If when={hasEarDetection() || hasEarAdaptive()}>
+              <HorizontalDivider />
+            </If>
+            <ToggleSetting
+              cap="hideSearch"
+              value="hideSearch"
+              command="setHideSearch"
+              icon="SearchDevice"
+              title={t("wear.hideSearch")}
+              description={t("wear.hideSearchHint")}
+            />
+          </>
+        </If>
+        <If when={hasMic()}>
+          <>
+            <If when={hasEarDetection() || hasEarAdaptive() || hasHideSearch()}>
+              <HorizontalDivider />
+            </If>
+            <ToggleSetting
+              cap="independentMic"
+              value="independentMicActive"
+              command="setIndependentMicActive"
+              icon="Microphone"
+              title={t("wear.micActive")}
+            />
+            <HorizontalDivider />
+            <ToggleSetting
+              cap="independentMic"
+              value="independentMicMode"
+              command="setIndependentMicMode"
+              icon="Microphone"
+              title={t("wear.micMode")}
+            />
+          </>
+        </If>
       </Section>
     </If>
   );
@@ -371,60 +361,50 @@ export function SpatialSection() {
   const content = src.reported("spatialContent");
   return (
     <If when={offers(m(), "spatialAudio")}>
-      <Section title={t("spatial.title")} testID="spatial" padded>
-        <View class="gap-3">
-          <ToggleSetting
-            cap="spatialAudio"
-            value="spatialAudio"
-            command="setSpatialAudio"
-            icon="MusicAudio"
-            title={t("spatial.enabled")}
-          />
-          <If when={on() === true && spatialTuning(m())}>
-            <>
-              <HorizontalDivider inset={0} />
-              <Setting
-                cap="spatialAudio"
-                icon="Tune"
-                title={t("spatial.mode")}
-                unreported={mode() == null}
-                testID="spatial-mode"
-              >
-                <Choice
-                  options={(["off", "fixed", "headTracking"] as const).map((value) => ({
-                    value,
-                    label: named("spatial", value),
-                  }))}
-                  value={mode() ?? null}
-                  accessibilityLabel={t("spatial.mode")}
-                  placeholder={t("choice.placeholder")}
-                  disabled={!src.canWrite()}
-                  onChange={(value) => void src.write({ kind: "setSpatialMode", spatialMode: value })}
-                />
-              </Setting>
-              <HorizontalDivider inset={0} />
-              <Setting
-                cap="spatialAudio"
-                icon="CinematicEffect"
-                title={t("spatial.content")}
-                unreported={content() == null}
-                testID="spatial-content"
-              >
-                <Choice
-                  options={(["music", "movie", "game", "tv"] as const).map((value) => ({
-                    value,
-                    label: named("spatial", value),
-                  }))}
-                  value={content() ?? null}
-                  accessibilityLabel={t("spatial.content")}
-                  placeholder={t("choice.placeholder")}
-                  disabled={!src.canWrite()}
-                  onChange={(value) => void src.write({ kind: "setSpatialContent", spatialContent: value })}
-                />
-              </Setting>
-            </>
-          </If>
-        </View>
+      <Section title={t("spatial.title")} testID="spatial">
+        <ToggleSetting
+          cap="spatialAudio"
+          value="spatialAudio"
+          command="setSpatialAudio"
+          icon="MusicAudio"
+          title={t("spatial.enabled")}
+        />
+        <If when={on() === true && spatialTuning(m())}>
+          <>
+            <HorizontalDivider />
+            <SettingChoice
+              cap="spatialAudio"
+              icon="Tune"
+              title={t("spatial.mode")}
+              options={(["off", "fixed", "headTracking"] as const).map((value) => ({
+                value,
+                label: named("spatial", value),
+              }))}
+              value={mode() ?? null}
+              placeholder={t("choice.placeholder")}
+              unreported={mode() == null}
+              disabled={!src.canWrite()}
+              rowTestID="spatial-mode"
+              onChange={(value) => void src.write({ kind: "setSpatialMode", spatialMode: value })}
+            />
+            <HorizontalDivider />
+            <SettingChoice
+              cap="spatialAudio"
+              icon="CinematicEffect"
+              title={t("spatial.content")}
+              options={(["music", "movie", "game", "tv"] as const).map((value) => ({
+                value,
+                label: named("spatial", value),
+              }))}
+              value={content() ?? null}
+              placeholder={t("choice.placeholder")}
+              unreported={content() == null}
+              disabled={!src.canWrite()}
+              rowTestID="spatial-content"
+              onChange={(value) => void src.write({ kind: "setSpatialContent", spatialContent: value })}
+            />
+          </>
+        </If>
       </Section>
     </If>
   );
@@ -442,109 +422,43 @@ export function LevelsSection() {
   const hasProtection = () => offers(m(), "hearingProtection");
   return (
     <If when={hasGain() || hasProtection()}>
-      <Section title={t("level.title")} testID="levels" padded>
-        <View class="gap-3">
-          <If when={hasGain()}>
-            <Setting cap="gainLevel" icon="Sound" title={t("level.gain")} unreported={gain() == null}>
-              <Choice
-                options={GAIN_LEVELS.map((value) => ({ value, label: String(value + 1) }))}
-                value={gain() ?? null}
-                accessibilityLabel={t("level.gain")}
-                placeholder={t("choice.placeholder")}
-                disabled={!canWrite()}
-                testID="gain-level"
-                onChange={(value) => void write({ kind: "setGainLevel", value })}
-              />
-            </Setting>
-          </If>
-          <If when={hasProtection()}>
-            <>
-              <If when={hasGain()}>
-                <HorizontalDivider inset={0} />
-              </If>
-              <Setting cap="hearingProtection" icon="HearingAid" title={t("level.protection")} unreported={protection() == null}>
-                <Choice
-                  options={PROTECTION_LEVELS.map((value) => ({ value, label: String(value) }))}
-                  value={protection() ?? null}
-                  accessibilityLabel={t("level.protection")}
-                  placeholder={t("choice.placeholder")}
-                  disabled={!canWrite()}
-                  testID="hearing-protection"
-                  onChange={(value) => void write({ kind: "setHearingProtection", value })}
-                />
-              </Setting>
-            </>
-          </If>
-        </View>
-      </Section>
-    </If>
-  );
-}
-
-type RingTarget = Exclude<FindTargetName, "stop">;
-
-/**
- * Find device: ring what the model's find targets name, then stop; asks first because the tone is loud. A model with
- * one ring target (a headset or a single unit) gets one ring button, as in RoseLink.
- */
-export function FindSection() {
-  const src = useSource();
-  const m = src.model;
-  const rings = () => (m()?.findTargets ?? []).filter((target): target is RingTarget => target !== "stop");
-  const left = src.reported("findLeft");
-  const right = src.reported("findRight");
-  const ring = async (target: RingTarget) => {
-    const ok = await confirm({
-      title: t("find.confirmTitle"),
-      description: src.remote
-        ? `${t("find.confirmBody")}${t("find.confirmRemote", { holder: src.holder() ?? "" })}`
-        : t("find.confirmBody"),
-      confirmLabel: t("find.ring"),
-      cancelLabel: t("cancel"),
-    });
-    if (ok) void src.write({ kind: "findDevice", target });
-  };
-  const ringing = () => left() === true || right() === true;
-  return (
-    <If when={offers(m(), "findDevice")}>
-      <Section title={t("find.title")} testID="find" padded>
-        <Setting
-          cap="findDevice"
-          icon="FindDevice"
-          title={t("find.device")}
-          description={t("find.hint")}
-          trailing={
-            <If when={ringing()}>
-              <StatusBadge tone="primary" testID="ringing">
-                {t("find.ringing")}
-              </StatusBadge>
+      <Section title={t("level.title")} testID="levels">
+        <If when={hasGain()}>
+          <SettingChoice
+            cap="gainLevel"
+            icon="Sound"
+            title={t("level.gain")}
+            options={GAIN_LEVELS.map((value) => ({ value, label: String(value + 1) }))}
+            value={gain() ?? null}
+            placeholder={t("choice.placeholder")}
+            unreported={gain() == null}
+            disabled={!canWrite()}
+            testID="gain-level"
+            onChange={(value) => void write({ kind: "setGainLevel", value })}
+          />
+        </If>
+        <If when={hasProtection()}>
+          <>
+            <If when={hasGain()}>
+              <HorizontalDivider />
             </If>
-          }
-        >
-          <View class="flex-row flex-wrap gap-2">
-            <Each of={rings()} key={(target) => target}>
-              {(target) => (
-                <Button
-                  size="sm"
-                  disabled={!src.canWrite()}
-                  testID={`find-${target()}`}
-                  onPress={() => void ring(target())}
-                >
-                  {rings().length === 1 ? t("find.ring") : t(`find.${target()}`)}
-                </Button>
-              )}
-            </Each>
-            <Button
-              size="sm"
-              disabled={!src.canWrite()}
-              testID="find-stop"
-              onPress={() => void src.write({ kind: "findDevice", target: "stop" })}
-            >
-              {t("find.stop")}
-            </Button>
-          </View>
-        </Setting>
+            <SettingChoice
+              cap="hearingProtection"
+              icon="HearingAid"
+              title={t("level.protection")}
+              options={PROTECTION_LEVELS.map((value) => ({ value, label: String(value) }))}
+              value={protection() ?? null}
+              placeholder={t("choice.placeholder")}
+              unreported={protection() == null}
+              disabled={!canWrite()}
+              testID="hearing-protection"
+              onChange={(value) => void write({ kind: "setHearingProtection", value })}
+            />
+          </>
+        </If>
       </Section>
     </If>
   );
 }
+
+export { FindSection } from "./FindDevice";

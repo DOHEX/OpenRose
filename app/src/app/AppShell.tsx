@@ -13,10 +13,11 @@ import {
   windowSize,
   type JSX,
 } from "nsh";
-import { Button as BaseButton, NavStack, TitleBar } from "nsh/base";
+import { NavStack, TitleBar } from "nsh/base";
 import { isAvailable as isDesktopAvailable, titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import {
+  BasicComponent,
   HorizontalDivider,
   Icon as MiuixIcon,
   IconButton,
@@ -52,6 +53,7 @@ import { ScanPairPage } from "../pages/ScanPair";
 import { deliverPairCode, handoffHeadphoneName } from "../rose/handoff";
 import { model, state } from "../rose/store";
 import {
+  ConfirmHost,
   motion,
   Screen,
   setBottomBarInset,
@@ -150,38 +152,38 @@ function SidebarHeader(props: { onCollapse: () => void }) {
 function SidebarDeviceFooter() {
   const canReturn = () => activeTab() !== "device" || activeStackDepth() > 1;
   const deviceName = () => model()?.displayName ?? t("app.name");
-  const details = (
-    <View class="min-w-0 flex-1 gap-1">
-      <MiuixText textType="body2" weight="medium" class="truncate">
-        {deviceName()}
-      </MiuixText>
-      <View class="flex-row">
-        <PhaseBadge />
-      </View>
-    </View>
-  );
   return (
     <If when={showingDevice()}>
-      <View class="gap-2 pt-1">
+      <View class="gap-1 pt-1">
         <HorizontalDivider inset={14} />
-        <If
-          when={canReturn()}
-          else={
-            <View testID="sidebar-device" class="w-full flex-row items-center px-3.5 py-2.5">
-              {details}
-            </View>
-          }
-        >
-          <BaseButton
-            testID="sidebar-device"
-            accessibilityLabel={`${deviceName()}, ${t("sidebar.openDevice")}`}
-            class="w-full flex-row items-center gap-2 rounded-(--radius-sm) px-3.5 py-2.5 hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-            onPress={() => selectTab("device")}
+        <View class="overflow-hidden rounded-(--radius-sm)">
+          <If
+            when={canReturn()}
+            else={
+              <BasicComponent
+                testID="sidebar-device"
+                interactive={false}
+                title={deviceName()}
+                endAction={<PhaseBadge />}
+              />
+            }
           >
-            {details}
-            <MiuixIcon name="Next" size="xs" class="text-muted-foreground" />
-          </BaseButton>
-        </If>
+            <BasicComponent
+              testID="sidebar-device"
+              role="button"
+              interactive
+              title={deviceName()}
+              accessibilityLabel={`${deviceName()}, ${t("sidebar.openDevice")}`}
+              endAction={
+                <View class="flex-row items-center gap-1.5">
+                  <PhaseBadge />
+                  <MiuixIcon name="Next" size="xs" class="text-muted-foreground" />
+                </View>
+              }
+              onPress={() => selectTab("device")}
+            />
+          </If>
+        </View>
       </View>
     </If>
   );
@@ -506,6 +508,7 @@ export function AppShell() {
       }
     >
       <TabStacks />
+      <ConfirmHost />
     </Scaffold>
   );
 }

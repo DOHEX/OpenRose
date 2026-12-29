@@ -1,10 +1,10 @@
-import { LayoutAnimation, signal, Text, View } from "nsh";
+import { LayoutAnimation, signal, View } from "nsh";
 import { t } from "nsh/i18n";
 import { BasicComponent, Button, HorizontalDivider, Icon, SwitchPreference } from "nsh-miuix";
 import { chooseIslandTimeout, choosePrompt, islandTimeout, islandTimeouts, promptOn } from "../../state/prompt";
 import { openBatterySettings, setCompanion, state } from "../../rose/store";
 import { Section } from "../../ui";
-import { Choice } from "../../components/Choice";
+import { PreferenceChoice } from "../../components/Choice";
 
 /**
  * The notification settings (Android; absent elsewhere): connection notification, super island / focus notification
@@ -57,22 +57,17 @@ export function NotifyControl() {
             />
           </View>
           <If when={state().island === true && promptOn()}>
-            <View class="gap-2.5 px-4 pb-3.5 pt-1" testID="island-timeout">
-              <View class="flex-row items-center gap-3">
-                <View class="size-6 shrink-0 items-center justify-center">
-                  <Icon name="Timer" pixelSize={20} class="text-muted-foreground" />
-                </View>
-                <Text class="flex-1 text-base text-foreground">{t("notify.islandTimeout")}</Text>
-              </View>
-              <Choice
-                options={islandTimeouts.map((value) => ({ value, label: t(`notify.islandTimeout.${value}`) }))}
-                value={islandTimeout()}
-                accessibilityLabel={t("notify.islandTimeout")}
-                placeholder={t("choice.placeholder")}
-                testID="island-timeout-choice"
-                onChange={chooseIslandTimeout}
-              />
-            </View>
+            <HorizontalDivider />
+            <PreferenceChoice
+              icon="Timer"
+              title={t("notify.islandTimeout")}
+              options={islandTimeouts.map((value) => ({ value, label: t(`notify.islandTimeout.${value}`) }))}
+              value={islandTimeout()}
+              placeholder={t("choice.placeholder")}
+              rowTestID="island-timeout"
+              testID="island-timeout-choice"
+              onChange={chooseIslandTimeout}
+            />
           </If>
         </If>
         <If when={(companion() || prompt()) && battery()}>
@@ -86,7 +81,11 @@ export function NotifyControl() {
             summary={failed() ?? t(state().batteryRestricted ? "notify.backgroundRestricted" : "notify.backgroundFree")}
             startAction={
               <View class="size-6 items-center justify-center">
-                <Icon name="BatteryProtection" pixelSize={20} class={state().batteryRestricted ? "text-warning" : "text-muted-foreground"} />
+                <Icon
+                  name="BatteryProtection"
+                  pixelSize={20}
+                  class={state().batteryRestricted ? "text-warning" : "text-muted-foreground"}
+                />
               </View>
             }
             endAction={

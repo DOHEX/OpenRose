@@ -113,7 +113,7 @@ Pages and feature components import Miuix controls directly from `nsh-miuix`:
 `infinite`), `Badge`, `Collapsible`, `Dialog`, `DropdownMenu` / `DropdownMenuItem`, `TextField`, `SearchBar`,
 `ScrollArea`, `HorizontalDivider`, `VerticalDivider`, `Icon`, and `MiuixText`.
 Shell and platform primitives not owned by `nsh-miuix` (`NavStack`, `NavPage`, `createNavStack`, `TitleBar`,
-`Sheet`, `Command`, `Link`, `Button`, `AlertDialog`)
+`Sheet`, `Command`, `Link`, `Button`)
 come directly from `nsh/base` and are styled with Miuix tokens. UI icons come from `nsh-miuix`'s built-in
 `miuix-icons-symbol` variable glyphs (`<Icon name="..." />`), with `nsh-icon-lucide` kept only for the desktop tray
 icon (`desktop.ts`).
@@ -124,7 +124,7 @@ icon (`desktop.ts`).
 - `AppBar`: 52pt borderless Miuix-style window title bar (`nsh/base` `TitleBar` + Miuix `IconButton` with `Tooltip` + `MiuixText` + floating `railInset` clearance) for desktops and web.
 - `Screen`: `nsh/base` `NavPage` with `AppBar` in its `header` slot on desktops/web, and `headerVisible={false}` + Miuix `ScrollSync` + `TopAppBar` (collapsing large title on roots, `progressiveBlur` + auto-glass `IconButton`s on scroll, automatic `Scaffold` `overlay_start` clearance on tablets) on iOS and Android while preserving native predictive back / swipe back.
 - `Page`: centered `max-w-xl` container inside Miuix `ScrollArea` (wrapped in `Screen`'s `ScrollSync` on all platforms so `ScrollArea` handles floating-rail clearance, safe areas, smooth wheel gliding, elastic overscroll, boundary haptics, dynamic capsule scrollbar on desktops, native pull-to-refresh, `topInset` under overlaid mobile `TopAppBar`, and Miuix default 12px card rhythm without fading-edge `saveLayer` overhead).
-- `confirm`: native `AlertDialog.show` confirmation helper.
+- `confirm`: Miuix `Dialog`-backed confirmation helper (`ConfirmHost` mounted inside `AppShell`'s `Scaffold` with `centerInContent`, supporting `destructive` styling).
 - `TabBar`: backed by `nsh-miuix` `NavigationBar` (`role="tablist"`) / `NavigationBarItem` inside `Scaffold`'s `bottomBar` slot across all platforms — `floating` (default: OS4 capsule with liquid drag-scrub indicator, switching `"glass-nav-bar-background"` between OS4 translucent glass and opaque `card` when `blur` is toggled) or `docked` (normal-flow full-width bar with top hairline).
 - `motion`: spring entrance motion specs (`spring.snappy`, `spring.gentle`) and `nsh-presence` transition specs (`presence.rise`) for list row staggers, alerts, and write outcomes.
 
@@ -174,7 +174,7 @@ Live screens: `nsh test testing/.live/screens.test.tsx --target linux`, from `ap
 | Push / pop inside `NavStack` | Platform-native `NavStack` transition | Platform default |
 | Sidebar / compact tab press & hover | `nsh-miuix` `NavigationRailItem` / `NavigationBarItem` `MiuixIndication` wash (`NavigationRail` `.follow()` active pill; `TopNavigationCapsule` liquid stretch pill; `NavigationBar` liquid drag-scrub pill when floating glass) | Instant |
 | Floating sidebar collapse ⇄ top capsule | `nsh-miuix` `Scaffold` native cross-space spring morph (`NavigationRail` ⇄ `TopNavigationCapsule`) and right-pane `railInset` clearance update | Instant |
-| Sidebar connected-device footer hover & press (when away from Device home) | `BaseButton` hover wash (`instant`) and active fill on concentric `--radius-sm` row; non-interactive at rest on Device home | Instant |
+| Sidebar connected-device footer hover & press (when away from Device home) | Miuix `BasicComponent` native `MiuixIndication` wash inside concentric `--radius-sm` clip; non-interactive at rest on Device home | Instant |
 | App `TabBar` selection moves | `nsh-miuix` `NavigationBar` liquid drag-scrub capsule glides natively to the tab; mobile selection haptic | Instant |
 | Mobile `TopAppBar` scroll collapse | `nsh-miuix` `ScrollSync` + `TopAppBar` damped spring large-to-small title crossing (`1/3`), `progressiveBlur` fade-in, and `IconButton` circular glass capsule fade-in (`300ms`) | Instant |
 | Bottom bar hide / show on level-2 push | `nsh-miuix` `Scaffold` `showBottomBar` native presence spring across all platforms: OS4 scale (`0.60 ↔ 1.0`) + opacity when `floating`, slide + opacity when `docked`, then unmounts it; returns the same way | Instant |
@@ -231,7 +231,7 @@ Live screens: `nsh test testing/.live/screens.test.tsx --target linux`, from `ap
 |---|---|---|
 | `添加设备…` row pressed / hovered | `Pressable` wash (`instant`), then the `NavStack` push | Wash instant |
 | Remove button pressed | `IconButton` press scale 0.95, `fast` | No scale |
-| Removal confirmed | Native `AlertDialog`; then `LayoutAnimation.easeInEaseOut()` for that update: the row leaves, rows below glide, `base` | Instant |
+| Removal confirmed | Miuix `Dialog` (`destructive` confirm); then `LayoutAnimation.easeInEaseOut()` for that update: the row leaves, rows below glide, `base` | Instant |
 | A device joins (paired here or from the other side) | Its row rises 8pt and fades in (`motion.enter.row(0)`, `slow`, ease-out) | Instant |
 | A device's state changes (online, offline, using the headphone) | None: the line under its name swaps its text in place, the name's tone follows | Same |
 
@@ -335,6 +335,19 @@ The header's icon button opens a `Dialog` listing the scope's apps as checkboxes
 | 重新读取 pressed (desktops) | The icon turns into a `Spinner` and the button disables until the read-back ends | Spinner rests |
 | 断开连接 pressed | The Device tab returns to the scan list with the stack's own transition | Instant |
 | Standalone `HyperOS 集成` card pressed | `ArrowPreference` wash (`instant`), then `NavStack` push; a pick moves the `Tabs` indicator, no outcome | Instant |
+
+### 查找设备 (`FindSettingsPage` and compact remote card)
+
+The dedicated find page presents an acoustic hero stage (`Card` with native concentric acoustic ripples expanding from the ringing channel—left, right, both, or the centered headset—and calm static rings at rest), paired side-by-side L/R spatial cards on TWS models showing reported battery and in-case state, a global primary action that promotes `停止响铃` to a full-width destructive button while ringing (while keeping `停止响铃` reachable at rest for protocols that never report ringing status), `WriteStatus`, and a quiet safety footnote. `RemoteDevicePage` uses the compact inline card (`<FindSection compact />`) with per-ear ringing labels and the same active/destructive button hierarchy.
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Acoustic stage ripple while ringing (`findLeft` / `findRight` reported true) | Three staggered UI-thread concentric rings (`motion.ripple`, `2100ms` ease-out, `0 / 700 / 1400ms` stagger, `scale 0.46 → 1`, `opacity 0.55 → 0`) in theme `primary` | Ripples omitted; static highlighted concentric rings |
+| Node glyph switches (`Earphones` / `BluetoothHeadphones` ↔ `SoundWave`) | `motion.enter.swap` (`base`, `spring.snappy`) | Instant swap |
+| Stage status headline changes (`准备就绪` ↔ `左耳正在响铃` / `右耳正在响铃` / `双耳正在响铃`) | Rises 4pt and fades in (`motion.enter.rise`, `fast`, `spring.snappy`), keyed by active side(s) | Instant swap |
+| Primary global action flips (`双耳同时响铃` / `开始响铃` ↔ destructive `停止响铃`) | `LayoutAnimation.easeInEaseOut()` around the write; Miuix `Button` press sink | Instant swap, no scale |
+| Ear card / compact button hover & press | `nsh-miuix` `Button` native wash and press sink | Instant, no scale |
+| Write status pending or error | `WriteStatus` `Presence` (`motion.presence.rise`) | Instant |
 
 ## Decisions and open points
 

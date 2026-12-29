@@ -1,6 +1,6 @@
 export { Alert, type AlertProps } from "./Alert";
 export { AppBar } from "./AppBar";
-export { confirm } from "./confirm";
+export { confirm, ConfirmHost, type ConfirmOptions } from "./confirm";
 export { useCopied } from "./copied";
 export { Empty, type EmptyProps } from "./Empty";
 export * as motion from "./motion";

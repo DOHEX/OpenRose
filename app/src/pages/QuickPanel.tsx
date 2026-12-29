@@ -102,14 +102,12 @@ export function QuickPanelContent(props: { onOpenApp: () => void }) {
         <BatteryCard />
         <NoiseControl />
         <If when={hasEq() || hasGame()}>
-          <Section title={t("panel.sound")} testID="panel-sound" padded>
-            <View class="gap-3">
-              <EqPresetSetting />
-              <If when={hasEq() && hasGame()}>
-                <HorizontalDivider inset={0} />
-              </If>
-              <GameModeSetting />
-            </View>
+          <Section title={t("panel.sound")} testID="panel-sound">
+            <EqPresetSetting />
+            <If when={hasEq() && hasGame()}>
+              <HorizontalDivider />
+            </If>
+            <GameModeSetting />
           </Section>
         </If>
       </If>

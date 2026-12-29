@@ -5,8 +5,7 @@ import { named } from "../app/i18n";
 import { offers } from "../rose/model";
 import { useSource } from "../rose/source";
 import { Section } from "../ui";
-import { Choice } from "./Choice";
-import { Setting } from "./Setting";
+import { Setting, SettingChoice } from "./Setting";
 
 const BASS_BOOST_PRESET = 5;
 
@@ -26,17 +25,18 @@ export function EqPresetSetting() {
   };
   return (
     <If when={offers(model(), "eqPreset") && model()!.eqPresets.length > 0}>
-      <Setting cap="eqPreset" icon="SoundWave" title={t("eq.preset")} unreported={preset() == null}>
-        <Choice
-          options={(model()?.eqPresets ?? []).map((o) => ({ value: o.value, label: named("eq", o.name) }))}
-          value={preset() ?? null}
-          accessibilityLabel={t("eq.preset")}
-          placeholder={t("choice.placeholder")}
-          disabled={!src.canWrite()}
-          testID="eq-preset"
-          onChange={pick}
-        />
-      </Setting>
+      <SettingChoice
+        cap="eqPreset"
+        icon="SoundWave"
+        title={t("eq.preset")}
+        options={(model()?.eqPresets ?? []).map((o) => ({ value: o.value, label: named("eq", o.name) }))}
+        value={preset() ?? null}
+        placeholder={t("choice.placeholder")}
+        unreported={preset() == null}
+        disabled={!src.canWrite()}
+        testID="eq-preset"
+        onChange={pick}
+      />
     </If>
   );
 }
@@ -56,73 +56,72 @@ export function EqControl() {
   const any = () => hasPreset() || hasCustom() || hasBass();
   return (
     <If when={any()}>
-      <Section title={t("eq.title")} testID="eq" padded>
-        <View class="gap-3">
-          <EqPresetSetting />
-          <If when={hasCustom()}>
-            <>
-              <If when={hasPreset()}>
-                <HorizontalDivider inset={0} />
-              </If>
-              <Setting
-                cap="customEq"
-                icon="Tune"
-                title={t("eq.custom")}
-                description={t("eq.customHint")}
-                unreported={bands() == null}
-              >
-                <View class="flex-row items-center justify-between gap-1 pt-1" testID="eq-bands">
-                  <Each of={shown().map((gain, index) => ({ gain, index }))} key={(band) => band.index}>
-                    {(band) => (
-                      <View class="items-center gap-1.5">
-                        <Text class="text-xs tabular-nums text-muted-foreground">
-                          {`${band().gain > 0 ? "+" : ""}${band().gain}`}
-                        </Text>
-                        <VerticalSlider
-                          min={-6}
-                          max={6}
-                          steps={12}
-                          height={120}
-                          value={band().gain}
-                          accessibilityLabel={t("eq.band", { n: band().index + 1 })}
-                          disabled={!src.canWrite()}
-                          onChange={({ value }) => {
-                            dragging.set(true);
-                            draft.set(shown().map((g, i) => (i === band().index ? Math.round(value) : g)));
-                          }}
-                          onChangeEnd={({ value }) => {
-                            const gains = shown().map((g, i) => (i === band().index ? Math.round(value) : g));
-                            draft.set(gains);
-                            dragging.set(false);
-                            void src.write({ kind: "setCustomEq", gains });
-                          }}
-                        />
-                        <Text class="text-xs text-muted-foreground">{band().index + 1}</Text>
-                      </View>
-                    )}
-                  </Each>
-                </View>
-              </Setting>
-            </>
-          </If>
-          <If when={hasBass()}>
-            <>
-              <If when={hasPreset() || hasCustom()}>
-                <HorizontalDivider inset={0} />
-              </If>
-              <Setting cap="bassBoost" icon="VolumeUp" title={t("eq.bass")} unreported={bass() == null}>
-                <Choice
-                  options={(m()?.bassBoostLevels ?? []).map((value) => ({ value, label: String(value) }))}
-                  value={bass() ?? null}
-                  accessibilityLabel={t("eq.bass")}
-                  placeholder={t("choice.placeholder")}
-                  disabled={!src.canWrite()}
-                  onChange={(value) => void src.write({ kind: "setBassBoost", value })}
-                />
-              </Setting>
-            </>
-          </If>
-        </View>
+      <Section title={t("eq.title")} testID="eq">
+        <EqPresetSetting />
+        <If when={hasCustom()}>
+          <>
+            <If when={hasPreset()}>
+              <HorizontalDivider />
+            </If>
+            <Setting
+              cap="customEq"
+              icon="Tune"
+              title={t("eq.custom")}
+              description={t("eq.customHint")}
+              unreported={bands() == null}
+            >
+              <View class="flex-row items-center justify-between gap-1 pt-1" testID="eq-bands">
+                <Each of={shown().map((gain, index) => ({ gain, index }))} key={(band) => band.index}>
+                  {(band) => (
+                    <View class="items-center gap-1.5">
+                      <Text class="text-xs tabular-nums text-muted-foreground">
+                        {`${band().gain > 0 ? "+" : ""}${band().gain}`}
+                      </Text>
+                      <VerticalSlider
+                        min={-6}
+                        max={6}
+                        steps={12}
+                        height={120}
+                        value={band().gain}
+                        accessibilityLabel={t("eq.band", { n: band().index + 1 })}
+                        disabled={!src.canWrite()}
+                        onChange={({ value }) => {
+                          dragging.set(true);
+                          draft.set(shown().map((g, i) => (i === band().index ? Math.round(value) : g)));
+                        }}
+                        onChangeEnd={({ value }) => {
+                          const gains = shown().map((g, i) => (i === band().index ? Math.round(value) : g));
+                          draft.set(gains);
+                          dragging.set(false);
+                          void src.write({ kind: "setCustomEq", gains });
+                        }}
+                      />
+                      <Text class="text-xs text-muted-foreground">{band().index + 1}</Text>
+                    </View>
+                  )}
+                </Each>
+              </View>
+            </Setting>
+          </>
+        </If>
+        <If when={hasBass()}>
+          <>
+            <If when={hasPreset() || hasCustom()}>
+              <HorizontalDivider />
+            </If>
+            <SettingChoice
+              cap="bassBoost"
+              icon="VolumeUp"
+              title={t("eq.bass")}
+              options={(m()?.bassBoostLevels ?? []).map((value) => ({ value, label: String(value) }))}
+              value={bass() ?? null}
+              placeholder={t("choice.placeholder")}
+              unreported={bass() == null}
+              disabled={!src.canWrite()}
+              onChange={(value) => void src.write({ kind: "setBassBoost", value })}
+            />
+          </>
+        </If>
       </Section>
     </If>
   );

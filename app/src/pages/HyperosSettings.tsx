@@ -1,7 +1,5 @@
-import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-miuix";
-import { Choice } from "../components/Choice";
+import { PreferenceChoice } from "../components/Choice";
 import { chooseSystemOff, systemOff, systemOffModes } from "../state/hyperos";
 import { named } from "../app/i18n";
 import { Page, Section } from "../ui";
@@ -14,26 +12,17 @@ import { Page, Section } from "../ui";
 export function HyperosSettingsPage() {
   return (
     <Page testID="sub-hyperos">
-      <Section title={t("hyperos.noise")} testID="hyperos-noise" padded>
-        <View class="gap-2.5">
-          <View class="flex-row items-center gap-3">
-            <View class="size-6 shrink-0 items-center justify-center">
-              <Icon name="NoiseCancellation" pixelSize={20} class="text-muted-foreground" />
-            </View>
-            <View class="min-w-0 flex-1 gap-0.5">
-              <Text class="text-sm font-medium text-foreground">{t("hyperos.off")}</Text>
-              <Text class="text-xs text-muted-foreground">{t("hyperos.offHint")}</Text>
-            </View>
-          </View>
-          <Choice
-            options={systemOffModes.map((value) => ({ value, label: named("noise", value) }))}
-            value={systemOff()}
-            accessibilityLabel={t("hyperos.off")}
-            placeholder={t("choice.placeholder")}
-            testID="hyperos-off"
-            onChange={chooseSystemOff}
-          />
-        </View>
+      <Section title={t("hyperos.noise")} testID="hyperos-noise">
+        <PreferenceChoice
+          icon="NoiseCancellation"
+          title={t("hyperos.off")}
+          summary={t("hyperos.offHint")}
+          options={systemOffModes.map((value) => ({ value, label: named("noise", value) }))}
+          value={systemOff()}
+          placeholder={t("choice.placeholder")}
+          testID="hyperos-off"
+          onChange={chooseSystemOff}
+        />
       </Section>
     </Page>
   );

@@ -1,10 +1,10 @@
-import { Text, View } from "nsh";
+import { View } from "nsh";
 import { Badge, ThemeScope } from "nsh-miuix";
 import { alpha, colors, type Tone } from "../app/theme";
 
 export type BadgeVariant = "default" | "outline";
 
-/** Miuix pill status badge backed by `nsh-miuix` `Badge` for all filled tones, with an outline pill fallback. */
+/** Miuix pill status badge backed by `nsh-miuix` `Badge` for all filled and outlined variants. */
 export function StatusBadge(props: {
   tone?: Tone;
   variant?: BadgeVariant;
@@ -15,11 +15,10 @@ export function StatusBadge(props: {
   const tone = () => props.tone ?? "neutral";
   if (props.variant === "outline") {
     return (
-      <View
-        testID={props.testID}
-        class="h-4 flex-row items-center justify-center rounded-full border border-border bg-transparent px-1.5"
-      >
-        <Text class="text-[11px] font-bold text-muted-foreground">{props.children}</Text>
+      <View class="rounded-full border border-border">
+        <ThemeScope tokens={{ "badge-secondary": "transparent" }}>
+          <Badge testID={props.testID} variant="secondary" text={props.children} />
+        </ThemeScope>
       </View>
     );
   }

@@ -64,3 +64,13 @@ export const breathe = (x: number, y: number) =>
     iterations: "infinite",
     direction: "alternate",
   }) satisfies MotionSpec;
+
+/** Concentric acoustic ripple expanding from a ringing earbud node. */
+export const ripple = (delay: number) =>
+  ({
+    keyframes: { scale: [0.46, 1], opacity: [0.55, 0] },
+    duration: 2100,
+    delay,
+    easing: "easeOut",
+    iterations: "infinite",
+  }) satisfies MotionSpec;

@@ -70,7 +70,7 @@ test("gain level and hearing protection are written like any other level", async
   expect(gain.write.command).toEqual({ kind: "setGainLevel", value: 2 });
   gain.write.resolve({ result: "confirmed" });
   await gain.done;
-  await app.press("id:hearing-protection");
+  await app.press("id:hearing-protection >> role:button");
   const protection = await pressHolding(app, world, "role:menuitem[4]");
   expect(protection.write.command).toEqual({ kind: "setHearingProtection", value: 4 });
   protection.write.resolve({ result: "confirmed" });
@@ -106,20 +106,47 @@ test("the bass boost preset goes out as bass boost at its current level", async 
 });
 
 test("find device asks before ringing, then shows what the device reports instead of a write outcome", async () => {
-  const { app, world } = await connected();
+  const world = createWorld();
+  const inCaseValues = {
+    ...i5Values,
+    battery: {
+      ...i5Values.battery,
+      right: { percent: 80, charging: true, inCase: true, raw: 80 },
+    },
+  };
+  world.connectTo = { ...world.connectTo, values: inCaseValues };
+  const { app } = await connected(world);
   await app.press("id:more-find");
   await app.waitFor("id:find");
-  app.onDialog(() => "开始响铃");
-  const held = await pressHolding(app, world, "id:find-left");
+  expect(app.shows("text:在盒中 · 80%")).toBe(true);
+  await app.press("id:find-left");
+  await app.waitFor("text:让左耳响铃？");
+  const held = await pressHolding(app, world, "role:dialog >> role:button[开始响铃]");
   expect(held.write.command).toEqual({ kind: "findDevice", target: "left" });
-  expect(app.dialogs()[0]?.title).toBe("让耳机响铃？");
-  world.update({ values: { ...i5Values, findLeft: true } });
+  world.update({ values: { ...inCaseValues, findLeft: true } });
   held.write.resolve({ result: "written" });
   await held.done;
   await app.waitFor("id:ringing");
+  expect(app.shows("id:ringing >> text:左耳正在响铃")).toBe(true);
   expect(app.shows("id:write-findDevice-pending")).toBe(false);
   expect(app.shows("id:write-findDevice-written")).toBe(false);
   expect(app.shows("id:report-findDevice")).toBe(false);
+
+  await app.press("id:find-both");
+  await app.waitFor("text:让两只耳机响铃？");
+  const bothHeld = await pressHolding(app, world, "role:dialog >> role:button[开始响铃]");
+  expect(bothHeld.write.command).toEqual({ kind: "findDevice", target: "both" });
+  world.update({ values: { ...inCaseValues, findLeft: true, findRight: true } });
+  bothHeld.write.resolve({ result: "written" });
+  await bothHeld.done;
+  await app.waitFor("id:ringing >> text:双耳正在响铃");
+
+  const stopHeld = await pressHolding(app, world, "id:find-stop");
+  expect(stopHeld.write.command).toEqual({ kind: "findDevice", target: "stop" });
+  world.update({ values: { ...inCaseValues, findLeft: false, findRight: false } });
+  stopHeld.write.resolve({ result: "written" });
+  await stopHeld.done;
+  expect(app.shows("id:ringing")).toBe(false);
 });
 
 test("a headset has one ring button, which sends what RoseLink's sends", async () => {
@@ -132,8 +159,9 @@ test("a headset has one ring button, which sends what RoseLink's sends", async (
   expect(app.shows("id:find-right")).toBe(false);
   expect(app.shows("id:find-both")).toBe(false);
   expect(app.shows("id:find-stop")).toBe(true);
-  app.onDialog(() => "开始响铃");
-  const held = await pressHolding(app, world, "id:find-left");
+  await app.press("id:find-left");
+  await app.waitFor("text:让耳机响铃？");
+  const held = await pressHolding(app, world, "role:dialog >> role:button[开始响铃]");
   expect(held.write.command).toEqual({ kind: "findDevice", target: "left" });
   world.update({ values: { ...i5Values, findLeft: true } });
   held.write.resolve({ result: "written" });

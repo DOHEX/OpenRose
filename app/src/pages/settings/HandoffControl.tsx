@@ -61,6 +61,7 @@ export function HandoffControl() {
       description: t("handoff.removeBody"),
       confirmLabel: t("handoff.remove"),
       cancelLabel: t("cancel"),
+      destructive: true,
     });
     if (!ok) return;
     LayoutAnimation.easeInEaseOut();

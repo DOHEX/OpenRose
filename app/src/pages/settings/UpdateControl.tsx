@@ -1,4 +1,4 @@
-import { appInfo, Text, View } from "nsh";
+import { appInfo, View } from "nsh";
 import { t } from "nsh/i18n";
 import { BasicComponent, Button, HorizontalDivider, Icon, SwitchPreference } from "nsh-miuix";
 import {
@@ -14,7 +14,7 @@ import {
 } from "../../state/update";
 import { Section, useCopied } from "../../ui";
 import { channels } from "../../lib/version";
-import { Choice } from "../../components/Choice";
+import { PreferenceChoice } from "../../components/Choice";
 
 /**
  * The 更新 card (`update.ts`): whether the app checks at launch, the channel it follows, and the newest release found
@@ -45,25 +45,16 @@ export function UpdateControl() {
         onChange={({ checked }) => chooseUpdateCheck(checked)}
       />
       <HorizontalDivider />
-      <View class="gap-2.5 px-4 py-3.5">
-        <View class="flex-row items-center gap-3">
-          <View class="size-6 shrink-0 items-center justify-center">
-            <Icon name="Update" pixelSize={20} class="text-muted-foreground" />
-          </View>
-          <View class="min-w-0 flex-1 gap-0.5">
-            <Text class="text-base text-foreground">{t("update.channel")}</Text>
-            <Text class="text-sm text-muted-foreground">{t(`update.channelHint.${updateChannel()}`)}</Text>
-          </View>
-        </View>
-        <Choice
-          options={channels.map((value) => ({ value, label: t(`update.channel.${value}`) }))}
-          value={updateChannel()}
-          accessibilityLabel={t("update.channel")}
-          placeholder={t("choice.placeholder")}
-          testID="update-channel"
-          onChange={chooseUpdateChannel}
-        />
-      </View>
+      <PreferenceChoice
+        icon="Update"
+        title={t("update.channel")}
+        summary={t(`update.channelHint.${updateChannel()}`)}
+        options={channels.map((value) => ({ value, label: t(`update.channel.${value}`) }))}
+        value={updateChannel()}
+        placeholder={t("choice.placeholder")}
+        testID="update-channel"
+        onChange={chooseUpdateChannel}
+      />
       <HorizontalDivider />
       <BasicComponent
         interactive={false}

@@ -124,13 +124,16 @@ test("settings handoff card shows this device, lists peers and confirms before r
   expect(app.shows("text:ThinkPad X1")).toBe(true);
   expect(app.shows("id:handoff-peer-p1")).toBe(true);
 
-  app.onDialog(() => "取消");
   await app.press("id:handoff-remove-p1");
+  await app.waitFor("text:移除「Xiaomi 14」？");
+  await app.press("role:dialog >> role:button[取消]");
+  await app.waitFor("text:移除「Xiaomi 14」？", { state: "gone" });
   expect(world.calls.handoffForget).toEqual([]);
   expect(app.shows("id:handoff-peer-p1")).toBe(true);
 
-  app.onDialog(() => "移除");
   await app.press("id:handoff-remove-p1");
+  await app.waitFor("text:移除「Xiaomi 14」？");
+  await app.press("role:dialog >> role:button[移除]");
   await app.waitFor("id:handoff-empty");
   expect(world.calls.handoffForget).toEqual(["p1"]);
   expect(app.shows("id:handoff-peer-p1")).toBe(false);
@@ -174,8 +177,9 @@ test("handoff shows where the headphone is and which paired devices are online, 
       },
     });
   };
-  app.onDialog(() => "移除");
   await app.press("id:handoff-remove-p2");
+  await app.waitFor("text:移除「iPad」？");
+  await app.press("role:dialog >> role:button[移除]");
   expect(await until(() => !app.shows("id:handoff-peer-p2"))).toBe(true);
   expect(lineUnder("Xiaomi 14")).toBe("离线");
 
@@ -486,11 +490,11 @@ test("ringing a remote headphone asks first and names the device it is connected
   const { app } = await start(world);
   await app.press("id:handoff-remote");
   await app.waitFor("id:remote");
-  app.onDialog(() => "开始响铃");
-  const held = await pressHoldingRemote(app, world, "id:find-left");
+  await app.press("id:find-left");
+  await app.waitFor("text:让左耳响铃？");
+  expect(app.texts().some((line) => line.includes("Xiaomi 14"))).toBe(true);
+  const held = await pressHoldingRemote(app, world, "role:dialog >> role:button[开始响铃]");
   expect(held.write.command).toEqual({ kind: "findDevice", target: "left" });
-  expect(app.dialogs()[0]?.title).toBe("让耳机响铃？");
-  expect(app.dialogs()[0]?.message ?? "").toContain("Xiaomi 14");
   const handoff = world.snapshot.handoff!;
   const headphone = handoff.headphone!;
   const ringing = { ...headphone.remote!, values: { ...headphone.remote!.values, findLeft: true } };
@@ -498,6 +502,7 @@ test("ringing a remote headphone asks first and names the device it is connected
   held.write.resolve({ result: "written" });
   await held.done;
   await app.waitFor("id:ringing");
+  expect(app.shows("id:ringing >> text:左耳正在响铃")).toBe(true);
   expect(world.calls.send).toEqual([]);
 });
 

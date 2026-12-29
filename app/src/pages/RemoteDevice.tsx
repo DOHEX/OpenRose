@@ -62,11 +62,11 @@ export function RemoteDevicePage() {
           <EqControl />
           <SpatialSection />
           <If when={offers(remoteSource.model(), "gameMode")}>
-            <Section testID="remote-game" padded>
+            <Section testID="remote-game">
               <GameModeSetting />
             </Section>
           </If>
-          <FindSection />
+          <FindSection compact />
           <If when={firmware()}>
             {(f) => (
               <Text class="px-1 text-xs text-muted-foreground" testID="firmware">

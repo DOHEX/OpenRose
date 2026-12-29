@@ -834,12 +834,42 @@ _version: 2
 "find.confirmTitle":
   zh: "让耳机响铃？"
   en: "Ring the earbuds?"
+"find.confirmLeft":
+  zh: "让左耳响铃？"
+  en: "Ring the left earbud?"
+"find.confirmRight":
+  zh: "让右耳响铃？"
+  en: "Ring the right earbud?"
+"find.confirmBoth":
+  zh: "让两只耳机响铃？"
+  en: "Ring both earbuds?"
 "find.confirmBody":
   zh: "耳机会发出响亮的声音，请先把它们从耳朵里取下。"
   en: "The earbuds ring loudly. Take them out of your ears first."
+"find.ready":
+  zh: "准备就绪"
+  en: "Ready to ring"
+"find.readyTws":
+  zh: "选择要响铃的耳机"
+  en: "Choose an earbud to ring"
 "find.ring":
   zh: "开始响铃"
   en: "Ring"
+"find.ringEar":
+  zh: "响铃"
+  en: "Ring"
+"find.ringAgain":
+  zh: "再次响铃"
+  en: "Ring again"
+"find.ringBoth":
+  zh: "双耳同时响铃"
+  en: "Ring both"
+"find.ringLeftLabel":
+  zh: "让左耳响铃"
+  en: "Ring left earbud"
+"find.ringRightLabel":
+  zh: "让右耳响铃"
+  en: "Ring right earbud"
 "find.left":
   zh: "左耳"
   en: "Left"
@@ -855,6 +885,33 @@ _version: 2
 "find.ringing":
   zh: "正在响铃"
   en: "Ringing"
+"find.ringingLeft":
+  zh: "左耳正在响铃"
+  en: "Left earbud ringing"
+"find.ringingRight":
+  zh: "右耳正在响铃"
+  en: "Right earbud ringing"
+"find.ringingBoth":
+  zh: "双耳正在响铃"
+  en: "Both earbuds ringing"
+"find.ringingHint":
+  zh: "找到后请及时停止响铃"
+  en: "Stop ringing once you find it"
+"find.inCase":
+  zh: "在盒中"
+  en: "In case"
+"find.inCasePercent":
+  zh: "在盒中 · %{percent}%"
+  en: "In case · %{percent}%"
+"find.batteryPercent":
+  zh: "电量 %{percent}%"
+  en: "Battery %{percent}%"
+"find.tapToRing":
+  zh: "轻点响铃"
+  en: "Tap to ring"
+"find.safetyNote":
+  zh: "响铃音量较大，开始前请先将耳机从耳中取下。"
+  en: "The tone is loud. Take the earbuds out of your ears before ringing."
 "write.pending":
   zh: "写入中…"
   en: "Writing…"
