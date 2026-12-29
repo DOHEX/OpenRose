@@ -1,6 +1,5 @@
 import { writeFile } from "fs/promises";
 import { cleanup, Clipboard, computed, createMotion, List, resource, signal, Text, View } from "nsh";
-import { Button as BaseButton } from "nsh/base";
 import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Share } from "nsh-extra";
@@ -24,7 +23,7 @@ import { byteLength, formatHexBytes, formatRowTime, formatWallTime, matchesLogQu
 import { pushDiagnosticsLog, selectTab, showingDevice } from "../app/nav";
 import { logLineText, report } from "../state/report";
 import { clearLog, followLog, logState, model, reconnect, reported, state } from "../rose/store";
-import { colors, type Tone } from "../app/theme";
+import type { Tone } from "../app/theme";
 import { Empty, motion, Page, paneWidth, railInset, Section, StatusBadge, useCopied } from "../ui";
 
 type Filter = "all" | LogKind;
@@ -415,7 +414,7 @@ function LogRowDetail(props: { line: () => LogLine }) {
   const copiedHex = () => rowCopied()?.seq === props.line().seq && rowCopied()?.kind === "hex";
   const copiedLine = () => rowCopied()?.seq === props.line().seq && rowCopied()?.kind === "line";
   return (
-    <View class="mb-2 gap-2 rounded-(--radius-md) bg-muted p-3" testID={`log-detail-${props.line().seq}`}>
+    <View class="gap-2 px-4 py-3" testID={`log-detail-${props.line().seq}`}>
       <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1">
         <Text class="text-xs tabular-nums text-muted-foreground">
           {`${t("log.detailTime")} ${formatWallTime(props.line().wallMs, true)}`}
@@ -483,63 +482,63 @@ function LogRow(props: { line: () => LogLine }) {
   const hasHex = () => props.line().hex.length > 0;
 
   return (
-    <View
-      class={`items-center px-4 ${isBoundary() ? "bg-muted" : ""}`}
-      style={{
-        borderTopWidth: isBoundary() ? 1 : 0,
-        borderTopColor: colors.line,
-        borderBottomWidth: 0.5,
-        borderBottomColor: colors.line,
-      }}
-    >
-      <View class="w-full max-w-xl">
-        <BaseButton
+    <View class="items-center px-4 pb-2">
+      <Card class="w-full max-w-xl">
+        <Card
+          variant={isBoundary() ? "secondary" : "default"}
+          showIndication
+          role="button"
+          focusable
+          accessibilityState={{ expanded: isExpanded() }}
           testID={`log-${props.line().seq}`}
-          expanded={isExpanded()}
-          class="w-full flex-row items-center gap-2 py-2.5 hover:bg-muted/60 active:bg-muted"
+          class="w-full"
+          style={{ borderRadius: 0 }}
           onPress={() => expandedSeq.set(isExpanded() ? null : props.line().seq)}
         >
-          <View class="min-w-0 flex-1 gap-1 pr-2">
-            <View class="flex-row items-center gap-2">
-              <Text class="w-16 shrink-0 text-xs tabular-nums text-muted-foreground">
-                {formatRowTime(props.line().atMs, props.line().wallMs)}
-              </Text>
-              <StatusBadge
-                size="sm"
-                tone={kindTone[props.line().kind]}
-                variant={props.line().kind === "handoff" ? "outline" : "default"}
-              >
-                {t(`log.${props.line().kind}`)}
-              </StatusBadge>
-              <If when={props.line().note}>
-                {(note) => (
-                  <Text
-                    class="min-w-0 flex-1 text-xs font-medium text-foreground"
-                    style={isExpanded() ? undefined : { numberOfLines: 1 }}
-                  >
-                    {note()}
-                  </Text>
-                )}
-              </If>
-              <If when={!props.line().note}>
-                <View class="min-w-0 flex-1" />
+          <View class="w-full flex-row items-center gap-2 px-4 py-3">
+            <View class="min-w-0 flex-1 gap-1 pr-2">
+              <View class="flex-row items-center gap-2">
+                <Text class="w-16 shrink-0 text-xs tabular-nums text-muted-foreground">
+                  {formatRowTime(props.line().atMs, props.line().wallMs)}
+                </Text>
+                <StatusBadge
+                  size="sm"
+                  tone={kindTone[props.line().kind]}
+                  variant={props.line().kind === "handoff" ? "outline" : "default"}
+                >
+                  {t(`log.${props.line().kind}`)}
+                </StatusBadge>
+                <If when={props.line().note}>
+                  {(note) => (
+                    <Text
+                      class="min-w-0 flex-1 text-xs font-medium text-foreground"
+                      style={isExpanded() ? undefined : { numberOfLines: 1 }}
+                    >
+                      {note()}
+                    </Text>
+                  )}
+                </If>
+                <If when={!props.line().note}>
+                  <View class="min-w-0 flex-1" />
+                </If>
+              </View>
+              <If when={hasHex()}>
+                <Text
+                  class="font-mono text-xs text-muted-foreground"
+                  style={isExpanded() ? undefined : { numberOfLines: 2 }}
+                >
+                  {formatHexBytes(props.line().hex)}
+                </Text>
               </If>
             </View>
-            <If when={hasHex()}>
-              <Text
-                class="font-mono text-xs text-muted-foreground"
-                style={isExpanded() ? undefined : { numberOfLines: 2 }}
-              >
-                {formatHexBytes(props.line().hex)}
-              </Text>
-            </If>
+            <Icon name={isExpanded() ? "PageUp" : "PageDown"} pixelSize={16} class="shrink-0 text-muted-foreground" />
           </View>
-          <Icon name={isExpanded() ? "Down" : "Next"} pixelSize={16} class="shrink-0 text-muted-foreground" />
-        </BaseButton>
+        </Card>
         <Collapsible open={isExpanded()}>
+          <HorizontalDivider />
           <LogRowDetail line={props.line} />
         </Collapsible>
-      </View>
+      </Card>
     </View>
   );
 }
@@ -691,9 +690,8 @@ export function DiagnosticsLog() {
         <List
           each={visibleLines()}
           keyExtractor={(l) => String(l.seq)}
-          estimatedItemSize={64}
+          estimatedItemSize={72}
           class="flex-1"
-          style={{ borderTopWidth: 0.75, borderTopColor: colors.line }}
         >
           {(line) => <LogRow line={line} />}
         </List>

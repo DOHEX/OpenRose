@@ -326,7 +326,7 @@ The header's icon button opens a `Dialog` listing the scope's apps as checkboxes
 | Type `DropdownMenu` opens / closes | `nsh-miuix` `DropdownMenu`: OS4 frosted glass transform popup | Instant |
 | `暂停` ↔ `继续` pressed | `Button` press scale (`fast`, soft settle); pause status banner rises 4pt and fades in (`motion.enter.rise`) while paused | No scale, instant banner |
 | `未解码 N` quick filter pill pressed | `Button` press scale (`fast`, soft settle); variant swaps in place | No scale, instant |
-| Log row pressed / hovered | `CollapsibleTrigger` (`listRow`: hover wash + active fill, no scale/stretch); chevron rotates 180° (`instant`); `CollapsibleContent` reveals detail height on `motion.revealSpring` | Wash instant; chevron & detail swap instantly |
+| Log row pressed / hovered | `nsh-miuix` `Card` (`showIndication`, native `MiuixIndication` hover & press wash inside `16px` clipped corners); chevron swaps `PageDown` ↔ `PageUp`; `Collapsible` expands/collapses detail beneath `HorizontalDivider` | Wash instant; chevron & detail swap instantly |
 | Live log entries arrive | None: dense live protocol stream updates in place (or stays frozen while paused and increments the paused count) | Same |
 
 ### Device home: transient phase, read again, disconnect, HyperOS integration

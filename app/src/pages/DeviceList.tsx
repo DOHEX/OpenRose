@@ -161,7 +161,7 @@ export function DeviceListView() {
               </View>
             }
             endAction={
-              <Icon name={showOthers() ? "Down" : "Next"} pixelSize={18} class="text-muted-foreground" />
+              <Icon name={showOthers() ? "PageUp" : "PageDown"} pixelSize={18} class="text-muted-foreground" />
             }
             onPress={() => showOthers.update((on) => !on)}
           />
