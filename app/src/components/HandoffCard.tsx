@@ -9,7 +9,7 @@ import { remoteSource, SourceContext } from "../rose/source";
 import { handoffClaim, handoffClaiming, remote, state } from "../rose/store";
 import { motion, Section } from "../ui";
 import { Choice } from "./Choice";
-import { WriteStatus } from "./WriteStatus";
+import { WriteBadge, WriteStatus } from "./WriteStatus";
 
 function eventLook(event: HandoffEventView): { icon: string; tone: string } {
   switch (event.kind) {
@@ -57,6 +57,10 @@ function RemoteGlance() {
       />
       <If when={(src.model()?.noiseModes.length ?? 0) > 0 && mode() != null}>
         <View class="gap-2 px-4 pb-3.5 pt-1" testID="handoff-remote-noise">
+          <View class="flex-row items-center justify-between gap-2">
+            <Text class="text-xs text-muted-foreground">{t("noise.mode")}</Text>
+            <WriteBadge cap="noiseMode" />
+          </View>
           <Choice
             options={(src.model()?.noiseModes ?? []).map((value) => ({ value, label: named("noise", value) }))}
             value={mode() ?? null}
@@ -66,8 +70,8 @@ function RemoteGlance() {
             testID="handoff-remote-noise-mode"
             onChange={(value) => void src.write({ kind: "setNoiseMode", mode: value })}
           />
-          <WriteStatus cap="noiseMode" />
         </View>
+        <WriteStatus cap="noiseMode" />
       </If>
     </SourceContext.Provider>
   );

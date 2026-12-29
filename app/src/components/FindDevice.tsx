@@ -1,4 +1,4 @@
-import { createMotion, LayoutAnimation, Text, View } from "nsh";
+import { createMotion, LayoutAnimation, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Button, Card, HorizontalDivider, Icon } from "nsh-miuix";
 import type { CellView, FindTargetName } from "openrose";
@@ -116,6 +116,7 @@ function EarCard(props: {
   ringing: boolean;
   cell: CellView | null | undefined;
   disabled: boolean;
+  loading?: boolean;
   onRing: () => void;
 }) {
   const badge = () => (props.side === "left" ? "L" : "R");
@@ -151,6 +152,7 @@ function EarCard(props: {
           size="sm"
           variant="default"
           class="w-full"
+          loading={props.loading}
           disabled={props.disabled}
           testID={`find-${props.side}`}
           accessibilityLabel={label()}
@@ -186,6 +188,16 @@ export function FindSection(props: FindSectionProps) {
   const leftOn = () => left() === true;
   const rightOn = () => right() === true;
   const ringing = () => leftOn() || rightOn();
+  const pendingTarget = signal<FindTargetName | null>(null);
+  const busy = (target: FindTargetName) => src.isPending("findDevice") && pendingTarget() === target;
+
+  const sendFind = (target: FindTargetName) => {
+    LayoutAnimation.easeInEaseOut();
+    pendingTarget.set(target);
+    void src.write({ kind: "findDevice", target }).finally(() => {
+      if (pendingTarget() === target) pendingTarget.set(null);
+    });
+  };
 
   const ring = async (target: RingTarget) => {
     const ok = await confirm({
@@ -196,16 +208,10 @@ export function FindSection(props: FindSectionProps) {
       confirmLabel: t("find.ring"),
       cancelLabel: t("cancel"),
     });
-    if (ok) {
-      LayoutAnimation.easeInEaseOut();
-      void src.write({ kind: "findDevice", target });
-    }
+    if (ok) sendFind(target);
   };
 
-  const stop = () => {
-    LayoutAnimation.easeInEaseOut();
-    void src.write({ kind: "findDevice", target: "stop" });
-  };
+  const stop = () => sendFind("stop");
 
   const targetActive = (target: RingTarget) =>
     target === "left" ? leftOn() : target === "right" ? rightOn() : leftOn() && rightOn();
@@ -332,6 +338,7 @@ export function FindSection(props: FindSectionProps) {
                 ringing={leftOn()}
                 cell={battery()?.left}
                 disabled={!src.canWrite()}
+                loading={busy("left")}
                 onRing={() => void ring("left")}
               />
               <EarCard
@@ -339,6 +346,7 @@ export function FindSection(props: FindSectionProps) {
                 ringing={rightOn()}
                 cell={battery()?.right}
                 disabled={!src.canWrite()}
+                loading={busy("right")}
                 onRing={() => void ring("right")}
               />
             </View>
@@ -354,6 +362,7 @@ export function FindSection(props: FindSectionProps) {
                       variant="primary"
                       size="lg"
                       class="w-full"
+                      loading={busy("both")}
                       disabled={!src.canWrite()}
                       testID="find-both"
                       onPress={() => void ring("both")}
@@ -366,6 +375,7 @@ export function FindSection(props: FindSectionProps) {
                       variant="primary"
                       size="lg"
                       class="w-full"
+                      loading={busy(singleTarget())}
                       disabled={!src.canWrite()}
                       testID={`find-${singleTarget()}`}
                       onPress={() => void ring(singleTarget())}
@@ -377,6 +387,7 @@ export function FindSection(props: FindSectionProps) {
                     variant="default"
                     size="md"
                     class="w-full"
+                    loading={busy("stop")}
                     disabled={!src.canWrite()}
                     testID="find-stop"
                     onPress={stop}
@@ -390,6 +401,7 @@ export function FindSection(props: FindSectionProps) {
                 variant="destructive"
                 size="lg"
                 class="w-full"
+                loading={busy("stop")}
                 disabled={!src.canWrite()}
                 testID="find-stop"
                 onPress={stop}
@@ -401,6 +413,7 @@ export function FindSection(props: FindSectionProps) {
                   variant="default"
                   size="md"
                   class="w-full"
+                  loading={busy("both")}
                   disabled={!src.canWrite()}
                   testID="find-both"
                   onPress={() => void ring("both")}
@@ -413,6 +426,7 @@ export function FindSection(props: FindSectionProps) {
                   variant="default"
                   size="md"
                   class="w-full"
+                  loading={busy(singleTarget())}
                   disabled={!src.canWrite()}
                   testID={`find-${singleTarget()}`}
                   onPress={() => void ring(singleTarget())}
@@ -421,7 +435,7 @@ export function FindSection(props: FindSectionProps) {
                 </Button>
               </If>
             </If>
-            <WriteStatus cap="findDevice" />
+            <WriteStatus cap="findDevice" inset={false} />
           </View>
 
           <View class="flex-row items-center gap-2 px-1 pt-0.5">

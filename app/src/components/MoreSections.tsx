@@ -1,6 +1,6 @@
-import { Text, View } from "nsh";
+import { View } from "nsh";
 import { t } from "nsh/i18n";
-import { BasicComponent, DropdownPreference, HorizontalDivider, Icon, SwitchPreference } from "nsh-miuix";
+import { BasicComponent, DropdownPreference, HorizontalDivider, SwitchPreference } from "nsh-miuix";
 import type { Cap, ModelView, NoiseModeName, SideName, SlotAction, ValuesView } from "openrose";
 import { named } from "../app/i18n";
 import type { Command } from "../rose/commands";
@@ -8,8 +8,8 @@ import { offers, spatialTuning } from "../rose/model";
 import { useSource } from "../rose/source";
 import { model, reported, write } from "../rose/store";
 import { Section } from "../ui";
-import { canWrite, Setting, SettingChoice, SettingSwitch } from "./Setting";
-import { WriteStatus } from "./WriteStatus";
+import { canWrite, Setting, SettingChoice, SettingSwitch, summaryWithUnreported } from "./Setting";
+import { SettingIcon, WriteStatus } from "./WriteStatus";
 
 function ToggleSetting(props: {
   cap: Cap;
@@ -176,8 +176,6 @@ export function AncCycleSection() {
   const src = useSource();
   const m = () => model();
   const cycle = reported("ancCycle");
-  const hasFooter = () =>
-    (cycle() == null && src.loaded()) || src.writeOf("ancCycle") != null || src.isPending("ancCycle");
   return (
     <If when={offers(m(), "ancCycle") && (m()?.noiseModes.length ?? 0) > 0}>
       <Section title={t("cycle.title")} testID="anc-cycle">
@@ -185,12 +183,8 @@ export function AncCycleSection() {
           <BasicComponent
             interactive={false}
             title={t("cycle.modes")}
-            summary={t("cycle.hint")}
-            startAction={
-              <View class="size-6 items-center justify-center">
-                <Icon name="Refresh" pixelSize={20} class="text-muted-foreground" />
-              </View>
-            }
+            summary={summaryWithUnreported(t("cycle.hint"), cycle() == null && src.loaded())}
+            startAction={<SettingIcon cap="ancCycle" icon="Refresh" />}
           />
           <Each of={m()?.noiseModes ?? []} key={(mode) => mode}>
             {(mode) => (
@@ -211,14 +205,7 @@ export function AncCycleSection() {
               </>
             )}
           </Each>
-          <If when={hasFooter()}>
-            <View class="gap-2 px-4 pb-3.5 pt-1">
-              <If when={cycle() == null && src.loaded()}>
-                <Text class="text-xs text-muted-foreground">{t("setting.unreported")}</Text>
-              </If>
-              <WriteStatus cap="ancCycle" />
-            </View>
-          </If>
+          <WriteStatus cap="ancCycle" />
         </View>
       </Section>
     </If>

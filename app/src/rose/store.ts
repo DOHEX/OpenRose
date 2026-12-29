@@ -1,4 +1,4 @@
-import { cleanup, computed, signal, untracked, type Accessor } from "nsh";
+import { cleanup, computed, LayoutAnimation, reduceMotion, signal, untracked, type Accessor } from "nsh";
 import type {
   Cap,
   CommandArg,
@@ -227,12 +227,22 @@ export interface Writes {
 }
 
 /** How long a confirmed outcome stays visible; the others stay until the next write or a disconnect. */
-const CONFIRMED_VISIBLE_MS = 4000;
+const CONFIRMED_VISIBLE_MS = 1800;
+
+function isProblem(entry: WriteEntry | undefined): boolean {
+  return entry?.phase === "done" && entry.report != null && entry.report.result !== "confirmed";
+}
+
+function animateProblemLayout() {
+  if (!reduceMotion()) LayoutAnimation.easeInEaseOut();
+}
 
 function createWrites(send: (command: CommandArg) => Promise<WriteReport>, sessionPending: () => readonly Cap[]): Writes {
   const entries = signal<Partial<Record<Cap, WriteEntry>>>({});
   let seqCounter = 0;
   const setEntry = (cap: Cap, entry: WriteEntry | undefined) => {
+    const prev = untracked(entries)[cap];
+    if (isProblem(prev) !== isProblem(entry)) animateProblemLayout();
     entries.update((all) => {
       const next = { ...all };
       if (entry) next[cap] = entry;

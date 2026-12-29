@@ -135,18 +135,38 @@ test("a write shows pending, keeps the reported value, then the session's outcom
   const { write, done } = await pressHolding(app, world, "role:tab[通透]");
   expect(write.command).toEqual({ kind: "setNoiseMode", mode: "transparency" });
   expect(await until(() => app.shows("id:write-noiseMode-pending"))).toBe(true);
-  expect(app.shows("text:写入中…")).toBe(true);
+  expect(app.accessibility("id:write-noiseMode-pending")?.label).toBe("写入中…");
+  expect(app.shows("text:写入中…")).toBe(false);
   expect(app.accessibility("role:tab[降噪]")?.selected).toBe(true);
   expect(app.accessibility("role:tab[通透]")?.selected).toBe(false);
   write.resolve({ result: "confirmed" });
   world.update({ values: { ...i5Values, noiseMode: "transparency" } });
   await done;
   await app.waitFor("id:write-noiseMode-confirmed");
-  expect(app.shows("text:设备已报告新值")).toBe(true);
+  expect(app.accessibility("id:write-noiseMode-confirmed")?.label).toBe("设备已报告新值");
+  expect(app.shows("text:设备已报告新值")).toBe(false);
   expect(app.shows("id:write-noiseMode-pending")).toBe(false);
   await app.press("id:refresh-button");
   await app.waitFor("id:level-transparencyLevel");
   expect(app.accessibility("role:tab[通透]")?.selected).toBe(true);
+});
+
+test("unreported values sit inside the preference row summary or dropdown placeholder", async () => {
+  const world = createWorld();
+  world.connectTo = {
+    link: "connected",
+    address: I5_ADDRESS,
+    modelKey: "ASTROX",
+    phase: "loaded",
+    values: { firmware: { display: "200", number: 200 } },
+  };
+  const { app } = await connected(world);
+  expect(app.shows("id:setting-eqPreset >> text:设备未报告此项")).toBe(true);
+  expect(app.shows("id:game-mode >> text:降低延迟 · 设备未报告此项")).toBe(true);
+  await app.press("id:more-sound");
+  await app.waitFor("id:sub-sound");
+  expect(app.shows("id:hearing-protection >> text:未报告")).toBe(true);
+  expect(app.shows("id:setting-hearingProtection >> text:设备未报告此项")).toBe(false);
 });
 
 test("a mismatch and an unconfirmed write stay visible until dismissed", async () => {

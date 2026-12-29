@@ -207,10 +207,13 @@ Live screens: `nsh test testing/.live/screens.test.tsx --target linux`, from `ap
 | Island time selection moves | `Tabs` sliding selection, `base` | Instant |
 | Card appears when the platform reports the system | None: the snapshot arrives with the first frame of the page | Same |
 
-### Write outcome: report offer
+### Write status & report offer
 
 | Change | Motion | Reduced motion |
 |---|---|---|
+| Write in flight (`pending`) | Leading 24×24 `startAction` icon slot (`SettingIcon`, or `WriteBadge` on remote quick controls) swaps in place (`motion.enter.swap`) to a 20×20 Miuix `ProgressIndicator` (`infinite`) — zero layout shift, stays inside row hover indication | Instant swap, spinner rests |
+| Write confirmed (`confirmed`) | Swaps in place (`motion.enter.swap`) to a matching 20×20 green ring (`border-2 border-success bg-success/12`) whose inner `AnimatedCheckmark` draws its stroke (`300ms`), holds `1800ms`, then swaps back to the resting icon | Instant swap, checkmark pre-drawn |
+| Write did not take (`mismatch`, `unconfirmed`, refusal) | `LayoutAnimation.easeInEaseOut()` glides rows below while a tinted inset callout (`rounded-(--radius-md)`, `bg-error-container` or `bg-warning/10`) enters/leaves via `Presence` (`motion.presence.rise`) | Instant |
 | Offer appears under a mismatch / unconfirmed outcome | Rises 4pt and fades in with `nsh-presence` `Presence` (`motion.presence.rise`) | Instant |
 | 报告 pressed → 已打开 / 已复制 | Text swap in place, the buttons leave with it, no motion | Same |
 | 不再提示 pressed, or the outcome closed | Drops 4pt and fades out through `nsh-presence` `Presence` (`motion.presence.rise`, `fast`) | Instant |
@@ -347,7 +350,7 @@ The dedicated find page presents an acoustic hero stage (`Card` with native conc
 | Stage status headline changes (`准备就绪` ↔ `左耳正在响铃` / `右耳正在响铃` / `双耳正在响铃`) | Rises 4pt and fades in (`motion.enter.rise`, `fast`, `spring.snappy`), keyed by active side(s) | Instant swap |
 | Primary global action flips (`双耳同时响铃` / `开始响铃` ↔ destructive `停止响铃`) | `LayoutAnimation.easeInEaseOut()` around the write; Miuix `Button` press sink | Instant swap, no scale |
 | Ear card / compact button hover & press | `nsh-miuix` `Button` native wash and press sink | Instant, no scale |
-| Write status pending or error | `WriteStatus` `Presence` (`motion.presence.rise`) | Instant |
+| Write status pending or error | Triggered action `Button` shows native `loading` while pending; errors enter/leave via `WriteStatus` `Presence` (`motion.presence.rise`) with `LayoutAnimation.easeInEaseOut()` | Spinner rests; instant error swap |
 
 ## Decisions and open points
 
