@@ -1,8 +1,6 @@
 import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, reduceMotion, resource, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Check, CircleCheck, CircleX, Copy, RefreshCw, ScanQrCode } from "nsh-icon-lucide";
-import { Button, IconButton, TextField } from "nsh-miuix";
+import { Button, Icon, IconButton, TextField } from "nsh-miuix";
 import { Scanner } from "nsh-scanner";
 import type { HandoffInvite, PeerView } from "openrose";
 import { openScanPair } from "../nav";
@@ -61,7 +59,7 @@ function CopyGlyph(props: { copied: boolean }) {
   const swap = createMotion({ enter: motion.enter.swap });
   return (
     <View style={swap.style}>
-      <Icon icon={props.copied ? Check : Copy} size={16} class={props.copied ? "text-success" : "text-foreground"} />
+      <Icon name={props.copied ? "Ok" : "Copy"} pixelSize={16} class={props.copied ? "text-success" : "text-foreground"} />
     </View>
   );
 }
@@ -87,7 +85,7 @@ function RemotePairedBanner(props: { peer: PeerView }) {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View style={enter.style} testID="pair-remote-paired" class="flex-row items-start gap-3 py-2">
-      <Icon icon={CircleCheck} size={20} class="text-success" />
+      <Icon name="CheckmarkWithCircleBottom" pixelSize={20} class="text-success" />
       <View class="min-w-0 flex-1 gap-1">
         <Text class="text-sm font-medium text-foreground">
           {t("handoff.pairedFromOther", { name: props.peer.name })}
@@ -109,7 +107,7 @@ function PairResultAlert(props: { outcome: PairOutcome }) {
         else={
           <Alert
             variant="destructive"
-            icon={CircleX}
+            icon="CloseSetCircleBottom"
             title={t("handoff.pairFailed")}
             description={t("handoff.pairFailedHint")}
             testID="pair-result-error"
@@ -117,7 +115,7 @@ function PairResultAlert(props: { outcome: PairOutcome }) {
         }
       >
         <Alert
-          icon={CircleCheck}
+          icon="CheckmarkWithCircleBottom"
           title={t("handoff.pairedWith", { name: props.outcome.ok ? props.outcome.name : "" })}
           testID="pair-result-ok"
         />
@@ -250,13 +248,13 @@ export function HandoffPairPage() {
                 <View class="gap-3">
                   <Alert
                     variant="destructive"
-                    icon={CircleX}
+                    icon="CloseSetCircleBottom"
                     title={t("handoff.inviteFailed")}
                     testID="pair-invite-error"
                   />
                   <View class="flex-row justify-center">
                     <Button testID="pair-refresh" onPress={invite.refetch}>
-                      <Icon icon={RefreshCw} size={16} class="text-foreground" />
+                      <Icon name="Refresh" pixelSize={16} class="text-foreground" />
                       {t("handoff.refreshCode")}
                     </Button>
                   </View>
@@ -286,7 +284,7 @@ export function HandoffPairPage() {
                   onPress={invite.refetch}
                 >
                   <If when={!invite.loading()}>
-                    <Icon icon={RefreshCw} size={16} class="text-foreground" />
+                    <Icon name="Refresh" pixelSize={16} class="text-foreground" />
                   </If>
                   {t("handoff.refreshCode")}
                 </Button>
@@ -321,12 +319,11 @@ export function HandoffPairPage() {
             </View>
             <If when={canScan() === true}>
               <IconButton
+                icon="Scan"
                 accessibilityLabel={t("handoff.scan")}
                 testID="pair-scan"
                 onPress={scanCode}
-              >
-                <Icon icon={ScanQrCode} size={20} class="text-foreground" />
-              </IconButton>
+              />
             </If>
           </View>
           <View class="flex-row flex-wrap items-center gap-2">

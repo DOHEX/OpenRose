@@ -1,9 +1,7 @@
 import { appInfo, createMotion, openUrl, signal, Text, View } from "nsh";
 import { Link } from "nsh/base";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { CircleX, ExternalLink, Headphones } from "nsh-icon-lucide";
-import { BasicComponent, HorizontalDivider } from "nsh-miuix";
+import { BasicComponent, HorizontalDivider, Icon } from "nsh-miuix";
 import { devSandboxHost } from "../rose/native";
 import { Alert, motion, Page, Section } from "../ui";
 
@@ -86,7 +84,7 @@ function LinkRow(props: {
         interactive={false}
         title={props.label}
         summary={props.description}
-        endAction={<Icon icon={ExternalLink} size={16} class="text-muted-foreground" />}
+        endAction={<Icon name="OpenWithOtherApp" pixelSize={16} class="text-muted-foreground" />}
       />
     </Link>
   );
@@ -96,7 +94,7 @@ function OpenError() {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View style={enter.style}>
-      <Alert variant="destructive" icon={CircleX} title={t("about.openFailed")} testID="about-open-error" />
+      <Alert variant="destructive" icon="CloseSetCircleBottom" title={t("about.openFailed")} testID="about-open-error" />
     </View>
   );
 }
@@ -125,7 +123,7 @@ export function AboutPage() {
           summary={t("about.description")}
           startAction={
             <View class="size-10 items-center justify-center rounded-(--radius-md) bg-accent">
-              <Icon icon={Headphones} size={24} class="text-primary" />
+              <Icon name="BluetoothHeadphones" pixelSize={24} class="text-primary" />
             </View>
           }
         />

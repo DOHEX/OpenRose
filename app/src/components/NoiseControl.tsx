@@ -1,6 +1,5 @@
 import { LayoutAnimation, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Headphones, SlidersHorizontal } from "nsh-icon-lucide";
 import { HorizontalDivider } from "nsh-miuix";
 import { named } from "../i18n";
 import { offers } from "../rose/model";
@@ -26,7 +25,7 @@ export function NoiseControl() {
     <If when={offers(m(), "noiseMode")}>
       <Section title={t("noise.title")} testID="noise" padded>
         <View class="gap-3">
-          <Setting cap="noiseMode" icon={Headphones} title={t("noise.mode")} unreported={mode() == null}>
+          <Setting cap="noiseMode" icon="NoiseCancellation" title={t("noise.mode")} unreported={mode() == null}>
             <Choice
               options={(m()?.noiseModes ?? []).map((value) => ({ value, label: named("noise", value) }))}
               value={mode() ?? null}
@@ -46,7 +45,7 @@ export function NoiseControl() {
                 <HorizontalDivider inset={0} />
                 <Setting
                   cap={l().cap}
-                  icon={SlidersHorizontal}
+                  icon="Tune"
                   title={t(l().cap === "ancLevel" ? "noise.ancLevel" : "noise.transparencyLevel")}
                   description={t("noise.levelHint")}
                   unreported={l().value == null}

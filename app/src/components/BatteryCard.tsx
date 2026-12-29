@@ -1,14 +1,17 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { BatteryCharging, BatteryWarning } from "nsh-icon-lucide";
-import { ProgressIndicator, ThemeScope, VerticalDivider } from "nsh-miuix";
+import { Icon, ProgressIndicator, ThemeScope, VerticalDivider } from "nsh-miuix";
 import type { BatterySlotName, CellView } from "openrose";
 import { useSource } from "../rose/source";
 import { colors } from "../theme";
 import { Section, Skeleton } from "../ui";
 
 const LOW_PERCENT = 15;
+
+function chargingIcon(percent: number): string {
+  const step = Math.min(100, Math.max(10, Math.round(percent / 10) * 10));
+  return `BatteryNew${step}Charging`;
+}
 
 type CellState =
   | { kind: "loading" }
@@ -63,10 +66,10 @@ function Cell(props: { slot: BatterySlotName; state: CellState; single: boolean 
             {level() ? `${level()!.percent}%` : "—"}
           </Text>
           <If when={level()?.charging}>
-            <Icon icon={BatteryCharging} class="text-success" />
+            <Icon name={chargingIcon(level()!.percent)} pixelSize={16} class="text-success" />
           </If>
           <If when={!level()?.charging && low()}>
-            <Icon icon={BatteryWarning} class="text-destructive" />
+            <Icon name="BatteryNew10Normal" pixelSize={16} class="text-destructive" />
           </If>
           <If when={props.state.kind === "invalid" || props.state.kind === "notProvided"}>
             <Text class="min-w-0 flex-1 text-xs text-muted-foreground">

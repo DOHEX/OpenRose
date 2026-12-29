@@ -1,8 +1,6 @@
 import { appInfo, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Info, Languages } from "nsh-icon-lucide";
-import { ArrowPreference, DropdownPreference } from "nsh-miuix";
+import { ArrowPreference, DropdownPreference, Icon } from "nsh-miuix";
 import { AppearanceControl } from "../components/AppearanceControl";
 import { FeedbackControl } from "../components/FeedbackControl";
 import { HandoffControl } from "../components/HandoffControl";
@@ -31,7 +29,7 @@ export function AppSettings() {
           accessibilityLabel={t("language.title")}
           startAction={
             <View class="size-6 items-center justify-center">
-              <Icon icon={Languages} size={20} class="text-muted-foreground" />
+              <Icon name="Translate" pixelSize={20} class="text-muted-foreground" />
             </View>
           }
           onChange={({ value }) => {
@@ -51,7 +49,7 @@ export function AppSettings() {
           endText={appInfo().version ?? "—"}
           startAction={
             <View class="size-6 items-center justify-center">
-              <Icon icon={Info} size={20} class="text-muted-foreground" />
+              <Icon name="Info" pixelSize={20} class="text-muted-foreground" />
             </View>
           }
           onPress={() => pushSettings({ id: "about" })}

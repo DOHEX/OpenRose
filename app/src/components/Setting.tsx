@@ -1,6 +1,6 @@
 import { computed, Text, View, type JSX } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
+import { Icon } from "nsh-miuix";
 import type { Cap } from "openrose";
 import { useSource } from "../rose/source";
 import { isPending, progress } from "../rose/store";
@@ -33,7 +33,7 @@ export function Setting(props: SettingProps) {
         <If when={props.icon}>
           {(icon) => (
             <View class="size-6 shrink-0 items-center justify-center">
-              <Icon icon={icon()} size={20} class="text-muted-foreground" />
+              <Icon name={icon()} pixelSize={20} class="text-muted-foreground" />
             </View>
           )}
         </If>

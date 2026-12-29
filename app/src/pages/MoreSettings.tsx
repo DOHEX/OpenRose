@@ -1,8 +1,6 @@
 import { View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Bell, Ear, Hand, Volume2 } from "nsh-icon-lucide";
-import { ArrowPreference, HorizontalDivider } from "nsh-miuix";
+import { ArrowPreference, HorizontalDivider, Icon } from "nsh-miuix";
 import type { ModelView } from "openrose";
 import {
   AncCycleSection,
@@ -62,10 +60,10 @@ export function DeviceMoreCard() {
   const rows = (): MoreGroup[] => {
     const m = model();
     const list: MoreGroup[] = [];
-    if (hasTouchGroup(m)) list.push({ id: "touch", icon: Hand, label: t("more.touch") });
-    if (hasSoundGroup(m)) list.push({ id: "sound", icon: Volume2, label: t("more.sound") });
-    if (hasWearGroup(m)) list.push({ id: "wear", icon: Ear, label: t("more.wear") });
-    if (hasFindGroup(m)) list.push({ id: "find", icon: Bell, label: t("more.find") });
+    if (hasTouchGroup(m)) list.push({ id: "touch", icon: "TouchHaptics", label: t("more.touch") });
+    if (hasSoundGroup(m)) list.push({ id: "sound", icon: "Sound", label: t("more.sound") });
+    if (hasWearGroup(m)) list.push({ id: "wear", icon: "Earphones", label: t("more.wear") });
+    if (hasFindGroup(m)) list.push({ id: "find", icon: "FindDevice", label: t("more.find") });
     return list;
   };
   return (
@@ -82,7 +80,7 @@ export function DeviceMoreCard() {
                 title={row().label}
                 startAction={
                   <View class="size-6 items-center justify-center">
-                    <Icon icon={row().icon} size={20} class="text-muted-foreground" />
+                    <Icon name={row().icon} pixelSize={20} class="text-muted-foreground" />
                   </View>
                 }
                 onPress={() => pushDevice({ id: row().id })}

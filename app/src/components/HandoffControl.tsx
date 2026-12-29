@@ -1,8 +1,6 @@
 import { createMotion, LayoutAnimation, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { CircleX, Link, Plus } from "nsh-icon-lucide";
-import { ArrowPreference, BasicComponent, HorizontalDivider, IconButton } from "nsh-miuix";
+import { ArrowPreference, BasicComponent, HorizontalDivider, Icon, IconButton } from "nsh-miuix";
 import type { PeerView } from "openrose";
 import { pushSettings } from "../nav";
 import { peerStatusLine } from "../rose/handoff";
@@ -21,7 +19,7 @@ function PeerRow(props: { peer: () => PeerView; status: () => string; onRemove: 
         disabled={!props.peer().online}
         startAction={
           <View class="size-6 items-center justify-center">
-            <Icon icon={Link} class="text-muted-foreground" />
+            <Icon name="DeviceMigration" pixelSize={16} class="text-muted-foreground" />
           </View>
         }
         endAction={
@@ -42,7 +40,7 @@ function RemoveError() {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View style={enter.style} class="px-4 pb-3">
-      <Alert variant="destructive" icon={CircleX} title={t("handoff.removeFailed")} testID="handoff-remove-error" />
+      <Alert variant="destructive" icon="CloseSetCircleBottom" title={t("handoff.removeFailed")} testID="handoff-remove-error" />
     </View>
   );
 }
@@ -77,7 +75,7 @@ export function HandoffControl() {
           when={!handoff()?.error}
           else={
             <View class="p-4">
-              <Alert variant="destructive" icon={CircleX} title={t("handoff.unavailable")} testID="handoff-unavailable" />
+              <Alert variant="destructive" icon="CloseSetCircleBottom" title={t("handoff.unavailable")} testID="handoff-unavailable" />
             </View>
           }
         >
@@ -127,7 +125,7 @@ export function HandoffControl() {
             title={t("handoff.addDevice")}
             startAction={
               <View class="size-6 items-center justify-center">
-                <Icon icon={Plus} size={20} class="text-primary" />
+                <Icon name="Add" pixelSize={20} class="text-primary" />
               </View>
             }
             onPress={() => pushSettings({ id: "pair" })}

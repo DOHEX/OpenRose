@@ -1,8 +1,6 @@
 import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { CircleCheck, CircleX, Headphones, Link, TriangleAlert } from "nsh-icon-lucide";
-import { ArrowPreference, BasicComponent, Button, HorizontalDivider } from "nsh-miuix";
+import { ArrowPreference, BasicComponent, Button, HorizontalDivider, Icon } from "nsh-miuix";
 import type { HandoffEventView } from "openrose";
 import { named } from "../i18n";
 import { pushDevice } from "../nav";
@@ -16,15 +14,15 @@ import { WriteStatus } from "./WriteStatus";
 function eventLook(event: HandoffEventView): { icon: string; tone: string } {
   switch (event.kind) {
     case "in":
-      return { icon: CircleCheck, tone: "text-success" };
+      return { icon: "CheckmarkWithCircleBottom", tone: "text-success" };
     case "out":
-      return { icon: Link, tone: "text-muted-foreground" };
+      return { icon: "BluetoothTransfer", tone: "text-muted-foreground" };
     case "restored":
       return event.ok === false
-        ? { icon: CircleX, tone: "text-destructive" }
-        : { icon: TriangleAlert, tone: "text-warning" };
+        ? { icon: "CloseSetCircleBottom", tone: "text-destructive" }
+        : { icon: "Error1", tone: "text-warning" };
     case "failed":
-      return { icon: CircleX, tone: "text-destructive" };
+      return { icon: "CloseSetCircleBottom", tone: "text-destructive" };
   }
 }
 
@@ -38,7 +36,7 @@ function LastMove(props: { event: HandoffEventView }) {
       role={props.event.kind === "failed" || (props.event.kind === "restored" && props.event.ok === false) ? "alert" : "text"}
       class="flex-row items-center gap-2 px-4 py-3"
     >
-      <Icon icon={look().icon} class={look().tone} />
+      <Icon name={look().icon} pixelSize={16} class={look().tone} />
       <Text class="min-w-0 flex-1 text-xs tabular-nums text-muted-foreground">{formatHandoffEvent(props.event)}</Text>
     </View>
   );
@@ -79,7 +77,7 @@ function FallbackError() {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View style={enter.style} testID="handoff-claim-error" role="alert" class="flex-row items-center gap-2 px-4 py-3">
-      <Icon icon={CircleX} class="text-destructive" />
+      <Icon name="CloseSetCircleBottom" pixelSize={16} class="text-destructive" />
       <Text class="min-w-0 flex-1 text-xs text-muted-foreground">{t("handoff.failedOther")}</Text>
     </View>
   );
@@ -115,7 +113,7 @@ export function HandoffCard() {
           summary={state().handoff ? handoffHolderLine(state().handoff!) : ""}
           startAction={
             <View sharedElement="handoff-remote-icon" class="size-6 items-center justify-center">
-              <Icon icon={Headphones} size={20} class="text-primary" />
+              <Icon name="BluetoothHeadphones" pixelSize={20} class="text-primary" />
             </View>
           }
           endAction={

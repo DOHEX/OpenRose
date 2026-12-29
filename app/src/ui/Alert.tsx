@@ -1,6 +1,5 @@
 import { Text, View, type JSX } from "nsh";
-import { Icon } from "nsh-icon";
-import { Card } from "nsh-miuix";
+import { Card, Icon } from "nsh-miuix";
 
 export interface AlertProps {
   variant?: "default" | "destructive";
@@ -24,7 +23,7 @@ export function Alert(props: AlertProps) {
         <If when={props.icon}>
           {(icon) => (
             <View class="mt-0.5 size-5 shrink-0 items-center justify-center">
-              <Icon icon={icon()} size={20} class={destructive() ? "text-destructive" : "text-primary"} />
+              <Icon name={icon()} pixelSize={20} class={destructive() ? "text-destructive" : "text-primary"} />
             </View>
           )}
         </If>

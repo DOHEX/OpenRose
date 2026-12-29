@@ -1,7 +1,6 @@
 import { host, signal, Text, View } from "nsh";
 import { Sheet } from "nsh/base";
 import { t } from "nsh/i18n";
-import { Headphones } from "nsh-icon-lucide";
 import { Button, HorizontalDivider, ScrollArea } from "nsh-miuix";
 import { BatteryCard } from "../components/BatteryCard";
 import { GameModeSetting } from "../components/ConnectionControl";
@@ -89,7 +88,7 @@ export function QuickPanelContent(props: { onOpenApp: () => void }) {
           <View class="gap-3">
             <HandoffCard />
             <Empty
-              icon={Headphones}
+              icon="BluetoothHeadphones"
               title={t("panel.notConnected")}
               description={t("panel.notConnectedHint")}
             />

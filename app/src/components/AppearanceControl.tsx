@@ -1,8 +1,6 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Blend, Contrast, PanelBottom } from "nsh-icon-lucide";
-import { HorizontalDivider, SwitchPreference } from "nsh-miuix";
+import { HorizontalDivider, Icon, SwitchPreference } from "nsh-miuix";
 import {
   chooseColorMode,
   chooseTabBarBlur,
@@ -28,7 +26,7 @@ export function AppearanceControl() {
       <View class="gap-2.5 px-4 py-3.5">
         <View class="flex-row items-center gap-3">
           <View class="size-6 items-center justify-center">
-            <Icon icon={Contrast} size={20} class="text-muted-foreground" />
+            <Icon name="LightDarkMode" pixelSize={20} class="text-muted-foreground" />
           </View>
           <Text class="flex-1 text-base text-foreground">{t("appearance.colorMode")}</Text>
         </View>
@@ -45,7 +43,7 @@ export function AppearanceControl() {
       <View class="gap-2.5 px-4 py-3.5" testID="tab-bar-style">
         <View class="flex-row items-center gap-3">
           <View class="size-6 items-center justify-center">
-            <Icon icon={PanelBottom} size={20} class="text-muted-foreground" />
+            <Icon name="BottomSplitScreen1" pixelSize={20} class="text-muted-foreground" />
           </View>
           <Text class="flex-1 text-base text-foreground">{t("appearance.tabBar")}</Text>
         </View>
@@ -67,7 +65,7 @@ export function AppearanceControl() {
             summary={t("appearance.tabBarBlur.hint")}
             startAction={
               <View class="size-6 items-center justify-center">
-                <Icon icon={Blend} size={20} class="text-muted-foreground" />
+                <Icon name="CinematicEffect" pixelSize={20} class="text-muted-foreground" />
               </View>
             }
             checked={tabBarBlur()}

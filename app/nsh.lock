@@ -33,10 +33,10 @@
     },
     {
       "name": "nsh-miuix",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "source": "crates.io",
-      "checksum": "sha256-f03cb237dedf046b40b3537c56aac80d421d16f5fb48c766a119b8094bb1b6ef",
-      "dir": "nsh-miuix/0.3.0",
+      "checksum": "sha256-dc020a54ec16b4e1dd6f5c16e10e3a9a4e85c4b091c6af2d6b199f39c3875a9d",
+      "dir": "nsh-miuix/0.3.1",
       "module": "nsh-miuix"
     },
     {

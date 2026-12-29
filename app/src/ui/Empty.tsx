@@ -1,5 +1,5 @@
 import { Text, View, type JSX } from "nsh";
-import { Icon } from "nsh-icon";
+import { Icon } from "nsh-miuix";
 
 export interface EmptyProps {
   icon?: string;
@@ -16,7 +16,7 @@ export function Empty(props: EmptyProps) {
       <If when={props.icon}>
         {(icon) => (
           <View class="size-12 items-center justify-center rounded-full bg-muted">
-            <Icon icon={icon()} size={24} class="text-muted-foreground" />
+            <Icon name={icon()} pixelSize={24} class="text-muted-foreground" />
           </View>
         )}
       </If>

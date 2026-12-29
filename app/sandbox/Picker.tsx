@@ -1,9 +1,7 @@
 import { keymap, platform, setColorScheme, signal, Text, View } from "nsh";
 import { Command, type CommandItem } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
-import { Icon } from "nsh-icon";
-import { Check, Search } from "nsh-icon-lucide";
-import { Dialog, FloatingActionButton } from "nsh-miuix";
+import { Dialog, FloatingActionButton, Icon } from "nsh-miuix";
 import { Rose as real, type EarTypeName, type FamilyName } from "openrose";
 import { chooseLanguage, languageChoice, languageChoices, type LanguageChoice } from "../src/i18n";
 import { clearWrite, remoteWrites } from "../src/rose/store";
@@ -232,7 +230,7 @@ export function SandboxPicker() {
             searchAccessibilityLabel="搜索型号或设置"
             searchBarClass="mb-2 flex-row items-center gap-2 rounded-(--radius-md) bg-muted px-3 py-2"
             searchClass="min-w-0 flex-1 text-sm text-foreground"
-            searchPrefix={<Icon icon={Search} size={16} class="text-muted-foreground" />}
+            searchPrefix={<Icon name="Search" pixelSize={16} class="text-muted-foreground" />}
             listClass="max-h-80 gap-0.5"
             groupClass="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground"
             separatorClass="my-1 h-[0.75px] bg-line"
@@ -241,7 +239,7 @@ export function SandboxPicker() {
               <View class="w-full flex-row items-center justify-between gap-2">
                 <Text class="min-w-0 flex-1 text-sm text-foreground">{item.label}</Text>
                 <If when={item.checked === true}>
-                  <Icon icon={Check} size={16} class="text-primary" />
+                  <Icon name="Ok" pixelSize={16} class="text-primary" />
                 </If>
               </View>
             )}

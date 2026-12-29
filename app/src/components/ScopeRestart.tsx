@@ -1,19 +1,17 @@
 import { signal, View } from "nsh";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t, type TranslationKey } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Check, CircleCheck, CircleX, TriangleAlert, X } from "nsh-icon-lucide";
-import { BasicComponent, Button, CheckboxPreference, Dialog, HorizontalDivider, IconButton, ProgressIndicator, Tooltip } from "nsh-miuix";
+import { BasicComponent, Button, CheckboxPreference, Dialog, HorizontalDivider, Icon, IconButton, ProgressIndicator, Tooltip } from "nsh-miuix";
 import type { ScopeApp } from "openrose";
 import { state } from "../rose/store";
 import { restartScope, type ScopeAppState, type ScopeRestart, scopeApps } from "../scope";
 import { Alert } from "../ui";
 
 const stateLook = {
-  restarted: { icon: CircleCheck, tone: "text-success", text: "scope.state.restarted" },
-  stopped: { icon: Check, tone: "text-muted-foreground", text: "scope.state.stopped" },
-  notRunning: { icon: Check, tone: "text-muted-foreground", text: "scope.state.notRunning" },
-  partial: { icon: TriangleAlert, tone: "text-warning", text: "scope.state.partial" },
+  restarted: { icon: "CheckmarkWithCircleBottom", tone: "text-success", text: "scope.state.restarted" },
+  stopped: { icon: "Ok", tone: "text-muted-foreground", text: "scope.state.stopped" },
+  notRunning: { icon: "Ok", tone: "text-muted-foreground", text: "scope.state.notRunning" },
+  partial: { icon: "Error1", tone: "text-warning", text: "scope.state.partial" },
 } as const satisfies Record<ScopeAppState, { icon: string; tone: string; text: TranslationKey }>;
 
 /**
@@ -118,7 +116,7 @@ function ScopeRestartDialog() {
               <View class="px-6">
                 <Alert
                   variant="destructive"
-                  icon={CircleX}
+                  icon="CloseSetCircleBottom"
                   title={p().title}
                   description={p().body}
                   testID="scope-problem"
@@ -153,10 +151,10 @@ function ScopeRestartDialog() {
                         <View class="size-6 items-center justify-center">
                           <If
                             when={picked().has(app().package)}
-                            else={<Icon icon={X} size={20} class="text-muted-foreground" />}
+                            else={<Icon name="Close1" pixelSize={20} class="text-muted-foreground" />}
                           >
                             <If when={stateOf(app().package)} else={<ProgressIndicator variant="infinite" />}>
-                              {(s) => <Icon icon={stateLook[s()].icon} size={20} class={stateLook[s()].tone} />}
+                              {(s) => <Icon name={stateLook[s()].icon} pixelSize={20} class={stateLook[s()].tone} />}
                             </If>
                           </If>
                         </View>

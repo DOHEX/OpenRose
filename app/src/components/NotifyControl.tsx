@@ -1,8 +1,6 @@
 import { LayoutAnimation, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Battery, Bell, Clock, PanelsTopLeft } from "nsh-icon-lucide";
-import { BasicComponent, Button, HorizontalDivider, SwitchPreference } from "nsh-miuix";
+import { BasicComponent, Button, HorizontalDivider, Icon, SwitchPreference } from "nsh-miuix";
 import { chooseIslandTimeout, choosePrompt, islandTimeout, islandTimeouts, promptOn } from "../prompt";
 import { openBatterySettings, setCompanion, state } from "../rose/store";
 import { Section } from "../ui";
@@ -28,7 +26,7 @@ export function NotifyControl() {
             summary={refused() ?? t("notify.connectionHint")}
             startAction={
               <View class="size-6 items-center justify-center">
-                <Icon icon={Bell} size={20} class="text-muted-foreground" />
+                <Icon name="Notifications" pixelSize={20} class="text-muted-foreground" />
               </View>
             }
             checked={state().companion === true}
@@ -47,7 +45,7 @@ export function NotifyControl() {
               summary={t(promptOn() ? "notify.promptOn" : "notify.promptOff")}
               startAction={
                 <View class="size-6 items-center justify-center">
-                  <Icon icon={PanelsTopLeft} size={20} class="text-muted-foreground" />
+                  <Icon name="NotificationsStatusBar" pixelSize={20} class="text-muted-foreground" />
                 </View>
               }
               checked={promptOn()}
@@ -62,7 +60,7 @@ export function NotifyControl() {
             <View class="gap-2.5 px-4 pb-3.5 pt-1" testID="island-timeout">
               <View class="flex-row items-center gap-3">
                 <View class="size-6 shrink-0 items-center justify-center">
-                  <Icon icon={Clock} size={20} class="text-muted-foreground" />
+                  <Icon name="Timer" pixelSize={20} class="text-muted-foreground" />
                 </View>
                 <Text class="flex-1 text-base text-foreground">{t("notify.islandTimeout")}</Text>
               </View>
@@ -88,7 +86,7 @@ export function NotifyControl() {
             summary={failed() ?? t(state().batteryRestricted ? "notify.backgroundRestricted" : "notify.backgroundFree")}
             startAction={
               <View class="size-6 items-center justify-center">
-                <Icon icon={Battery} size={20} class={state().batteryRestricted ? "text-warning" : "text-muted-foreground"} />
+                <Icon name="BatteryProtection" pixelSize={20} class={state().batteryRestricted ? "text-warning" : "text-muted-foreground"} />
               </View>
             }
             endAction={

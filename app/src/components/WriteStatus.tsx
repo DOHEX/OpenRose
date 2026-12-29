@@ -1,8 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { CircleCheck, CircleX, TriangleAlert } from "nsh-icon-lucide";
-import { Button, IconButton, ProgressIndicator } from "nsh-miuix";
+import { Button, Icon, IconButton, ProgressIndicator } from "nsh-miuix";
 import { Presence } from "nsh-presence";
 import type { Cap } from "openrose";
 import { chooseProblemPrompt, offersReport, problemPromptOn, refusedInCase, report, settleReport } from "../report";
@@ -11,16 +9,16 @@ import type { ShownReport } from "../rose/store";
 import { motion } from "../ui";
 
 const results: Record<ShownReport["result"], { icon: string; tone: string }> = {
-  confirmed: { icon: CircleCheck, tone: "text-success" },
-  mismatch: { icon: CircleX, tone: "text-destructive" },
-  unconfirmed: { icon: TriangleAlert, tone: "text-warning" },
-  invalid: { icon: CircleX, tone: "text-destructive" },
-  firmware: { icon: TriangleAlert, tone: "text-warning" },
-  transport: { icon: CircleX, tone: "text-destructive" },
-  closed: { icon: CircleX, tone: "text-destructive" },
-  switching: { icon: TriangleAlert, tone: "text-warning" },
-  offline: { icon: CircleX, tone: "text-destructive" },
-  outdated: { icon: TriangleAlert, tone: "text-warning" },
+  confirmed: { icon: "CheckmarkWithCircleBottom", tone: "text-success" },
+  mismatch: { icon: "CloseSetCircleBottom", tone: "text-destructive" },
+  unconfirmed: { icon: "Error1", tone: "text-warning" },
+  invalid: { icon: "CloseSetCircleBottom", tone: "text-destructive" },
+  firmware: { icon: "Error1", tone: "text-warning" },
+  transport: { icon: "CloseSetCircleBottom", tone: "text-destructive" },
+  closed: { icon: "CloseSetCircleBottom", tone: "text-destructive" },
+  switching: { icon: "Error1", tone: "text-warning" },
+  offline: { icon: "CloseSetCircleBottom", tone: "text-destructive" },
+  outdated: { icon: "Error1", tone: "text-warning" },
 };
 
 function outcomeText(report: ShownReport): string {
@@ -76,7 +74,7 @@ function Done(props: { cap: Cap; report: ShownReport; source: Source }) {
         role="text"
         class="flex-row items-center gap-2"
       >
-        <Icon icon={look.icon} class={look.tone} />
+        <Icon name={look.icon} pixelSize={16} class={look.tone} />
         <Text class="flex-1 text-xs text-muted-foreground">
           {inCase ? t("write.noiseModeInCase") : outcomeText(props.report)}
         </Text>

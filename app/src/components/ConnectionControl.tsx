@@ -1,6 +1,5 @@
 import { View } from "nsh";
 import { t } from "nsh/i18n";
-import { Bluetooth, Gamepad2, Info, Link } from "nsh-icon-lucide";
 import { HorizontalDivider, Switch } from "nsh-miuix";
 import { named } from "../i18n";
 import { audioMultipointCoupled, offers } from "../rose/model";
@@ -18,7 +17,7 @@ export function GameModeSetting() {
     <If when={offers(src.model(), "gameMode")}>
       <Setting
         cap="gameMode"
-        icon={Gamepad2}
+        icon="GameConsole"
         title={t("connection.game")}
         description={t("connection.gameHint")}
         unreported={game() == null}
@@ -56,7 +55,7 @@ export function ConnectionControl() {
               <If when={hasGame()}>
                 <HorizontalDivider inset={0} />
               </If>
-              <Setting cap="audioMode" icon={Bluetooth} title={t("connection.audio")} unreported={mode() == null}>
+              <Setting cap="audioMode" icon="Bluetooth" title={t("connection.audio")} unreported={mode() == null}>
                 <Choice
                   options={(m()?.audioModes ?? []).map((o) => ({ value: o.value, label: named("audio", o.name) }))}
                   value={mode() ?? null}
@@ -76,7 +75,7 @@ export function ConnectionControl() {
               </If>
               <Setting
                 cap="multipoint"
-                icon={Link}
+                icon="Link"
                 title={t("connection.multipoint")}
                 description={t("connection.multipointHint")}
                 unreported={multi() == null}
@@ -96,7 +95,7 @@ export function ConnectionControl() {
       </Section>
       <If when={coupled()}>
         <Alert
-          icon={Info}
+          icon="Info"
           title={t("connection.coupledTitle")}
           description={t("connection.coupledBody")}
           testID="coupling"

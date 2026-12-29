@@ -1,8 +1,6 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Headphones, TriangleAlert } from "nsh-icon-lucide";
-import { BasicComponent, Button } from "nsh-miuix";
+import { BasicComponent, Button, Icon } from "nsh-miuix";
 import { BatteryCard } from "../components/BatteryCard";
 import { GameModeSetting } from "../components/ConnectionControl";
 import { EqControl } from "../components/EqControl";
@@ -39,7 +37,7 @@ export function RemoteDevicePage() {
           when={remote()}
           else={
             <Alert
-              icon={TriangleAlert}
+              icon="Error1"
               title={t("remote.goneTitle")}
               description={t("remote.goneBody")}
               testID="remote-gone"
@@ -53,7 +51,7 @@ export function RemoteDevicePage() {
               summary={t("remote.via", { holder: remoteSource.holder() ?? "" })}
               startAction={
                 <View sharedElement="handoff-remote-icon" class="size-6 items-center justify-center">
-                  <Icon icon={Headphones} size={20} class="text-primary" />
+                  <Icon name="BluetoothHeadphones" pixelSize={20} class="text-primary" />
                 </View>
               }
               endAction={claim}

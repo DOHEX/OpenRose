@@ -1,6 +1,5 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { CircleArrowDown } from "nsh-icon-lucide";
 import { Button } from "nsh-miuix";
 import { Presence } from "nsh-presence";
 import { dismissOffer, noticeShown, openOffer, updateOffer } from "../update";
@@ -35,7 +34,7 @@ function Notice(props: { offer: () => Offer | null }) {
   const { copied, mark: markCopied } = useCopied();
   return (
     <Alert
-      icon={CircleArrowDown}
+      icon="AppUpdate"
       title={t("update.available", { version: props.offer()?.version ?? "" })}
       testID="update-notice"
     >

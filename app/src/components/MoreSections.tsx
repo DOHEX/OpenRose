@@ -1,8 +1,6 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Bell, Ear, Hand, Headphones, Languages, PanelsTopLeft, RefreshCw, Search, SlidersHorizontal, Volume2 } from "nsh-icon-lucide";
-import { BasicComponent, Button, DropdownPreference, HorizontalDivider, Switch, SwitchPreference } from "nsh-miuix";
+import { BasicComponent, Button, DropdownPreference, HorizontalDivider, Icon, Switch, SwitchPreference } from "nsh-miuix";
 import type { Cap, FindTargetName, ModelView, NoiseModeName, SideName, SlotAction, ValuesView } from "openrose";
 import { named } from "../i18n";
 import type { Command } from "../rose/commands";
@@ -131,7 +129,7 @@ export function TouchSection() {
                 cap="touchEnabled"
                 value="touchEnabled"
                 command="setTouchEnabled"
-                icon={Hand}
+                icon="TouchHaptics"
                 title={t("touch.enabled")}
               />
             </If>
@@ -142,7 +140,7 @@ export function TouchSection() {
                 </If>
                 <Setting
                   cap="touchActions"
-                  icon={SlidersHorizontal}
+                  icon="Tune"
                   title={t("touch.actions")}
                   description={t("touch.actionsHint")}
                   unreported={actions() == null}
@@ -171,7 +169,7 @@ export function TapSection() {
             cap="tapControl"
             value="tapEnabled"
             command="setTapEnabled"
-            icon={Hand}
+            icon="TouchHaptics"
             title={t("tap.enabled")}
           />
         </Section>
@@ -198,7 +196,7 @@ export function AncCycleSection() {
             summary={t("cycle.hint")}
             startAction={
               <View class="size-6 items-center justify-center">
-                <Icon icon={RefreshCw} size={20} class="text-muted-foreground" />
+                <Icon name="Refresh" pixelSize={20} class="text-muted-foreground" />
               </View>
             }
           />
@@ -247,7 +245,7 @@ export function PromptSection() {
       <Section title={t("prompt.title")} testID="prompt" padded>
         <View class="gap-3">
           <If when={hasVolume()}>
-            <Setting cap="promptVolume" icon={Volume2} title={t("prompt.volume")} unreported={volume() == null}>
+            <Setting cap="promptVolume" icon="VolumeUp" title={t("prompt.volume")} unreported={volume() == null}>
               <Choice
                 options={(m()?.promptVolumeLevels ?? []).map((value) => ({ value, label: String(value) }))}
                 value={volume() ?? null}
@@ -264,7 +262,7 @@ export function PromptSection() {
               <If when={hasVolume()}>
                 <HorizontalDivider inset={0} />
               </If>
-              <Setting cap="promptLanguage" icon={Languages} title={t("prompt.language")} unreported={language() == null}>
+              <Setting cap="promptLanguage" icon="Translate" title={t("prompt.language")} unreported={language() == null}>
                 <Choice
                   options={[
                     { value: "chinese" as const, label: t("prompt.chinese") },
@@ -302,7 +300,7 @@ export function WearSection() {
               cap="earDetection"
               value="earDetection"
               command="setEarDetection"
-              icon={Ear}
+              icon="Earphones"
               title={t("wear.earDetection")}
               description={t("wear.earDetectionHint")}
             />
@@ -316,7 +314,7 @@ export function WearSection() {
                 cap="earAdaptive"
                 value="earAdaptive"
                 command="setEarAdaptive"
-                icon={Ear}
+                icon="HearingAid"
                 title={t("wear.earAdaptive")}
               />
             </>
@@ -330,7 +328,7 @@ export function WearSection() {
                 cap="hideSearch"
                 value="hideSearch"
                 command="setHideSearch"
-                icon={Search}
+                icon="SearchDevice"
                 title={t("wear.hideSearch")}
                 description={t("wear.hideSearchHint")}
               />
@@ -345,7 +343,7 @@ export function WearSection() {
                 cap="independentMic"
                 value="independentMicActive"
                 command="setIndependentMicActive"
-                icon={Volume2}
+                icon="Microphone"
                 title={t("wear.micActive")}
               />
               <HorizontalDivider inset={0} />
@@ -353,7 +351,7 @@ export function WearSection() {
                 cap="independentMic"
                 value="independentMicMode"
                 command="setIndependentMicMode"
-                icon={Volume2}
+                icon="Microphone"
                 title={t("wear.micMode")}
               />
             </>
@@ -379,7 +377,7 @@ export function SpatialSection() {
             cap="spatialAudio"
             value="spatialAudio"
             command="setSpatialAudio"
-            icon={Headphones}
+            icon="MusicAudio"
             title={t("spatial.enabled")}
           />
           <If when={on() === true && spatialTuning(m())}>
@@ -387,7 +385,7 @@ export function SpatialSection() {
               <HorizontalDivider inset={0} />
               <Setting
                 cap="spatialAudio"
-                icon={SlidersHorizontal}
+                icon="Tune"
                 title={t("spatial.mode")}
                 unreported={mode() == null}
                 testID="spatial-mode"
@@ -407,7 +405,7 @@ export function SpatialSection() {
               <HorizontalDivider inset={0} />
               <Setting
                 cap="spatialAudio"
-                icon={PanelsTopLeft}
+                icon="CinematicEffect"
                 title={t("spatial.content")}
                 unreported={content() == null}
                 testID="spatial-content"
@@ -447,7 +445,7 @@ export function LevelsSection() {
       <Section title={t("level.title")} testID="levels" padded>
         <View class="gap-3">
           <If when={hasGain()}>
-            <Setting cap="gainLevel" icon={Volume2} title={t("level.gain")} unreported={gain() == null}>
+            <Setting cap="gainLevel" icon="Sound" title={t("level.gain")} unreported={gain() == null}>
               <Choice
                 options={GAIN_LEVELS.map((value) => ({ value, label: String(value + 1) }))}
                 value={gain() ?? null}
@@ -464,7 +462,7 @@ export function LevelsSection() {
               <If when={hasGain()}>
                 <HorizontalDivider inset={0} />
               </If>
-              <Setting cap="hearingProtection" icon={Ear} title={t("level.protection")} unreported={protection() == null}>
+              <Setting cap="hearingProtection" icon="HearingAid" title={t("level.protection")} unreported={protection() == null}>
                 <Choice
                   options={PROTECTION_LEVELS.map((value) => ({ value, label: String(value) }))}
                   value={protection() ?? null}
@@ -512,7 +510,7 @@ export function FindSection() {
       <Section title={t("find.title")} testID="find" padded>
         <Setting
           cap="findDevice"
-          icon={Bell}
+          icon="FindDevice"
           title={t("find.device")}
           description={t("find.hint")}
           trailing={

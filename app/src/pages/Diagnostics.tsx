@@ -4,21 +4,6 @@ import { Button as BaseButton } from "nsh/base";
 import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Share } from "nsh-extra";
-import { Icon } from "nsh-icon";
-import {
-  Activity,
-  ArrowDownWideNarrow,
-  ArrowUpNarrowWide,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Pause,
-  Play,
-  ScrollText,
-  Search,
-  TriangleAlert,
-} from "nsh-icon-lucide";
 import {
   ArrowPreference,
   BasicComponent,
@@ -28,7 +13,7 @@ import {
   DropdownMenu,
   DropdownMenuItem,
   HorizontalDivider,
-  Icon as MiuixIcon,
+  Icon,
   IconButton,
   SearchBar,
   Tooltip,
@@ -196,7 +181,7 @@ function LogEntryCard() {
         endText={undecoded() > 0 ? t("diag.logUndecoded", { count: undecoded() }) : undefined}
         startAction={
           <View class="size-6 items-center justify-center">
-            <Icon icon={ScrollText} size={20} class="text-muted-foreground" />
+            <Icon name="DocumentSummary" pixelSize={20} class="text-muted-foreground" />
           </View>
         }
         onPress={pushDiagnosticsLog}
@@ -326,7 +311,7 @@ export function DiagnosticsLogActions() {
               testID="log-export"
               onPress={() => void exportLog()}
             >
-              <MiuixIcon name={exported.copied() ? "Ok" : "Download"} size="sm" />
+              <Icon name={exported.copied() ? "Ok" : "Download"} size="sm" />
               {exportLabel()}
             </Button>
           }
@@ -373,7 +358,7 @@ export function DiagnosticsLogActions() {
             testID="log-copy"
             onPress={() => void copy()}
           >
-            <MiuixIcon name={copied() ? "Ok" : "Copy"} size="sm" />
+            <Icon name={copied() ? "Ok" : "Copy"} size="sm" />
             {copyLabel()}
           </Button>
         }
@@ -443,7 +428,7 @@ function LogRowDetail(props: { line: () => LogLine }) {
             testID={`log-copy-hex-${props.line().seq}`}
             onPress={() => void copyRowPart(props.line().seq, "hex", formatHexBytes(props.line().hex))}
           >
-            <Icon icon={copiedHex() ? Check : Copy} size={14} class="text-foreground" />
+            <Icon name={copiedHex() ? "Ok" : "Copy"} pixelSize={14} class="text-foreground" />
             {copiedHex() ? t("log.copied") : t("log.copyHex")}
           </Button>
         </If>
@@ -452,7 +437,7 @@ function LogRowDetail(props: { line: () => LogLine }) {
           testID={`log-copy-line-${props.line().seq}`}
           onPress={() => void copyRowPart(props.line().seq, "line", logLineText(props.line()))}
         >
-          <Icon icon={copiedLine() ? Check : Copy} size={14} class="text-foreground" />
+          <Icon name={copiedLine() ? "Ok" : "Copy"} pixelSize={14} class="text-foreground" />
           {copiedLine() ? t("log.copied") : t("log.copyLine")}
         </Button>
       </View>
@@ -535,7 +520,7 @@ function LogRow(props: { line: () => LogLine }) {
               </Text>
             </If>
           </View>
-          <Icon icon={isExpanded() ? ChevronDown : ChevronRight} size={16} class="shrink-0 text-muted-foreground" />
+          <Icon name={isExpanded() ? "Down" : "Next"} pixelSize={16} class="shrink-0 text-muted-foreground" />
         </BaseButton>
         <Collapsible open={isExpanded()}>
           <LogRowDetail line={props.line} />
@@ -594,8 +579,8 @@ export function DiagnosticsLog() {
               onPress={togglePause}
             >
               <Icon
-                icon={paused() ? Play : Pause}
-                size={14}
+                name={paused() ? "Play" : "Pause"}
+                pixelSize={14}
                 class={paused() ? "text-primary-foreground" : "text-foreground"}
               />
               {paused() ? t("log.resume") : t("log.pause")}
@@ -611,7 +596,7 @@ export function DiagnosticsLog() {
                     testID="log-filter"
                   >
                     {currentFilterLabel()}
-                    <MiuixIcon name="ChevronsUpDown" size="xs" />
+                    <Icon name="ChevronsUpDown" size="xs" />
                   </Button>
                 }
               >
@@ -633,8 +618,8 @@ export function DiagnosticsLog() {
                 onPress={toggleSortOrder}
               >
                 <Icon
-                  icon={sortOrder() === "newest" ? ArrowDownWideNarrow : ArrowUpNarrowWide}
-                  size={14}
+                  name={sortOrder() === "newest" ? "Sort1" : "Sort2"}
+                  pixelSize={14}
                   class="text-foreground"
                 />
                 {sortOrder() === "newest" ? t("log.sortNewest") : t("log.sortOldest")}
@@ -647,8 +632,8 @@ export function DiagnosticsLog() {
                   onPress={toggleUndecoded}
                 >
                   <Icon
-                    icon={TriangleAlert}
-                    size={14}
+                    name="Error1"
+                    pixelSize={14}
                     class={filter() === "undecoded" ? "text-primary-foreground" : "text-warning"}
                   />
                   {t("log.undecodedPill", { count: undecodedCount() })}
@@ -674,7 +659,7 @@ export function DiagnosticsLog() {
             else={
               <Empty
                 testID="log-no-match"
-                icon={Search}
+                icon="Search"
                 title={t("log.noMatchTitle")}
                 description={t("log.noMatchBody")}
                 action={
@@ -685,7 +670,7 @@ export function DiagnosticsLog() {
               />
             }
           >
-            <Empty testID="log-empty" icon={Activity} title={t("log.emptyTitle")} description={t("log.emptyBody")} />
+            <Empty testID="log-empty" icon="Activity" title={t("log.emptyTitle")} description={t("log.emptyBody")} />
           </If>
         }
       >
@@ -722,7 +707,7 @@ export function Diagnostics() {
         else={
           <Card padded testID="diagnostics-empty">
             <Empty
-              icon={Activity}
+              icon="Activity"
               title={t("diag.emptyTitle")}
               description={t("diag.emptyBody")}
               action={

@@ -1,7 +1,6 @@
 import { signal, Text, View, windowSize } from "nsh";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { CircleX } from "nsh-icon-lucide";
 import { Button, DropdownMenu, DropdownMenuItem, IconButton, ProgressIndicator, Tooltip } from "nsh-miuix";
 import { BackgroundGuide } from "../components/BackgroundGuide";
 import { BatteryCard } from "../components/BatteryCard";
@@ -118,7 +117,7 @@ export function DeviceHome() {
       <If when={progress() === "lost" || progress() === "failed"}>
         <Alert
           variant="destructive"
-          icon={CircleX}
+          icon="CloseSetCircleBottom"
           title={t(progress() === "failed" ? "home.failed" : "home.lost")}
           testID="link-lost"
         >

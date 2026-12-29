@@ -1,8 +1,6 @@
 import { createMotion, effect, signal, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Bluetooth, ChevronDown, ChevronRight, CircleX, Headphones } from "nsh-icon-lucide";
-import { BasicComponent, Button, Card, Collapsible, HorizontalDivider, SmallTitle } from "nsh-miuix";
+import { BasicComponent, Button, Card, Collapsible, HorizontalDivider, Icon, SmallTitle } from "nsh-miuix";
 import type { ScanDevice } from "openrose";
 import { HandoffCard } from "../components/HandoffCard";
 import { PhaseBadge } from "../components/PhaseBadge";
@@ -30,7 +28,7 @@ function DeviceRow(props: { device: () => ScanDevice; index: () => number }) {
         disabled={!known()}
         startAction={
           <View class="size-6 items-center justify-center">
-            <Icon icon={known() ? Headphones : Bluetooth} size={20} class="text-muted-foreground" />
+            <Icon name={known() ? "BluetoothHeadphones" : "Bluetooth"} pixelSize={20} class="text-muted-foreground" />
           </View>
         }
         endAction={
@@ -38,7 +36,7 @@ function DeviceRow(props: { device: () => ScanDevice; index: () => number }) {
             when={current()}
             else={
               known() ? (
-                <Icon icon={ChevronRight} size={18} class="text-muted-foreground" />
+                <Icon name="Next" pixelSize={18} class="text-muted-foreground" />
               ) : (
                 <StatusBadge variant="outline">{t("list.unidentifiedBadge")}</StatusBadge>
               )
@@ -80,7 +78,7 @@ export function DeviceListView() {
       <If when={progress() === "failed"}>
         <Alert
           variant="destructive"
-          icon={CircleX}
+          icon="CloseSetCircleBottom"
           title={t("list.connectFailed")}
           description={state().error ?? undefined}
           testID="connect-failed"
@@ -90,7 +88,7 @@ export function DeviceListView() {
         {(e) => (
           <Alert
             variant="destructive"
-            icon={CircleX}
+            icon="CloseSetCircleBottom"
             title={t("list.scanFailed")}
             description={e()}
             testID="scan-failed"
@@ -115,7 +113,7 @@ export function DeviceListView() {
                 <Card padded>
                   <Empty
                     testID="list-empty"
-                    icon={Headphones}
+                    icon="BluetoothHeadphones"
                     title={t("list.emptyTitle")}
                     description={t("list.emptyBody")}
                     action={
@@ -159,11 +157,11 @@ export function DeviceListView() {
             title={t("list.others", { count: others().length })}
             startAction={
               <View class="size-6 items-center justify-center">
-                <Icon icon={Bluetooth} size={20} class="text-muted-foreground" />
+                <Icon name="Bluetooth" pixelSize={20} class="text-muted-foreground" />
               </View>
             }
             endAction={
-              <Icon icon={showOthers() ? ChevronDown : ChevronRight} size={18} class="text-muted-foreground" />
+              <Icon name={showOthers() ? "Down" : "Next"} pixelSize={18} class="text-muted-foreground" />
             }
             onPress={() => showOthers.update((on) => !on)}
           />

@@ -114,8 +114,9 @@ Pages and feature components import Miuix controls directly from `nsh-miuix`:
 `ScrollArea`, `HorizontalDivider`, `VerticalDivider`, `Icon`, and `MiuixText`.
 Shell and platform primitives not owned by `nsh-miuix` (`NavStack`, `NavPage`, `createNavStack`, `TitleBar`,
 `Sheet`, `Command`, `Link`, `Button`, `AlertDialog`)
-come directly from `nsh/base` and are styled with Miuix tokens. Icons come from `nsh-miuix`'s built-in
-`miuix-icons-symbol` glyphs and `nsh-icon` (`<Icon>`) + `nsh-icon-lucide`.
+come directly from `nsh/base` and are styled with Miuix tokens. UI icons come from `nsh-miuix`'s built-in
+`miuix-icons-symbol` variable glyphs (`<Icon name="..." />`), with `nsh-icon-lucide` kept only for the desktop tray
+icon (`desktop.ts`).
 
 `src/ui/` keeps only OpenRose-specific helpers that complement `nsh-miuix`:
 - `Section`: optional `SmallTitle` above a Miuix `Card`.
@@ -315,9 +316,9 @@ The header's icon button opens a `Dialog` listing the scope's apps as checkboxes
 | Change | Motion | Reduced motion |
 |---|---|---|
 | Log entry card pressed / hovered on overview | `Pressable` wash (`instant`), then platform-native `NavStack` push (with `Scaffold` hiding the compact bottom bar) | Wash instant; platform default push |
-| Header `复制` → `已复制` (2 s, then back) | `Button` press scale (`fast`, soft settle), icon swap `Copy` → `Check` and label change (`base`) | No scale, instant swap |
+| Header `复制` → `已复制` (2 s, then back) | `Button` press scale (`fast`, soft settle), icon swap `Copy` → `Ok` and label change (`base`) | No scale, instant swap |
 | Header `清空日志` icon button pressed | `IconButton` press scale (`fast`, soft settle); clears buffer and swaps list to empty state | No scale, instant |
-| Sort button (`最新在前` ↔ `最旧在前`) pressed | `Button` press scale (`fast`, soft settle); sort icon (`ArrowDownWideNarrow` ↔ `ArrowUpNarrowWide`) and label swap in place | No scale, instant |
+| Sort button (`最新在前` ↔ `最旧在前`) pressed | `Button` press scale (`fast`, soft settle); sort icon (`Sort1` ↔ `Sort2`) and label swap in place | No scale, instant |
 | Type `DropdownMenu` opens / closes | `nsh-miuix` `DropdownMenu`: OS4 frosted glass transform popup | Instant |
 | `暂停` ↔ `继续` pressed | `Button` press scale (`fast`, soft settle); pause status banner rises 4pt and fades in (`motion.enter.rise`) while paused | No scale, instant banner |
 | `未解码 N` quick filter pill pressed | `Button` press scale (`fast`, soft settle); variant swaps in place | No scale, instant |

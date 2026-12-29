@@ -1,7 +1,6 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Wind } from "nsh-icon-lucide";
+import { Icon } from "nsh-miuix";
 import { Choice } from "../components/Choice";
 import { chooseSystemOff, systemOff, systemOffModes } from "../hyperos";
 import { named } from "../i18n";
@@ -19,7 +18,7 @@ export function HyperosSettingsPage() {
         <View class="gap-2.5">
           <View class="flex-row items-center gap-3">
             <View class="size-6 shrink-0 items-center justify-center">
-              <Icon icon={Wind} size={20} class="text-muted-foreground" />
+              <Icon name="NoiseCancellation" pixelSize={20} class="text-muted-foreground" />
             </View>
             <View class="min-w-0 flex-1 gap-0.5">
               <Text class="text-sm font-medium text-foreground">{t("hyperos.off")}</Text>
