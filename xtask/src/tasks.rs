@@ -7,8 +7,8 @@ use std::process::Command;
 
 use crate::Result;
 
-const DEV_ENTRY: &str = "Dev.tsx";
-const SANDBOX_ENTRY: &str = "Sandbox.tsx";
+const DEV_ENTRY: &str = "sandbox/Dev.tsx";
+const SANDBOX_ENTRY: &str = "sandbox/Sandbox.tsx";
 const SANDBOX_APP_ID: &str = "io.github.dohex.openrose.sandbox";
 const SANDBOX_APP_NAME: &str = "OpenRose Sandbox";
 const SANDBOX_MOBILE_VIEWPORT: &str = "390x844";
@@ -26,7 +26,7 @@ pub enum SandboxMode {
 /// Builds `rose-host` with Gradle, then packages the APK that takes its AARs
 /// (`app/nsh.json` `android.libraries`). `nsh_args` go to `nsh package`
 /// (`--abi arm64-v8a`, `--run`, `--keystore …`). When `dev` is true, packages
-/// `app/Dev.tsx` (with the runtime version-tap demo mode toggle) and defaults to
+/// `app/sandbox/Dev.tsx` (with the runtime version-tap demo mode toggle) and defaults to
 /// `--abi arm64-v8a`. Without `--build`, the build number (`versionCode`) is
 /// the commit count, as build.yml's, so a local APK installs over a released one.
 pub fn android(root: &Path, dev: bool, nsh_args: Vec<String>) -> Result<()> {
@@ -44,7 +44,7 @@ pub fn android(root: &Path, dev: bool, nsh_args: Vec<String>) -> Result<()> {
     Ok(())
 }
 
-/// Runs or packages `app/Sandbox.tsx` on desktop, mobile viewport, TUI, or Android.
+/// Runs or packages `app/sandbox/Sandbox.tsx` on desktop, mobile viewport, TUI, or Android.
 pub fn sandbox(root: &Path, mode: SandboxMode, nsh_args: Vec<String>) -> Result<()> {
     match mode {
         SandboxMode::Apk { run: launch } => {
@@ -293,11 +293,11 @@ mod tests {
     fn dev_android_args_selects_dev_entry_and_defaults_arm64_abi() {
         assert_eq!(
             dev_android_args(vec!["--run".into()]),
-            vec!["Dev.tsx", "--abi", "arm64-v8a", "--run"]
+            vec!["sandbox/Dev.tsx", "--abi", "arm64-v8a", "--run"]
         );
         assert_eq!(
             dev_android_args(vec!["--abi=arm64-v8a,armeabi-v7a".into()]),
-            vec!["Dev.tsx", "--abi=arm64-v8a,armeabi-v7a"]
+            vec!["sandbox/Dev.tsx", "--abi=arm64-v8a,armeabi-v7a"]
         );
     }
 
@@ -305,19 +305,19 @@ mod tests {
     fn sandbox_run_args_adds_mode_defaults_without_duplicating_overrides() {
         assert_eq!(
             sandbox_run_args(SandboxMode::Mobile, vec!["--fps".into()]),
-            vec!["run", "Sandbox.tsx", "--window-size", "390x844", "--fps"]
+            vec!["run", "sandbox/Sandbox.tsx", "--window-size", "390x844", "--fps"]
         );
         assert_eq!(
             sandbox_run_args(SandboxMode::Mobile, vec!["--window-size=412x915".into()]),
-            vec!["run", "Sandbox.tsx", "--window-size=412x915"]
+            vec!["run", "sandbox/Sandbox.tsx", "--window-size=412x915"]
         );
         assert_eq!(
             sandbox_run_args(SandboxMode::Android, vec!["--device".into(), "abc".into()]),
-            vec!["run", "Sandbox.tsx", "--target", "android", "--device", "abc"]
+            vec!["run", "sandbox/Sandbox.tsx", "--target", "android", "--device", "abc"]
         );
         assert_eq!(
             sandbox_run_args(SandboxMode::Tui, vec![]),
-            vec!["run", "Sandbox.tsx", "--target", "tui"]
+            vec!["run", "sandbox/Sandbox.tsx", "--target", "tui"]
         );
     }
 
@@ -326,7 +326,7 @@ mod tests {
         assert_eq!(
             sandbox_apk_args(true, vec![]),
             vec![
-                "Sandbox.tsx",
+                "sandbox/Sandbox.tsx",
                 "--abi",
                 "arm64-v8a",
                 "--id",
@@ -342,7 +342,7 @@ mod tests {
                 vec!["--abi=arm64-v8a,armeabi-v7a".into(), "--id".into(), "custom.id".into()]
             ),
             vec![
-                "Sandbox.tsx",
+                "sandbox/Sandbox.tsx",
                 "--name",
                 "OpenRose Sandbox",
                 "--abi=arm64-v8a,armeabi-v7a",

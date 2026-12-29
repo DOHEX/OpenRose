@@ -1,6 +1,6 @@
 import { batch, cleanup, signal, untracked, type Accessor } from "nsh";
 import { createNavStack } from "nsh/base";
-import { onSnapshot, state } from "./rose/store";
+import { onSnapshot, state } from "../rose/store";
 
 /** The three top-level tabs. */
 export type Tab = "device" | "diagnostics" | "settings";

@@ -1,9 +1,9 @@
 import { appInfo, Clipboard, openUrl, platform } from "nsh";
 import type { Cap, LogLine, WriteResult } from "openrose";
-import { formatWallTime } from "./logFormat";
-import { Rose } from "./rose/native";
+import { formatWallTime } from "../lib/logFormat";
+import { Rose } from "../rose/native";
 import { onOff, persisted, stringList } from "./persisted";
-import { localSource, type Source } from "./rose/source";
+import { localSource, type Source } from "../rose/source";
 
 /**
  * Problem reports. Every setting a model's configuration offers is live; when one does not take, the user tells us.

@@ -1,3 +1,3 @@
-import { mountApp } from "./src/bootstrap";
+import { mountApp } from "./src/app/bootstrap";
 
 mountApp();

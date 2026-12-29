@@ -19,11 +19,11 @@ import {
   Tooltip,
 } from "nsh-miuix";
 import type { LogKind, LogLine, LogView, TransportName } from "openrose";
-import { byteLength, formatHexBytes, formatRowTime, formatWallTime, matchesLogQuery } from "../logFormat";
-import { pushDiagnosticsLog, selectTab, showingDevice } from "../nav";
-import { logLineText, report } from "../report";
+import { byteLength, formatHexBytes, formatRowTime, formatWallTime, matchesLogQuery } from "../lib/logFormat";
+import { pushDiagnosticsLog, selectTab, showingDevice } from "../app/nav";
+import { logLineText, report } from "../state/report";
 import { clearLog, followLog, logState, model, reconnect, reported, state } from "../rose/store";
-import { colors, type Tone } from "../theme";
+import { colors, type Tone } from "../app/theme";
 import { Empty, motion, Page, railInset, Section, StatusBadge, useCopied } from "../ui";
 
 type Filter = "all" | LogKind;

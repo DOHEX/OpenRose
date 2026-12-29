@@ -2,8 +2,8 @@ import { expect, open, test } from "nsh/test";
 
 for (const scheme of ["light", "dark"] as const) {
   test(`i5 screens, ${scheme}`, async () => {
-    const dir = `.live/shots/live-${scheme}`;
-    const app = await open("../App.tsx", { colorScheme: scheme, width: 460, height: 800 });
+    const dir = `testing/.live/shots/live-${scheme}`;
+    const app = await open("../../App.tsx", { colorScheme: scheme, width: 460, height: 800 });
     await app.waitFor("id:devices", { timeout: 20000 });
     await app.waitUntil(() => app.shows("id:list") || app.shows("id:list-empty"), { timeout: 30000 });
     await app.screenshot(`${dir}/1-devices.png`);

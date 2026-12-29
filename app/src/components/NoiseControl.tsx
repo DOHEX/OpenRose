@@ -1,7 +1,7 @@
 import { LayoutAnimation, View } from "nsh";
 import { t } from "nsh/i18n";
 import { HorizontalDivider } from "nsh-miuix";
-import { named } from "../i18n";
+import { named } from "../app/i18n";
 import { offers } from "../rose/model";
 import { useSource } from "../rose/source";
 import { Section } from "../ui";

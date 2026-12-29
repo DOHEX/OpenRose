@@ -11,10 +11,10 @@ import {
   updateChannel,
   updateCheckOn,
   updateOffer,
-} from "../update";
-import { Section, useCopied } from "../ui";
-import { channels } from "../version";
-import { Choice } from "./Choice";
+} from "../../state/update";
+import { Section, useCopied } from "../../ui";
+import { channels } from "../../lib/version";
+import { Choice } from "../../components/Choice";
 
 /**
  * The 更新 card (`update.ts`): whether the app checks at launch, the channel it follows, and the newest release found

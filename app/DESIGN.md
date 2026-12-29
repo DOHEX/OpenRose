@@ -20,13 +20,13 @@ On macOS the hidden-style title bar is 52pt (matching Miuix `TopAppBar` and vert
 - **Primary task:** see the state of the headphones and change a setting with confidence about what happened.
 - **Navigation and object:** three top-level tabs (`设备`, `诊断`, `设置`), each backed by its own flat `NavStack` (at `horizontalSizeClass() === "regular"` Miuix `Scaffold` with `floatingNavigationRail` floats a 250pt OS4 frosted glass `NavigationRail` over the full-width mounted tab stacks—keeping `12pt` outer margin so `railInset` is `262pt`, with no vertical divider line—and collapses via its `◫` toggle or `⌘\`/`Ctrl+\` into a centered top frosted glass `TopNavigationCapsule`; the rail's header aligns its `◫` icon center and app title on the exact vertical spines of the `NavigationRailItem` icon and label below, using Miuix symbols throughout, and its footer shows the connected device as a flat divider-separated status row that becomes an accessible `BaseButton` only when navigating back from another tab or subpage; compact widths show a bottom bar, hidden when a tab pushes a subpage):
   - **设备:** root switches between the scan list (when disconnected) and the connected device home (a `ModelView` from the model table: battery, noise control, EQ, connection & audio, a `更多设置` card, and a full-width destructive `断开连接` button at the end, above the firmware line). On touch screens pulling the home down reads every capability again (`重新读取`); the desktops have no pull, so their header carries a `重新读取` icon button instead. The header offers `切换设备` (pushes the scan list) and, only while the HyperOS integration page applies (see below), `⋯` with `HyperOS 集成…`; `更多设置` rows push capability-gated subpages (`触控与手势`, `声音与提示音`, `佩戴与麦克风`, `查找设备`).
-  - **HyperOS 集成 page** (Android, `state().lsposed`, and a model whose `noiseModes` have both `normal` and `wind`; `src/hyperos.ts`): what Xiaomi's screens mean by their noise modes on this device (docs/architecture.md 5.2). Xiaomi has 关闭 / 降噪 / 通透; 「关闭」对应 picks 关闭 (normal, the default) or 风噪, kept per device address. These are the app's choices, not the device's settings: `Item` + `Choice`, never `Setting`, so no pending and no write outcome, and they take effect at once. Later HyperOS options (the disguised model, a device left undisguised, the system's own connection pop-up) belong on this page.
+  - **HyperOS 集成 page** (Android, `state().lsposed`, and a model whose `noiseModes` have both `normal` and `wind`; `src/state/hyperos.ts`): what Xiaomi's screens mean by their noise modes on this device (docs/architecture.md 5.2). Xiaomi has 关闭 / 降噪 / 通透; 「关闭」对应 picks 关闭 (normal, the default) or 风噪, kept per device address. These are the app's choices, not the device's settings: `Item` + `Choice`, never `Setting`, so no pending and no write outcome, and they take effect at once. Later HyperOS options (the disguised model, a device left undisguised, the system's own connection pop-up) belong on this page.
   - **诊断:** root shows the link card and `换通道重连` (one button per transport this host can open the device with) while a device session is active, or the disconnected guide card leading back to `设备` otherwise, followed by the **日志与报文** entry card (total count, undecoded warning count when non-zero, and a one-line preview of the newest entry) and `报告问题` (opens the GitHub issue form filled from the session). Tapping the log card pushes the **日志与报文** subpage (`NavStack`): header trailing holds `导出` on desktops (`FileDialog.saveFile`) or a `分享` icon button on mobile (`nsh-extra` `Share`), `复制` (copies the currently filtered/searched lines chronologically with `# summary`), and a `清空日志` icon button; a compact two-row bar above the virtualized `List` holds live search (Miuix `SearchBar`) and `暂停` / `继续`, then a type `DropdownMenu` (`全部` / `TX` / `RX` / `未解码` / `连接` / `远程` / `流转`, each with count), a directional sort toggle (`最新在前` / `最旧在前`), a quick `未解码` toggle when non-zero, and the match/total count. New connections and transport reconnects keep prior entries (1000-line cap) and insert a session-start `连接` boundary line at `+0 ms`, while key handoff moves and failures are recorded under `流转`. Tapping a row expands its inline detail (exact wall-clock time `HH:MM:SS.mmm`, byte count, selectable byte-grouped lowercase hex and decoded summary, plus `复制 hex` / `复制整行`).
-  - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, the compact bottom tab bar style 悬浮 / 贴底, and — wherever the host supports backdrop blur, i.e. macOS, Windows, iOS, and Android 13+; hidden on Linux and Android < 13 — a global 背景模糊 switch toggling root `ThemeScope` `themeStyle` between `"os4"` frosted glass and `"os3"` opaque surfaces across bars, popups, dialogs, and panels (on by default); all in `src/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), on Android, while the LSPosed module is enabled (`state().lsposed`), a 重启作用域 icon button in the header (`ScopeRestartButton`, see below), feedback (`FeedbackControl`: whether a setting that did not take offers a report, on by default, in `src/report.ts`, kept in `Storage`), updates (`UpdateControl`, see below), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
+  - **设置:** app-wide preferences — 外观 (`AppearanceControl`: color mode 跟随系统 / 浅色 / 深色 through `setColorScheme`, the compact bottom tab bar style 悬浮 / 贴底, and — wherever the host supports backdrop blur, i.e. macOS, Windows, iOS, and Android 13+; hidden on Linux and Android < 13 — a global 背景模糊 switch toggling root `ThemeScope` `themeStyle` between `"os4"` frosted glass and `"os3"` opaque surfaces across bars, popups, dialogs, and panels (on by default); all in `src/state/appearance.ts`, kept in `Storage`), language, connection notification / super island / background running (`NotifyControl`), handoff (`HandoffControl`), on Android, while the LSPosed module is enabled (`state().lsposed`), a 重启作用域 icon button in the header (`ScopeRestartButton`, see below), feedback (`FeedbackControl`: whether a setting that did not take offers a report, on by default, in `src/state/report.ts`, kept in `Storage`), updates (`UpdateControl`, see below), and an `关于` entry row (version + chevron) pushing the About page (OpenRose metadata, repository/issue links, and open-source acknowledgements).
   - On Android also the 快捷面板, a `Sheet` the connection notification opens (`host.params.panel`: its own activity, the same session, no navigation chrome). From Android 12, where the system's cross-window blur is on and global 背景模糊 is enabled, the activity blurs what is behind its window (`host.params.blur`); the panel then lays the theme's scrim at half strength and its fill at 0.78 over the blur (when global 背景模糊 is off, the panel clears the window blur via `panel.unblur` and keeps the opaque card and full scrim). The header row carries the device name, the phase badge and a `secondary` `sm` 全部设置 button (opens the full app; read aloud as 打开完整设置), as 扫描设备 sits in the device list's header; the panel runs to the screen's bottom edge, its body scrolling under the gesture bar with the safe area as the body's last padding.
   - The panel's activity hosts the same bundle with `host.params.panel`: the root is the panel alone, on a transparent window, and it shows once the store holds Rust's state (at once with Rust).
   - On the desktops, a click on the tray icon opens the same 快捷面板 content (`QuickPanelContent`) in a `popup` window beside the icon (`src/pages/TrayPanel.tsx`): below macOS's menu bar, above Windows' taskbar, placed by the window manager on Linux. Escape or losing the focus closes it, as does a second click on the icon; 全部设置 closes it and brings up the main window. The tray's menu stays on the secondary click and refreshes lazily on `onMenuOpen` right before it opens. The window is transparent and the panel wears the popup surface (overlay edge, popup corner). What shows through is the panel view's, following its round corners (a window `backdrop` would fill the square window): Liquid Glass (`glassEffect: "regular"`) on macOS 26 and later, as its menu bar popups are; the popover material behind the window on earlier macOS; on Windows 11 the system blur under the popover color at the glass floor (0.72); elsewhere the opaque overlay fill.
-- **Updates** (`docs/adr/0013-update-check.md`, `src/update.ts`, `src/version.ts`). Notify only: the app never
+- **Updates** (`docs/adr/0013-update-check.md`, `src/state/update.ts`, `src/lib/version.ts`). Notify only: the app never
   downloads or installs. At launch, at most once a day and while 自动检查更新 is on (default), it asks GitHub's
   Releases API for DOHEX/OpenRose's releases; the 更新渠道 (正式版 by default, 测试版, 每日构建) says which it follows.
   A newer release leads the 设备 tab's two roots (scan list and device home) with an `Alert` (`UpdateNotice`): the
@@ -43,7 +43,7 @@ On macOS the hidden-style title bar is 52pt (matching Miuix `TopAppBar` and vert
   通知 card in **设置** keeps a 后台运行 row with the current state. Both follow what the system reports when the user returns.
 - **Connection prompt (Android).** Where the system has focus notifications or the super island
   (`Snapshot.island`), the 通知 card in **设置** has a switch for popping the connection up (超级岛 / 焦点通知), and, with
-  the island on, how long it stays (30 秒 / 1 分钟 / 5 分钟 / 1 小时). The app owns both (`src/prompt.ts`,
+  the island on, how long it stays (30 秒 / 1 分钟 / 5 分钟 / 1 小时). The app owns both (`src/state/prompt.ts`,
   `Storage`) and hands them to the platform at start and on each change. Off, the notification still exists (the
   foreground service needs it) but stays quiet in the shade. 系统原生弹窗 comes with model spoofing (phase 5).
 - **Handoff** (`docs/architecture.md` §7). The object is *the headphones*, which one of the user's devices holds; the
@@ -88,19 +88,19 @@ On macOS the hidden-style title bar is 52pt (matching Miuix `TopAppBar` and vert
   capability, a line asking to report it with 报告 and 不再提示. 报告 opens the GitHub `device-problem` form with the
   model, firmware, platform, app version and the newest raw log lines in its fields (the clipboard takes the link where
   no browser opens it); closing the outcome declines the offer for that capability; 不再提示 turns the 反馈 switch off
-  (`src/report.ts`).
+  (`src/state/report.ts`).
 
 ## Foundations
 
-### Theme (`theme.json` + `ThemeScope` + `src/theme.ts`)
+### Theme (`theme.json` + `ThemeScope` + `src/app/theme.ts`)
 
 `theme.json` bridges the Miuix Light/Dark semantic palette and radii (`background` `#F7F7F7` / `#000000`, `card`
 `#FFFFFF` / `#242424`, HyperOS blue `primary` `#3482FF` / `#277AF7`, `16px`/`12px`/`10px` radii, plus
 `error-container`, `success`, `warning`, `info`, `divider-line`/`line`, `window-dimming`, and `glass-popup-border`) to
 NSH Tailwind utilities, `token()`, native alerts, and `site/`, leaving all component-level tokens to `nsh-miuix`'s
-built-in defaults. `App.tsx`, `Sandbox.tsx`, and `TrayPanel.tsx` wrap their root trees in `nsh-miuix`'s `<ThemeScope>`
+built-in defaults. `App.tsx`, `sandbox/Sandbox.tsx`, and `TrayPanel.tsx` wrap their root trees in `nsh-miuix`'s `<ThemeScope>`
 (with `surface` on opaque windows, `surface={false}` on transparent popup/panel windows) so bundled `MiSans`, OS4 frosted
-glass popups, dynamic scrollbars, and light/dark `setColorScheme` cascade to every component. `src/theme.ts` exposes
+glass popups, dynamic scrollbars, and light/dark `setColorScheme` cascade to every component. `src/app/theme.ts` exposes
 reactive `token()` color readers for custom surfaces (`AppBar`, `Screen`, `QuickPanel`, `TrayPanel`, `TabBar`,
 `BatteryCard`, `StatusBadge`, `Diagnostics`, `HandoffPair` QR canvas).
 
@@ -130,19 +130,19 @@ icon (`desktop.ts`).
 
 ## Copy
 
-zh and en are complete; the app follows the system's language (`src/i18n.ts`) until the user picks one. Keys describe intent (`write.unconfirmed`), never a screen coordinate.
+zh and en are complete; the app follows the system's language (`src/app/i18n.ts`) until the user picks one. Keys describe intent (`write.unconfirmed`), never a screen coordinate.
 
-## Sandbox (`Dev.tsx`, `Sandbox.tsx`, `sandbox/`)
+## Sandbox (`sandbox/Dev.tsx`, `sandbox/Sandbox.tsx`, `sandbox/`)
 
-`App.tsx` (shipped in every release and nightly build), `Dev.tsx`, and `Sandbox.tsx` all delegate to the shared
-`src/bootstrap.tsx` (`mountApp`), so startup initialisation never drifts. `App.tsx` never imports `sandbox/`, keeping
+`App.tsx` (shipped in every release and nightly build), `sandbox/Dev.tsx`, and `sandbox/Sandbox.tsx` all delegate to the shared
+`src/app/bootstrap.tsx` (`mountApp`), so startup initialisation never drifts. `App.tsx` never imports `sandbox/`, keeping
 release and nightly bundles completely free of demo code.
 
-- **Single-app Android / desktop dev (`Dev.tsx`, `cargo xtask android --dev --run`)**: starts on the real Rust `Rose`
+- **Single-app Android / desktop dev (`sandbox/Dev.tsx`, `cargo xtask android --dev --run`)**: starts on the real Rust `Rose`
   backend like the shipped app. Tapping the version row in **关于** five times switches the runtime `Rose` proxy
   (`src/rose/native.ts`) onto the stand-in session (`sandbox/rose.ts`) without disconnecting the real hub; tapping five
   times again — or choosing `退出演示模式（返回真实设备）` in the palette — restores the real backend immediately.
-- **Instant demo mode (`Sandbox.tsx`, `cargo xtask sandbox [--mobile | --tui]`)**: installs the same controller with
+- **Instant demo mode (`sandbox/Sandbox.tsx`, `cargo xtask sandbox [--mobile | --tui]`)**: installs the same controller with
   demo mode active from launch to inspect every registered model and state without a device.
 
 While demo mode is active, Ctrl+K (⌘K) on desktop — or the floating glass `Tune` button above the bottom bar on touch
@@ -162,7 +162,7 @@ The model list in the palette is grouped by family, then form factor, in table o
 group's items must be adjacent; model ids that share one RoseLink name (`CERAMICS-X`) show their id, and branches their
 prefix. The stand-in does what the device does: writing a custom EQ curve first selects the custom preset slot.
 
-Live screens: `nsh test .live/screens.test.tsx --target linux`, from `app/`, connects to the i5 near the machine (read-only: handshake and refresh, no setters) and saves a screenshot of every screen in light and dark under `.live/shots/`. It lives in a hidden directory so the plain headless `nsh test` (no hardware) does not pick it up.
+Live screens: `nsh test testing/.live/screens.test.tsx --target linux`, from `app/`, connects to the i5 near the machine (read-only: handshake and refresh, no setters) and saves a screenshot of every screen in light and dark under `testing/.live/shots/`. It lives in a hidden directory so the plain headless `nsh test` (no hardware) does not pick it up.
 
 ## Motion inventory
 

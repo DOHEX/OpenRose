@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { HorizontalDivider, VerticalSlider } from "nsh-miuix";
-import { named } from "../i18n";
+import { named } from "../app/i18n";
 import { offers } from "../rose/model";
 import { useSource } from "../rose/source";
 import { Section } from "../ui";

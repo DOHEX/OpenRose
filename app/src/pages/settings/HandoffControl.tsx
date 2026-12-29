@@ -2,10 +2,10 @@ import { createMotion, LayoutAnimation, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { ArrowPreference, BasicComponent, HorizontalDivider, Icon, IconButton } from "nsh-miuix";
 import type { PeerView } from "openrose";
-import { pushSettings } from "../nav";
-import { peerStatusLine } from "../rose/handoff";
-import { handoffForget, state } from "../rose/store";
-import { Alert, confirm, motion, Section } from "../ui";
+import { pushSettings } from "../../app/nav";
+import { peerStatusLine } from "../../rose/handoff";
+import { handoffForget, state } from "../../rose/store";
+import { Alert, confirm, motion, Section } from "../../ui";
 
 function PeerRow(props: { peer: () => PeerView; status: () => string; onRemove: (peer: PeerView) => void }) {
   const entrance = createMotion({ enter: motion.enter.row(0) });

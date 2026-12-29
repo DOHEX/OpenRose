@@ -5,7 +5,7 @@ import type { ScanDevice } from "openrose";
 import { HandoffCard } from "../components/HandoffCard";
 import { PhaseBadge } from "../components/PhaseBadge";
 import { UpdateNotice } from "../components/UpdateNotice";
-import { openDevice } from "../nav";
+import { openDevice } from "../app/nav";
 import { modelFor } from "../rose/model";
 import { connect, progress, scan, scanState, state } from "../rose/store";
 import { Alert, Empty, motion, Page, Skeleton, StatusBadge } from "../ui";

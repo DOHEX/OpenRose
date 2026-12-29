@@ -63,7 +63,7 @@ crates/
   rose-session/      会话引擎：会话核心、tokio 驱动、Mac
   rose-handoff/      流转：身份、配对、名册、iroh 适配器、流转节点
   rose-platform/     Platform：Linux / Android / macOS / Windows 后端与 fake 后端
-app/                 NSH TSX 界面（DESIGN.md、Sandbox.tsx）
+app/                 NSH TSX 界面（DESIGN.md、sandbox/Sandbox.tsx）
   ext/openrose/      nshm：hub、流转接线；Android 上同时提供 JNI 入口
 cli/                 命令行客户端 openrose：scan、read、set、audio
 android/rose-host/   Java 组件库（aar）：前台服务、快捷面板、CompanionDeviceService、BLE GATT、LSPosed 模块
@@ -102,7 +102,7 @@ site/                网站（Astro + Starlight）
 型号配置提供的每项能力在界面上默认全部可用，没有验证等级，也没有"实验性"标记（`adr/0003-live-by-default.md`）。
 
 - 写入结果照实显示：设备报告了新值才说"已报告新值"；任何界面都不能把"写入成功"表述成"设备已执行"。
-- 写入以 `mismatch`（设备报告了别的值）或 `unconfirmed`（没有回报）结束时，在该设置下方提示一次"报告"（每个型号的每项能力一次；寻找耳机和对时没有回读，不提示）。点它打开 GitHub 的 `device-problem` 表单，自动填好型号、固件、系统、版本和本次连接的原始报文（`app/src/report.ts`）。提示可以在"设置 → 反馈"里关闭；诊断页随时可以报告。
+- 写入以 `mismatch`（设备报告了别的值）或 `unconfirmed`（没有回报）结束时，在该设置下方提示一次"报告"（每个型号的每项能力一次；寻找耳机和对时没有回读，不提示）。点它打开 GitHub 的 `device-problem` 表单，自动填好型号、固件、系统、版本和本次连接的原始报文（`app/src/state/report.ts`）。提示可以在"设置 → 反馈"里关闭；诊断页随时可以报告。
 - 收到报告后按报文修复协议，实机结论记进 `hardware-log.md`。
 
 ## 4. 各平台方案
@@ -244,7 +244,7 @@ flowchart LR
 
 **Hook → App**：系统界面选了降噪模式时，Hook 发显式广播 `io.github.dohex.openrose.action.SET_NOISE`（`FLAG_RECEIVER_REGISTERED_ONLY | FLAG_RECEIVER_FOREGROUND`，后者把延迟从约 0.5 s 降到约 1 ms），`BroadcastOptions.setShareIdentityEnabled(true)`。App 运行时注册的接收器用 `getSentFromPackage()` 只认 `com.xiaomi.bluetooth` / `com.milink.service`（Android 14+；这两个进程没有可要求的权限），地址是当前连接的设备时执行。新模式由下一次快照经 `state` 回到系统界面。
 
-**「关闭」对应风噪**：小米的三种模式里没有风噪。型号同时有普通和风噪时，用户可在设备主页 `⋯` →「HyperOS 集成」里按设备把系统界面的「关闭」改成风噪。选择由 TSX 持有（`app/src/hyperos.ts`），启动和每次修改时经 `Rose.setOffAsWind(addresses)` 交给 `RoseHost`，存进 `settings` 的 `off_as_wind`，供 Hook 先于界面拉起的进程使用。只在 App 这边映射，Hook 不变：收到 `normal` 时改发 `wind`；`state` 里风噪报 0（关），普通也仍报 0，卡片上分不出两者，但始终有一项亮着（报 -1 会让 `setAncStateBlock` 直接返回 207）。没打开时风噪照旧算 1。改了选择立即重发 `state`。
+**「关闭」对应风噪**：小米的三种模式里没有风噪。型号同时有普通和风噪时，用户可在设备主页 `⋯` →「HyperOS 集成」里按设备把系统界面的「关闭」改成风噪。选择由 TSX 持有（`app/src/state/hyperos.ts`），启动和每次修改时经 `Rose.setOffAsWind(addresses)` 交给 `RoseHost`，存进 `settings` 的 `off_as_wind`，供 Hook 先于界面拉起的进程使用。只在 App 这边映射，Hook 不变：收到 `normal` 时改发 `wind`；`state` 里风噪报 0（关），普通也仍报 0，卡片上分不出两者，但始终有一项亮着（报 -1 会让 `setAncStateBlock` 直接返回 207）。没打开时风噪照旧算 1。改了选择立即重发 `state`。
 
 **xbt Hook**（`xposed/XiaomiHeadset`，类名、方法名均未混淆）：
 
@@ -360,7 +360,7 @@ HyperOS 4 上的判断链（2026-12-01 反编译）：
 
 前台服务必须一直挂着通知，所以「关闭」的含义是：通知改用静默渠道 `connection_quiet`（`IMPORTANCE_LOW`），不弹出、不加焦点通知和岛的字段，只留在通知栏，内容和「切换降噪」按钮照旧。「系统原生弹窗」对 OpenRose 一侧的效果与「关闭」相同，区别只在伪装层是否放行小米自己的弹窗；伪装层目前对伪装地址一律拦截 `showConnectedToast`，所以现在只有「超级岛 / 关闭」两项。
 
-实现：设备主页「通知」卡片里，系统有焦点通知时（`Snapshot.island` 不为空，由 `RoseHost` 报告 `notification_focus_protocol`）显示「连接时弹出超级岛」（HyperOS 2 为「焦点通知」）开关，打开且有岛时再显示「超级岛停留时间」。两个值由 TSX 持有（`app/src/prompt.ts`），启动和每次修改时经 `Rose.setConnectionPrompt(on, islandTimeout)` 交给 `RoseHost.setPrompt`，存进 SharedPreferences 并立即重发通知。
+实现：设备主页「通知」卡片里，系统有焦点通知时（`Snapshot.island` 不为空，由 `RoseHost` 报告 `notification_focus_protocol`）显示「连接时弹出超级岛」（HyperOS 2 为「焦点通知」）开关，打开且有岛时再显示「超级岛停留时间」。两个值由 TSX 持有（`app/src/state/prompt.ts`），启动和每次修改时经 `Rose.setConnectionPrompt(on, islandTimeout)` 交给 `RoseHost.setPrompt`，存进 SharedPreferences 并立即重发通知。
 
 ### 6.6 快捷面板
 
@@ -446,7 +446,7 @@ sequenceDiagram
 - **状态文件** `handoff.json`（权限 0600，先写临时文件再改名，`version: 2`）：本机密钥、名册，以及本机私有的 `control_ids`（`Mac → control` 映射，不进名册，macOS 用它把组内通用的经典 MAC 对应到 CoreBluetooth UUID；缺失时短扫描匹配）。
 - **`Host` 适配**（`HubAudio`）：release 依次暂停播放、结束本机控制会话（`hub.disconnect`）、断开音频，并按 `audio` MAC 匹配会话；acquire 先连音频、设为默认输出，然后不等待地启动控制会话（`hub.connect_model`）。Android 的在场事件也会启动或结束会话，`connect_model` 遇到同一地址直接跳过。
 - **TSX 接口**：`handoffInvite`、`handoffPair(code)`、`handoffForget(id)`、`handoffClaim()`、`handoffSend(command)`；状态在 `Snapshot.handoff`（本机名字和 id、成员与在线、耳机、持有者、离线的上一个持有者 `holderOffline`、持有者的会话快照 `remote`、是否正在 claim、最近一次流转 `last`、启动失败原因）。`handoffSend` 的结果是 `WriteReport`，另有 `switching`（持有者正在流转或已放手）、`offline`、`outdated` 三种结果，`log` 是持有者这次写入的原始报文。`app/nsh.json` 注册 `openrose-pair` scheme，系统扫码或外链拉起后跳到添加设备页并配对；应用内扫码是 TSX 的扫描配对码页（`app/src/pages/ScanPair.tsx`），相机和解码都来自 nshm `nsh-scanner`（Android Camera2、iOS AVFoundation，rxing 解码），只接受 `openrose-pair:` 开头的码，扫到后把码交给添加设备页配对；入口按 `Scanner.available()` 显示，桌面端没有。手机上（窗口短边 < 600）这一页用页面的 `supportedOrientations` 锁定打开时的方向（竖着进就锁竖屏，横着进就锁横屏），因为 NSH 在 Android 上用 `setRequestedOrientation` 实现页面方向，锁成别的方向会让整个窗口进出各转一次，而 HyperOS 会给每次转屏播放旋转缩放动画、忽略无缝旋转（`hardware-log.md`）；大屏上 Android 16 起会忽略应用的方向锁定，窗口跟着系统转，`nsh-scanner` 按显示旋转重新摆正预览。
-- **桌面常驻**（`app/src/desktop.ts`）：有已配对设备时 `Application.setQuitMode("explicit")`，关闭主窗口后留在托盘；托盘菜单常驻「将 <型号> 切到本机」，流转结果用系统通知提示（Linux 上通知的应用名是 `nsh`）。
+- **桌面常驻**（`app/src/app/desktop.ts`）：有已配对设备时 `Application.setQuitMode("explicit")`，关闭主窗口后留在托盘；托盘菜单常驻「将 <型号> 切到本机」，流转结果用系统通知提示（Linux 上通知的应用名是 `nsh`）。
 - **Android 待机**：已配对且记住耳机但未连接时，`RoseService` 在静默渠道 `connection_quiet` 运行（不弹超级岛），通知附带「切到本机」按钮；流转完成后发 8 s 自动消失的结果通知。
 - **日志**：`rose-handoff` 记录每一步及耗时，`release` / `acquire` 记录暂停、控制会话、音频断开和连上、输出切换的时间点；成功记 `info`，失败和回滚记 `warn`。Android 在 logcat `nsh` 标签下可见；Linux 开发版（`nsh run`）只显示 `warn` 及以上，打包版用 `RUST_LOG` 才能看到 `info`。
 
@@ -454,7 +454,7 @@ sequenceDiagram
 
 - 桌面端、iOS 和 Android 都使用 NSH mixed 模式（TSX 界面 + Rust nshm）；Android 的系统组件在 Java 组件库里（4.1）。
 - 页面：设备列表、设备主页（电量、降噪、EQ，按能力显示）、更多设置（触控、提示音、寻机）、流转（设备组、配对、当前持有者）、诊断（连接信息、通道、问题报告、原始报文日志），以及 Android 快捷面板。
-- 检查更新在 TSX（`app/src/update.ts`）：启动时每天最多一次查询 GitHub Releases，只提示不安装，渠道默认正式版，可选测试版或每日构建（`adr/0013-update-check.md`）。
+- 检查更新在 TSX（`app/src/state/update.ts`）：启动时每天最多一次查询 GitHub Releases，只提示不安装，渠道默认正式版，可选测试版或每日构建（`adr/0013-update-check.md`）。
 - 界面基础控件和界面图标统一用 `nsh-miuix`（HyperOS 4 / Miuix 设计体系，`ThemeScope` 与内置 `miuix-icons-symbol` 可变符号），桌面托盘图标保留 `nsh-icon-lucide`；`app/src/ui/` 保留应用级封装。设计规范见 `app/DESIGN.md`。
 
 ## 9. 风险与未完成事项

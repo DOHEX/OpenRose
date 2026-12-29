@@ -3,10 +3,10 @@ import { t } from "nsh/i18n";
 import { Button, Icon, IconButton, TextField } from "nsh-miuix";
 import { Scanner } from "nsh-scanner";
 import type { HandoffInvite, PeerView } from "openrose";
-import { openScanPair } from "../nav";
+import { openScanPair } from "../app/nav";
 import { onPairCode } from "../rose/handoff";
 import { handoffInvite, handoffPair, state } from "../rose/store";
-import { colors } from "../theme";
+import { colors } from "../app/theme";
 import { Alert, motion, Page, Section, Skeleton, useCopied } from "../ui";
 
 const CODE_PREFIX = "openrose-pair:";

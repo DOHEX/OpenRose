@@ -1,8 +1,8 @@
 import { View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon, SwitchPreference } from "nsh-miuix";
-import { chooseProblemPrompt, problemPromptOn } from "../report";
-import { Section } from "../ui";
+import { chooseProblemPrompt, problemPromptOn } from "../../state/report";
+import { Section } from "../../ui";
 
 /** The 反馈 card: whether a setting that did not take offers to report it (`report.ts`). */
 export function FeedbackControl() {

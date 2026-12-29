@@ -3,7 +3,7 @@ import { t } from "nsh/i18n";
 import { Button, Icon, IconButton, ProgressIndicator } from "nsh-miuix";
 import { Presence } from "nsh-presence";
 import type { Cap } from "openrose";
-import { chooseProblemPrompt, offersReport, problemPromptOn, refusedInCase, report, settleReport } from "../report";
+import { chooseProblemPrompt, offersReport, problemPromptOn, refusedInCase, report, settleReport } from "../state/report";
 import { useSource, type Source } from "../rose/source";
 import type { ShownReport } from "../rose/store";
 import { motion } from "../ui";

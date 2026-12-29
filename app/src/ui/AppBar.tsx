@@ -2,7 +2,7 @@ import { View, type JSX } from "nsh";
 import { TitleBar } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { IconButton, MiuixText, Tooltip } from "nsh-miuix";
-import { colors } from "../theme";
+import { colors } from "../app/theme";
 import { railInset } from "./Page";
 
 /**

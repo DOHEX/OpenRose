@@ -1,5 +1,5 @@
 import { onOff, oneOf, persisted } from "./persisted";
-import { Rose } from "./rose/native";
+import { Rose } from "../rose/native";
 
 /**
  * The connection prompt (Android; docs/architecture.md 6.5): whether a connection pops the notification up, as a

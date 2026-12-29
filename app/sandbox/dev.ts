@@ -1,6 +1,6 @@
 import { signal, type Accessor } from "nsh";
 import { registerDevSandbox, setRoseBackend } from "../src/rose/native";
-import { updateOffer } from "../src/update";
+import { updateOffer } from "../src/state/update";
 import { createSandboxRose, type Scene } from "./rose";
 
 const TAP_TARGET = 5;
@@ -75,7 +75,7 @@ function versionSummary(): string | undefined {
   return on ? "演示模式已开启（连点 5 次退出）" : undefined;
 }
 
-/** Installs the development demo-mode controller; only imported by `Dev.tsx` and `Sandbox.tsx`. */
+/** Installs the development demo-mode controller; only imported by `sandbox/Dev.tsx` and `sandbox/Sandbox.tsx`. */
 export function installDevSandbox(options: { startActive: boolean }) {
   registerDevSandbox({
     summary: versionSummary,

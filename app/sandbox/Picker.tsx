@@ -3,11 +3,11 @@ import { Command, type CommandItem } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { Dialog, FloatingActionButton, Icon } from "nsh-miuix";
 import { Rose as real, type EarTypeName, type FamilyName } from "openrose";
-import { chooseLanguage, languageChoice, languageChoices, type LanguageChoice } from "../src/i18n";
+import { chooseLanguage, languageChoice, languageChoices, type LanguageChoice } from "../src/app/i18n";
 import { clearWrite, remoteWrites } from "../src/rose/store";
 import { bottomBarInset } from "../src/ui";
-import { updateOffer } from "../src/update";
-import type { Offer } from "../src/version";
+import { updateOffer } from "../src/state/update";
+import type { Offer } from "../src/lib/version";
 import { firstScene, rememberSandboxScene, sandbox, sandboxActive, setSandboxActive } from "./dev";
 import {
   holders,

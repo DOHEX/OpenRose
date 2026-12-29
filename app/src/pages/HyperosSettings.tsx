@@ -2,8 +2,8 @@ import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Icon } from "nsh-miuix";
 import { Choice } from "../components/Choice";
-import { chooseSystemOff, systemOff, systemOffModes } from "../hyperos";
-import { named } from "../i18n";
+import { chooseSystemOff, systemOff, systemOffModes } from "../state/hyperos";
+import { named } from "../app/i18n";
 import { Page, Section } from "../ui";
 
 /**

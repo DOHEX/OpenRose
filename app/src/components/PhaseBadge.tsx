@@ -1,7 +1,7 @@
 import { View } from "nsh";
 import { t } from "nsh/i18n";
 import { ProgressIndicator } from "nsh-miuix";
-import type { Tone } from "../theme";
+import type { Tone } from "../app/theme";
 import { progress, type Progress } from "../rose/store";
 import { StatusBadge, type BadgeVariant } from "../ui";
 

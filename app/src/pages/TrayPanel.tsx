@@ -1,9 +1,9 @@
 import { platform, View, type Bounds, type Point, type Size } from "nsh";
 import { displays, Window } from "nsh/desktop";
 import { ScrollArea, ThemeScope } from "nsh-miuix";
-import { blurEnabled } from "../appearance";
+import { blurEnabled } from "../state/appearance";
 import { synced } from "../rose/store";
-import { alpha, colors } from "../theme";
+import { alpha, colors } from "../app/theme";
 import { QuickPanelContent } from "./QuickPanel";
 
 const ID = "tray-panel";

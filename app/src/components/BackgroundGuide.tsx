@@ -1,7 +1,7 @@
 import { createMotion, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Button } from "nsh-miuix";
-import { persisted } from "../persisted";
+import { persisted } from "../state/persisted";
 import { openBatterySettings, state } from "../rose/store";
 import { Alert, motion } from "../ui";
 

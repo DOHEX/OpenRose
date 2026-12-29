@@ -1,21 +1,21 @@
 import { cleanup, host, mount, signal, UrlScheme, View, type JSX } from "nsh";
 import { Window } from "nsh/desktop";
 import { ThemeScope } from "nsh-miuix";
-import { blurEnabled, initAppearance } from "./appearance";
-import { AppShell } from "./components/AppShell";
+import { blurEnabled, initAppearance } from "../state/appearance";
+import { AppShell } from "./AppShell";
 import { initDesktop, mainWindow } from "./desktop";
-import { initHyperos } from "./hyperos";
+import { initHyperos } from "../state/hyperos";
 import { initLanguage } from "./i18n";
 import { followNav, openPair } from "./nav";
-import { QuickPanel } from "./pages/QuickPanel";
-import { initPrompt } from "./prompt";
-import { initReport } from "./report";
-import { deliverPairCode } from "./rose/handoff";
-import { follow, synced } from "./rose/store";
+import { QuickPanel } from "../pages/QuickPanel";
+import { initPrompt } from "../state/prompt";
+import { initReport } from "../state/report";
+import { deliverPairCode } from "../rose/handoff";
+import { follow, synced } from "../rose/store";
 import { colors } from "./theme";
-import { initUpdate } from "./update";
+import { initUpdate } from "../state/update";
 
-/** Options for development entries (`Dev.tsx`, `Sandbox.tsx`). Release `App.tsx` passes none. */
+/** Options for development entries (`sandbox/Dev.tsx`, `sandbox/Sandbox.tsx`). Release `App.tsx` passes none. */
 export interface MountAppOptions {
   /** Optional overlay rendered inside the main window alongside `AppShell`. */
   overlay?: () => JSX.Element;

@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import type { LogLine } from "openrose";
 import { byteLength, formatHexBytes, formatRowTime, formatWallTime, matchesLogQuery } from "./logFormat";
-import { logLineText } from "./report";
+import { logLineText } from "../state/report";
 
 const sampleLine = (over: Partial<LogLine> = {}): LogLine => ({
   seq: 1,

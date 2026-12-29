@@ -1,14 +1,14 @@
 import { appInfo, View } from "nsh";
 import { t } from "nsh/i18n";
 import { ArrowPreference, DropdownPreference, Icon } from "nsh-miuix";
-import { AppearanceControl } from "../components/AppearanceControl";
-import { FeedbackControl } from "../components/FeedbackControl";
-import { HandoffControl } from "../components/HandoffControl";
-import { NotifyControl } from "../components/NotifyControl";
-import { UpdateControl } from "../components/UpdateControl";
-import { chooseLanguage, languageChoice, languageChoices, languages } from "../i18n";
-import { pushSettings } from "../nav";
-import { Page, Section } from "../ui";
+import { AppearanceControl } from "./AppearanceControl";
+import { FeedbackControl } from "./FeedbackControl";
+import { HandoffControl } from "./HandoffControl";
+import { NotifyControl } from "./NotifyControl";
+import { UpdateControl } from "./UpdateControl";
+import { chooseLanguage, languageChoice, languageChoices, languages } from "../../app/i18n";
+import { pushSettings } from "../../app/nav";
+import { Page, Section } from "../../ui";
 
 /** App-wide settings: appearance, language, Android notification/background controls, handoff, feedback, updates, and about info. */
 export function AppSettings() {

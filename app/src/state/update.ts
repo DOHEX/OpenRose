@@ -1,6 +1,6 @@
 import { appInfo, Clipboard, openUrl, signal } from "nsh";
 import { oneOf, onOff, persisted, type Codec } from "./persisted";
-import { channels, followed, isNewer, parseVersion, pickOffer, type Channel, type Offer } from "./version";
+import { channels, followed, isNewer, parseVersion, pickOffer, type Channel, type Offer } from "../lib/version";
 
 /**
  * The update check (`docs/adr/0013-update-check.md`). At launch, at most once a day and only while the user leaves

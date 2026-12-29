@@ -2,7 +2,7 @@ import { platform, View, type JSX, type ScreenAnimation } from "nsh";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { IconButton, ScrollSync, Tooltip, TopAppBar } from "nsh-miuix";
-import { colors } from "../theme";
+import { colors } from "../app/theme";
 import { AppBar } from "./AppBar";
 import { PageTopInsetContext, topCapsuleShown } from "./Page";
 

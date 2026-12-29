@@ -1,10 +1,10 @@
 import { LayoutAnimation, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { BasicComponent, Button, HorizontalDivider, Icon, SwitchPreference } from "nsh-miuix";
-import { chooseIslandTimeout, choosePrompt, islandTimeout, islandTimeouts, promptOn } from "../prompt";
-import { openBatterySettings, setCompanion, state } from "../rose/store";
-import { Section } from "../ui";
-import { Choice } from "./Choice";
+import { chooseIslandTimeout, choosePrompt, islandTimeout, islandTimeouts, promptOn } from "../../state/prompt";
+import { openBatterySettings, setCompanion, state } from "../../rose/store";
+import { Section } from "../../ui";
+import { Choice } from "../../components/Choice";
 
 /**
  * The notification settings (Android; absent elsewhere): connection notification, super island / focus notification

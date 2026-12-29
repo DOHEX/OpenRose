@@ -2,7 +2,7 @@ import { effect, host, signal, Text, View } from "nsh";
 import { Sheet } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Button, HorizontalDivider, ScrollArea } from "nsh-miuix";
-import { blur } from "../appearance";
+import { blur } from "../state/appearance";
 import { BatteryCard } from "../components/BatteryCard";
 import { GameModeSetting } from "../components/ConnectionControl";
 import { EqPresetSetting } from "../components/EqControl";
@@ -11,7 +11,7 @@ import { NoiseControl } from "../components/NoiseControl";
 import { PhaseBadge } from "../components/PhaseBadge";
 import { offers } from "../rose/model";
 import { model, progress } from "../rose/store";
-import { alpha, colors } from "../theme";
+import { alpha, colors } from "../app/theme";
 import { Empty, Section } from "../ui";
 
 /**

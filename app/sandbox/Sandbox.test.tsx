@@ -2,7 +2,7 @@ import { expect, open, test } from "nsh/test";
 import { createWorld, stubs } from "../testing/world";
 
 test("sandbox exposes a touch trigger on Android to switch models and HyperOS states", async () => {
-  const app = await open("../Sandbox.tsx", { locale: "zh", platform: "android", width: 390, height: 844 });
+  const app = await open("./Sandbox.tsx", { locale: "zh", platform: "android", width: 390, height: 844 });
   await app.waitFor("id:home");
   expect(app.shows("id:sandbox-trigger")).toBe(true);
   expect(app.shows("id:background-guide")).toBe(false);
@@ -31,14 +31,14 @@ test("sandbox exposes a touch trigger on Android to switch models and HyperOS st
 });
 
 test("sandbox hides the touch trigger on desktop", async () => {
-  const app = await open("../Sandbox.tsx", { locale: "zh", platform: "linux", width: 820, height: 640 });
+  const app = await open("./Sandbox.tsx", { locale: "zh", platform: "linux", width: 820, height: 640 });
   await app.waitFor("id:home");
   expect(app.shows("id:sandbox-trigger")).toBe(false);
 });
 
 test("dev entry starts on the real backend and toggles demo mode via 5 version taps", async () => {
   const world = createWorld();
-  const app = await open("../Dev.tsx", {
+  const app = await open("./Dev.tsx", {
     locale: "zh",
     modules: stubs(world),
     platform: "android",

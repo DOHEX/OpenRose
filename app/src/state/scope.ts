@@ -1,6 +1,6 @@
 import type { ScopeApp } from "openrose";
-import { Rose } from "./rose/native";
-import { errorText } from "./rose/store";
+import { Rose } from "../rose/native";
+import { errorText } from "../rose/store";
 
 /** How an app came out of a restart (`ScopeRestarted.state`). */
 export type ScopeAppState = "restarted" | "stopped" | "notRunning" | "partial";

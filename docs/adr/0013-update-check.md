@@ -4,7 +4,7 @@ OpenRose 没有应用商店渠道，用户只能自己去 GitHub Releases 看有
 
 决定：
 
-- **放在 TSX**（`app/src/update.ts`、`app/src/version.ts`），不放 Rust 核心。检查更新和耳机会话无关，只是一个 HTTPS GET 加界面；NSH 的 `fetch` 按 `nsh.json` 的 `capabilities.network` 授权，这里只授权 `GET api.github.com/repos/DOHEX/OpenRose/releases*`，应用的 TSX 碰不到别的地址。nshm 不用为此引入 HTTP 客户端。CLI 不检查更新。
+- **放在 TSX**（`app/src/state/update.ts`、`app/src/lib/version.ts`），不放 Rust 核心。检查更新和耳机会话无关，只是一个 HTTPS GET 加界面；NSH 的 `fetch` 按 `nsh.json` 的 `capabilities.network` 授权，这里只授权 `GET api.github.com/repos/DOHEX/OpenRose/releases*`，应用的 TSX 碰不到别的地址。nshm 不用为此引入 HTTP 客户端。CLI 不检查更新。
 - **数据源**是 GitHub Releases API（`/repos/DOHEX/OpenRose/releases?per_page=30`），不带凭据；草稿跳过。当前版本是 `appInfo().version`，即 `app/nsh.json` 的 `version`。NSH 自带的 `nsh-updater` 要求签名的 `latest.json` 清单、只看正式版，发版流程没有产出它，所以不用。
 - **只提示，不安装**：有新版本时，设备页顶部出现提示（`查看` 打开 release 页面，`稍后` 对这个版本不再提示），设置页"更新"卡片一直显示。下载和安装由用户自己完成。
 - **默认只看正式版**，设置里可以改成测试版（正式版 + 测试版）或每日构建（三者都看）。

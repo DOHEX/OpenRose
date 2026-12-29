@@ -27,7 +27,7 @@ import {
   Tooltip,
   TopNavigationCapsule,
 } from "nsh-miuix";
-import { blurEnabled, tabBarStyle } from "../appearance";
+import { blurEnabled, tabBarStyle } from "../state/appearance";
 import {
   activeStackDepth,
   activeTab,
@@ -38,9 +38,9 @@ import {
   settingsStack,
   showingDevice,
   type Tab,
-} from "../nav";
+} from "./nav";
 import { AboutPage } from "../pages/About";
-import { AppSettings } from "../pages/AppSettings";
+import { AppSettings } from "../pages/settings/AppSettings";
 import { DeviceHeaderActions, DeviceHome } from "../pages/DeviceHome";
 import { DeviceListView } from "../pages/DeviceList";
 import { Diagnostics, DiagnosticsLog, DiagnosticsLogActions } from "../pages/Diagnostics";
@@ -52,8 +52,8 @@ import { ScanPairPage } from "../pages/ScanPair";
 import { deliverPairCode, handoffHeadphoneName } from "../rose/handoff";
 import { model, state } from "../rose/store";
 import { motion, Screen, setBottomBarInset, setRailInset, setTopCapsuleShown, TabBar, type Orientation } from "../ui";
-import { PhaseBadge } from "./PhaseBadge";
-import { ScopeRestartButton } from "./ScopeRestart";
+import { PhaseBadge } from "../components/PhaseBadge";
+import { ScopeRestartButton } from "../pages/settings/ScopeRestart";
 
 const RAIL_WIDTH = 250;
 const RAIL_OUTER_MARGIN = 12;

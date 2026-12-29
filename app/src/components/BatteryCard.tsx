@@ -3,7 +3,7 @@ import { t } from "nsh/i18n";
 import { Icon, ProgressIndicator, ThemeScope, VerticalDivider } from "nsh-miuix";
 import type { BatterySlotName, CellView } from "openrose";
 import { useSource } from "../rose/source";
-import { colors } from "../theme";
+import { colors } from "../app/theme";
 import { Section, Skeleton } from "../ui";
 
 const LOW_PERCENT = 15;

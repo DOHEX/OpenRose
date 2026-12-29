@@ -1,8 +1,8 @@
 import type { NoiseModeName } from "openrose";
 import { persisted, stringList } from "./persisted";
-import { offers } from "./rose/model";
-import { Rose } from "./rose/native";
-import { model, state } from "./rose/store";
+import { offers } from "../rose/model";
+import { Rose } from "../rose/native";
+import { model, state } from "../rose/store";
 
 /** What 关闭 on Xiaomi's screens sets. */
 export const systemOffModes = ["normal", "wind"] as const satisfies readonly NoiseModeName[];

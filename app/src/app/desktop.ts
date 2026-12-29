@@ -3,9 +3,9 @@ import { Application, isAvailable as isDesktopAvailable, Tray, Window, type Menu
 import { t } from "nsh/i18n";
 import { Headphones } from "nsh-icon-lucide";
 import type { Snapshot } from "openrose";
-import { canClaimHandoff, formatHandoffEvent, handoffHeadphoneName } from "./rose/handoff";
-import { handoffClaim, handoffClaiming, model, state, synced } from "./rose/store";
-import { toggleTrayPanel } from "./pages/TrayPanel";
+import { canClaimHandoff, formatHandoffEvent, handoffHeadphoneName } from "../rose/handoff";
+import { handoffClaim, handoffClaiming, model, state, synced } from "../rose/store";
+import { toggleTrayPanel } from "../pages/TrayPanel";
 
 /**
  * The main window, declared on `<Window>` rather than in nsh.json `"window"`: those launch defaults reach only the

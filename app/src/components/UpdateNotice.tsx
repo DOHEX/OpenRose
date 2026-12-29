@@ -2,9 +2,9 @@ import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Button } from "nsh-miuix";
 import { Presence } from "nsh-presence";
-import { dismissOffer, noticeShown, openOffer, updateOffer } from "../update";
+import { dismissOffer, noticeShown, openOffer, updateOffer } from "../state/update";
 import { Alert, motion, useCopied } from "../ui";
-import type { Offer } from "../version";
+import type { Offer } from "../lib/version";
 
 /**
  * Leads the 设备 tab while a newer release is offered (`update.ts`): its version and channel, 查看 to open the

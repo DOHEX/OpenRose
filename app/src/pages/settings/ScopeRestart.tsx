@@ -3,9 +3,9 @@ import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t, type TranslationKey } from "nsh/i18n";
 import { BasicComponent, Button, CheckboxPreference, Dialog, HorizontalDivider, Icon, IconButton, ProgressIndicator, Tooltip } from "nsh-miuix";
 import type { ScopeApp } from "openrose";
-import { state } from "../rose/store";
-import { restartScope, type ScopeAppState, type ScopeRestart, scopeApps } from "../scope";
-import { Alert } from "../ui";
+import { state } from "../../rose/store";
+import { restartScope, type ScopeAppState, type ScopeRestart, scopeApps } from "../../state/scope";
+import { Alert } from "../../ui";
 
 const stateLook = {
   restarted: { icon: "CheckmarkWithCircleBottom", tone: "text-success", text: "scope.state.restarted" },

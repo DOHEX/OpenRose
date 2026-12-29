@@ -3,7 +3,7 @@ import { Rose as native } from "openrose";
 /** Runtime type of the `openrose` native module. */
 export type RoseApi = typeof native;
 
-/** Hook registered only by development entries (`Dev.tsx`, `Sandbox.tsx`) to toggle demo mode at runtime. */
+/** Hook registered only by development entries (`sandbox/Dev.tsx`, `sandbox/Sandbox.tsx`) to toggle demo mode at runtime. */
 export interface DevSandboxHost {
   readonly summary: () => string | undefined;
   tap(): void;
@@ -20,7 +20,7 @@ const backendListeners = new Set<() => void>();
 
 /**
  * The active `Rose` backend. Release builds (`App.tsx`) never call `setRoseBackend` and always talk to the real
- * native module; development entries (`Dev.tsx`, `Sandbox.tsx`) can switch between the real module and the stand-in
+ * native module; development entries (`sandbox/Dev.tsx`, `sandbox/Sandbox.tsx`) can switch between the real module and the stand-in
  * at runtime without reloading the app.
  */
 export const Rose: RoseApi = new Proxy({} as RoseApi, {

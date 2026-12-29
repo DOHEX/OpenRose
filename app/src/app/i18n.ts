@@ -1,7 +1,7 @@
 import { computed, effect, locale, localeSettings } from "nsh";
 import { setLocale, t, type TranslationKey } from "nsh/i18n";
-import { oneOf, persisted } from "./persisted";
-import { Rose } from "./rose/native";
+import { oneOf, persisted } from "../state/persisted";
+import { Rose } from "../rose/native";
 
 /** The languages the app is translated into, as `locales/` tags them. */
 export const languages = ["zh", "en"] as const;

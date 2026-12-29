@@ -2,7 +2,7 @@ import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { BasicComponent, Button, DropdownPreference, HorizontalDivider, Icon, Switch, SwitchPreference } from "nsh-miuix";
 import type { Cap, FindTargetName, ModelView, NoiseModeName, SideName, SlotAction, ValuesView } from "openrose";
-import { named } from "../i18n";
+import { named } from "../app/i18n";
 import type { Command } from "../rose/commands";
 import { offers, spatialTuning } from "../rose/model";
 import { useSource } from "../rose/source";

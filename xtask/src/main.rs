@@ -40,14 +40,14 @@ enum Cmd {
     GenModels(SourceArgs),
     /// Build rose-host with Gradle, then package the Android APK with `nsh package`.
     Android {
-        /// Package `app/Dev.tsx` (enables the version-tap demo mode toggle; defaults to `--abi arm64-v8a`).
+        /// Package `app/sandbox/Dev.tsx` (enables the version-tap demo mode toggle; defaults to `--abi arm64-v8a`).
         #[arg(long)]
         dev: bool,
         /// Extra flags forwarded verbatim to `nsh package --target android`.
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "NSH_FLAG")]
         nsh_args: Vec<String>,
     },
-    /// Run or package the hardware-free UI sandbox (`app/Sandbox.tsx`).
+    /// Run or package the hardware-free UI sandbox (`app/sandbox/Sandbox.tsx`).
     Sandbox(SandboxArgs),
     /// Check the comment ratchet and formatting, then run clippy and tests for the
     /// workspace, app/ext/openrose (host + Android), and the TSX app.
@@ -78,10 +78,10 @@ struct SandboxArgs {
     /// Run on the host desktop with a phone-sized viewport (`390x844`).
     #[arg(long, conflicts_with_all = ["tui", "android", "apk"])]
     mobile: bool,
-    /// Run in the terminal (`nsh run Sandbox.tsx --target tui`).
+    /// Run in the terminal (`nsh run sandbox/Sandbox.tsx --target tui`).
     #[arg(long, conflicts_with_all = ["mobile", "android", "apk"])]
     tui: bool,
-    /// Run with live reload on a connected Android device (`nsh run Sandbox.tsx --target android`).
+    /// Run with live reload on a connected Android device (`nsh run sandbox/Sandbox.tsx --target android`).
     #[arg(long, conflicts_with_all = ["mobile", "tui", "apk"])]
     android: bool,
     /// Package a standalone co-installable Android Sandbox APK (`io.github.dohex.openrose.sandbox`).

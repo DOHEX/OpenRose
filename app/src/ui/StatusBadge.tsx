@@ -1,6 +1,6 @@
 import { Text, View } from "nsh";
 import { Badge, ThemeScope } from "nsh-miuix";
-import { alpha, colors, type Tone } from "../theme";
+import { alpha, colors, type Tone } from "../app/theme";
 
 export type BadgeVariant = "default" | "outline";
 

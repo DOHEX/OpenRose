@@ -11,9 +11,9 @@ import {
   colorModes,
   tabBarStyle,
   tabBarStyles,
-} from "../appearance";
-import { Section } from "../ui";
-import { Choice } from "./Choice";
+} from "../../state/appearance";
+import { Section } from "../../ui";
+import { Choice } from "../../components/Choice";
 
 /**
  * The appearance settings: the color mode (the system's, light or dark), the compact bottom tab bar's look (floating

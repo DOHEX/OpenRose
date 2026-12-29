@@ -12,7 +12,7 @@ import {
   TouchSection,
   WearSection,
 } from "../components/MoreSections";
-import { pushDevice } from "../nav";
+import { pushDevice } from "../app/nav";
 import { offers } from "../rose/model";
 import { model } from "../rose/store";
 import { Page, Section } from "../ui";
