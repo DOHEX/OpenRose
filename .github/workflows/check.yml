@@ -102,10 +102,24 @@ jobs:
           version: 1.33.1
           advanced-security: false
           annotations: true
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with:
-          tool: actionlint
-      - run: actionlint
+      - name: Run actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          set -euo pipefail
+          asset="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          work="$RUNNER_TEMP/actionlint"
+          mkdir -p "$work"
+          curl -fsSL --retry 3 --retry-delay 2 -o "$work/$asset" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${asset}"
+          actual=$(sha256sum "$work/$asset" | awk '{print $1}')
+          if [[ "$actual" != "$ACTIONLINT_SHA256" ]]; then
+            echo "::error::SHA256 mismatch for $asset: expected $ACTIONLINT_SHA256, got $actual"
+            exit 1
+          fi
+          tar -xzf "$work/$asset" -C "$work" actionlint
+          "$work/actionlint"
 
   # Clippy across host, macOS, Windows and Android targets plus all Rust tests.
   rust-check:
