@@ -1,4 +1,4 @@
-import { cleanup, host, mount, signal, UrlScheme, View, type JSX } from "nsh";
+import { cleanup, host, mount, signal, UrlScheme, type JSX } from "nsh";
 import { Window } from "nsh/desktop";
 import { ThemeScope } from "nsh-miuix";
 import { blurEnabled, initAppearance } from "../state/appearance";
@@ -67,14 +67,7 @@ export function mountApp(options: MountAppOptions = {}) {
             tokens={themeTokens()}
           >
             <If when={synced()}>
-              {options.overlay ? (
-                <View class="flex-1">
-                  <AppShell />
-                  {options.overlay()}
-                </View>
-              ) : (
-                <AppShell />
-              )}
+              <AppShell overlay={options.overlay} />
             </If>
           </ThemeScope>
         )}

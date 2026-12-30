@@ -16,7 +16,6 @@ import {
   HorizontalDivider,
   Icon,
   IconButton,
-  Scaffold,
   SearchBar,
   ThemeScope,
   Tooltip,
@@ -27,7 +26,17 @@ import { pushDiagnosticsLog, selectTab, showingDevice } from "../app/nav";
 import { logLineText, report } from "../state/report";
 import { clearLog, followLog, logState, model, reconnect, reported, state } from "../rose/store";
 import { colors, type Tone } from "../app/theme";
-import { Empty, motion, Page, paneWidth, railInset, Section, StatusBadge, useCopied } from "../ui";
+import {
+  Empty,
+  motion,
+  Page,
+  safeLeadingInset,
+  safeTrailingInset,
+  Section,
+  ShellLayoutContext,
+  StatusBadge,
+  useCopied,
+} from "../ui";
 
 type Filter = "all" | LogKind;
 type SortOrder = "newest" | "oldest";
@@ -300,8 +309,9 @@ export function DiagnosticsLogActions() {
       return;
     }
   };
+  const shell = ShellLayoutContext();
   const iconSize = isDesktopAvailable ? "sm" : "md";
-  const compactActions = () => !isDesktopAvailable || paneWidth() < 500;
+  const compactActions = () => !isDesktopAvailable || shell.paneWidth() < 500;
   const exportLabel = () =>
     exported.copied() ? t("log.exported") : exportFailed.copied() ? t("log.exportFailed") : t("log.export");
   const copyLabel = () => (copied() ? t("log.copied") : t("log.copy"));
@@ -485,7 +495,7 @@ function LogRow(props: { line: () => LogLine }) {
   const hasHex = () => props.line().hex.length > 0;
 
   return (
-    <View class="items-center px-4 pb-2">
+    <View class="items-center px-3 pb-2">
       <Card class="w-full max-w-xl">
         <Card
           variant={isBoundary() ? "secondary" : "default"}
@@ -546,9 +556,15 @@ function LogRow(props: { line: () => LogLine }) {
   );
 }
 
+const LOG_FAB_SIZE = 56;
+const LOG_FAB_SIDE_MARGIN = 12;
+const LOG_FAB_BOTTOM_MARGIN = 16;
+const LOG_FAB_CLEARANCE = LOG_FAB_SIZE + LOG_FAB_BOTTOM_MARGIN * 2;
+
 /** Pushed Log subpage: search, pause, type filter, undecoded shortcut, and expandable virtualized list. */
 export function DiagnosticsLog() {
   followLog();
+  const shell = ShellLayoutContext();
   cleanup(() => {
     paused.set(false);
     frozenLog.set(null);
@@ -574,10 +590,11 @@ export function DiagnosticsLog() {
       testID={isDesktopAvailable ? "log" : undefined}
       style={{
         paddingBottom: isDesktopAvailable ? "env(safe-area-inset-bottom)" : undefined,
-        paddingLeft: railInset() > 0 ? `calc(env(safe-area-inset-left) + ${railInset()}px)` : undefined,
+        paddingLeft: safeLeadingInset(shell.railInset()),
+        paddingRight: safeTrailingInset(),
       }}
     >
-      <View class="items-center px-4 py-3">
+      <View class="items-center px-3 py-3">
         <View class="w-full max-w-xl gap-2">
           <View class="w-full" testID="log-search-group">
             <SearchBar
@@ -698,7 +715,7 @@ export function DiagnosticsLog() {
           class="flex-1"
           footer={
             isDesktopAvailable ? undefined : (
-              <View style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 88px)" }} />
+              <View style={{ paddingBottom: `calc(env(safe-area-inset-bottom) + ${LOG_FAB_CLEARANCE}px)` }} />
             )
           }
         >
@@ -710,34 +727,42 @@ export function DiagnosticsLog() {
 
   if (isDesktopAvailable) return body;
 
+  const fabSize = `${LOG_FAB_SIZE}px`;
   return (
-    <Scaffold
-      testID="log"
-      floatingActionButton={
-        <ThemeScope
-          tokens={
-            paused()
-              ? { "fab-size": "56px" }
-              : {
-                  "fab-size": "56px",
-                  "fab-background": colors.card,
-                  "fab-foreground": colors.foreground,
-                }
-          }
-        >
-          <FloatingActionButton
-            testID="log-pause"
-            icon={paused() ? "Play" : "Pause"}
-            glass={!paused()}
-            hidden={activeLog().total === 0 && !paused()}
-            accessibilityLabel={paused() ? t("log.resume") : t("log.pause")}
-            onPress={togglePause}
-          />
-        </ThemeScope>
-      }
-    >
+    <View testID="log" class="relative flex-1">
       {body}
-    </Scaffold>
+      <View
+        class="absolute inset-0 items-end justify-end"
+        style={{
+          pointerEvents: "box-none",
+          paddingRight: safeTrailingInset(LOG_FAB_SIDE_MARGIN),
+          paddingBottom: `calc(env(safe-area-inset-bottom) + ${LOG_FAB_BOTTOM_MARGIN}px)`,
+        }}
+      >
+        <View style={{ pointerEvents: "auto" }}>
+          <ThemeScope
+            tokens={
+              paused()
+                ? { "fab-size": fabSize }
+                : {
+                    "fab-size": fabSize,
+                    "fab-background": colors.card,
+                    "fab-foreground": colors.foreground,
+                  }
+            }
+          >
+            <FloatingActionButton
+              testID="log-pause"
+              icon={paused() ? "Play" : "Pause"}
+              glass={!paused()}
+              hidden={activeLog().total === 0 && !paused()}
+              accessibilityLabel={paused() ? t("log.resume") : t("log.pause")}
+              onPress={togglePause}
+            />
+          </ThemeScope>
+        </View>
+      </View>
+    </View>
   );
 }
 

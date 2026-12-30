@@ -3,7 +3,7 @@ import { TitleBar } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { IconButton, MiuixText, Tooltip } from "nsh-miuix";
 import { colors } from "../app/theme";
-import { railInset } from "./Page";
+import { safeLeadingInset, safeTrailingInset, ShellLayoutContext, TITLE_BAR_HEIGHT } from "./Page";
 
 /**
  * A page's own 52pt borderless Miuix title bar on the desktops and web (`Screen` puts it in `NavPage`'s `header`):
@@ -16,6 +16,7 @@ export function AppBar(props: {
   backLabel?: string;
   trailing?: JSX.Element;
 }) {
+  const shell = ShellLayoutContext();
   const backLabel = () => props.backLabel ?? "Back";
   const content = (
     <>
@@ -48,9 +49,9 @@ export function AppBar(props: {
         <TitleBar
           class="shrink-0 flex-row items-center"
           style={{
-            minHeight: 52,
+            minHeight: TITLE_BAR_HEIGHT,
             backgroundColor: "transparent",
-            marginLeft: railInset(),
+            marginLeft: shell.railInset(),
           }}
         >
           <View
@@ -70,9 +71,9 @@ export function AppBar(props: {
       <View
         class="flex-row items-center gap-1"
         style={{
-          height: 52,
-          paddingLeft: `calc(env(safe-area-inset-left) + ${railInset() + (props.onBack ? 8 : 16)}px)`,
-          paddingRight: "calc(env(safe-area-inset-right) + 12px)",
+          height: TITLE_BAR_HEIGHT,
+          paddingLeft: safeLeadingInset(shell.railInset(), props.onBack ? 8 : 16),
+          paddingRight: safeTrailingInset(12),
         }}
       >
         {content}

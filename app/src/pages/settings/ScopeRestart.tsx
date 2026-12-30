@@ -1,4 +1,4 @@
-import { signal, View } from "nsh";
+import { effect, Scroll, signal, View, type ScrollRef } from "nsh";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t, type TranslationKey } from "nsh/i18n";
 import { BasicComponent, Button, CheckboxPreference, Dialog, HorizontalDivider, Icon, IconButton, ProgressIndicator, Tooltip } from "nsh-miuix";
@@ -33,6 +33,7 @@ function ScopeRestartDialog() {
   const loading = signal(false);
   const running = signal(false);
   const outcome = signal<ScopeRestart | null>(null);
+  let listScroll: ScrollRef | null = null;
 
   const show = async () => {
     outcome.set(null);
@@ -47,6 +48,7 @@ function ScopeRestartDialog() {
       picked.set(new Set(answer.apps.map((app) => app.package)));
     }
     open.set(true);
+    listScroll?.scrollTo({ y: 0, animated: false });
   };
   const toggle = (name: string, on: boolean) => {
     const next = new Set(picked());
@@ -72,6 +74,9 @@ function ScopeRestartDialog() {
     if (last.kind === "denied") return { title: t("scope.denied.title"), body: t("scope.denied.body") };
     return { title: t("scope.failed"), body: last.reason };
   };
+  effect(() => {
+    if (problem() !== null) listScroll?.scrollTo({ y: 0, animated: false });
+  });
   const reporting = () => running() || done() !== null;
   const stateOf = (name: string) => done()?.apps.find((app) => app.package === name)?.state;
   const statusText = (name: string) => {
@@ -110,62 +115,73 @@ function ScopeRestartDialog() {
         closeOnBackdropPress={!running()}
         onOpenChange={({ open: next }) => !running() && open.set(next)}
       >
-        <View class="gap-3" testID="scope-dialog">
-          <If when={problem()}>
-            {(p) => (
-              <View class="px-6">
-                <Alert
-                  variant="destructive"
-                  icon="CloseSetCircleBottom"
-                  title={p().title}
-                  description={p().body}
-                  testID="scope-problem"
-                />
-              </View>
-            )}
-          </If>
-          <View>
-            <Each of={apps()} key={(app) => app.package}>
-              {(app, index) => (
-                <>
-                  <If when={index() > 0}>
-                    <HorizontalDivider />
-                  </If>
-                  <If
-                    when={reporting()}
-                    else={
-                      <CheckboxPreference
-                        title={app().label ?? app().package}
-                        checked={picked().has(app().package)}
-                        testID={`scope-app-${app().package}`}
-                        onChange={({ checked }) => toggle(app().package, checked)}
-                      />
-                    }
-                  >
-                    <BasicComponent
-                      interactive={false}
-                      testID={`scope-app-${app().package}`}
-                      title={app().label ?? app().package}
-                      summary={statusText(app().package)}
-                      startAction={
-                        <View class="size-6 items-center justify-center">
-                          <If
-                            when={picked().has(app().package)}
-                            else={<Icon name="Close1" pixelSize={20} class="text-muted-foreground" />}
-                          >
-                            <If when={stateOf(app().package)} else={<ProgressIndicator variant="infinite" />}>
-                              {(s) => <Icon name={stateLook[s()].icon} pixelSize={20} class={stateLook[s()].tone} />}
-                            </If>
-                          </If>
-                        </View>
-                      }
+        <View class="min-h-0 gap-3" style={{ flexShrink: 1 }} testID="scope-dialog">
+          <Scroll
+            testID="scope-list"
+            ref={(el) => {
+              listScroll = el;
+            }}
+            class="min-h-0"
+            style={{ flexShrink: 1, maxHeight: 280 }}
+          >
+            <View class="gap-3">
+              <If when={problem()}>
+                {(p) => (
+                  <View class="px-6">
+                    <Alert
+                      variant="destructive"
+                      icon="CloseSetCircleBottom"
+                      title={p().title}
+                      description={p().body}
+                      testID="scope-problem"
                     />
-                  </If>
-                </>
-              )}
-            </Each>
-          </View>
-          <View class="flex-row gap-3 px-6 pt-1">
+                  </View>
+                )}
+              </If>
+              <View>
+                <Each of={apps()} key={(app) => app.package}>
+                  {(app, index) => (
+                    <>
+                      <If when={index() > 0}>
+                        <HorizontalDivider />
+                      </If>
+                      <If
+                        when={reporting()}
+                        else={
+                          <CheckboxPreference
+                            title={app().label ?? app().package}
+                            checked={picked().has(app().package)}
+                            testID={`scope-app-${app().package}`}
+                            onChange={({ checked }) => toggle(app().package, checked)}
+                          />
+                        }
+                      >
+                        <BasicComponent
+                          interactive={false}
+                          testID={`scope-app-${app().package}`}
+                          title={app().label ?? app().package}
+                          summary={statusText(app().package)}
+                          startAction={
+                            <View class="size-6 items-center justify-center">
+                              <If
+                                when={picked().has(app().package)}
+                                else={<Icon name="Close1" pixelSize={20} class="text-muted-foreground" />}
+                              >
+                                <If when={stateOf(app().package)} else={<ProgressIndicator variant="infinite" />}>
+                                  {(s) => <Icon name={stateLook[s()].icon} pixelSize={20} class={stateLook[s()].tone} />}
+                                </If>
+                              </If>
+                            </View>
+                          }
+                        />
+                      </If>
+                    </>
+                  )}
+                </Each>
+              </View>
+            </View>
+          </Scroll>
+          <View class="shrink-0 flex-row gap-3 px-6 pt-1">
             <If
               when={done()}
               else={

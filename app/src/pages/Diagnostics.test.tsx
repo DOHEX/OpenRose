@@ -304,3 +304,82 @@ test("diagnostics stays reachable before connecting with the empty device card a
   await app.press("id:diag-go-device");
   await app.waitFor("id:devices");
 });
+
+test("diagnostics folds header actions at 750pt docked desktop width and responds live to rail collapse", async () => {
+  const world = createWorld();
+  world.log = {
+    rev: 2,
+    total: 1,
+    lines: [logLine(1, "rx", "09ff0000", "Battery")],
+  };
+  const app = await openApp({
+    locale: "zh",
+    modules: stubs(world),
+    platform: "linux",
+    width: 750,
+    height: 640,
+  });
+  await app.waitFor("id:list");
+  await app.press("id:nav-diagnostics");
+  await app.waitFor("id:diag-open-log");
+  await app.press("id:diag-open-log");
+  await app.waitFor("id:log-more");
+  expect(app.shows("id:log-export")).toBe(false);
+
+  await app.press("id:sidebar-collapse");
+  await app.waitFor("id:log-export");
+  expect(app.shows("id:log-more")).toBe(false);
+
+  await app.press("id:sidebar-expand");
+  await app.waitFor("id:log-more");
+  expect(app.shows("id:log-export")).toBe(false);
+});
+
+test("mobile log page and pause FAB respect asymmetric landscape safe areas and footer clearance", async () => {
+  const inset = { top: 20, left: 40, right: 24, bottom: 20 };
+  const width = 560;
+  const height = 420;
+  const world = createWorld();
+  world.log = {
+    rev: 2,
+    total: 12,
+    lines: Array.from({ length: 12 }, (_, i) => {
+      const seq = 12 - i;
+      return logLine(seq, "rx", "09ff0000", `Frame ${seq}`);
+    }),
+  };
+  const app = await openApp({
+    locale: "zh",
+    modules: stubs(world),
+    platform: "android",
+    width,
+    height,
+    safeArea: inset,
+  });
+  await app.waitFor("id:list");
+  await app.press("id:tab-diagnostics >> role:tab");
+  await app.waitFor("id:diag-open-log");
+  await app.scroll("id:diagnostics", 200);
+  await app.press("id:diag-open-log");
+  await app.waitFor("id:log-search-group");
+  await app.waitFor("label:暂停");
+
+  const search = app.layout("id:log-search-group")!;
+  expect(search.x).toBeGreaterThanOrEqual(inset.left + 12);
+  expect(search.x + search.width).toBeLessThanOrEqual(width - inset.right - 12);
+
+  const topRow = app.layout("id:log-12")!;
+  expect(topRow.x).toBeGreaterThanOrEqual(inset.left + 12);
+  expect(topRow.x + topRow.width).toBeLessThanOrEqual(width - inset.right - 12);
+
+  const fab = app.layout("label:暂停")!;
+  expect(fab.x + fab.width).toBeLessThanOrEqual(width - inset.right);
+  expect(fab.y + fab.height).toBeLessThanOrEqual(height - inset.bottom);
+
+  await app.scroll("id:log-12", 1400);
+  await app.waitFor("id:log-1");
+  const lastRow = app.layout("id:log-1")!;
+  expect(lastRow.y + lastRow.height).toBeLessThanOrEqual(fab.y);
+  await app.press("id:log-1");
+  await app.waitFor("id:log-detail-1");
+});

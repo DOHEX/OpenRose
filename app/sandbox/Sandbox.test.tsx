@@ -88,3 +88,50 @@ test("release entry does not expose the version-tap demo mode", async () => {
   expect(app.shows("id:sandbox-trigger")).toBe(false);
   expect(app.shows("text:演示模式已开启（连点 5 次退出）")).toBe(false);
 });
+
+test("sandbox touch trigger clears docked bars, docked rail, and floating safe areas", async () => {
+  const dockedBar = await open("./Sandbox.tsx", {
+    locale: "zh",
+    platform: "android",
+    width: 390,
+    height: 844,
+    storage: { tabBarStyle: "docked" },
+  });
+  await dockedBar.waitFor("id:sandbox-trigger");
+  await dockedBar.waitFor("id:tab-bar");
+  expect(dockedBar.viewStyle("id:glass-nav-bar-capsule")!.cornerRadii).toBeUndefined();
+  const triggerCompact = dockedBar.layout("id:sandbox-trigger")!;
+  const bar = dockedBar.layout("id:tab-bar")!;
+  const gap = bar.y - (triggerCompact.y + triggerCompact.height);
+  expect(gap).toBeGreaterThanOrEqual(15);
+  expect(gap).toBeLessThanOrEqual(17);
+
+  const dockedRail = await open("./Sandbox.tsx", {
+    locale: "zh",
+    platform: "android",
+    width: 820,
+    height: 640,
+    storage: { blur: "off" },
+  });
+  await dockedRail.waitFor("id:sandbox-trigger");
+  await dockedRail.waitFor("id:sidebar");
+  const triggerWide = dockedRail.layout("id:sandbox-trigger")!;
+  const rail = dockedRail.layout("id:sidebar")!;
+  const railGap = triggerWide.x - (rail.x + rail.width);
+  expect(railGap).toBeGreaterThanOrEqual(15);
+  expect(railGap).toBeLessThanOrEqual(40);
+
+  const floatingSafe = await open("./Sandbox.tsx", {
+    locale: "zh",
+    platform: "android",
+    width: 390,
+    height: 844,
+    safeArea: { top: 20, left: 24, right: 0, bottom: 20 },
+  });
+  await floatingSafe.waitFor("id:sandbox-trigger");
+  await floatingSafe.waitFor("id:glass-nav-bar-capsule");
+  const triggerFloat = floatingSafe.layout("id:sandbox-trigger")!;
+  const capsule = floatingSafe.layout("id:glass-nav-bar-capsule")!;
+  expect(triggerFloat.x).toBeGreaterThanOrEqual(24 + 16);
+  expect(triggerFloat.y + triggerFloat.height).toBeLessThanOrEqual(capsule.y);
+});

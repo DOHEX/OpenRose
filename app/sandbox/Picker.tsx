@@ -5,7 +5,7 @@ import { Dialog, FloatingActionButton, Icon } from "nsh-miuix";
 import { Rose as real, type EarTypeName, type FamilyName } from "openrose";
 import { chooseLanguage, languageChoice, languageChoices, type LanguageChoice } from "../src/app/i18n";
 import { clearWrite, remoteWrites } from "../src/rose/store";
-import { bottomBarInset, railInset } from "../src/ui";
+import { safeLeadingInset, ShellLayoutContext } from "../src/ui";
 import { updateOffer } from "../src/state/update";
 import type { Offer } from "../src/lib/version";
 import { firstScene, rememberSandboxScene, sandbox, sandboxActive, setSandboxActive } from "./controller";
@@ -99,6 +99,7 @@ for (const m of models) nameCount.set(m.displayName, (nameCount.get(m.displayNam
 
 /** Shows the sandbox's first scene, binds the palette's key and draws the palette. Render once, in the window. */
 export function SandboxPicker() {
+  const shell = ShellLayoutContext();
   const scene = signal<Scene>(firstScene);
   const scheme = signal<Scheme>("system");
   const update = signal<UpdateScene>("none");
@@ -204,8 +205,10 @@ export function SandboxPicker() {
               position: "absolute",
               left: 0,
               bottom: 0,
-              paddingLeft: `calc(env(safe-area-inset-left) + ${railInset() + 16}px)`,
-              paddingBottom: `calc(env(safe-area-inset-bottom) + ${bottomBarInset() + 16}px)`,
+              paddingLeft: safeLeadingInset(shell.railInset(), 16),
+              paddingBottom: shell.dockedBottomBarShown()
+                ? 16
+                : `calc(env(safe-area-inset-bottom) + ${shell.activeBottomBarInset() + 16}px)`,
               pointerEvents: "box-none",
             }}
           >

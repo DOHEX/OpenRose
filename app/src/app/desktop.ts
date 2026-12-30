@@ -6,6 +6,7 @@ import type { Snapshot } from "openrose";
 import { canClaimHandoff, formatHandoffEvent, handoffHeadphoneName } from "../rose/handoff";
 import { handoffClaim, handoffClaiming, model, state, synced } from "../rose/store";
 import { toggleTrayPanel } from "../pages/TrayPanel";
+import { TITLE_BAR_HEIGHT } from "../ui";
 
 /**
  * The main window, declared on `<Window>` rather than in nsh.json `"window"`: those launch defaults reach only the
@@ -19,7 +20,7 @@ export const mainWindow = {
   minSize: { width: 340, height: 480 },
   titleBar: {
     style: "hidden",
-    height: 52,
+    height: TITLE_BAR_HEIGHT,
     controlsOffset: platform.os === "macos" ? { x: 24, y: 19 } : null,
   },
 } satisfies WindowOptions;
