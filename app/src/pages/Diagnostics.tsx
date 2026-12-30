@@ -12,10 +12,13 @@ import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  FloatingActionButton,
   HorizontalDivider,
   Icon,
   IconButton,
+  Scaffold,
   SearchBar,
+  ThemeScope,
   Tooltip,
 } from "nsh-miuix";
 import type { LogKind, LogLine, LogView, TransportName } from "openrose";
@@ -23,7 +26,7 @@ import { byteLength, formatHexBytes, formatRowTime, formatWallTime, matchesLogQu
 import { pushDiagnosticsLog, selectTab, showingDevice } from "../app/nav";
 import { logLineText, report } from "../state/report";
 import { clearLog, followLog, logState, model, reconnect, reported, state } from "../rose/store";
-import type { Tone } from "../app/theme";
+import { colors, type Tone } from "../app/theme";
 import { Empty, motion, Page, paneWidth, railInset, Section, StatusBadge, useCopied } from "../ui";
 
 type Filter = "all" | LogKind;
@@ -565,39 +568,25 @@ export function DiagnosticsLog() {
   const currentFilterLabel = () =>
     filterItems().find((item) => item.value === filter())?.title ?? t("log.all");
 
-  return (
+  const body = (
     <View
       class="flex-1"
-      testID="log"
+      testID={isDesktopAvailable ? "log" : undefined}
       style={{
-        paddingBottom: "env(safe-area-inset-bottom)",
+        paddingBottom: isDesktopAvailable ? "env(safe-area-inset-bottom)" : undefined,
         paddingLeft: railInset() > 0 ? `calc(env(safe-area-inset-left) + ${railInset()}px)` : undefined,
       }}
     >
       <View class="items-center px-4 py-3">
         <View class="w-full max-w-xl gap-2">
-          <View class="flex-row items-center gap-2">
-            <View class="min-w-0 flex-1" testID="log-search-group">
-              <SearchBar
-                value={query()}
-                expanded={false}
-                placeholder={t("log.searchPlaceholder")}
-                testID="log-search"
-                onChange={({ value }) => query.set(value)}
-              />
-            </View>
-            <Button
-              variant={paused() ? "primary" : "default"}
-              testID="log-pause"
-              onPress={togglePause}
-            >
-              <Icon
-                name={paused() ? "Play" : "Pause"}
-                pixelSize={14}
-                class={paused() ? "text-primary-foreground" : "text-foreground"}
-              />
-              {paused() ? t("log.resume") : t("log.pause")}
-            </Button>
+          <View class="w-full" testID="log-search-group">
+            <SearchBar
+              value={query()}
+              expanded={false}
+              placeholder={t("log.searchPlaceholder")}
+              testID="log-search"
+              onChange={({ value }) => query.set(value)}
+            />
           </View>
           <View class="flex-row flex-wrap items-center justify-between gap-2">
             <View class="flex-row flex-wrap items-center gap-2">
@@ -637,6 +626,21 @@ export function DiagnosticsLog() {
                 />
                 {sortOrder() === "newest" ? t("log.sortNewest") : t("log.sortOldest")}
               </Button>
+              <If when={isDesktopAvailable}>
+                <Button
+                  size="sm"
+                  variant={paused() ? "primary" : "default"}
+                  testID="log-pause"
+                  onPress={togglePause}
+                >
+                  <Icon
+                    name={paused() ? "Play" : "Pause"}
+                    pixelSize={14}
+                    class={paused() ? "text-primary-foreground" : "text-foreground"}
+                  />
+                  {paused() ? t("log.resume") : t("log.pause")}
+                </Button>
+              </If>
               <If when={undecodedCount() > 0}>
                 <Button
                   size="sm"
@@ -692,11 +696,48 @@ export function DiagnosticsLog() {
           keyExtractor={(l) => String(l.seq)}
           estimatedItemSize={72}
           class="flex-1"
+          footer={
+            isDesktopAvailable ? undefined : (
+              <View style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 88px)" }} />
+            )
+          }
         >
           {(line) => <LogRow line={line} />}
         </List>
       </If>
     </View>
+  );
+
+  if (isDesktopAvailable) return body;
+
+  return (
+    <Scaffold
+      testID="log"
+      floatingActionButton={
+        <ThemeScope
+          tokens={
+            paused()
+              ? { "fab-size": "56px" }
+              : {
+                  "fab-size": "56px",
+                  "fab-background": colors.card,
+                  "fab-foreground": colors.foreground,
+                }
+          }
+        >
+          <FloatingActionButton
+            testID="log-pause"
+            icon={paused() ? "Play" : "Pause"}
+            glass={!paused()}
+            hidden={activeLog().total === 0 && !paused()}
+            accessibilityLabel={paused() ? t("log.resume") : t("log.pause")}
+            onPress={togglePause}
+          />
+        </ThemeScope>
+      }
+    >
+      {body}
+    </Scaffold>
   );
 }
 
