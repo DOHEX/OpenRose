@@ -142,7 +142,7 @@ jobs:
             git cliff --unreleased --strip all > changes.md
           fi
           packaging/release-notes.sh "$VERSION" dist changes.md > notes.md
-          (cd dist && sha256sum * > SHA256SUMS)
+          (cd dist && sha256sum -- * > SHA256SUMS)
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
       - if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
