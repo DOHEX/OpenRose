@@ -4,7 +4,7 @@
 //! cargo xtask gen-models     [--source <rose_reverse>]
 //! cargo xtask android        [--dev] [<nsh package flags>]
 //! cargo xtask sandbox        [--mobile | --tui | --android | --apk [--no-run]] [<nsh flags>]
-//! cargo xtask check
+//! cargo xtask check          [--fast | --rust | --app]
 //! cargo xtask comments       [--update | --list]
 //! cargo xtask completions    <shell> [--bin-name <name>]
 //! ```
@@ -49,9 +49,9 @@ enum Cmd {
     },
     /// Run or package the hardware-free UI sandbox (`app/sandbox/Sandbox.tsx`).
     Sandbox(SandboxArgs),
-    /// Check the comment ratchet and formatting, then run clippy and tests for the
-    /// workspace, app/ext/openrose (host + Android), and the TSX app.
-    Check,
+    /// Check the comment ratchet, case collisions and formatting, then run clippy and tests for
+    /// the workspace, app/ext/openrose (host + Android), and the TSX app.
+    Check(CheckArgs),
     /// Check the comment ratchet against xtask/comment-baseline.txt.
     Comments {
         /// Rewrite the baseline to the current comment counts.
@@ -112,6 +112,33 @@ impl SandboxArgs {
 }
 
 #[derive(Args)]
+struct CheckArgs {
+    /// Run only the fast checks (comment ratchet, case-collision check, rustfmt).
+    #[arg(long, conflicts_with_all = ["rust", "app"])]
+    fast: bool,
+    /// Run only the Rust checks (clippy across every target and Rust tests).
+    #[arg(long, conflicts_with_all = ["fast", "app"])]
+    rust: bool,
+    /// Run only the TSX app checks (`nsh check`, `nsh test`, `nsh build --release`).
+    #[arg(long, conflicts_with_all = ["fast", "rust"])]
+    app: bool,
+}
+
+impl CheckArgs {
+    fn scope(&self) -> tasks::CheckScope {
+        if self.fast {
+            tasks::CheckScope::Fast
+        } else if self.rust {
+            tasks::CheckScope::Rust
+        } else if self.app {
+            tasks::CheckScope::App
+        } else {
+            tasks::CheckScope::All
+        }
+    }
+}
+
+#[derive(Args)]
 struct SourceArgs {
     /// Path to the `rose_reverse` research repository (defaults to sibling `../rose_reverse`).
     #[arg(long, env = "ROSE_REVERSE_DIR", value_name = "PATH", value_hint = ValueHint::DirPath)]
@@ -136,7 +163,7 @@ fn run() -> Result<()> {
         Cmd::GenModels(args) => codegen::gen_models(root, &resolve_source(root, args.source)),
         Cmd::Android { dev, nsh_args } => tasks::android(root, dev, nsh_args),
         Cmd::Sandbox(args) => tasks::sandbox(root, args.mode(), args.nsh_args),
-        Cmd::Check => tasks::check(root),
+        Cmd::Check(args) => tasks::check(root, args.scope()),
         Cmd::Comments { update, list } => comments::run(
             root,
             match (update, list) {
@@ -220,6 +247,12 @@ mod tests {
     #[test]
     fn check_rejects_extra_args() {
         assert!(Cli::try_parse_from(["cargo-xtask", "check", "--bogus"]).is_err());
+        assert!(Cli::try_parse_from(["cargo-xtask", "check", "--fast", "--rust"]).is_err());
+        let cli = Cli::try_parse_from(["cargo-xtask", "check", "--rust"]).unwrap();
+        match cli.cmd {
+            Cmd::Check(args) => assert_eq!(args.scope(), tasks::CheckScope::Rust),
+            _ => panic!("expected Check subcommand"),
+        }
     }
 
     #[test]
