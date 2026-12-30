@@ -1,6 +1,7 @@
 //! The build steps NSH leaves to the repository: the Android package, whose
 //! Java component library Gradle builds first, and the checks of every part.
 
+use std::collections::BTreeMap;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,6 +13,15 @@ const SANDBOX_ENTRY: &str = "sandbox/Sandbox.tsx";
 const SANDBOX_APP_ID: &str = "io.github.dohex.openrose.sandbox";
 const SANDBOX_APP_NAME: &str = "OpenRose Sandbox";
 const SANDBOX_MOBILE_VIEWPORT: &str = "390x844";
+
+/// Subset of checks run by `cargo xtask check`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckScope {
+    All,
+    Fast,
+    Rust,
+    App,
+}
 
 /// Target mode for `cargo xtask sandbox`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,11 +145,9 @@ fn commit_count(root: &Path) -> Result<String> {
     Ok(String::from_utf8(out.stdout)?.trim().to_owned())
 }
 
-/// Checks the comment ratchet and formatting, then lints and tests the
-/// workspace, the app's nshm on the host and on Android, and the TSX app.
+/// Checks the comment ratchet, case collisions, formatting, Rust targets, and TSX app.
 /// Stops at the first failure.
-pub fn check(root: &Path) -> Result<()> {
-    crate::comments::run(root, crate::comments::Mode::Check)?;
+pub fn check(root: &Path, scope: CheckScope) -> Result<()> {
     let ext = root.join("app/ext/openrose");
     let app = root.join("app");
     let cargo_bin = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
@@ -148,81 +156,143 @@ pub fn check(root: &Path) -> Result<()> {
         c.args(args).current_dir(dir);
         c
     };
-    let lint = ["clippy", "--all-targets", "--", "-D", "warnings"];
-    let mut android_lint =
-        cargo(&ext, &["clippy", "--target", "aarch64-linux-android", "--", "-D", "warnings"]);
-    let clang = if cfg!(windows) {
-        "aarch64-linux-android24-clang.cmd"
-    } else {
-        "aarch64-linux-android24-clang"
-    };
-    let ar = if cfg!(windows) { "llvm-ar.exe" } else { "llvm-ar" };
-    let android_vars = [
-        ("CC_aarch64_linux_android", clang),
-        ("AR_aarch64_linux_android", ar),
-        ("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", clang),
-    ];
-    if android_vars.iter().any(|(var, _)| env::var_os(var).is_none()) {
-        let bin = ndk_bin(&android_sdk()?)?;
-        for (var, tool) in android_vars {
-            if env::var_os(var).is_none() {
-                android_lint.env(var, bin.join(tool));
+    let mut steps = Vec::new();
+    if matches!(scope, CheckScope::All | CheckScope::Fast) {
+        crate::comments::run(root, crate::comments::Mode::Check)?;
+        check_case_collisions(root)?;
+        steps.push(cargo(root, &["fmt", "--all", "--check"]));
+        steps.push(cargo(&ext, &["fmt", "--check"]));
+    }
+    if matches!(scope, CheckScope::All | CheckScope::Rust) {
+        let lint = ["clippy", "--all-targets", "--", "-D", "warnings"];
+        let mut android_lint =
+            cargo(&ext, &["clippy", "--target", "aarch64-linux-android", "--", "-D", "warnings"]);
+        let clang = if cfg!(windows) {
+            "aarch64-linux-android24-clang.cmd"
+        } else {
+            "aarch64-linux-android24-clang"
+        };
+        let ar = if cfg!(windows) { "llvm-ar.exe" } else { "llvm-ar" };
+        let android_vars = [
+            ("CC_aarch64_linux_android", clang),
+            ("AR_aarch64_linux_android", ar),
+            ("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", clang),
+        ];
+        if android_vars.iter().any(|(var, _)| env::var_os(var).is_none()) {
+            let bin = ndk_bin(&android_sdk()?)?;
+            for (var, tool) in android_vars {
+                if env::var_os(var).is_none() {
+                    android_lint.env(var, bin.join(tool));
+                }
             }
         }
+        steps.extend([
+            cargo(root, &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]),
+            cargo(
+                root,
+                &[
+                    "clippy",
+                    "-p",
+                    "rose-platform",
+                    "-p",
+                    "openrose-cli",
+                    "--target",
+                    "aarch64-apple-darwin",
+                    "--",
+                    "-D",
+                    "warnings",
+                ],
+            ),
+            cargo(
+                root,
+                &[
+                    "clippy",
+                    "-p",
+                    "rose-platform",
+                    "-p",
+                    "openrose-cli",
+                    "--target",
+                    "x86_64-pc-windows-msvc",
+                    "--",
+                    "-D",
+                    "warnings",
+                ],
+            ),
+            cargo(root, &["test", "--workspace"]),
+            cargo(&ext, &lint),
+            android_lint,
+            cargo(&ext, &["test"]),
+        ]);
     }
-    let mut nsh_check = Command::new("nsh");
-    nsh_check.arg("check").current_dir(&app);
-    let mut nsh_test = Command::new("nsh");
-    nsh_test.arg("test").current_dir(&app);
-    let mut nsh_release = Command::new("nsh");
-    nsh_release.args(["build", "--release"]).current_dir(&app);
-    let steps = [
-        cargo(root, &["fmt", "--all", "--check"]),
-        cargo(&ext, &["fmt", "--check"]),
-        cargo(root, &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]),
-        cargo(
-            root,
-            &[
-                "clippy",
-                "-p",
-                "rose-platform",
-                "-p",
-                "openrose-cli",
-                "--target",
-                "aarch64-apple-darwin",
-                "--",
-                "-D",
-                "warnings",
-            ],
-        ),
-        cargo(
-            root,
-            &[
-                "clippy",
-                "-p",
-                "rose-platform",
-                "-p",
-                "openrose-cli",
-                "--target",
-                "x86_64-pc-windows-msvc",
-                "--",
-                "-D",
-                "warnings",
-            ],
-        ),
-        cargo(root, &["test", "--workspace"]),
-        cargo(&ext, &lint),
-        android_lint,
-        cargo(&ext, &["test"]),
-        nsh_check,
-        nsh_test,
-        nsh_release,
-    ];
+    if matches!(scope, CheckScope::All | CheckScope::App) {
+        let mut nsh_check = Command::new("nsh");
+        nsh_check.arg("check").current_dir(&app);
+        let mut nsh_test = Command::new("nsh");
+        nsh_test.arg("test").current_dir(&app);
+        let mut nsh_release = Command::new("nsh");
+        nsh_release.args(["build", "--release"]).current_dir(&app);
+        steps.extend([nsh_check, nsh_test, nsh_release]);
+    }
     for mut step in steps {
         run(&mut step)?;
     }
     println!("xtask: every check passed");
     Ok(())
+}
+
+/// Rejects tracked paths that collide on case-insensitive filesystems (macOS/Windows),
+/// including extensionless TS/JS module stems such as `Dev.tsx` vs `dev.ts`.
+fn check_case_collisions(root: &Path) -> Result<()> {
+    let out = Command::new("git").args(["ls-files", "-z"]).current_dir(root).output()?;
+    if !out.status.success() {
+        bail!("git ls-files -z failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    let listing = String::from_utf8(out.stdout)?;
+    let collisions = find_case_collisions(listing.split('\0').filter(|p| !p.is_empty()));
+    if !collisions.is_empty() {
+        bail!("case-insensitive path collisions:\n  {}", collisions.join("\n  "));
+    }
+    println!("xtask: no case-insensitive path or TS/JS module collisions");
+    Ok(())
+}
+
+fn find_case_collisions<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut by_path: BTreeMap<String, Vec<&'a str>> = BTreeMap::new();
+    let mut by_js_stem: BTreeMap<String, Vec<&'a str>> = BTreeMap::new();
+    for path in paths {
+        by_path.entry(path.to_ascii_lowercase()).or_default().push(path);
+        if let Some(stem_key) = js_module_stem_key(path) {
+            by_js_stem.entry(stem_key).or_default().push(path);
+        }
+    }
+    let mut collisions = Vec::new();
+    for group in by_path.into_values().filter(|g| g.len() > 1) {
+        collisions.push(format!("path: {}", group.join(" <-> ")));
+    }
+    for group in by_js_stem.into_values().filter(|g| g.len() > 1) {
+        collisions.push(format!("module stem: {}", group.join(" <-> ")));
+    }
+    collisions
+}
+
+fn js_module_stem_key(path: &str) -> Option<String> {
+    let (dir, file) = match path.rsplit_once('/') {
+        Some((d, f)) => (d, f),
+        None => ("", path),
+    };
+    let stem = file
+        .strip_suffix(".tsx")
+        .or_else(|| file.strip_suffix(".ts"))
+        .or_else(|| file.strip_suffix(".mts"))
+        .or_else(|| file.strip_suffix(".cts"))
+        .or_else(|| file.strip_suffix(".jsx"))
+        .or_else(|| file.strip_suffix(".js"))?;
+    if stem.ends_with(".d") {
+        return None;
+    }
+    let stem = stem.to_ascii_lowercase();
+    let dir = dir.to_ascii_lowercase();
+    Some(if dir.is_empty() { stem } else { format!("{dir}/{stem}") })
 }
 
 fn run(command: &mut Command) -> Result<()> {
@@ -348,6 +418,29 @@ mod tests {
                 "--abi=arm64-v8a,armeabi-v7a",
                 "--id",
                 "custom.id",
+            ]
+        );
+    }
+
+    #[test]
+    fn find_case_collisions_catches_paths_and_ts_stems_without_false_positives() {
+        let collisions = find_case_collisions([
+            "Cargo.toml",
+            "Cargo.lock",
+            "app/nsh.json",
+            "app/nsh.lock",
+            "app/sandbox/Dev.tsx",
+            "app/sandbox/dev.ts",
+            "app/src/types.ts",
+            "app/src/types.d.ts",
+            "docs/Readme.md",
+            "docs/readme.md",
+        ]);
+        assert_eq!(
+            collisions,
+            vec![
+                "path: docs/Readme.md <-> docs/readme.md",
+                "module stem: app/sandbox/Dev.tsx <-> app/sandbox/dev.ts",
             ]
         );
     }

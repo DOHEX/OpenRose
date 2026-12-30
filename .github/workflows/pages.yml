@@ -19,14 +19,6 @@ on:
       - "app/theme.json"
       - "CHANGELOG.md"
       - ".github/workflows/pages.yml"
-  pull_request:
-    paths:
-      - "site/**"
-      - "fixtures/models.toml"
-      - "app/locales/app.yml"
-      - "app/theme.json"
-      - "CHANGELOG.md"
-      - ".github/workflows/pages.yml"
   release:
     types: [published]
   workflow_dispatch:
@@ -77,7 +69,6 @@ jobs:
           path: site/dist
 
   deploy:
-    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10

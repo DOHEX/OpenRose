@@ -1,0 +1,173 @@
+name: Setup Rust and huacnlee/cargo
+description: >
+  Installs the pinned Rust toolchain from rust-toolchain.toml, installs a
+  SHA256-verified release of huacnlee/cargo ahead of PATH, and caches its
+  shared-deps directory (saved on main, restored read-only on PRs).
+
+inputs:
+  target:
+    description: Extra comma-separated rustup targets beyond rust-toolchain.toml.
+    required: false
+    default: ""
+  cache:
+    description: Cache bucket name (leave empty to skip caching).
+    required: false
+    default: ""
+  lockfiles:
+    description: Newline-separated hashFiles patterns for the cache key.
+    required: false
+    default: Cargo.lock
+  save:
+    description: >
+      When to write the cache: "auto" (only on refs/heads/main), "true", or "false".
+    required: false
+    default: auto
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Rust toolchain
+      uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      with:
+        target: ${{ inputs.target }}
+        build-warnings: warn
+        cache: false
+
+    - name: Install huacnlee/cargo (Unix)
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        CARGO_FORK_VERSION: 0.103.0-6
+      # $bin is a fixed directory under $RUNNER_TEMP holding a SHA256-verified binary.
+      run: | # zizmor: ignore[github-env]
+        set -euo pipefail
+        case "${RUNNER_OS}:${RUNNER_ARCH}" in
+          Linux:X64)
+            asset="cargo-${CARGO_FORK_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+            sha256="f372e8a1bc0b8d2839c3c3f43684de81d153ee3c33952767cb12abe127fe06ec"
+            ;;
+          Linux:ARM64)
+            asset="cargo-${CARGO_FORK_VERSION}-aarch64-unknown-linux-gnu.tar.gz"
+            sha256="2b3d75ad820ff5968b0a817e7973ab2d94338662b6231d1746abf0edb4d53766"
+            ;;
+          macOS:ARM64)
+            asset="cargo-${CARGO_FORK_VERSION}-aarch64-apple-darwin.tar.gz"
+            sha256="b3770f5ae0032577c6e66fb33902a81a467628c81a53099709d48daea47fe71a"
+            ;;
+          macOS:X64)
+            asset="cargo-${CARGO_FORK_VERSION}-x86_64-apple-darwin.tar.gz"
+            sha256="71d9ed26988b67a7c606bfed6353c1646a8502f98036ec259a8c243f168c0843"
+            ;;
+          *)
+            echo "::error::unsupported runner ${RUNNER_OS}/${RUNNER_ARCH}"
+            exit 1
+            ;;
+        esac
+        work="$RUNNER_TEMP/huacnlee-cargo"
+        bin="$work/bin"
+        mkdir -p "$bin"
+        url="https://github.com/huacnlee/cargo/releases/download/v${CARGO_FORK_VERSION}/${asset}"
+        curl -fsSL --retry 3 --retry-delay 2 -o "$work/$asset" "$url"
+        if command -v sha256sum >/dev/null 2>&1; then
+          actual=$(sha256sum "$work/$asset" | awk '{print $1}')
+        else
+          actual=$(shasum -a 256 "$work/$asset" | awk '{print $1}')
+        fi
+        if [[ "$actual" != "$sha256" ]]; then
+          echo "::error::SHA256 mismatch for $asset: expected $sha256, got $actual"
+          exit 1
+        fi
+        tar -xzf "$work/$asset" -C "$bin" cargo
+        chmod +x "$bin/cargo"
+        echo "$bin" >> "$GITHUB_PATH"
+
+    - name: Install huacnlee/cargo (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        CARGO_FORK_VERSION: 0.103.0-6
+      # $bin is a fixed directory under $RUNNER_TEMP holding a SHA256-verified binary.
+      run: | # zizmor: ignore[github-env]
+        $ErrorActionPreference = 'Stop'
+        $asset = "cargo-$($env:CARGO_FORK_VERSION)-x86_64-pc-windows-msvc.zip"
+        $expected = 'e96d8cd6e8a645958285b177d366fc4d23904552387fa59f13eb9e7da36509fd'
+        $work = Join-Path $env:RUNNER_TEMP 'huacnlee-cargo'
+        $bin = Join-Path $work 'bin'
+        New-Item -ItemType Directory -Force -Path $bin | Out-Null
+        $archive = Join-Path $work $asset
+        $url = "https://github.com/huacnlee/cargo/releases/download/v$($env:CARGO_FORK_VERSION)/$asset"
+        Invoke-WebRequest -Uri $url -OutFile $archive
+        $actual = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) {
+          throw "SHA256 mismatch for ${asset}: expected $expected, got $actual"
+        }
+        Expand-Archive -Path $archive -DestinationPath $bin -Force
+        if (-not (Test-Path -LiteralPath (Join-Path $bin 'cargo.exe'))) {
+          throw "cargo.exe missing after extracting $asset"
+        }
+        $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+    - name: Verify cargo and compute cache key
+      id: key
+      shell: bash
+      env:
+        CACHE_NAME: ${{ inputs.cache }}
+        LOCKFILES: ${{ hashFiles(inputs.lockfiles) }}
+        SAVE_MODE: ${{ inputs.save }}
+        REF: ${{ github.ref }}
+      run: |
+        set -euo pipefail
+        command -v cargo
+        version=$(cargo -V)
+        echo "$version"
+        case "$version" in
+          *huacnlee/cargo*) ;;
+          *) echo "::error::expected huacnlee/cargo on PATH, got: $version"; exit 1 ;;
+        esac
+        if [[ -n "$CACHE_NAME" ]]; then
+          if [[ -z "$LOCKFILES" ]]; then
+            echo "::error::lockfiles pattern matched no files for cache '$CACHE_NAME'"
+            exit 1
+          fi
+          if command -v sha256sum >/dev/null 2>&1; then
+            rustc_hash=$(rustc -vV | sha256sum | awk '{print $1}')
+          else
+            rustc_hash=$(rustc -vV | shasum -a 256 | awk '{print $1}')
+          fi
+          prefix="cargo-v1-${RUNNER_OS}-${RUNNER_ARCH}-${CACHE_NAME}-${rustc_hash:0:12}-"
+          should_save=false
+          if [[ "$SAVE_MODE" == "true" ]] || [[ "$SAVE_MODE" == "auto" && "$REF" == "refs/heads/main" ]]; then
+            should_save=true
+          fi
+          {
+            echo "prefix=$prefix"
+            echo "key=${prefix}${LOCKFILES}"
+            echo "save=$should_save"
+          } >> "$GITHUB_OUTPUT"
+        else
+          echo "save=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    # On main (or save=true), save without restore-keys so a lockfile change
+    # builds a clean shared-deps cache instead of accumulating stale artifacts.
+    - name: Cache shared-deps
+      if: inputs.cache != '' && steps.key.outputs.save == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/git/db/
+          ~/.cargo/targets/shared-deps/
+        key: ${{ steps.key.outputs.key }}
+
+    # On PRs (or save=false), restore read-only from the newest matching main cache.
+    - name: Restore shared-deps
+      if: inputs.cache != '' && steps.key.outputs.save != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/git/db/
+          ~/.cargo/targets/shared-deps/
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
