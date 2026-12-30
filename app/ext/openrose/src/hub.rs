@@ -751,7 +751,7 @@ struct Listeners {
 thread_local! {
     #[cfg_attr(
         target_os = "android",
-        expect(
+        allow(
             clippy::missing_const_for_thread_local,
             reason = "https://github.com/rust-lang/rust-clippy/issues/17566"
         )
@@ -762,7 +762,7 @@ thread_local! {
     /// This engine thread runs a pump.
     #[cfg_attr(
         target_os = "android",
-        expect(
+        allow(
             clippy::missing_const_for_thread_local,
             reason = "https://github.com/rust-lang/rust-clippy/issues/17566"
         )
