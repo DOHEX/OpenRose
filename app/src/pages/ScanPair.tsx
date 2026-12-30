@@ -3,7 +3,7 @@ import { t } from "nsh/i18n";
 import { Haptics, isAvailable as isMobileAvailable } from "nsh/mobile";
 import { Button } from "nsh-miuix";
 import { ScanArea, ScannerView, type DetectedBarcode } from "nsh-scanner";
-import { motion, railInset } from "../ui";
+import { motion, safeLeadingInset, safeTrailingInset, ShellLayoutContext } from "../ui";
 
 const CODE_PREFIX = "openrose-pair:";
 const LOCK_HOLD_MS = 420;
@@ -23,6 +23,7 @@ const isPairCode = (code: DetectedBarcode) => {
  * scanning goes on. Camera errors show in place of the hint, with a way back.
  */
 export function ScanPairPage(props: { onCode: (code: string) => void; onClose: () => void }) {
+  const shell = ShellLayoutContext();
   const held = signal(false);
   const ready = signal(false);
   const problem = signal<Problem | null>(null);
@@ -85,17 +86,15 @@ export function ScanPairPage(props: { onCode: (code: string) => void; onClose: (
     }
   };
 
-  const leadingPadding = () =>
-    railInset() > 0
-      ? (`calc(env(safe-area-inset-left) + ${railInset()}px)` as const)
-      : ("env(safe-area-inset-left)" as const);
-
   return (
     <View testID="scan-page" class="flex-1 bg-black">
       <ScannerView
         testID="scan-camera"
-        class="absolute inset-0 items-center justify-center pb-[calc(env(safe-area-inset-bottom)+96px)] pr-[env(safe-area-inset-right)] pt-6"
-        style={{ paddingLeft: leadingPadding() }}
+        class="absolute inset-0 items-center justify-center pb-[calc(env(safe-area-inset-bottom)+96px)] pt-6"
+        style={{
+          paddingLeft: safeLeadingInset(shell.railInset()),
+          paddingRight: safeTrailingInset(),
+        }}
         paused={held()}
         accessibilityLabel={t("handoff.scanCamera")}
         onReady={() => {
@@ -111,12 +110,10 @@ export function ScanPairPage(props: { onCode: (code: string) => void; onClose: (
         <If when={locked()}>{(code) => <LockedCode code={code()} />}</If>
       </ScannerView>
       <View
-        class="absolute inset-x-0 bottom-0 items-center gap-3 pr-8 pb-[calc(env(safe-area-inset-bottom)+32px)]"
+        class="absolute inset-x-0 bottom-0 items-center gap-3 pb-[calc(env(safe-area-inset-bottom)+32px)]"
         style={{
-          paddingLeft:
-            railInset() > 0
-              ? `calc(env(safe-area-inset-left) + ${railInset() + 32}px)`
-              : "calc(env(safe-area-inset-left) + 32px)",
+          paddingLeft: safeLeadingInset(shell.railInset(), 32),
+          paddingRight: safeTrailingInset(32),
         }}
         accessibilityLiveRegion="polite"
       >

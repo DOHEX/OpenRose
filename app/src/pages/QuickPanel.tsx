@@ -12,7 +12,7 @@ import { PhaseBadge } from "../components/PhaseBadge";
 import { offers } from "../rose/model";
 import { model, progress } from "../rose/store";
 import { alpha, colors } from "../app/theme";
-import { Empty, Section } from "../ui";
+import { Empty, safeLeadingInset, safeTrailingInset, Section } from "../ui";
 
 /**
  * The quick panel (Android, `host.params.panel`, docs/architecture.md 6.6): a Miuix-styled bottom sheet opened from
@@ -119,7 +119,7 @@ const BLURRED_FILL = 0.78;
 const BLURRED_SCRIM = 0.5;
 
 const contentInsets = {
-  paddingLeft: "calc(env(safe-area-inset-left) + 16px)",
-  paddingRight: "calc(env(safe-area-inset-right) + 16px)",
-  paddingBottom: "calc(env(safe-area-inset-bottom) + 16px)",
+  paddingLeft: safeLeadingInset(0, 16),
+  paddingRight: safeTrailingInset(16),
+  paddingBottom: 16,
 } as const;

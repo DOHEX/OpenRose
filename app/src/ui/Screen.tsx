@@ -4,7 +4,7 @@ import { t } from "nsh/i18n";
 import { IconButton, ScrollSync, Tooltip, TopAppBar } from "nsh-miuix";
 import { colors } from "../app/theme";
 import { AppBar } from "./AppBar";
-import { PageTopInsetContext, topCapsuleShown } from "./Page";
+import { PageInsetsContext, ShellLayoutContext } from "./Page";
 
 /** The screen orientations a page allows while it shows, as `supportedOrientations` names them. */
 export type Orientation = "portrait" | "portrait-upside-down" | "landscape" | "landscape-left" | "landscape-right";
@@ -35,6 +35,8 @@ export interface ScreenProps {
  * rendering Miuix `ScrollSync` + `TopAppBar` (collapsing large title on roots, progressive frosted blur on scroll).
  */
 export function Screen(props: ScreenProps) {
+  const shell = ShellLayoutContext();
+  const isRoot = !props.onBack;
   const ios = () => {
     if (!props.orientations && !props.iosZoomTransition) return undefined;
     return {
@@ -44,7 +46,7 @@ export function Screen(props: ScreenProps) {
   };
   if (isMobileOS) {
     const overlay = props.overlayHeader ?? true;
-    const isLarge = overlay && !props.onBack;
+    const isLarge = overlay && isRoot;
     const backButton = props.onBack ? (
       <Tooltip
         trigger={
@@ -71,30 +73,42 @@ export function Screen(props: ScreenProps) {
         android={props.orientations ? { supportedOrientations: props.orientations } : undefined}
         style={{ backgroundColor: colors.background }}
       >
+        <If when={shell.topCapsuleShown() && !isRoot}>
+          <View
+            testID="screen-a11y-title"
+            role="header"
+            accessibilityLabel={props.title}
+            class="pointer-events-none absolute left-0 top-0 size-px overflow-hidden"
+          />
+        </If>
         <If
           when={overlay}
           else={
             <View class="min-h-0 min-w-0 flex-1 flex-col">
               <TopAppBar
-                title={props.title}
+                title={shell.topCapsuleShown() && !isRoot ? "" : props.title}
                 glass={false}
-                hideTitle={topCapsuleShown() && !props.onBack}
+                hideTitle={shell.topCapsuleShown()}
                 navigation={backButton}
                 actions={props.trailing}
               />
-              <View class="min-h-0 min-w-0 flex-1">{props.children}</View>
+              <View class="min-h-0 min-w-0 flex-1">
+                <PageInsetsContext.Provider value={{ top: 0, isRoot }}>{props.children}</PageInsetsContext.Provider>
+              </View>
             </View>
           }
         >
           <ScrollSync>
-            <PageTopInsetContext.Provider value={isLarge ? LARGE_TOP_BAR_INSET : COMPACT_TOP_BAR_INSET}>
+            <PageInsetsContext.Provider
+              value={{ top: isLarge ? LARGE_TOP_BAR_INSET : COMPACT_TOP_BAR_INSET, isRoot }}
+            >
               {props.children}
-            </PageTopInsetContext.Provider>
+            </PageInsetsContext.Provider>
             <View class="absolute inset-x-0 top-0" style={{ pointerEvents: "box-none" }}>
               <TopAppBar
-                title={props.title}
+                title={shell.topCapsuleShown() && !isRoot ? "" : props.title}
                 large={isLarge}
-                hideTitle={topCapsuleShown() && !props.onBack}
+                hideTitle={shell.topCapsuleShown()}
                 navigation={backButton}
                 actions={props.trailing}
               />
@@ -123,7 +137,9 @@ export function Screen(props: ScreenProps) {
       android={props.orientations ? { supportedOrientations: props.orientations } : undefined}
       style={{ backgroundColor: colors.background }}
     >
-      <ScrollSync>{props.children}</ScrollSync>
+      <ScrollSync>
+        <PageInsetsContext.Provider value={{ top: 0, isRoot }}>{props.children}</PageInsetsContext.Provider>
+      </ScrollSync>
     </NavPage>
   );
 }

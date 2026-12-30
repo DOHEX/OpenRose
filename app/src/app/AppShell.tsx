@@ -54,23 +54,17 @@ import { deliverPairCode, handoffHeadphoneName } from "../rose/handoff";
 import { model, state } from "../rose/store";
 import {
   ConfirmHost,
+  FLOATING_BAR_INSET,
   motion,
+  RAIL_CLEARANCE,
   Screen,
-  setBottomBarInset,
-  setRailInset,
-  setRailOccupied,
-  setTopCapsuleShown,
+  ShellLayoutContext,
   TabBar,
   type Orientation,
+  type ShellLayout,
 } from "../ui";
 import { PhaseBadge } from "../components/PhaseBadge";
 import { ScopeRestartButton } from "../pages/settings/ScopeRestart";
-
-const RAIL_WIDTH = 250;
-const RAIL_DOCKED_WIDTH = 240;
-const RAIL_OUTER_MARGIN = 12;
-const RAIL_CLEARANCE = RAIL_WIDTH + RAIL_OUTER_MARGIN;
-const FLOATING_BAR_INSET = 92;
 
 interface NavItem {
   id: Tab;
@@ -381,9 +375,14 @@ function TabLayer(props: { tab: Tab; children?: JSX.Element }) {
   );
 }
 
-function TabStacks() {
+function TabStacks(props: { onBodyWidth: (width: number) => void }) {
   return (
-    <View class="min-h-0 min-w-0 flex-1">
+    <View
+      class="min-h-0 min-w-0 flex-1"
+      onLayout={({ bounds }) => {
+        if (bounds.size.width > 0) props.onBodyWidth(bounds.size.width);
+      }}
+    >
       <TabLayer tab="device">
         <DeviceStack />
       </TabLayer>
@@ -403,22 +402,31 @@ function TabStacks() {
  * `TopNavigationCapsule`. Compact widths show the Miuix `NavigationBar` (`TabBar`) in `Scaffold`'s `bottomBar` slot,
  * floating or docked according to `tabBarStyle`.
  */
-export function AppShell() {
+export function AppShell(props: { overlay?: () => JSX.Element } = {}) {
   const isRegular = () => horizontalSizeClass() === "regular";
   const railExpanded = signal(true);
+  const bodyWidth = signal<number | null>(null);
   const atRoot = () => activeStackDepth() <= 1;
   const floating = () => tabBarStyle() === "floating";
 
-  setRailInset(() => (isRegular() && railExpanded() && blurEnabled() ? RAIL_CLEARANCE : 0));
-  setRailOccupied(() => (isRegular() && railExpanded() ? (blurEnabled() ? RAIL_CLEARANCE : RAIL_DOCKED_WIDTH) : 0));
-  setTopCapsuleShown(() => isRegular() && !railExpanded());
-  setBottomBarInset(() => (!isRegular() && atRoot() && floating() ? FLOATING_BAR_INSET : 0));
-  cleanup(() => {
-    setRailInset(() => 0);
-    setRailOccupied(() => 0);
-    setTopCapsuleShown(() => false);
-    setBottomBarInset(() => 0);
-  });
+  const recordBodyWidth = (width: number) => {
+    if (untracked(bodyWidth) !== width) bodyWidth.set(width);
+  };
+
+  const railInset = () => (isRegular() && railExpanded() && blurEnabled() ? RAIL_CLEARANCE : 0);
+  const floatingBarInset = () => (!isRegular() && floating() ? FLOATING_BAR_INSET : 0);
+  const shellLayout: ShellLayout = {
+    railInset,
+    paneWidth: () => {
+      const measured = bodyWidth();
+      if (measured !== null) return Math.max(0, measured - railInset());
+      return Math.max(0, windowSize().width - (isRegular() && railExpanded() ? RAIL_CLEARANCE : 0));
+    },
+    floatingBarInset,
+    activeBottomBarInset: () => (atRoot() ? floatingBarInset() : 0),
+    dockedBottomBarShown: () => !isRegular() && atRoot() && !floating(),
+    topCapsuleShown: () => isRegular() && !railExpanded(),
+  };
 
   if (isDesktopAvailable) {
     cleanup(
@@ -434,82 +442,85 @@ export function AppShell() {
   }
 
   return (
-    <Scaffold
-      floatingNavigationRail={blurEnabled()}
-      showNavigationRail={isRegular() && railExpanded()}
-      showTopCapsule={isRegular() && !railExpanded()}
-      navigationRail={
-        <NavigationRail
-          testID="sidebar"
-          role="navigation"
-          accessibilityLabel={t("tab.label")}
-          header={<SidebarHeader onCollapse={() => railExpanded.set(false)} />}
-          footer={<SidebarDeviceFooter />}
-        >
-          <Each of={navItems()} key={(item) => item.id}>
-            {(item) => (
-              <NavigationRailItem
-                testID={`nav-${item().id}`}
-                label={item().label}
-                icon={item().icon}
-                selected={activeTab() === item().id}
-                onPress={() => selectTab(item().id)}
-              />
-            )}
-          </Each>
-        </NavigationRail>
-      }
-      topCapsule={
-        <TopNavigationCapsule
-          testID="top-nav-capsule"
-          role="navigation"
-          accessibilityLabel={t("tab.label")}
-          leading={
-            <Tooltip
-              trigger={
-                <IconButton
-                  testID="sidebar-expand"
-                  icon="SidebarExpand"
-                  size="sm"
-                  iconSize={22}
-                  accessibilityLabel={t("sidebar.expand")}
-                  onPress={() => railExpanded.set(true)}
+    <ShellLayoutContext.Provider value={shellLayout}>
+      <Scaffold
+        floatingNavigationRail={blurEnabled()}
+        showNavigationRail={isRegular() && railExpanded()}
+        showTopCapsule={isRegular() && !railExpanded()}
+        navigationRail={
+          <NavigationRail
+            testID="sidebar"
+            role="navigation"
+            accessibilityLabel={t("tab.label")}
+            header={<SidebarHeader onCollapse={() => railExpanded.set(false)} />}
+            footer={<SidebarDeviceFooter />}
+          >
+            <Each of={navItems()} key={(item) => item.id}>
+              {(item) => (
+                <NavigationRailItem
+                  testID={`nav-${item().id}`}
+                  label={item().label}
+                  icon={item().icon}
+                  selected={activeTab() === item().id}
+                  onPress={() => selectTab(item().id)}
                 />
-              }
-            >
-              {isDesktopAvailable ? `${t("sidebar.expand")} (${keymap.label("mod+\\")})` : t("sidebar.expand")}
-            </Tooltip>
-          }
-        >
-          <Each of={navItems()} key={(item) => item.id}>
-            {(item) => (
-              <NavigationRailItem
-                testID={`capsule-nav-${item().id}`}
-                label={item().label}
-                icon={item().icon}
-                selected={activeTab() === item().id}
-                onPress={() => selectTab(item().id)}
-              />
-            )}
-          </Each>
-        </TopNavigationCapsule>
-      }
-      floatingBottomBar={floating()}
-      showBottomBar={!isRegular() && atRoot()}
-      bottomBar={
-        <TabBar
-          testID="tab-bar"
-          variant={floating() ? "floating" : "docked"}
-          accessibilityLabel={t("tab.label")}
-          items={navItems()}
-          selected={activeTab()}
-          onSelect={selectTab}
-        />
-      }
-    >
-      <TabStacks />
-      <ConfirmHost />
-    </Scaffold>
+              )}
+            </Each>
+          </NavigationRail>
+        }
+        topCapsule={
+          <TopNavigationCapsule
+            testID="top-nav-capsule"
+            role="navigation"
+            accessibilityLabel={t("tab.label")}
+            leading={
+              <Tooltip
+                trigger={
+                  <IconButton
+                    testID="sidebar-expand"
+                    icon="SidebarExpand"
+                    size="sm"
+                    iconSize={22}
+                    accessibilityLabel={t("sidebar.expand")}
+                    onPress={() => railExpanded.set(true)}
+                  />
+                }
+              >
+                {isDesktopAvailable ? `${t("sidebar.expand")} (${keymap.label("mod+\\")})` : t("sidebar.expand")}
+              </Tooltip>
+            }
+          >
+            <Each of={navItems()} key={(item) => item.id}>
+              {(item) => (
+                <NavigationRailItem
+                  testID={`capsule-nav-${item().id}`}
+                  label={item().label}
+                  icon={item().icon}
+                  selected={activeTab() === item().id}
+                  onPress={() => selectTab(item().id)}
+                />
+              )}
+            </Each>
+          </TopNavigationCapsule>
+        }
+        floatingBottomBar={floating()}
+        showBottomBar={!isRegular() && atRoot()}
+        bottomBar={
+          <TabBar
+            testID="tab-bar"
+            variant={floating() ? "floating" : "docked"}
+            accessibilityLabel={t("tab.label")}
+            items={navItems()}
+            selected={activeTab()}
+            onSelect={selectTab}
+          />
+        }
+      >
+        <TabStacks onBodyWidth={recordBodyWidth} />
+        <ConfirmHost />
+        {props.overlay?.()}
+      </Scaffold>
+    </ShellLayoutContext.Provider>
   );
 }
 

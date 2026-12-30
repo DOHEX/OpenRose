@@ -321,3 +321,44 @@ test("desktop stays running in the tray on window close while paired, and reopen
   await app.waitFor("id:handoff-card");
   expect(app.windowIds()).toEqual(["main"]);
 });
+
+test("on a regular mobile window with collapsed capsule, pushed pages hide the centered title while keeping accessible name and back", async () => {
+  const app = await openApp({
+    locale: "zh",
+    modules: stubs(createWorld()),
+    platform: "android",
+    width: 820,
+    height: 640,
+  });
+  await app.waitFor("id:list");
+  await app.press("id:sidebar-collapse");
+  await app.waitFor("id:top-nav-capsule");
+  await app.press("id:capsule-nav-settings");
+  await app.waitFor("id:settings-about");
+  await app.press("id:settings-about");
+  await app.waitFor("id:about-page");
+  expect(app.shows("id:top-nav-capsule")).toBe(true);
+  expect(app.shows("text:关于")).toBe(false);
+  expect(app.accessibility("id:screen-a11y-title")?.role).toBe("header");
+  expect(app.accessibility("id:screen-a11y-title")?.label).toBe("关于");
+  expect(app.shows("id:back")).toBe(true);
+
+  await app.press("id:sidebar-expand");
+  await app.waitFor("id:sidebar");
+  await app.waitFor("text:关于");
+  expect(app.shows("id:screen-a11y-title")).toBe(false);
+
+  await app.press("id:back");
+  await app.waitFor("id:settings");
+
+  await app.press("id:sidebar-collapse");
+  await app.waitFor("id:top-nav-capsule");
+  await app.press("id:capsule-nav-diagnostics");
+  await app.waitFor("id:diag-open-log");
+  await app.press("id:diag-open-log");
+  await app.waitFor("id:log");
+  expect(app.shows("text:日志与报文")).toBe(false);
+  expect(app.accessibility("id:screen-a11y-title")?.label).toBe("日志与报文");
+  await app.press("id:back");
+  await app.waitFor("id:diagnostics");
+});

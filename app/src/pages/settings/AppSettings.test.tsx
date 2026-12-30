@@ -439,3 +439,57 @@ test("turning off automatic checks discards an in-flight release response", asyn
   await app.waitFor("id:list");
   expect(app.shows("id:update-notice")).toBe(false);
 });
+
+test("scope restart dialog keeps action buttons inside dialog bounds on a short window with safe areas", async () => {
+  const world = createWorld();
+  world.update({ lsposed: true });
+  const app = await openApp({
+    locale: "zh",
+    modules: stubs(world),
+    platform: "android",
+    width: 840,
+    height: 480,
+    safeArea: { top: 24, bottom: 24, left: 0, right: 0 },
+  });
+  await app.waitFor("id:list");
+  await app.press("id:nav-settings");
+  await app.waitFor("id:scope-restart");
+  await app.press("id:scope-restart");
+  await app.waitFor("id:scope-dialog");
+  const panel = app.layout("id:dialog-panel")!;
+  const confirmBtn = app.layout("id:scope-confirm")!;
+  const cancelBtn = app.layout("id:scope-cancel")!;
+  expect(confirmBtn.y + confirmBtn.height).toBeLessThanOrEqual(panel.y + panel.height);
+  expect(cancelBtn.y + cancelBtn.height).toBeLessThanOrEqual(panel.y + panel.height);
+  await app.press("id:scope-cancel");
+  await app.waitUntil(() => !app.shows("id:scope-dialog"));
+});
+
+test("scope restart dialog scrolls back to the top to reveal a failure after scrolling a long scope list", async () => {
+  const world = createWorld();
+  world.update({ lsposed: true });
+  world.scopeApps = Array.from({ length: 10 }, (_, i) => ({
+    package: `com.example.scope${i}`,
+    label: `Scope App ${i}`,
+  }));
+  world.restartScopeAnswer = () => Promise.reject(new Error("denied"));
+  const app = await openApp({
+    locale: "zh",
+    modules: stubs(world),
+    platform: "android",
+    width: 400,
+    height: 700,
+  });
+  await app.waitFor("id:list");
+  await app.press("id:tab-settings >> role:tab");
+  await app.waitFor("id:scope-restart");
+  await app.press("id:scope-restart");
+  await app.waitFor("id:scope-list");
+  await app.scroll("id:scope-list", 600);
+  await app.press("id:scope-confirm");
+  await app.waitFor("id:scope-problem");
+  const list = app.layout("id:scope-list")!;
+  const alert = app.layout("id:scope-problem")!;
+  expect(alert.y).toBeGreaterThanOrEqual(list.y);
+  expect(alert.y + alert.height).toBeLessThanOrEqual(list.y + list.height);
+});
