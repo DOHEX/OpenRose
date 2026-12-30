@@ -55,6 +55,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
   # nsh's `runner` profile (the app's release build) keeps the symbol table: about 8-9 MB of
   # each desktop runner. Cargo's profile override strips it; the CLI's release profile already does.
   CARGO_PROFILE_RUNNER_STRIP: "true"
@@ -66,28 +67,31 @@ defaults:
 jobs:
   android:
     if: contains(inputs.platforms, 'android')
-    # The image carries the Android SDK and NDK the checks already use.
-    runs-on: macos-latest
-    timeout-minutes: 120
+    # The image carries the Android SDK and NDK and avoids macOS arm64 queue delays.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
-      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
-      # from main only, by the nightly builds: a release run restores main's. The key carries
-      # .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      # Needed when nsh builds the host `describe` binary on Linux before packaging Android.
+      - name: Install Linux host headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      # rust-toolchain.toml + huacnlee/cargo shared-deps across root, openrose and .nsh/rust*.
+      # Saved on main (nightly); tag releases and manual dispatches restore main's cache.
+      - uses: ./.github/actions/setup-cargo
         with:
           # Beside rust-toolchain.toml's arm64, which is all the checks lint.
           target: armv7-linux-androideabi,x86_64-linux-android
-          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
-          build-warnings: warn
-          cache-key: android-${{ hashFiles('.mise.toml') }}
-          cache-workspaces: |
-            .
-            app/ext/openrose -> ../../target
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache: build-android
+          lockfiles: |
+            Cargo.lock
+            app/ext/openrose/Cargo.lock
+            app/.nsh/rust/Cargo.lock
+            app/.nsh/rust-describe/Cargo.lock
+            .mise.toml
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -164,20 +168,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
-      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
-      # from main only, by the nightly builds: a release run restores main's. The key carries
-      # .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      # rust-toolchain.toml + huacnlee/cargo shared-deps across root, openrose and .nsh/rust*.
+      # Saved on main (nightly); tag releases and manual dispatches restore main's cache.
+      - uses: ./.github/actions/setup-cargo
         with:
           target: x86_64-apple-darwin
-          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
-          build-warnings: warn
-          cache-key: macos-${{ hashFiles('.mise.toml') }}
-          cache-workspaces: |
-            .
-            app/ext/openrose -> ../../target
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache: build-macos
+          lockfiles: |
+            Cargo.lock
+            app/ext/openrose/Cargo.lock
+            app/.nsh/rust/Cargo.lock
+            app/.nsh/rust-describe/Cargo.lock
+            .mise.toml
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
       # Apple silicon, Intel, and one universal app of both; the universal build reuses the other two.
       # nsh writes only the .app: each goes out as a zip and as a drag-to-Applications disk image.
@@ -292,19 +294,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
-      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
-      # from main only, by the nightly builds: a release run restores main's. The key carries
-      # .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      # rust-toolchain.toml + huacnlee/cargo shared-deps across root, openrose and .nsh/rust*.
+      # Saved on main (nightly); tag releases and manual dispatches restore main's cache.
+      - uses: ./.github/actions/setup-cargo
         with:
-          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
-          build-warnings: warn
-          cache-key: linux-${{ matrix.arch }}-${{ hashFiles('.mise.toml') }}
-          cache-workspaces: |
-            .
-            app/ext/openrose -> ../../target
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache: build-linux-${{ matrix.arch }}
+          lockfiles: |
+            Cargo.lock
+            app/ext/openrose/Cargo.lock
+            app/.nsh/rust/Cargo.lock
+            app/.nsh/rust-describe/Cargo.lock
+            .mise.toml
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
       - name: Build dependencies
         run: |
@@ -387,19 +387,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The toolchain of rust-toolchain.toml, and the Rust cache (rust-cache): the release
-      # build of the app's crate and NSH's runner (app/target) and of the CLI (target). Saved
-      # from main only, by the nightly builds: a release run restores main's. The key carries
-      # .mise.toml, the NSH version.
-      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      # rust-toolchain.toml + huacnlee/cargo shared-deps across root, openrose and .nsh/rust*.
+      # Saved on main (nightly); tag releases and manual dispatches restore main's cache.
+      - uses: ./.github/actions/setup-cargo
         with:
-          # Cargo's default; the action's `deny` would fail the build on a dependency's warning.
-          build-warnings: warn
-          cache-key: windows-${{ hashFiles('.mise.toml') }}
-          cache-workspaces: |
-            .
-            app/ext/openrose -> ../../target
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache: build-windows
+          lockfiles: |
+            Cargo.lock
+            app/ext/openrose/Cargo.lock
+            app/.nsh/rust/Cargo.lock
+            app/.nsh/rust-describe/Cargo.lock
+            .mise.toml
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
       # `nsh package --target windows` writes its Inno Setup script (app/.nsh/out/OpenRose.iss) and
       # compiles it to OpenRose-setup.exe only when Inno Setup 6 is installed.
