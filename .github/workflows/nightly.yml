@@ -19,6 +19,19 @@ name: nightly
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "site/**"
+      - "*.md"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/workflows/pages.yml"
+      - ".github/workflows/advisories.yml"
+      - ".github/workflows/pr-title.yml"
+      - ".github/workflows/release-prepare.yml"
+      - ".agents/**"
+      - ".claude/**"
+      - "skills-lock.json"
+  workflow_dispatch:
 
 permissions:
   contents: read
