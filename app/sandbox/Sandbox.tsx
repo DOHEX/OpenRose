@@ -1,4 +1,4 @@
-import { installDevSandbox } from "./dev";
+import { installDevSandbox } from "./controller";
 import { SandboxPicker } from "./Picker";
 import { mountApp } from "../src/app/bootstrap";
 

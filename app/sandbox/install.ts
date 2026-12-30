@@ -1,4 +1,4 @@
-import { firstScene, installDevSandbox, sandbox } from "./dev";
+import { firstScene, installDevSandbox, sandbox } from "./controller";
 
 installDevSandbox({ startActive: true });
 

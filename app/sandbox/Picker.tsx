@@ -8,7 +8,7 @@ import { clearWrite, remoteWrites } from "../src/rose/store";
 import { bottomBarInset } from "../src/ui";
 import { updateOffer } from "../src/state/update";
 import type { Offer } from "../src/lib/version";
-import { firstScene, rememberSandboxScene, sandbox, sandboxActive, setSandboxActive } from "./dev";
+import { firstScene, rememberSandboxScene, sandbox, sandboxActive, setSandboxActive } from "./controller";
 import {
   holders,
   outcomes,
