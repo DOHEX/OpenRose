@@ -5,7 +5,7 @@ import { Dialog, FloatingActionButton, Icon } from "nsh-miuix";
 import { Rose as real, type EarTypeName, type FamilyName } from "openrose";
 import { chooseLanguage, languageChoice, languageChoices, type LanguageChoice } from "../src/app/i18n";
 import { clearWrite, remoteWrites } from "../src/rose/store";
-import { bottomBarInset } from "../src/ui";
+import { bottomBarInset, railInset } from "../src/ui";
 import { updateOffer } from "../src/state/update";
 import type { Offer } from "../src/lib/version";
 import { firstScene, rememberSandboxScene, sandbox, sandboxActive, setSandboxActive } from "./controller";
@@ -202,9 +202,9 @@ export function SandboxPicker() {
           <View
             style={{
               position: "absolute",
-              right: 0,
+              left: 0,
               bottom: 0,
-              paddingRight: "calc(env(safe-area-inset-right) + 16px)",
+              paddingLeft: `calc(env(safe-area-inset-left) + ${railInset() + 16}px)`,
               paddingBottom: `calc(env(safe-area-inset-bottom) + ${bottomBarInset() + 16}px)`,
               pointerEvents: "box-none",
             }}

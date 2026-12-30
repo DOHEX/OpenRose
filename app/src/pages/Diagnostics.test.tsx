@@ -223,11 +223,19 @@ test("diagnostics shares and clears the raw log from the overflow menu on mobile
   expect(shared[0]!.text?.includes("08ee0000")).toBe(true);
   expect(shared[0]!.text?.includes("09ff0000")).toBe(true);
 
+  await app.waitFor("label:暂停");
+  await app.press("label:暂停");
+  await app.waitFor("id:log-paused-banner");
+  await app.waitFor("label:继续");
+  await app.press("label:继续");
+  expect(app.shows("id:log-paused-banner")).toBe(false);
+
   await app.press("id:log-more");
   await app.waitFor("id:log-clear");
   await app.press("id:log-clear");
   await app.waitUntil(() => world.calls.clearLog === 1);
   await app.waitFor("id:log-empty");
+  await app.waitUntil(() => !app.shows("label:暂停"));
 });
 
 test("diagnostics folds export and clear into the overflow menu when the desktop content pane is narrow", async () => {
