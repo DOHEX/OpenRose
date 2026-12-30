@@ -1,64 +1,38 @@
-import {
-  context,
-  platform,
-  safeArea,
-  safeAreaInsets,
-  View,
-  type Accessor,
-  type JSX,
-  type ScreenAnimation,
-} from "nsh";
+import { platform, View, type JSX, type ScreenAnimation } from "nsh";
+import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
-import { NavPage } from "shadcn-nsh";
-import { colors, header, stroke } from "shadcn-nsh/theme";
-import { barBlur, barBlurAvailable } from "../appearance";
+import { IconButton, ScrollSync, Tooltip, TopAppBar } from "nsh-miuix";
+import { colors } from "../app/theme";
 import { AppBar } from "./AppBar";
-import { frostedChromeStyle } from "./blur";
+import { PageTopInsetContext, topCapsuleShown } from "./Page";
 
 /** The screen orientations a page allows while it shows, as `supportedOrientations` names them. */
 export type Orientation = "portrait" | "portrait-upside-down" | "landscape" | "landscape-left" | "landscape-right";
 
-const systemHeader = platform.os === "ios" || platform.os === "android";
-
-/** Android's Material toolbar height below the status bar, in dp (`nsh-platform-android` `header_heights`). */
-const ANDROID_HEADER_HEIGHT = 56;
-
-const zeroInset: Accessor<number> = () => 0;
-const TopBarInsetContext = context<Accessor<number>>(zeroInset);
-
-/**
- * The height of a translucent blurred Android top bar covering the top of the current `Screen` (status bar plus
- * toolbar, in points), or `0` when the header is opaque. Call it while a component runs.
- */
-export const useTopBarInset = (): Accessor<number> => TopBarInsetContext();
+const isMobileOS = platform.os === "ios" || platform.os === "android";
+const LARGE_TOP_BAR_INSET = 102;
+const COMPACT_TOP_BAR_INSET = 56;
 
 export interface ScreenProps {
   title: string;
+  onBack?: () => void;
   trailing?: JSX.Element;
   testID?: string;
   animation?: ScreenAnimation;
   iosZoomTransition?: string;
   popOnBack?: boolean;
   onBackPress?: () => void;
-  /** A pushed page: the system tab bar leaves with the push and returns with the pop (iOS and Android). */
-  hidesBottomBarWhenPushed?: boolean;
+  /** Overlays Miuix `TopAppBar` over a scrolling `Page` on mobile (true by default; set false for lists/camera). */
+  overlayHeader?: boolean;
   /** The orientations the screen keeps while the page shows (iOS and Android); the app's own when left out. */
   orientations?: Orientation[];
-  /**
-   * Whether Android's system top bar blurs scrolling content behind it when bar blur is enabled (default `true`).
-   * Set to `false` on full-screen camera or surface views that should stay below an opaque bar.
-   */
-  blurHeader?: boolean;
   children?: JSX.Element;
 }
 
 /**
- * One page inside a `shadcn-nsh` `NavStack`. On iOS and Android the system navigation bar shows the title and
- * `trailing` (`headerRight`, `headerStyle`). On Android 12+ when bar blur is on (and `blurHeader` is not `false`),
- * the system toolbar becomes transparent over a frosted `backdropFilter` surface inside the screen's root, and its
- * height is exposed through `useTopBarInset()`. On the desktops and the web the page's `header` is `AppBar`, whose
- * `TitleBar` drags and zooms the window and clears its controls; its back button shows while a page lies below and
- * leaves through the stack (`onBackPress`, then the pop `popOnBack` allows).
+ * One page inside a `NavStack`. On desktops and web `AppBar` sits in `NavPage`'s `header` slot to integrate window
+ * dragging and controls. On iOS and Android `headerVisible={false}` keeps native predictive back and swipe back while
+ * rendering Miuix `ScrollSync` + `TopAppBar` (collapsing large title on roots, progressive frosted blur on scroll).
  */
 export function Screen(props: ScreenProps) {
   const ios = () => {
@@ -68,70 +42,88 @@ export function Screen(props: ScreenProps) {
       ...(props.iosZoomTransition ? { zoomTransition: props.iosZoomTransition } : {}),
     };
   };
-  const blur = () => barBlurAvailable && barBlur() && props.blurHeader !== false;
+  if (isMobileOS) {
+    const overlay = props.overlayHeader ?? true;
+    const isLarge = overlay && !props.onBack;
+    const backButton = props.onBack ? (
+      <Tooltip
+        trigger={
+          <IconButton
+            icon="Back"
+            accessibilityLabel={t("back")}
+            onPress={props.onBack}
+            testID="back"
+          />
+        }
+      >
+        {t("back")}
+      </Tooltip>
+    ) : undefined;
+    return (
+      <NavPage
+        title={props.title}
+        headerVisible={false}
+        animation={props.animation}
+        testID={props.testID}
+        popOnBack={props.popOnBack}
+        onBackPress={props.onBackPress}
+        ios={ios()}
+        android={props.orientations ? { supportedOrientations: props.orientations } : undefined}
+        style={{ backgroundColor: colors.background }}
+      >
+        <If
+          when={overlay}
+          else={
+            <View class="min-h-0 min-w-0 flex-1 flex-col">
+              <TopAppBar
+                title={props.title}
+                glass={false}
+                hideTitle={topCapsuleShown() && !props.onBack}
+                navigation={backButton}
+                actions={props.trailing}
+              />
+              <View class="min-h-0 min-w-0 flex-1">{props.children}</View>
+            </View>
+          }
+        >
+          <ScrollSync>
+            <PageTopInsetContext.Provider value={isLarge ? LARGE_TOP_BAR_INSET : COMPACT_TOP_BAR_INSET}>
+              {props.children}
+            </PageTopInsetContext.Provider>
+            <View class="absolute inset-x-0 top-0" style={{ pointerEvents: "box-none" }}>
+              <TopAppBar
+                title={props.title}
+                large={isLarge}
+                hideTitle={topCapsuleShown() && !props.onBack}
+                navigation={backButton}
+                actions={props.trailing}
+              />
+            </View>
+          </ScrollSync>
+        </If>
+      </NavPage>
+    );
+  }
   return (
     <NavPage
       title={props.title}
       animation={props.animation}
-      headerTransparent={blur()}
-      headerRight={systemHeader ? props.trailing : undefined}
-      headerStyle={header.headerStyle}
-      header={(page) => (
+      header={
         <AppBar
           title={props.title}
-          onBack={page.pages() > 1 ? page.back : undefined}
+          onBack={props.onBack}
           backLabel={t("back")}
-          trailing={systemHeader ? undefined : props.trailing}
+          trailing={props.trailing}
         />
-      )}
+      }
       testID={props.testID}
-      hidesBottomBarWhenPushed={props.hidesBottomBarWhenPushed}
       popOnBack={props.popOnBack}
       onBackPress={props.onBackPress}
       ios={ios()}
       android={props.orientations ? { supportedOrientations: props.orientations } : undefined}
       style={{ backgroundColor: colors.background }}
     >
-      {barBlurAvailable ? <ScreenBody blur={blur}>{props.children}</ScreenBody> : props.children}
+      <ScrollSync>{props.children}</ScrollSync>
     </NavPage>
-  );
-}
-
-/**
- * Wraps an Android 12+ screen's children inside `NavPage` so `safeAreaInsets()` reads the screen's own reported header
- * height, provides `useTopBarInset()`, and paints the frosted `backdropFilter` surface over the content and beneath
- * the transparent native toolbar. Keeping an opaque `View` inside the screen's root box also lets Android's `Backdrop`
- * stop recording at this screen and skip re-recording while idle.
- */
-function ScreenBody(props: { blur: Accessor<boolean>; children?: JSX.Element }) {
-  const insets = safeAreaInsets();
-  const headerHeight = () => {
-    const top = insets().top;
-    return top > 0 ? top : safeArea().top + ANDROID_HEADER_HEIGHT;
-  };
-  const topInset = () => (props.blur() ? headerHeight() : 0);
-  const material = frostedChromeStyle;
-  return (
-    <TopBarInsetContext.Provider value={topInset}>
-      <View class="flex-1" style={{ backgroundColor: colors.background }}>
-        {props.children}
-        <If when={props.blur()}>
-          <View
-            testID="header-backdrop"
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              height: headerHeight(),
-              pointerEvents: "none",
-              ...material(),
-              borderBottomWidth: stroke.hairline,
-              borderBottomColor: colors.line,
-            }}
-          />
-        </If>
-      </View>
-    </TopBarInsetContext.Provider>
   );
 }

@@ -1,4 +1,4 @@
-import { cleanup, computed, signal, untracked, type Accessor } from "nsh";
+import { cleanup, computed, LayoutAnimation, reduceMotion, signal, untracked, type Accessor } from "nsh";
 import type {
   Cap,
   CommandArg,
@@ -13,7 +13,7 @@ import type {
   WriteReport,
   WriteResult,
 } from "openrose";
-import { Rose } from "./native";
+import { onRoseBackendChange, Rose } from "./native";
 import { toArg, type Command } from "./commands";
 import { modelFor } from "./model";
 
@@ -46,35 +46,97 @@ export function onSnapshot(listener: (next: Snapshot, prev: Snapshot) => void): 
   };
 }
 
-function applySnapshot(next: Snapshot) {
+function applySnapshot(next: Snapshot, force = false) {
   const prev = untracked(snapshot);
-  if (next.rev > prev.rev) {
+  if (force || next.rev > prev.rev) {
     snapshot.set(next);
     for (const listener of snapshotListeners) listener(next, prev);
   }
 }
-function applyScan(next: ScanView) {
-  if (next.rev > scanView().rev) scanView.set(next);
+function applyScan(next: ScanView, force = false) {
+  if (force || next.rev > untracked(scanView).rev) scanView.set(next);
 }
-function applyLog(next: LogView) {
-  if (next.rev > logView().rev) logView.set(next);
+function applyLog(next: LogView, force = false) {
+  if (force || next.rev > untracked(logView).rev) logView.set(next);
 }
+
+type Unsubscribe = (() => void) | void;
+
+let following = false;
+let stopState: Unsubscribe;
+let stopScan: Unsubscribe;
+let logFollowers = 0;
+let stopLog: Unsubscribe;
+let backendEpoch = 0;
+
+function stopIfFn(stop: Unsubscribe) {
+  if (typeof stop === "function") stop();
+}
+
+function attachMainFeeds(force: boolean) {
+  stopIfFn(stopState);
+  stopIfFn(stopScan);
+  const mine = backendEpoch;
+  stopState = Rose.onState((next) => {
+    if (mine === backendEpoch) applySnapshot(next);
+  });
+  stopScan = Rose.onScan((next) => {
+    if (mine === backendEpoch) applyScan(next);
+  });
+  void Rose.follow();
+  void resync(force);
+}
+
+function attachLogFeed(force: boolean) {
+  stopIfFn(stopLog);
+  stopLog = undefined;
+  if (logFollowers <= 0) return;
+  const mine = backendEpoch;
+  stopLog = Rose.onLog((next) => {
+    if (mine === backendEpoch) applyLog(next);
+  });
+  void (async () => {
+    const current = await Rose.log();
+    if (mine === backendEpoch) applyLog(current, force);
+  })();
+}
+
+onRoseBackendChange(() => {
+  backendEpoch += 1;
+  localWrites.clearAll();
+  remoteWrites.clearAll();
+  if (following) {
+    attachMainFeeds(true);
+  } else {
+    void resync(true);
+  }
+  if (logFollowers > 0) {
+    attachLogFeed(true);
+  } else {
+    void (async () => {
+      const mine = backendEpoch;
+      const current = await Rose.log();
+      if (mine === backendEpoch) applyLog(current, true);
+    })();
+  }
+});
 
 /**
  * Follows Rust's state and scan feeds for the life of the surface. Call it once, while components run (in `mount`'s
  * function): Rust's feed to this surface starts there.
  */
 export function follow() {
-  Rose.onState(applySnapshot);
-  Rose.onScan(applyScan);
-  void Rose.follow();
-  void resync();
+  following = true;
+  attachMainFeeds(false);
 }
 
 /** Reads Rust's current state again; after a call resolves, so a missed push cannot leave the UI behind. */
-async function resync() {
-  applySnapshot(await Rose.snapshot());
-  applyScan(await Rose.scanResults());
+async function resync(force = false) {
+  const mine = backendEpoch;
+  const [nextSnapshot, nextScan] = await Promise.all([Rose.snapshot(), Rose.scanResults()]);
+  if (mine !== backendEpoch) return;
+  applySnapshot(nextSnapshot, force);
+  applyScan(nextScan, force);
   if (!firstRead()) firstRead.set(true);
 }
 
@@ -87,15 +149,33 @@ export const logState: Accessor<LogView> = logView;
 
 /** Starts following the log for the current owner (a screen): reads it, then listens. */
 export function followLog() {
-  const stop = Rose.onLog(applyLog);
-  if (typeof stop === "function") cleanup(stop);
-  void (async () => applyLog(await Rose.log()))();
+  logFollowers += 1;
+  if (logFollowers === 1) {
+    attachLogFeed(false);
+  } else {
+    const mine = backendEpoch;
+    void (async () => {
+      const current = await Rose.log();
+      if (mine === backendEpoch) applyLog(current);
+    })();
+  }
+  cleanup(() => {
+    logFollowers = Math.max(0, logFollowers - 1);
+    if (logFollowers === 0) {
+      stopIfFn(stopLog);
+      stopLog = undefined;
+    }
+  });
 }
 
 /** Clears the diagnostic log buffer in Rust and syncs the store. */
 export function clearLog() {
   Rose.clearLog();
-  void (async () => applyLog(await Rose.log()))();
+  const mine = backendEpoch;
+  void (async () => {
+    const current = await Rose.log();
+    if (mine === backendEpoch) applyLog(current, true);
+  })();
 }
 
 /** The model of the connected or connecting device, from the model table. */
@@ -147,12 +227,22 @@ export interface Writes {
 }
 
 /** How long a confirmed outcome stays visible; the others stay until the next write or a disconnect. */
-const CONFIRMED_VISIBLE_MS = 4000;
+const CONFIRMED_VISIBLE_MS = 1800;
+
+function isProblem(entry: WriteEntry | undefined): boolean {
+  return entry?.phase === "done" && entry.report != null && entry.report.result !== "confirmed";
+}
+
+function animateProblemLayout() {
+  if (!reduceMotion()) LayoutAnimation.easeInEaseOut();
+}
 
 function createWrites(send: (command: CommandArg) => Promise<WriteReport>, sessionPending: () => readonly Cap[]): Writes {
   const entries = signal<Partial<Record<Cap, WriteEntry>>>({});
   let seqCounter = 0;
   const setEntry = (cap: Cap, entry: WriteEntry | undefined) => {
+    const prev = untracked(entries)[cap];
+    if (isProblem(prev) !== isProblem(entry)) animateProblemLayout();
     entries.update((all) => {
       const next = { ...all };
       if (entry) next[cap] = entry;

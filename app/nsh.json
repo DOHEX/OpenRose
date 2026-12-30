@@ -55,10 +55,6 @@
     "openrose": {
       "path": "ext/openrose"
     },
-    "shadcn-nsh": {
-      "github": "aningdev/shadcn-nsh",
-      "version": "^0.32.0"
-    },
     "nsh-scanner": "^0.3.0",
     "nsh-icon": "^0.2.6",
     "nsh-icon-lucide": "^0.2.6",
@@ -68,7 +64,8 @@
         "share"
       ]
     },
-    "nsh-presence": "^0.2.0"
+    "nsh-presence": "^0.2.0",
+    "nsh-miuix": "^0.3.0"
   },
   "macos": {
     "infoPlist": {

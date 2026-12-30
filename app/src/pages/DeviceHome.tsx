@@ -1,38 +1,22 @@
 import { signal, Text, View } from "nsh";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Bluetooth, CircleX, Ellipsis, RotateCw } from "nsh-icon-lucide";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
-  IconButton,
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuTrigger,
-  Spinner,
-} from "shadcn-nsh";
-import { colors } from "shadcn-nsh/theme";
+import { ArrowPreference, Button, Icon, IconButton, ProgressIndicator, Tooltip } from "nsh-miuix";
+import { Presence } from "nsh-presence";
 import { BackgroundGuide } from "../components/BackgroundGuide";
 import { BatteryCard } from "../components/BatteryCard";
 import { ConnectionControl } from "../components/ConnectionControl";
 import { EqControl } from "../components/EqControl";
 import { NoiseControl } from "../components/NoiseControl";
-import { PhaseBadge } from "../components/PhaseBadge";
 import { UpdateNotice } from "../components/UpdateNotice";
-import { hasHyperosPage } from "../hyperos";
-import { leaveDevice, pushDevice } from "../nav";
-import { connect, disconnect, model, progress, refresh, reported, state } from "../rose/store";
-import { Page } from "../ui";
+import { hasHyperosPage } from "../state/hyperos";
+import { leaveDevice, pushDevice } from "../app/nav";
+import { connect, disconnect, progress, refresh, reported, state } from "../rose/store";
+import { Alert, motion, Page, Section } from "../ui";
 import { DeviceMoreCard } from "./MoreSettings";
 
-/** A read-back of every capability in flight, from the pull or the desktop button. */
 const rereading = signal(false);
 
-/** Asks the device to report again every capability it reports on request. */
 async function reread() {
   if (rereading()) return;
   rereading.set(true);
@@ -44,77 +28,98 @@ async function reread() {
 }
 
 /**
- * Trailing actions in the Device Home header: connection phase, switch-device button, on the desktops a read-again
- * button (touch screens pull the page instead), and the device menu where it has an entry (HyperOS integration).
+ * Trailing actions in the Device Home header: switch-device button, plus on desktops a read-again button (touch
+ * screens pull to refresh instead). Uses Miuix symbols throughout with `44×44` auto-glass `md` buttons inside mobile
+ * `TopAppBar`.
  */
 export function DeviceHeaderActions() {
+  const iconSize = isDesktopAvailable ? "sm" : "md";
   return (
     <View class="flex-row items-center gap-1">
-      <PhaseBadge />
-      <IconButton
-        variant="ghost"
-        accessibilityLabel={t("menu.switchDevice")}
-        testID="switch-device-button"
-        onPress={() => pushDevice({ id: "devices" })}
-      >
-        <Icon icon={Bluetooth} size={20} class="text-foreground" />
-      </IconButton>
-      <If when={isDesktopAvailable}>
-        <IconButton
-          variant="ghost"
-          accessibilityLabel={t("menu.refresh")}
-          testID="refresh-button"
-          disabled={rereading()}
-          onPress={() => void reread()}
-        >
-          <If when={rereading()} else={<Icon icon={RotateCw} size={20} class="text-foreground" />}>
-            <Spinner size="sm" tint={colors.foreground} />
-          </If>
-        </IconButton>
-      </If>
-      <If when={hasHyperosPage()}>
-        <Menu>
-          <MenuTrigger
-            icon={Ellipsis}
-            variant="ghost"
-            accessibilityLabel={t("menu.device")}
-            testID="device-menu-button"
+      <Tooltip
+        trigger={
+          <IconButton
+            icon="Bluetooth"
+            size={iconSize}
+            accessibilityLabel={t("menu.switchDevice")}
+            testID="switch-device-button"
+            onPress={() => pushDevice({ id: "devices" })}
           />
-          <MenuContent align="end" testID="device-menu">
-            <MenuItem testID="menu-hyperos" onSelect={() => pushDevice({ id: "hyperos" })}>
-              {t("menu.hyperos")}
-            </MenuItem>
-          </MenuContent>
-        </Menu>
+        }
+      >
+        {t("menu.switchDevice")}
+      </Tooltip>
+      <If when={isDesktopAvailable}>
+        <Tooltip
+          trigger={
+            <IconButton
+              icon={rereading() ? undefined : "Refresh"}
+              size="sm"
+              accessibilityLabel={t("menu.refresh")}
+              testID="refresh-button"
+              disabled={rereading()}
+              onPress={() => void reread()}
+            >
+              <If when={rereading()}>
+                <ProgressIndicator variant="infinite" />
+              </If>
+            </IconButton>
+          }
+        >
+          {t("menu.refresh")}
+        </Tooltip>
       </If>
     </View>
   );
 }
 
 /**
- * The device home: battery, noise control, EQ, connection & audio, more settings links, from what the model offers,
- * and 断开连接 at the end. On touch screens pulling it down reads every capability again.
+ * The device home: transient handshake/loading status, battery, noise control, EQ, connection & audio, more settings
+ * links, standalone HyperOS integration entry when applicable, and 断开连接 at the end. On touch screens pulling it
+ * down reads every capability again.
  */
 export function DeviceHome() {
   const firmware = reported("firmware");
+  const loadingPhase = () => progress() === "connecting" || progress() === "connected";
+  let lastPhase: "connecting" | "connected" = "connecting";
+  const phaseLabel = () => {
+    const p = progress();
+    if (p === "connecting" || p === "connected") lastPhase = p;
+    return t(`phase.${lastPhase}`);
+  };
   return (
     <Page testID="home" refreshing={rereading()} onRefresh={isDesktopAvailable ? undefined : () => void reread()}>
+      <Presence
+        show={loadingPhase()}
+        appear
+        style={motion.presence.rise.style}
+        startingStyle={motion.presence.rise.startingStyle}
+        endingStyle={motion.presence.rise.endingStyle}
+      >
+        <View testID="home-phase" class="flex-row items-center gap-2 px-1 py-0.5">
+          <ProgressIndicator variant="infinite" />
+          <Text class="text-xs text-muted-foreground">{phaseLabel()}</Text>
+        </View>
+      </Presence>
       <If when={progress() === "lost" || progress() === "failed"}>
-        <Alert variant="destructive" icon={CircleX} testID="link-lost">
-          <AlertTitle>{t(progress() === "failed" ? "home.failed" : "home.lost")}</AlertTitle>
-          <AlertDescription>
-            <If when={state().error}>
-              {(e) => <Text class="text-xs text-destructive">{e()}</Text>}
-            </If>
+        <Alert
+          variant="destructive"
+          icon="CloseSetCircleBottom"
+          title={t(progress() === "failed" ? "home.failed" : "home.lost")}
+          testID="link-lost"
+        >
+          <If when={state().error}>
+            {(e) => <Text class="text-xs text-destructive">{e()}</Text>}
+          </If>
+          <View class="flex-row">
             <Button
               size="sm"
-              variant="outline"
               testID="reconnect"
               onPress={() => state().address && void connect(state().address!)}
             >
               {t("home.reconnect")}
             </Button>
-          </AlertDescription>
+          </View>
         </Alert>
       </If>
       <UpdateNotice />
@@ -124,10 +129,24 @@ export function DeviceHome() {
       <EqControl />
       <ConnectionControl />
       <DeviceMoreCard />
+      <If when={hasHyperosPage()}>
+        <Section testID="hyperos-card">
+          <ArrowPreference
+            testID="device-hyperos"
+            title={t("hyperos.title")}
+            startAction={
+              <View class="size-6 items-center justify-center">
+                <Icon name="ControlCenter" pixelSize={20} class="text-muted-foreground" />
+              </View>
+            }
+            onPress={() => pushDevice({ id: "hyperos" })}
+          />
+        </Section>
+      </If>
       <Button
         variant="destructive"
         size="lg"
-        class="rounded-(--radius-lg)"
+        class="w-full"
         testID="disconnect"
         onPress={() => {
           leaveDevice();

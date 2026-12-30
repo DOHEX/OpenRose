@@ -1,12 +1,17 @@
-import { computed, horizontalSizeClass, platform, Scroll, signal, View, type JSX } from "nsh";
-import { barBlurAvailable } from "../appearance";
-import { useTopBarInset } from "./Screen";
+import { computed, context, signal, View, windowSize, type JSX } from "nsh";
+import { ScrollArea } from "nsh-miuix";
 
 const bottomBarSource = signal<{ read: () => number }>({ read: () => 0 });
+const railSource = signal<{ read: () => number }>({ read: () => 0 });
+const railOccupiedSource = signal<{ read: () => number }>({ read: () => 0 });
+const topCapsuleSource = signal<{ read: () => boolean }>({ read: () => false });
+
+/** Screen-level overlaid header inset provided by `Screen` for descendant `Page` scroll areas. */
+export const PageTopInsetContext = context(0);
 
 /**
- * The height of a bar floating over the bottom of the pages (the system tab bar, which covers the bottom safe area),
- * set by the app shell; 0 while none shows.
+ * The height of a bar floating over the bottom of the pages (the system tab bar or floating Miuix tab capsule), set
+ * by the app shell; 0 while none shows or when a docked bar sits in normal flow.
  */
 export const bottomBarInset = computed(() => bottomBarSource().read());
 
@@ -15,10 +20,33 @@ export function setBottomBarInset(read: () => number) {
   bottomBarSource.set({ read });
 }
 
+/** Leading width occupied by an expanded floating navigation rail; 0 when collapsed or on compact screens. */
+export const railInset = computed(() => railSource().read());
+
+/** Registers the reactive leading clearance of the floating navigation rail. */
+export function setRailInset(read: () => number) {
+  railSource.set({ read });
+}
+
+/** Effective horizontal width available to the active content pane after subtracting any expanded navigation rail. */
+export const paneWidth = computed(() => Math.max(0, windowSize().width - railOccupiedSource().read()));
+
+/** Registers the horizontal width occupied by the expanded navigation rail (floating or docked). */
+export function setRailOccupied(read: () => number) {
+  railOccupiedSource.set({ read });
+}
+
+/** Whether the centered desktop/tablet `TopNavigationCapsule` is currently shown. */
+export const topCapsuleShown = computed(() => topCapsuleSource().read());
+
+/** Registers whether `TopNavigationCapsule` currently occupies top center. */
+export function setTopCapsuleShown(read: () => boolean) {
+  topCapsuleSource.set({ read });
+}
+
 /**
- * The scrolling body of a screen: one scroll owner, content in a readable column that stays centred in wide windows.
- * The content keeps clear of the side and bottom safe area (cutouts, the gesture bar; zero on desktops), and of a
- * floating bottom bar. With `onRefresh`, pulling it down refreshes; `refreshing` keeps the spinner up.
+ * The scrolling body of a screen backed by Miuix `ScrollArea` inside `Screen`'s `ScrollSync`, so `ScrollArea` handles
+ * floating-rail clearance, safe areas, smooth wheel gliding, elastic overscroll, boundary haptics, and pull-to-refresh.
  */
 export function Page(props: {
   testID?: string;
@@ -26,34 +54,19 @@ export function Page(props: {
   onRefresh?: () => void;
   children?: JSX.Element;
 }) {
-  const topInset = useTopBarInset();
+  const topInset = PageTopInsetContext();
   return (
-    <Scroll
-      testID={props.testID}
-      class="flex-1"
-      contentInset={barBlurAvailable ? { top: topInset() } : undefined}
-      fadingEdgeLength={bottomBarInset() > 0 ? { end: 24 } : undefined}
+    <ScrollArea
+      emitScroll={false}
+      topInset={topInset}
+      bottomInset={bottomBarInset()}
+      pullToRefresh={props.onRefresh != null}
       refreshing={props.refreshing}
       onRefresh={props.onRefresh}
-      contentClass="items-center pt-4"
-      contentStyle={{
-        ...sideInsets(),
-        paddingBottom: bottomBarInset() > 0 ? bottomBarInset() + 32 : "calc(env(safe-area-inset-bottom) + 32px)",
-      }}
     >
-      <View class="w-full max-w-xl gap-5">{props.children}</View>
-    </Scroll>
+      <View testID={props.testID} class="items-center px-3 pb-6">
+        <View class="w-full max-w-xl gap-3">{props.children}</View>
+      </View>
+    </ScrollArea>
   );
 }
-
-/**
- * `px-4`, plus the side safe area. Beside the sidebar (regular widths off iOS) the leading inset is the sidebar's: the
- * window-wide `env(safe-area-inset-left)` would pad the detail column by a cutout it does not touch.
- */
-const sideInsets = () =>
-  platform.os !== "ios" && horizontalSizeClass() === "regular"
-    ? ({ paddingLeft: 16, paddingRight: "calc(env(safe-area-inset-right) + 16px)" } as const)
-    : ({
-        paddingLeft: "calc(env(safe-area-inset-left) + 16px)",
-        paddingRight: "calc(env(safe-area-inset-right) + 16px)",
-      } as const);

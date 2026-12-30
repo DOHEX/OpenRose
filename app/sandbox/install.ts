@@ -1,13 +1,5 @@
-import { createSandboxRose, type Scene } from "./rose";
+import { firstScene, installDevSandbox, sandbox } from "./controller";
 
-export const firstScene: Scene = {
-  modelKey: "EARFREE_I5",
-  stage: "loaded",
-  preset: "typical",
-  outcome: "confirmed",
-  holder: "peer",
-};
+installDevSandbox({ startActive: true });
 
-export const sandbox = createSandboxRose(firstScene);
-
-globalThis.__openroseSandbox = sandbox.rose;
+export { firstScene, sandbox };

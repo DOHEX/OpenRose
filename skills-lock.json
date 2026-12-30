@@ -13,6 +13,13 @@
       "skillPath": "skills/nsh-design-guides/SKILL.md",
       "source": "longbridge/nsh",
       "sourceType": "github"
+    },
+    "nsh-miuix": {
+      "commit": "f2218adf57ae67df38d6e70e4f62eccb08581169",
+      "computedHash": "78213135e304c4ca12119fa64d442968666359fe07b089939e7e485c03197f61",
+      "skillPath": "skills/nsh-miuix/SKILL.md",
+      "source": "ShintoKosei/nsh-miuix",
+      "sourceType": "github"
     }
   },
   "version": 2

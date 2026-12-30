@@ -1,11 +1,10 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { CircleArrowDown } from "nsh-icon-lucide";
+import { Button } from "nsh-miuix";
 import { Presence } from "nsh-presence";
-import { Alert, AlertDescription, AlertTitle, Button } from "shadcn-nsh";
-import { dismissOffer, noticeShown, openOffer, updateOffer } from "../update";
-import type { Offer } from "../version";
-import { motion, useCopied } from "../ui";
+import { dismissOffer, noticeShown, openOffer, updateOffer } from "../state/update";
+import { Alert, motion, useCopied } from "../ui";
+import type { Offer } from "../lib/version";
 
 /**
  * Leads the 设备 tab while a newer release is offered (`update.ts`): its version and channel, 查看 to open the
@@ -34,25 +33,27 @@ export function UpdateNotice() {
 function Notice(props: { offer: () => Offer | null }) {
   const { copied, mark: markCopied } = useCopied();
   return (
-    <Alert icon={CircleArrowDown} testID="update-notice">
-      <AlertTitle>{t("update.available", { version: props.offer()?.version ?? "" })}</AlertTitle>
-      <AlertDescription>
-        <Text class="text-xs text-muted-foreground">
-          {copied() ? t("update.copied") : t(`update.channelNote.${props.offer()?.channel ?? "stable"}`)}
-        </Text>
-        <View class="flex-row flex-wrap gap-2">
-          <Button
-            size="sm"
-            testID="update-notice-open"
-            onPress={() => void openOffer().then((result) => result === "copied" && markCopied())}
-          >
-            {t("update.open")}
-          </Button>
-          <Button size="sm" variant="ghost" testID="update-notice-dismiss" onPress={dismissOffer}>
-            {t("update.later")}
-          </Button>
-        </View>
-      </AlertDescription>
+    <Alert
+      icon="AppUpdate"
+      title={t("update.available", { version: props.offer()?.version ?? "" })}
+      testID="update-notice"
+    >
+      <Text class="text-xs text-muted-foreground">
+        {copied() ? t("update.copied") : t(`update.channelNote.${props.offer()?.channel ?? "stable"}`)}
+      </Text>
+      <View class="flex-row flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="primary"
+          testID="update-notice-open"
+          onPress={() => void openOffer().then((result) => result === "copied" && markCopied())}
+        >
+          {t("update.open")}
+        </Button>
+        <Button size="sm" variant="ghost" testID="update-notice-dismiss" onPress={dismissOffer}>
+          {t("update.later")}
+        </Button>
+      </View>
     </Alert>
   );
 }

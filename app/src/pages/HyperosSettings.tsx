@@ -1,11 +1,8 @@
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Wind } from "nsh-icon-lucide";
-import { Card, CardContent, CardHeader, CardTitle, Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "shadcn-nsh";
-import { Choice } from "../components/Choice";
-import { chooseSystemOff, systemOff, systemOffModes } from "../hyperos";
-import { named } from "../i18n";
-import { cardRow, Page } from "../ui";
+import { PreferenceChoice } from "../components/Choice";
+import { chooseSystemOff, systemOff, systemOffModes } from "../state/hyperos";
+import { named } from "../app/i18n";
+import { Page, Section } from "../ui";
 
 /**
  * HyperOS integration (Android, while the LSPosed module is enabled; from the device menu): how Xiaomi's screens'
@@ -15,30 +12,18 @@ import { cardRow, Page } from "../ui";
 export function HyperosSettingsPage() {
   return (
     <Page testID="sub-hyperos">
-      <Card testID="hyperos-noise">
-        <CardHeader>
-          <CardTitle>{t("hyperos.noise")}</CardTitle>
-        </CardHeader>
-        <CardContent class="gap-2.5">
-          <Item size="sm" style={cardRow}>
-            <ItemMedia class="size-6">
-              <Icon icon={Wind} size={20} class="text-muted-foreground" />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{t("hyperos.off")}</ItemTitle>
-              <ItemDescription>{t("hyperos.offHint")}</ItemDescription>
-            </ItemContent>
-          </Item>
-          <Choice
-            options={systemOffModes.map((value) => ({ value, label: named("noise", value) }))}
-            value={systemOff()}
-            accessibilityLabel={t("hyperos.off")}
-            placeholder={t("choice.placeholder")}
-            testID="hyperos-off"
-            onChange={chooseSystemOff}
-          />
-        </CardContent>
-      </Card>
+      <Section title={t("hyperos.noise")} testID="hyperos-noise">
+        <PreferenceChoice
+          icon="NoiseCancellation"
+          title={t("hyperos.off")}
+          summary={t("hyperos.offHint")}
+          options={systemOffModes.map((value) => ({ value, label: named("noise", value) }))}
+          value={systemOff()}
+          placeholder={t("choice.placeholder")}
+          testID="hyperos-off"
+          onChange={chooseSystemOff}
+        />
+      </Section>
     </Page>
   );
 }

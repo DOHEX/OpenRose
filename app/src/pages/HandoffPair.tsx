@@ -1,31 +1,13 @@
 import { Canvas, cleanup, Clipboard, colorScheme, computed, createMotion, reduceMotion, resource, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { Icon } from "nsh-icon";
-import { Check, CircleCheck, CircleX, Copy, RefreshCw, ScanQrCode } from "nsh-icon-lucide";
-import type { HandoffInvite, PeerView } from "openrose";
+import { Button, Icon, IconButton, TextField } from "nsh-miuix";
 import { Scanner } from "nsh-scanner";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Field,
-  FieldError,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-  Skeleton,
-} from "shadcn-nsh";
-import { colors } from "shadcn-nsh/theme";
+import type { HandoffInvite, PeerView } from "openrose";
+import { openScanPair } from "../app/nav";
 import { onPairCode } from "../rose/handoff";
-import { openScanPair } from "../nav";
 import { handoffInvite, handoffPair, state } from "../rose/store";
-import { motion, Page, useCopied } from "../ui";
+import { colors } from "../app/theme";
+import { Alert, motion, Page, Section, Skeleton, useCopied } from "../ui";
 
 const CODE_PREFIX = "openrose-pair:";
 const QUIET_MODULES = 4;
@@ -77,12 +59,11 @@ function CopyGlyph(props: { copied: boolean }) {
   const swap = createMotion({ enter: motion.enter.swap });
   return (
     <View style={swap.style}>
-      <Icon icon={props.copied ? Check : Copy} class={props.copied ? "text-success" : "text-foreground"} />
+      <Icon name={props.copied ? "Ok" : "Copy"} pixelSize={16} class={props.copied ? "text-success" : "text-foreground"} />
     </View>
   );
 }
 
-/** Copies the code on show; a new code (or none, while one loads) starts with a fresh button. */
 function CopyCodeButton(props: { code: string | null }) {
   const { copied, mark } = useCopied();
   const copy = async () => {
@@ -91,7 +72,7 @@ function CopyCodeButton(props: { code: string | null }) {
     mark();
   };
   return (
-    <Button variant="secondary" disabled={props.code == null} testID="pair-copy" onPress={() => void copy()}>
+    <Button disabled={props.code == null} testID="pair-copy" onPress={() => void copy()}>
       <Each of={[copied()]} key={(c) => (c ? "check" : "copy")}>
         {(c) => <CopyGlyph copied={c()} />}
       </Each>
@@ -104,7 +85,7 @@ function RemotePairedBanner(props: { peer: PeerView }) {
   const enter = createMotion({ enter: motion.enter.rise });
   return (
     <View style={enter.style} testID="pair-remote-paired" class="flex-row items-start gap-3 py-2">
-      <Icon icon={CircleCheck} size={20} class="text-success" />
+      <Icon name="CheckmarkWithCircleBottom" pixelSize={20} class="text-success" />
       <View class="min-w-0 flex-1 gap-1">
         <Text class="text-sm font-medium text-foreground">
           {t("handoff.pairedFromOther", { name: props.peer.name })}
@@ -124,15 +105,20 @@ function PairResultAlert(props: { outcome: PairOutcome }) {
       <If
         when={props.outcome.ok}
         else={
-          <Alert variant="destructive" icon={CircleX} testID="pair-result-error">
-            <AlertTitle>{t("handoff.pairFailed")}</AlertTitle>
-            <AlertDescription>{t("handoff.pairFailedHint")}</AlertDescription>
-          </Alert>
+          <Alert
+            variant="destructive"
+            icon="CloseSetCircleBottom"
+            title={t("handoff.pairFailed")}
+            description={t("handoff.pairFailedHint")}
+            testID="pair-result-error"
+          />
         }
       >
-        <Alert icon={CircleCheck} testID="pair-result-ok">
-          <AlertTitle>{t("handoff.pairedWith", { name: props.outcome.ok ? props.outcome.name : "" })}</AlertTitle>
-        </Alert>
+        <Alert
+          icon="CheckmarkWithCircleBottom"
+          title={t("handoff.pairedWith", { name: props.outcome.ok ? props.outcome.name : "" })}
+          testID="pair-result-ok"
+        />
       </If>
     </View>
   );
@@ -140,7 +126,7 @@ function PairResultAlert(props: { outcome: PairOutcome }) {
 
 /**
  * Add device page: shows this device's single-use pairing QR code (with copy and refresh) and accepts
- * another device's pairing code via paste. Switches the code card in place if another device pairs using it.
+ * another device's pairing code via paste or camera scan. Switches the code card in place if another device pairs.
  */
 export function HandoffPairPage() {
   const invite = resource(async () => {
@@ -148,11 +134,9 @@ export function HandoffPairPage() {
     if (!res.invite) throw new Error(res.error);
     return res.invite;
   });
-  /** The code on show: none while one loads. */
   const shown = computed(() => (invite.loading() ? null : (invite() ?? null)));
 
   const code = signal("");
-  const codeInvalid = signal(false);
   const localError = signal<string | null>(null);
   const fieldShake = createMotion();
   const shaking = signal(false);
@@ -175,7 +159,6 @@ export function HandoffPairPage() {
   });
 
   const rejectCode = (message: string) => {
-    codeInvalid.set(true);
     localError.set(message);
     if (reduceMotion()) return;
     const gen = ++shakeGen;
@@ -186,7 +169,6 @@ export function HandoffPairPage() {
   };
 
   const clearCodeError = () => {
-    if (codeInvalid()) codeInvalid.set(false);
     if (localError() != null) localError.set(null);
   };
 
@@ -250,11 +232,8 @@ export function HandoffPairPage() {
 
   return (
     <Page testID="pair-page">
-      <Card testID="pair-invite-card">
-        <CardHeader>
-          <CardTitle>{t("handoff.myCodeTitle")}</CardTitle>
-        </CardHeader>
-        <CardContent class="gap-4">
+      <Section title={t("handoff.myCodeTitle")} testID="pair-invite-card" padded>
+        <View class="gap-4">
           <If
             when={remotePeer() == null}
             else={
@@ -267,12 +246,15 @@ export function HandoffPairPage() {
               when={invite.loading() || invite.error() === undefined}
               else={
                 <View class="gap-3">
-                  <Alert variant="destructive" icon={CircleX} testID="pair-invite-error">
-                    <AlertTitle>{t("handoff.inviteFailed")}</AlertTitle>
-                  </Alert>
+                  <Alert
+                    variant="destructive"
+                    icon="CloseSetCircleBottom"
+                    title={t("handoff.inviteFailed")}
+                    testID="pair-invite-error"
+                  />
                   <View class="flex-row justify-center">
-                    <Button variant="outline" testID="pair-refresh" onPress={invite.refetch}>
-                      <Icon icon={RefreshCw} class="text-foreground" />
+                    <Button testID="pair-refresh" onPress={invite.refetch}>
+                      <Icon name="Refresh" pixelSize={16} class="text-foreground" />
                       {t("handoff.refreshCode")}
                     </Button>
                   </View>
@@ -297,71 +279,60 @@ export function HandoffPairPage() {
                   {(c) => <CopyCodeButton code={c()} />}
                 </Each>
                 <Button
-                  variant="outline"
-                  pending={invite.loading()}
+                  loading={invite.loading()}
                   testID="pair-refresh"
                   onPress={invite.refetch}
                 >
                   <If when={!invite.loading()}>
-                    <Icon icon={RefreshCw} class="text-foreground" />
+                    <Icon name="Refresh" pixelSize={16} class="text-foreground" />
                   </If>
                   {t("handoff.refreshCode")}
                 </Button>
               </View>
             </If>
           </If>
-        </CardContent>
-      </Card>
+        </View>
+      </Section>
 
-      <Card testID="pair-input-card">
-        <CardHeader>
-          <CardTitle>{t("handoff.pairOtherTitle")}</CardTitle>
-        </CardHeader>
-        <CardContent class="gap-3">
+      <Section title={t("handoff.pairOtherTitle")} testID="pair-input-card" padded>
+        <View class="gap-3">
           <Text class="text-xs text-muted-foreground">{t("handoff.pairOtherHint")}</Text>
-          <Field invalid={codeInvalid()}>
-            <InputGroup style={shaking() ? { transform: fieldShake.transform } : undefined}>
-              <InputGroupInput
+          <View
+            class="flex-row items-start gap-2"
+            style={shaking() ? { transform: fieldShake.transform } : undefined}
+          >
+            <View class="min-w-0 flex-1">
+              <TextField
                 value={code()}
-                onValueChange={(value) => {
+                onChange={({ value }) => {
                   code.set(value);
                   clearCodeError();
                 }}
                 onSubmit={() => {
                   if (code().trim().length > 0) void submitPair();
                 }}
-                returnKeyType="done"
-                autoCapitalize="none"
-                autoCorrect={false}
                 placeholder={t("handoff.codePlaceholder")}
                 accessibilityLabel={t("handoff.codeLabel")}
+                error={localError()}
                 testID="pair-code-input"
               />
-              <If when={canScan() === true}>
-                <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    size="sm"
-                    icon={ScanQrCode}
-                    accessibilityLabel={t("handoff.scan")}
-                    testID="pair-scan"
-                    onPress={scanCode}
-                  />
-                </InputGroupAddon>
-              </If>
-            </InputGroup>
-            <If when={localError() != null}>
-              <FieldError testID="pair-code-error">
-                <Text class="text-xs text-destructive">{localError() ?? ""}</Text>
-              </FieldError>
+            </View>
+            <If when={canScan() === true}>
+              <IconButton
+                icon="Scan"
+                accessibilityLabel={t("handoff.scan")}
+                testID="pair-scan"
+                onPress={scanCode}
+              />
             </If>
-          </Field>
+          </View>
           <View class="flex-row flex-wrap items-center gap-2">
-            <Button variant="secondary" testID="pair-paste" onPress={() => void pasteCode()}>
+            <Button testID="pair-paste" onPress={() => void pasteCode()}>
               {t("handoff.paste")}
             </Button>
             <Button
-              variant="default"
-              pending={pairing()}
+              variant="primary"
+              loading={pairing()}
               disabled={code().trim().length === 0}
               testID="pair-submit"
               onPress={() => void submitPair()}
@@ -372,8 +343,8 @@ export function HandoffPairPage() {
           <Each of={pairResult() ? [pairResult()!] : []} key={(r) => r.seq}>
             {(outcome) => <PairResultAlert outcome={outcome()} />}
           </Each>
-        </CardContent>
-      </Card>
+        </View>
+      </Section>
     </Page>
   );
 }

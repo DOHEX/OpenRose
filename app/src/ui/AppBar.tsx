@@ -1,71 +1,82 @@
-import { Text, View, type JSX } from "nsh";
+import { View, type JSX } from "nsh";
+import { TitleBar } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
-import { Icon } from "nsh-icon";
-import { ArrowLeft } from "nsh-icon-lucide";
-import { IconButton, TitleBar } from "shadcn-nsh";
-import { colors, stroke } from "shadcn-nsh/theme";
+import { IconButton, MiuixText, Tooltip } from "nsh-miuix";
+import { colors } from "../app/theme";
+import { railInset } from "./Page";
 
 /**
- * A page's own title bar on the desktops and the web (`Screen` puts it in `NavPage`'s `header`): back, title, trailing
- * actions, on the app's surface. On desktops it is `shadcn-nsh`'s `TitleBar`, which drags and zooms the window and
- * clears the system's window controls where it overlaps them; elsewhere a plain row clear of the safe-area insets.
+ * A page's own 52pt borderless Miuix title bar on the desktops and web (`Screen` puts it in `NavPage`'s `header`):
+ * back, title, trailing actions, on Miuix's `surface` ground. On desktops it is `nsh/base`'s `TitleBar`, offset past
+ * any expanded floating navigation rail so macOS traffic lights are cleared only when the bar spans the leading edge.
  */
 export function AppBar(props: {
   title: string;
-  /** Shows a back button that calls this. */
   onBack?: () => void;
   backLabel?: string;
   trailing?: JSX.Element;
 }) {
+  const backLabel = () => props.backLabel ?? "Back";
   const content = (
     <>
       <If when={props.onBack}>
-        <IconButton
-          variant="ghost"
-          accessibilityLabel={props.backLabel ?? "Back"}
-          onPress={props.onBack}
-          testID="back"
+        <Tooltip
+          trigger={
+            <IconButton
+              icon="Back"
+              size="sm"
+              accessibilityLabel={backLabel()}
+              onPress={props.onBack}
+              testID="back"
+            />
+          }
         >
-          <Icon icon={ArrowLeft} size={20} class="text-foreground" />
-        </IconButton>
+          {backLabel()}
+        </Tooltip>
       </If>
-      <Text role="header" class="min-w-0 flex-1 truncate px-1 text-base font-semibold text-foreground">
-        {props.title}
-      </Text>
+      <View class="min-w-0 flex-1 px-1">
+        <MiuixText role="header" textType="title4" weight="semibold" class="truncate">
+          {props.title}
+        </MiuixText>
+      </View>
       <If when={props.trailing}>{(tr) => tr()}</If>
     </>
   );
   if (isDesktopAvailable)
     return (
-      <TitleBar
-        style={barStyle()}
-        contentStyle={{ gap: 4, paddingLeft: props.onBack ? 8 : 12, paddingRight: 8 }}
-      >
-        {content}
-      </TitleBar>
+      <View class="shrink-0" style={{ backgroundColor: colors.background }}>
+        <TitleBar
+          class="shrink-0 flex-row items-center"
+          style={{
+            minHeight: 52,
+            backgroundColor: "transparent",
+            marginLeft: railInset(),
+          }}
+        >
+          <View
+            class="min-w-0 flex-1 flex-row items-center gap-1"
+            style={{
+              paddingLeft: props.onBack ? 8 : 16,
+              paddingRight: 12,
+            }}
+          >
+            {content}
+          </View>
+        </TitleBar>
+      </View>
     );
   return (
-    <View class="pt-[env(safe-area-inset-top)]" style={barStyle()}>
-      <View class="flex-row items-center gap-1" style={{ height: 44, ...rowInsets }}>
+    <View class="shrink-0 pt-[env(safe-area-inset-top)]" style={{ backgroundColor: colors.background }}>
+      <View
+        class="flex-row items-center gap-1"
+        style={{
+          height: 52,
+          paddingLeft: `calc(env(safe-area-inset-left) + ${railInset() + (props.onBack ? 8 : 16)}px)`,
+          paddingRight: "calc(env(safe-area-inset-right) + 12px)",
+        }}
+      >
         {content}
       </View>
     </View>
   );
 }
-
-/** The app's surface under a hairline, at least 44 tall. */
-function barStyle() {
-  return {
-    minHeight: 44,
-    flexShrink: 0,
-    backgroundColor: colors.background,
-    borderBottomWidth: stroke.hairline,
-    borderBottomColor: colors.line,
-  };
-}
-
-/** `px-2`, plus the side insets. */
-const rowInsets = {
-  paddingLeft: "calc(env(safe-area-inset-left) + 8px)",
-  paddingRight: "calc(env(safe-area-inset-right) + 8px)",
-} as const;

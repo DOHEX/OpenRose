@@ -22,13 +22,13 @@ If you set `core.hooksPath` before, run `git config --unset core.hooksPath` firs
 ```sh
 cargo xtask check                    # format, clippy and tests over all Rust and TSX code; run before committing
 cargo run -p openrose-cli -- scan    # scan for nearby ROSE headphones from the CLI
-(cd app && nsh run Sandbox.tsx)      # run the UI with simulated models and states, no headphones needed
+(cd app && nsh run sandbox/Sandbox.tsx)      # run the UI with simulated models and states, no headphones needed
 cargo xtask android --abi arm64-v8a  # build the Android APK
 ```
 
 - `cargo xtask check` is the full check. `app/ext/openrose` is its own Cargo workspace, so a root `cargo test --workspace` skips it and the TSX in `app/`.
 - Build the Android APK with `cargo xtask android`: it builds the Java library `android/rose-host` with Gradle before running `nsh package`.
-- Add `--target tui` to `nsh run Sandbox.tsx` to run it over SSH.
+- Add `--target tui` to `nsh run sandbox/Sandbox.tsx` to run it over SSH.
 
 ## This website
 
