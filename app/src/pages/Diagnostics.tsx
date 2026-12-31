@@ -322,26 +322,34 @@ export function DiagnosticsLogActions() {
         when={compactActions()}
         else={
           <>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={visibleLines().length === 0}
-              testID="log-export"
-              onPress={() => void exportLog()}
+            <Tooltip
+              trigger={
+                <IconButton
+                  icon={exported.copied() ? "Ok" : "Download"}
+                  size="sm"
+                  disabled={visibleLines().length === 0}
+                  accessibilityLabel={exportLabel()}
+                  testID="log-export"
+                  onPress={() => void exportLog()}
+                />
+              }
             >
-              <Icon name={exported.copied() ? "Ok" : "Download"} size="sm" />
               {exportLabel()}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={visibleLines().length === 0}
-              testID="log-copy"
-              onPress={() => void copy()}
+            </Tooltip>
+            <Tooltip
+              trigger={
+                <IconButton
+                  icon={copied() ? "Ok" : "Copy"}
+                  size="sm"
+                  disabled={visibleLines().length === 0}
+                  accessibilityLabel={copyLabel()}
+                  testID="log-copy"
+                  onPress={() => void copy()}
+                />
+              }
             >
-              <Icon name={copied() ? "Ok" : "Copy"} size="sm" />
               {copyLabel()}
-            </Button>
+            </Tooltip>
             <Tooltip
               trigger={
                 <IconButton
@@ -498,7 +506,7 @@ function LogRow(props: { line: () => LogLine }) {
     <View class="items-center px-3 pb-2">
       <Card class="w-full max-w-xl">
         <Card
-          variant={isBoundary() ? "secondary" : "default"}
+          variant="default"
           showIndication
           role="button"
           focusable
@@ -508,10 +516,16 @@ function LogRow(props: { line: () => LogLine }) {
           style={{ borderRadius: 0 }}
           onPress={() => expandedSeq.set(isExpanded() ? null : props.line().seq)}
         >
-          <View class="w-full flex-row items-center gap-2 px-4 py-3">
+          <View class="relative w-full flex-row items-center gap-2 px-4 py-3">
+            <If when={isBoundary()}>
+              <View
+                testID={`log-session-start-${props.line().seq}`}
+                class="pointer-events-none absolute inset-y-2.5 left-1.5 w-1 rounded-full bg-primary"
+              />
+            </If>
             <View class="min-w-0 flex-1 gap-1 pr-2">
               <View class="flex-row items-center gap-2">
-                <Text class="w-16 shrink-0 text-xs tabular-nums text-muted-foreground">
+                <Text class="w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
                   {formatRowTime(props.line().atMs, props.line().wallMs)}
                 </Text>
                 <StatusBadge
@@ -674,11 +688,11 @@ export function DiagnosticsLog() {
                 </Button>
               </If>
             </View>
-            <Text class="shrink-0 text-xs tabular-nums text-muted-foreground" testID="log-count">
-              {isFiltered()
-                ? t("log.matchedCount", { shown: visibleLines().length, total: activeLog().total })
-                : t("log.count", { total: activeLog().total, undecoded: undecodedCount() })}
-            </Text>
+            <If when={isFiltered()}>
+              <Text class="shrink-0 text-xs tabular-nums text-muted-foreground" testID="log-count">
+                {t("log.matchedCount", { shown: visibleLines().length, total: activeLog().total })}
+              </Text>
+            </If>
           </View>
           <If when={paused()}>
             <PausedBanner />
