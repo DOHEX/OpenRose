@@ -92,7 +92,7 @@ jobs:
             app/.nsh/rust/Cargo.lock
             app/.nsh/rust-describe/Cargo.lock
             .mise.toml
-      - uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0
+      - uses: ./.github/actions/setup-nsh
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -180,7 +180,7 @@ jobs:
             app/.nsh/rust/Cargo.lock
             app/.nsh/rust-describe/Cargo.lock
             .mise.toml
-      - uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0
+      - uses: ./.github/actions/setup-nsh
       # Apple silicon, Intel, and one universal app of both; the universal build reuses the other two.
       # nsh writes only the .app: each goes out as a zip and as a drag-to-Applications disk image.
       - name: Package the app
@@ -305,7 +305,7 @@ jobs:
             app/.nsh/rust/Cargo.lock
             app/.nsh/rust-describe/Cargo.lock
             .mise.toml
-      - uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0
+      - uses: ./.github/actions/setup-nsh
       - name: Build dependencies
         run: |
           sudo apt-get update
@@ -398,32 +398,12 @@ jobs:
             app/.nsh/rust/Cargo.lock
             app/.nsh/rust-describe/Cargo.lock
             .mise.toml
-      - uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0
       # `nsh package --target windows` writes its installer script (app/.nsh/out/OpenRose.iss) and
-      # compiles it to OpenRose-setup.exe with the first `ISCC` on PATH. Pinned to 0.1.1 until
-      # huacnlee/nsh-setup#1 (x64compatible on Windows on Arm in 0.1.2) is fixed.
-      - name: NSH Setup
-        env:
-          NSH_SETUP_VERSION: 0.1.1
-          NSH_SETUP_SHA256: b003f9820e9c84a18bbd59c54e8697580b4968803e597074684e4d91587a5deb
-        run: |
-          set -euo pipefail
-          asset="nsh-setup-windows-x86_64.zip"
-          work="$RUNNER_TEMP/nsh-setup"
-          mkdir -p "$work"
-          curl -fsSL --retry 3 --retry-delay 2 -o "$work/$asset" \
-            "https://github.com/huacnlee/nsh-setup/releases/download/v${NSH_SETUP_VERSION}/${asset}"
-          actual=$(sha256sum "$work/$asset" | awk '{print $1}')
-          if [[ "$actual" != "$NSH_SETUP_SHA256" ]]; then
-            echo "::error::SHA256 mismatch for $asset: expected $NSH_SETUP_SHA256, got $actual"
-            exit 1
-          fi
-          7z x -y "-o$work" "$work/$asset" > /dev/null
-          if [[ ! -f "$work/nsh-setup/ISCC.exe" ]]; then
-            echo "::error::$asset does not contain nsh-setup/ISCC.exe"
-            exit 1
-          fi
-          cygpath -w "$work/nsh-setup" >> "$GITHUB_PATH"
+      # compiles it to OpenRose-setup.exe with the first `ISCC` on PATH. Pinned to 0.1.1 until a
+      # release with the huacnlee/nsh-setup#1 fix (x64compatible on Windows on Arm in 0.1.2) ships.
+      - uses: ./.github/actions/setup-nsh
+        with:
+          nsh-setup: "0.1.1"
       - name: Package the app
         working-directory: app
         env:

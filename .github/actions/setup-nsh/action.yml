@@ -1,0 +1,38 @@
+name: Setup NSH
+description: >
+  Reads the pinned NSH CLI version from .mise.toml and installs it via
+  native-shell/setup-nsh, optionally with NSH Setup (ISCC) on Windows.
+
+inputs:
+  components:
+    description: Comma- or whitespace-separated NSH components to install.
+    required: false
+    default: ""
+  nsh-setup:
+    description: >
+      NSH Setup version to install ("false" to skip, "latest", or an exact
+      version such as "0.1.1"). Defaults to "false" so callers opt in explicitly.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Read NSH version from .mise.toml
+      id: version
+      shell: bash
+      run: |
+        set -euo pipefail
+        version=$(awk -F'"' '/^[[:space:]]*"github:longbridge\/nsh"[[:space:]]*=/ { print $4; exit }' .mise.toml | tr -d '\r')
+        if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
+          echo "::error::could not parse \"github:longbridge/nsh\" version from .mise.toml (got '$version')"
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Install NSH
+      uses: native-shell/setup-nsh@269495faecf8b94f9a92de3e40027f4d4f604bfe # v1
+      with:
+        version: ${{ steps.version.outputs.version }}
+        components: ${{ inputs.components }}
+        nsh-setup: ${{ inputs.nsh-setup }}
