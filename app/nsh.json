@@ -55,25 +55,27 @@
     "openrose": {
       "path": "ext/openrose"
     },
-    "nsh-scanner": "^0.3.0",
+    "nsh-scanner": "^0.4.0",
     "nsh-icon": "^0.2.6",
     "nsh-icon-lucide": "^0.2.6",
     "nsh-extra": {
-      "version": "^0.11.0",
+      "version": "^0.12.0",
       "features": [
         "share"
       ]
     },
-    "nsh-presence": "^0.2.0",
-    "nsh-miuix": "^0.3.0"
+    "nsh-presence": "^0.3.1",
+    "nsh-miuix": "^0.4.0"
   },
   "macos": {
     "infoPlist": {
-      "NSBluetoothAlwaysUsageDescription": "OpenRose uses Bluetooth to scan, connect, and control ROSE headphones."
+      "NSBluetoothAlwaysUsageDescription": "OpenRose uses Bluetooth to scan, connect, and control ROSE headphones.",
+      "NSCameraUsageDescription": "OpenRose scans the pairing QR code another device of yours shows."
     },
     "infoPlistStrings": {
       "zh-Hans": {
-        "NSBluetoothAlwaysUsageDescription": "OpenRose 需要蓝牙权限以扫描、连接并控制 ROSE 耳机。"
+        "NSBluetoothAlwaysUsageDescription": "OpenRose 需要蓝牙权限以扫描、连接并控制 ROSE 耳机。",
+        "NSCameraUsageDescription": "OpenRose 用相机扫描你另一台设备显示的配对二维码。"
       }
     }
   },

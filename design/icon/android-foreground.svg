@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs></defs><g transform="translate(512 512) scale(0.72) translate(-512 -511)"><g fill="none" stroke="#fff" stroke-linecap="round"><path d="M276 560 V500 A236 236 0 0 1 748 500 V560" stroke-width="64"/></g><g fill="#fff"><rect x="226" y="520" width="150" height="270" rx="64"/><rect x="648" y="520" width="150" height="270" rx="64"/></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="1024" height="1024">
+  <g fill="#fff" transform="translate(50 50) scale(.666667) rotate(24 150 150)">
+    <path transform="translate(96.5 114)" d="M-20 -23 C-20 -31 -17 -35 -9 -36.5 C23 -42.5 46 -25 46 3 V82 A19 19 0 0 1 8 82 V53 C8 43 4 39 -6 37.5 L-10 36.9 C-17 35.85 -20 32 -20 24 Z M-35 -17 C-35 -24 -38.5 -27 -45 -26 C-58 -24 -66 -16 -66 0 C-66 16 -58 24 -45 26 C-38.5 27 -35 24 -35 17 Z"/>
+    <path transform="translate(203.5 186) rotate(180)" d="M-20 -23 C-20 -31 -17 -35 -9 -36.5 C23 -42.5 46 -25 46 3 V82 A19 19 0 0 1 8 82 V53 C8 43 4 39 -6 37.5 L-10 36.9 C-17 35.85 -20 32 -20 24 Z M-35 -17 C-35 -24 -38.5 -27 -45 -26 C-58 -24 -66 -16 -66 0 C-66 16 -58 24 -45 26 C-38.5 27 -35 24 -35 17 Z"/>
+  </g>
+</svg>

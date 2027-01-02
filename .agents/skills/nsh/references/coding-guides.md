@@ -1,7 +1,7 @@
 ---
 title: Coding Guides
 description: "Architecture and coding conventions for maintainable Native Shell apps and component libraries, in TSX and Rust."
-order: 29.5
+order: 100
 group: ui
 ---
 
@@ -726,6 +726,10 @@ the useful part of Tailwind's model: named type, spacing and size steps instead 
 Let text containers grow with their text: give them minimum heights and padding rather than fixed heights. A custom
 component that combines scaled text with fixed geometry around it must document why that part should not grow.
 
+An embedding app's interface zoom (`set_ui_scale`) grows the whole interface, lengths and text together, and needs no
+code in the app: lengths stay the app's points and `windowSize()` is the window it lays out in, a smaller one when
+zoomed in. Layouts that follow `windowSize()` and the size classes adapt to it as they adapt to a smaller window.
+
 Treat every arbitrary point value and raw color constructor in app UI as a review finding. Accept it only for a
 documented physical or platform boundary, measured runtime geometry, raster or data color, or the theme definition
 itself. Convenience and matching a screenshot are not valid exceptions.
@@ -800,7 +804,8 @@ Make focus ownership explicit:
 Composite widgets should implement the complete navigation model (arrow movement, Home / End or page movement where
 appropriate, confirmation, cancellation and Tab behavior) rather than a few isolated shortcuts.
 
-Overlays dismiss from the top: Escape and the Android back button go to the top overlay that listens (`onCancel`).
+Overlays dismiss from the top: Escape and the Android back button go to the top overlay that listens (`onCancel`) in the
+window where the key is pressed.
 Handle rapid close and open sequences without acting on an intermediate, already-closing surface.
 
 ## Async work and side effects
@@ -890,6 +895,8 @@ on resolved geometry.
 - Put measurement and geometry in the layer that owns the behavior.
 - Observe layout only when ordinary layout cannot express the relationship.
 - Never write unrelated app state on every layout event.
+- Never size or place a view by what its own `onLayout` reports. When the reports bring the view back to the same
+  frames for about 4,000 rounds, NSH ends the loop: it leaves out the last report and logs a warning.
 - Treat measured data as revision-scoped; it can become stale after text size, width, theme or content changes.
 - Let `nsh/base`'s overlays place popups: their placement, flipping and safe-area margins follow one policy.
 
@@ -966,6 +973,263 @@ list(move || posts.with(Vec::len), move |at| {
 })
 .estimated_item_size(px(64.0))
 ```
+
+### Large scenes that pan and zoom
+
+Use [`gpuView`](../modules/nsh.md#gpuview) for a passive tree, map, node graph or board with thousands of items that the
+user pans and zooms continuously. Keep the scene in GPU memory and move only the view. Use
+[`Canvas`](./canvas.md) for charts, gauges, small diagrams and drawings that mostly stand still.
+
+A `Canvas` is a recorded 2D drawing, and its pixels belong to one zoom:
+
+- **Windows and macOS**: a drawing of 512 or more operations that is panned and zoomed as a whole by animated values is
+  kept as tiles. While the zoom moves, NSH scales the existing tiles. It draws tiles at the new zoom only after the zoom
+  has rested for 150 ms, so the user sees a blurred scene that then sharpens.
+- **Windows** draws those tiles on the window's thread, up to about 4 ms a frame, which competes with input. macOS draws
+  them on other threads.
+- **Everywhere**, a signal the drawing reads records the whole drawing again.
+
+Structure a large scene like this:
+
+1. **Record once.** Turn the content into a flat list of numbers, one fixed-size group per item, in the scene's own
+   coordinates. Build it in a `computed` that reads only the content. Pass it as one prop, which crosses to the renderer
+   only when it changes.
+2. **Move with uniforms.** Bind the pan and the zoom to animated values. They reach `set_animated_number` without JS, and
+   the renderer writes them to a uniform. A pan or a zoom then records nothing and stays sharp.
+3. **Separate the marks.** Put hover, selection and search results in a second, small prop, so pointing at an item does not
+   send the scene again.
+4. **Keep input and accessibility in views.** The renderer has no pointer events. Handle them on the view around it, find
+   the item under the pointer from the same coordinates, and give the view a label and keyboard control.
+5. **Keep a fallback.** `onError` reports a GPU that cannot start. Draw the scene with `Canvas` then.
+
+```tsx
+import { Canvas, type CanvasRenderingContext2D, createAnimatedValue, gpuView, signal, View } from "nsh";
+
+type Scene = { items: number[] };
+
+const GpuScene = gpuView<{ scene: Scene; marks: Scene; x: number; y: number; scale: number }>("app/scene", {
+  props: ["scene", "marks", "x", "y", "scale"],
+});
+
+/** `scene` and `marks`: ten numbers a line, `x1, y1, x2, y2, r, g, b, a, screenWidth, worldWidth`. */
+export function Board(props: { scene: Scene; marks: Scene }) {
+  const x = createAnimatedValue(0);
+  const y = createAnimatedValue(0);
+  const scale = createAnimatedValue(1);
+  const view = { x: 0, y: 0, s: 1 };
+  const failed = signal(false);
+  const zoomAbout = (px: number, py: number, by: number) => {
+    const s = Math.min(8, Math.max(0.05, view.s * by));
+    view.x = px - ((px - view.x) * s) / view.s;
+    view.y = py - ((py - view.y) * s) / view.s;
+    view.s = s;
+    x.set(view.x);
+    y.set(view.y);
+    scale.set(s);
+  };
+  const drawLines = (cx: CanvasRenderingContext2D) => {
+    cx.translate(x, y);
+    cx.scale(scale, scale);
+    /* draw props.scene, then props.marks */
+  };
+  return (
+    <View
+      class="flex-1 overflow-hidden"
+      accessibilityLabel="Board"
+      pan={{ x, y }}
+      onPanEnd={(e) => {
+        view.x = e.value?.x ?? view.x;
+        view.y = e.value?.y ?? view.y;
+      }}
+      onWheel={(e) => zoomAbout(e.position.x, e.position.y, Math.exp(-e.delta.y / 400))}
+      onPinch={(e) => zoomAbout(e.position.x, e.position.y, 1 + e.delta)}
+    >
+      <If when={!failed()} else={<Canvas class="absolute inset-0" draw={drawLines} />}>
+        <GpuScene
+          class="absolute inset-0"
+          scene={props.scene}
+          marks={props.marks}
+          x={x}
+          y={y}
+          scale={scale}
+          onError={() => failed.set(true)}
+        />
+      </If>
+    </View>
+  );
+}
+```
+
+The renderer keeps each prop as an instance buffer. `view_uniform` and `scene_pipeline` stand for ordinary wgpu setup: a
+32-byte uniform buffer with its bind group, and an instanced triangle strip with
+`BlendState::PREMULTIPLIED_ALPHA_BLENDING`.
+
+```rust
+use nsh_core::{JsonValue, prelude::*};
+use nsh_gpu::{GpuContext, GpuFrame, GpuRegistry, GpuRenderer, wgpu};
+
+/// The instances of a prop, on the GPU until the prop changes.
+#[derive(Default)]
+struct Layer {
+    bytes: Vec<u8>,
+    buffer: Option<wgpu::Buffer>,
+}
+
+/// The bytes of an instance: ten `f32`.
+const STRIDE: usize = 40;
+
+#[derive(Default)]
+struct Scene {
+    layers: [Layer; 2],
+    /// `x`, `y` and `scale`, in points.
+    view: [f32; 3],
+    uniform: Option<wgpu::Buffer>,
+    group: Option<wgpu::BindGroup>,
+    pipeline: Option<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
+}
+
+impl GpuRenderer for Scene {
+    fn prepare(&mut self, cx: &GpuContext<'_>) {
+        // What an earlier device made is not this one's.
+        self.layers.iter_mut().for_each(|layer| layer.buffer = None);
+        self.pipeline = None;
+        let (uniform, group) = view_uniform(cx.device());
+        (self.uniform, self.group) = (Some(uniform), Some(group));
+    }
+
+    fn set_prop(&mut self, name: &str, value: Option<&JsonValue>) {
+        let layer = match name {
+            "scene" => 0,
+            "marks" => 1,
+            _ => return self.set_animated_number(name, value.and_then(JsonValue::as_f64).unwrap_or(0.0)),
+        };
+        let items = value.and_then(|v| v["items"].as_array()).into_iter().flatten();
+        let bytes = items.flat_map(|n| (n.as_f64().unwrap_or(0.0) as f32).to_le_bytes()).collect();
+        self.layers[layer] = Layer { bytes, buffer: None };
+    }
+
+    // A pan or a zoom arrives here, without JS, and changes three numbers.
+    fn set_animated_number(&mut self, name: &str, value: f64) {
+        if let Some(at) = ["x", "y", "scale"].iter().position(|n| *n == name) {
+            self.view[at] = value as f32;
+        }
+    }
+
+    fn render(&mut self, frame: &mut GpuFrame<'_>) {
+        let (device, queue, format) = (frame.device().clone(), frame.queue().clone(), frame.format());
+        let (Some(uniform), Some(group)) = (&self.uniform, &self.group) else { return };
+        if self.pipeline.as_ref().is_none_or(|(made_for, _)| *made_for != format) {
+            self.pipeline = Some((format, scene_pipeline(&device, format)));
+        }
+        let Some((_, pipeline)) = &self.pipeline else { return };
+        let ratio = frame.scale();
+        let [x, y, scale] = self.view.map(|n| n * ratio);
+        let numbers = [x, y, scale, ratio, frame.width() as f32, frame.height() as f32, 0.0, 0.0];
+        queue.write_buffer(uniform, 0, &numbers.map(f32::to_le_bytes).concat());
+        for layer in &mut self.layers {
+            if layer.buffer.is_none() && !layer.bytes.is_empty() {
+                let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("scene"),
+                    size: layer.bytes.len() as u64,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                queue.write_buffer(&buffer, 0, &layer.bytes);
+                layer.buffer = Some(buffer);
+            }
+        }
+        let target = frame.target().clone();
+        let mut pass = frame.encoder().begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("scene"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, group, &[]);
+        for layer in &self.layers {
+            if let Some(buffer) = &layer.buffer {
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.draw(0..4, 0..(layer.bytes.len() / STRIDE) as u32);
+            }
+        }
+    }
+}
+
+#[native_module("app/scenes")]
+fn scenes(registry: &mut Registry) {
+    registry.gpu_renderer("app/scene", Scene::default);
+}
+```
+
+Draw strokes from their distance to the line instead of making triangles for them. An item can then carry two widths, one
+in points of the screen and one in units of the scene, and both stay sharp at every zoom:
+
+```wgsl
+struct View { pan: vec2f, scale: f32, ratio: f32, size: vec2f, pad: vec2f }
+@group(0) @binding(0) var<uniform> view: View;
+
+struct Line {
+    @location(0) ends: vec4f,
+    @location(1) color: vec4f,
+    @location(2) width: vec2f, // points of the screen, units of the scene
+}
+struct Out {
+    @builtin(position) at: vec4f,
+    @location(0) local: vec2f, // pixels along and across the line
+    @location(1) @interpolate(flat) color: vec4f,
+    @location(2) @interpolate(flat) size: vec2f, // its length and half its width, in pixels
+}
+
+@vertex
+fn vertex(@builtin(vertex_index) i: u32, line: Line) -> Out {
+    let from_px = view.pan + line.ends.xy * view.scale;
+    let span = line.ends.zw - line.ends.xy;
+    let len = length(span) * view.scale;
+    let dir = select(vec2f(1.0, 0.0), span * view.scale / max(len, 1e-6), len > 0.0);
+    let half_width = 0.5 * (line.width.x * view.ratio + line.width.y * view.scale);
+    let grow = half_width + 1.0;
+    var out: Out;
+    out.local = vec2f(mix(-grow, len + grow, f32(i & 1u)), mix(-grow, grow, f32(i >> 1u)));
+    let px = from_px + dir * out.local.x + vec2f(-dir.y, dir.x) * out.local.y;
+    out.at = vec4f(px.x / view.size.x * 2.0 - 1.0, 1.0 - px.y / view.size.y * 2.0, 0.0, 1.0);
+    out.color = line.color;
+    out.size = vec2f(len, half_width);
+    return out;
+}
+
+@fragment
+fn fragment(in: Out) -> @location(0) vec4f {
+    let past = max(max(-in.local.x, in.local.x - in.size.x), 0.0);
+    let shown = max(in.size.y, 0.5); // a line thinner than a pixel is a fainter one
+    let cover = clamp(shown - length(vec2f(past, in.local.y)) + 0.5, 0.0, 1.0) * in.size.y / shown;
+    let alpha = in.color.a * cover;
+    return vec4f(in.color.rgb * alpha, alpha);
+}
+```
+
+`cargo check` does not check WGSL, so an error shows only when the view starts. Validate the file with
+`naga scene.wgsl` (`cargo install naga-cli`) or parse and validate it with the `naga` crate in a test.
+
+For a scene with images:
+
+- **Batch by texture, keep the paint order.** Move an item into an earlier batch of its texture only if nothing drawn
+  since then overlaps it.
+- **Decode and upload off the render thread.** Clone the device and queue in `prepare` and give them to a loader thread.
+  Premultiply the alpha, make mip levels, and upload large images in bands. Call `cx.waker().wake()` from the loader when a
+  texture is ready.
+- **Load coarse first.** Show the smallest copy at once. Load finer copies before the zoom needs them, within a memory
+  budget, and drop the ones the view left longest ago.
+- **Keep atlas cells apart.** Limit the mip levels to those where neighbors do not mix, and clamp the texture coordinates to
+  the cell.
+- **Reuse bind groups**, one per texture. On Windows all live bind groups share a limited heap.
 
 ## Public API design
 
@@ -1065,7 +1329,8 @@ word (`readonly`, `multiline`).
 | Any other event | `on<Event>`, present tense, one object | `onPress()`, `onSubmit({ text })` |
 | A phase | `<act>Start`, `<act>End` | `onPanStart`, `onLoadStart` |
 | The mouse over a view | `Enter` / `Move` / `Leave`, the DOM's | `onMouseEnter`, `onMouseMove`, `onMouseLeave` |
-| A mouse button's release | `Up`, the DOM's | `onMouseUp` |
+| A mouse button's press and release | `Down` / `Up`, the DOM's | `onMouseDown`, `onMouseUp` |
+| A non-primary mouse click | `AuxClick`, the DOM's | `onAuxClick` |
 | Starting to listen | `on(event, listener)`, returns `() => void` | `host.on(name, l)`, `BackHandler.on("press", l)` |
 | A value of the environment | An accessor, `set<Value>` beside it | `colorScheme()`, `setColorScheme` |
 | A read-only boolean | `is<Adjective>`, `has<Noun>` | `isAvailable` |
@@ -1198,6 +1463,7 @@ coordinates only as a fallback. Report automated and manual evidence separately.
 - Avoid creating signals, effects, key bindings and expensive data structures inside bindings or row functions.
 - Read signals in bindings, so a coherent change updates the narrowest part of the tree.
 - Use `List` for long collections and render only the visible range.
+- Use `gpuView` for [large scenes that pan and zoom](#large-scenes-that-pan-and-zoom), not one large `Canvas`.
 - Avoid cloning large strings or collections solely to satisfy a closure; capture `Copy` handles or shared data
   (`SharedString`, `Rc`).
 - Keep TSX handlers and computed values light; move heavy work off the interaction path or into Rust.
@@ -1243,6 +1509,45 @@ For each change, the agent should be able to name:
 
 Generated code must be reviewed and tested by a person. "Compiles" is not a UI quality bar, and a broad refactor that
 merely makes generated code look tidy is not a substitute for matching the app's architecture.
+
+## When NSH itself is wrong
+
+When an error, a bug or a performance problem comes from NSH rather than from the app, fix NSH and open a pull request
+to [`longbridge/nsh`](https://github.com/longbridge/nsh). NSH maintainers respond to user reports quickly and merge
+well-prepared fixes fast, and a fix on `main` reaches the [nightly build](./installation.md#installing-the-nightly-build)
+the next night. A workaround in the app hides the defect from every other app; a fix upstream removes it for all. This
+applies to people and coding agents alike: an agent that finds an NSH defect should offer to fix it upstream, not only
+work around it.
+
+It is an NSH problem when, with the app following these guides and the documented API:
+
+- the `nsh` CLI, bundler, runtime, engine or a platform backend panics, crashes, hangs or reports an internal error;
+- an element, module or style behaves differently from its documentation or types, or differently across platforms
+  where the docs promise the same behavior;
+- rendering, layout, text, input, focus, scrolling or animation is wrong in a way the app's code does not explain;
+- frames, start-up, memory or package size are slow or large, and `nsh test --trace` or a profile puts the time in NSH,
+  not in the app's code.
+
+A feature the app wants and NSH lacks is not a defect: build it in the app or an [nshm](./nshm.md) ([CONTRIBUTING.md](https://github.com/longbridge/nsh/blob/main/CONTRIBUTING.md),
+"Scope: what NSH accepts"), and open an issue if many apps need it.
+
+Then:
+
+1. **Confirm and reduce.** Search the open issues and pull requests first. Reproduce it in the smallest app or test
+   you can, on the project's NSH version, then on the nightly build or `main`: it may already be fixed.
+2. **Keep the app moving.** If the app cannot wait, add the narrowest workaround, with a comment that names the defect
+   (link the issue or pull request once there is one) so it can be removed later.
+3. **Fix it in an NSH checkout.** Clone `longbridge/nsh` (or your fork) outside the app's directory and branch from
+   `main`. Read its [`AGENTS.md`](https://github.com/longbridge/nsh/blob/main/AGENTS.md), `CONTRIBUTING.md` and the `docs/dev/` page for the area before changing code. Turn the
+   repro into a failing test at the layer that owns the behavior, fix the root cause (not a guard or a retry), and run
+   the checks `AGENTS.md` names for that area. For performance, measure before and after with the same command and
+   keep the numbers.
+4. **Open the pull request.** One fix per pull request, titled `<area>: <What the change does>` as CONTRIBUTING.md
+   describes, with the repro, the root cause, the fix, the tests and the platforms checked in the body. Do not add or
+   change public API as part of a fix. An agent confirms with its user before pushing, since the pull request
+   publishes under the user's GitHub account. If you cannot fix it, open an issue with the minimal repro, versions and
+   platform instead.
+5. **Follow up.** Once a release or the nightly build includes the fix, remove the workaround from the app.
 
 ## Implementation checklist
 

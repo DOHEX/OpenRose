@@ -47,22 +47,16 @@ export function AppBar(props: {
     return (
       <View class="shrink-0" style={{ backgroundColor: colors.background }}>
         <TitleBar
-          class="shrink-0 flex-row items-center"
+          class="shrink-0 flex-row items-center gap-1"
           style={{
             minHeight: TITLE_BAR_HEIGHT,
             backgroundColor: "transparent",
             marginLeft: shell.railInset(),
+            paddingLeft: props.onBack ? 8 : 16,
+            paddingRight: 12,
           }}
         >
-          <View
-            class="min-w-0 flex-1 flex-row items-center gap-1"
-            style={{
-              paddingLeft: props.onBack ? 8 : 16,
-              paddingRight: 12,
-            }}
-          >
-            {content}
-          </View>
+          {content}
         </TitleBar>
       </View>
     );
