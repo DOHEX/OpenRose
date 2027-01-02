@@ -1,22 +1,22 @@
 {
   "skills": {
     "nsh": {
-      "commit": "c4a2b8989f6d4547b09a6653926f318d1125e86f",
-      "computedHash": "1df3e33ad16c7fc6a27e27cfc8953ca27ba030fa8562debb5897d1ed909d45c3",
+      "commit": "b37923a203da0f683a1df173afa21bbe64fd7a97",
+      "computedHash": "c87f4415500ec99374959b4c3a26152a76027d803a851e76ab8af1810f618d6b",
       "skillPath": "skills/nsh/SKILL.md",
       "source": "longbridge/nsh",
       "sourceType": "github"
     },
     "nsh-design-guides": {
-      "commit": "c4a2b8989f6d4547b09a6653926f318d1125e86f",
-      "computedHash": "075290de80d91c8b085d30eef4ce71c66575aa8f96125f4f1b0e9b147dbf90f6",
+      "commit": "b37923a203da0f683a1df173afa21bbe64fd7a97",
+      "computedHash": "1a62efd53ce6e7441bcacce74e8c4300eb5c59fb9dbea24e2261143f0a9c632d",
       "skillPath": "skills/nsh-design-guides/SKILL.md",
       "source": "longbridge/nsh",
       "sourceType": "github"
     },
     "nsh-miuix": {
-      "commit": "f2218adf57ae67df38d6e70e4f62eccb08581169",
-      "computedHash": "78213135e304c4ca12119fa64d442968666359fe07b089939e7e485c03197f61",
+      "commit": "16c7c074e2f467702e361063431d6c6fc4aa0179",
+      "computedHash": "b999d4ad01b2fb1a6f02f3e738d747c6ce9d9ef9358b2f299bdc17d2ffb0158c",
       "skillPath": "skills/nsh-miuix/SKILL.md",
       "source": "ShintoKosei/nsh-miuix",
       "sourceType": "github"

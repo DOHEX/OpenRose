@@ -13,8 +13,6 @@ export interface ShellLayout {
   railInset: () => number;
   /** Effective horizontal width available to the active content pane. */
   paneWidth: () => number;
-  /** Height reserved by a floating bottom bar on root pages; 0 when docked or on regular widths. */
-  floatingBarInset: () => number;
   /** Height reserved by a floating bottom bar over the active route (for shell-level overlays). */
   activeBottomBarInset: () => number;
   /** Whether a docked bottom bar currently occupies the bottom of `Scaffold` outside `props.children`. */
@@ -26,7 +24,6 @@ export interface ShellLayout {
 const defaultShellLayout: ShellLayout = {
   railInset: () => 0,
   paneWidth: () => windowSize().width,
-  floatingBarInset: () => 0,
   activeBottomBarInset: () => 0,
   dockedBottomBarShown: () => false,
   topCapsuleShown: () => false,
@@ -38,10 +35,9 @@ export const ShellLayoutContext = context<ShellLayout>(defaultShellLayout);
 /** Screen-level inset metadata provided by `Screen` for descendant `Page` scroll areas. */
 export interface PageInsets {
   top: number;
-  isRoot: boolean;
 }
 
-export const PageInsetsContext = context<PageInsets>({ top: 0, isRoot: false });
+export const PageInsetsContext = context<PageInsets>({ top: 0 });
 
 /** Formats a CSS leading padding value combining `safe-area-inset-left`, floating rail clearance, and extra spacing. */
 export function safeLeadingInset(rail: number, extra = 0) {
@@ -68,13 +64,11 @@ export function Page(props: {
   onRefresh?: () => void;
   children?: JSX.Element;
 }) {
-  const shell = ShellLayoutContext();
   const insets = PageInsetsContext();
   return (
     <ScrollArea
       emitScroll={false}
       topInset={insets.top}
-      bottomInset={insets.isRoot ? shell.floatingBarInset() : 0}
       pullToRefresh={props.onRefresh != null}
       refreshing={props.refreshing}
       onRefresh={props.onRefresh}

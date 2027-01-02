@@ -414,7 +414,6 @@ export function AppShell(props: { overlay?: () => JSX.Element } = {}) {
   };
 
   const railInset = () => (isRegular() && railExpanded() && blurEnabled() ? RAIL_CLEARANCE : 0);
-  const floatingBarInset = () => (!isRegular() && floating() ? FLOATING_BAR_INSET : 0);
   const shellLayout: ShellLayout = {
     railInset,
     paneWidth: () => {
@@ -422,8 +421,7 @@ export function AppShell(props: { overlay?: () => JSX.Element } = {}) {
       if (measured !== null) return Math.max(0, measured - railInset());
       return Math.max(0, windowSize().width - (isRegular() && railExpanded() ? RAIL_CLEARANCE : 0));
     },
-    floatingBarInset,
-    activeBottomBarInset: () => (atRoot() ? floatingBarInset() : 0),
+    activeBottomBarInset: () => (!isRegular() && atRoot() && floating() ? FLOATING_BAR_INSET : 0),
     dockedBottomBarShown: () => !isRegular() && atRoot() && !floating(),
     topCapsuleShown: () => isRegular() && !railExpanded(),
   };

@@ -35,14 +35,17 @@ test("diagnostics: a problem report with the session's log, and the pushed log p
 
   await app.press("id:diag-open-log");
   await app.waitFor("id:log");
-  expect(app.shows("text:共 4 条，未解码 1 条")).toBe(true);
+  expect(app.shows("id:log-count")).toBe(false);
+  expect(app.shows("id:log-session-start-1")).toBe(true);
   expect(app.shows("text:Battery L:100% R:98%")).toBe(true);
   expect(app.shows("text:09 ff 00 00 01 01 01 11 00 00 01 64 62 00 00 ff e2")).toBe(true);
 
   await app.press("id:log-undecoded-pill");
+  expect(app.shows("text:1 / 4 条")).toBe(true);
   expect(app.shows("text:09 01 02 03 04")).toBe(true);
   expect(app.shows("text:Battery L:100% R:98%")).toBe(false);
   await app.press("id:log-undecoded-pill");
+  expect(app.shows("id:log-count")).toBe(false);
   expect(app.shows("text:Battery L:100% R:98%")).toBe(true);
 
   await app.press("id:log-3");
@@ -176,7 +179,7 @@ test("diagnostics exports the raw log to a picked file on desktops", async () =>
   await app.waitUntil(() => saved.length === 1);
   expect(saved[0]!.path).toBe("/tmp/openrose-test.txt");
   expect(saved[0]!.content.indexOf("08ee0000")).toBeLessThan(saved[0]!.content.indexOf("09ff0000"));
-  await app.waitFor("text:已导出");
+  await app.waitFor("label:已导出");
 });
 
 test("diagnostics shares and clears the raw log from the overflow menu on mobile", async () => {

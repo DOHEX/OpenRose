@@ -1092,9 +1092,6 @@ _version: 2
 "log.clear":
   zh: "清空日志"
   en: "Clear log"
-"log.count":
-  zh: "共 %{total} 条，未解码 %{undecoded} 条"
-  en: "%{total} entries, %{undecoded} undecoded"
 "log.matchedCount":
   zh: "%{shown} / %{total} 条"
   en: "%{shown} / %{total}"

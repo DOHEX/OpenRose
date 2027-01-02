@@ -12,7 +12,7 @@
     "@astrojs/starlight": "^0.43.4",
     "@astrojs/starlight-tailwind": "^5.0.0",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.5.3",
+    "astro": "^7.5.8",
     "sharp": "^0.35.6",
     "smol-toml": "^1.9.1",
     "tailwindcss": "^4.3.5",

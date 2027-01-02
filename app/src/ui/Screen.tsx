@@ -93,14 +93,14 @@ export function Screen(props: ScreenProps) {
                 actions={props.trailing}
               />
               <View class="min-h-0 min-w-0 flex-1">
-                <PageInsetsContext.Provider value={{ top: 0, isRoot }}>{props.children}</PageInsetsContext.Provider>
+                <PageInsetsContext.Provider value={{ top: 0 }}>{props.children}</PageInsetsContext.Provider>
               </View>
             </View>
           }
         >
           <ScrollSync>
             <PageInsetsContext.Provider
-              value={{ top: isLarge ? LARGE_TOP_BAR_INSET : COMPACT_TOP_BAR_INSET, isRoot }}
+              value={{ top: isLarge ? LARGE_TOP_BAR_INSET : COMPACT_TOP_BAR_INSET }}
             >
               {props.children}
             </PageInsetsContext.Provider>
@@ -138,7 +138,7 @@ export function Screen(props: ScreenProps) {
       style={{ backgroundColor: colors.background }}
     >
       <ScrollSync>
-        <PageInsetsContext.Provider value={{ top: 0, isRoot }}>{props.children}</PageInsetsContext.Provider>
+        <PageInsetsContext.Provider value={{ top: 0 }}>{props.children}</PageInsetsContext.Provider>
       </ScrollSync>
     </NavPage>
   );
